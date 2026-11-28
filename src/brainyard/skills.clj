@@ -29,6 +29,7 @@
   is callable in it. What an agent learns becomes a skill through
   `brainyard.self-improve`, staged for a person to accept."
   (:require [brainyard.tool-words :as tool-words]
+            [brainyard.words :as words]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -289,7 +290,7 @@
   are `prompts/skill-agent.md`'s."
   [name content]
   ;; one pass: a SKILL.md holding `{name}` is sent as written (byj-2e8.6)
-  (str/replace (str/trim-newline (slurp (io/resource "brainyard/prompts/skill-agent.md")))
+  (str/replace (str/trim-newline (words/text "prompts/skill-agent.md"))
                #"\{(name|content)\}"
                (fn [[_ k]] (if (= "name" k) (str name) (str content)))))
 

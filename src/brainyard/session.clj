@@ -17,6 +17,7 @@
     :read-input  (fn [prompt] line-or-nil)   nil = end of input
     :emit        (fn [kind text])            kind ∈ :answer :info :error"
   (:require [brainyard.projects :as projects]
+            [brainyard.words :as words]
             [clojure.edn :as edn]
             [brainyard.tool-words :as tool-words]
             [brainyard.clock :as clock]
@@ -112,10 +113,12 @@
   (record! ctx kind text)
   ((:emit ctx) kind text))
 
-(def ^:private console-words
-  (delay (edn/read-string (slurp (io/resource "brainyard/prompts/console-activity.edn")))))
+(defn- console-words
+  "`prompts/console-activity.edn`, as the project's overlay has it (byj-8wu)."
+  []
+  (words/edn-map "prompts/console-activity.edn"))
 
-(def ^:private console-heading (delay (:heading @console-words)))
+(defn- console-heading [] (:heading (console-words)))
 
 (defn- set-turns
   "The previous turns, and the history block a turn is given from them — with
@@ -126,7 +129,7 @@
         console (seq (:console-activity m))]
   (assoc m :previous-turns turns
            :history-context (if console
-                              (str/join "\n" (concat (when (seq h) [h ""]) [@console-heading] (map #(str "- " %) console)))
+                              (str/join "\n" (concat (when (seq h) [h ""]) [(console-heading)] (map #(str "- " %) console)))
                               h))))
 
 ;; --- leaves ----------------------------------------------------------------------
@@ -459,7 +462,7 @@
   :forked-away, :fork-kept) filled from a `brainyard.changes` result and
   `extra` ({:session :from …})."
   [kind {:keys [turn end? files conflicts]} & [extra]]
-  (let [words @console-words]
+  (let [words (console-words)]
     (fill-words (get words kind)
                 (merge {:turn turn :point (if end? "ended" "began") :files (file-list files)
                         :conflicts (if (seq conflicts) (fill-words (:conflicts words) {:files (file-list conflicts)}) "")}
@@ -469,14 +472,14 @@
   "`line` said to have been done from outside the session, by `byj turns
   SUB`: what a note left by the CLI says (byj-gly.488)."
   [line sub]
-  (fill-words (:outside @console-words) {:line line :sub sub}))
+  (fill-words (:outside (console-words)) {:line line :sub sub}))
 
 (defn client-line
   "`line` said to have been done from outside the session, by the
   application driving byj over ACP: what a note left by a fork it asked for
   says (byj-d8c.3)."
   [line]
-  (fill-words (:outside-client @console-words) {:line line}))
+  (fill-words (:outside-client (console-words)) {:line line}))
 
 (defn- tell-next-turn!
   "`lines` added to the session's console activity, which its next turn is
@@ -1725,13 +1728,15 @@
                           (for [{:keys [name desc optional?]} (schema/inputs tool)]
                             (str "  " name (when desc (str "  — " desc)) (when optional? "  (optional)"))))))
 
-(def ^:private tool-request-templates
-  (delay (edn/read-string (slurp (io/resource "brainyard/prompts/tool-request.edn")))))
+(defn- tool-request-templates
+  "`prompts/tool-request.edn`, as the project's overlay has it (byj-8wu)."
+  []
+  (words/edn-map "prompts/tool-request.edn"))
 
 (defn tool-request-text
   "What `/<tool> args` asks the model, from `prompts/tool-request.edn`."
   [tool-id args]
-  (let [{:keys [with-args no-args]} @tool-request-templates]
+  (let [{:keys [with-args no-args]} (tool-request-templates)]
     (-> (if (str/blank? args) no-args with-args)
         (str/replace "{tool}" tool-id)
         (str/replace "{args}" (str args)))))
@@ -1747,8 +1752,10 @@
     (swap! st-memory assoc :input (tool-request-text (:name tool) args)))
   :success)
 
-(def ^:private loop-templates
-  (delay (edn/read-string (slurp (io/resource "brainyard/prompts/loop.edn")))))
+(defn- loop-templates
+  "`prompts/loop.edn`, as the project's overlay has it (byj-8wu)."
+  []
+  (words/edn-map "prompts/loop.edn"))
 
 (defn- fill [template m]
   (reduce-kv (fn [t k v] (str/replace t (str "{" (name k) "}") (str v))) template m))
@@ -1786,11 +1793,11 @@
                                  {:prompt prompt :cron cron :session (some-> (:session-id config) str)})]
             (if (:error r)
               (emit ctx :error (str "/loop: " (:error r)))
-              (emit ctx :info (fill (:scheduled @loop-templates)
+              (emit ctx :info (fill (:scheduled (loop-templates))
                                     {:every every-text :cron cron :id (:id r)
                                      :rounded (if rounded (str " (rounded: " rounded ")") "")})))
             (swap! st-memory assoc :input prompt))
-          (swap! st-memory assoc :input (fill (:self-paced @loop-templates) {:prompt prompt :loop-input input}))))))
+          (swap! st-memory assoc :input (fill (:self-paced (loop-templates)) {:prompt prompt :loop-input input}))))))
   :success)
 
 ;; --- commands that stand for an agent (byj-gly.350) -------------------------------
@@ -2306,7 +2313,7 @@
                                       (str "\n\nCodex plan" (some->> (:plan l) (str " ")) ":\n"
                                            (str/join "\n" (codex-usage/limit-lines l))))))
       "/doctor" (emit ctx :info (doctor-report ctx))
-      "/loop" (emit ctx :info (:usage @loop-templates))
+      "/loop" (emit ctx :info (:usage (loop-templates)))
       "/schedule" (emit ctx :info (schedule-command ctx (rest (str/split (str/trim (:input @st-memory)) #"\s+"))))
       "/memory" (some->> (memory-command ctx (remove str/blank? (rest (str/split (str/trim (:input @st-memory)) #"\s+"))))
                          (emit ctx :info))
@@ -2574,8 +2581,10 @@
             (emit ctx :info (str "config changed, applies from the next session: "
                                  (str/join ", " (for [[k a b] new-pending] (configbox/change-line k a b)))))))))))
 
-(def ^:private memory-hint-templates
-  (delay (edn/read-string (slurp (io/resource "brainyard/prompts/memory-hint.edn")))))
+(defn- memory-hint-templates
+  "`prompts/memory-hint.edn`, as the project's overlay has it (byj-8wu)."
+  []
+  (words/edn-map "prompts/memory-hint.edn"))
 
 (defn- store-memories
   "The project's memories, listed once and kept: a listing is a process (about
@@ -2612,7 +2621,7 @@
         hits (when (and (:memory-hint? config) (not (false? (:memory? config))) (not (str/blank? (str q))))
                (memory/rank (store-memories ctx config (:refresh-ms node 300000)) q
                             (select-keys node [:min-terms :min-score :min-share :max])))
-        {:keys [hint item]} @memory-hint-templates
+        {:keys [hint item]} (memory-hint-templates)
         clip (fn [s n] (let [s (str/trim (str s))] (if (> (count s) n) (str (subs s 0 n) "…") s)))]
     (swap! st-memory assoc :memory-hint
            (when (seq hits)
@@ -2622,8 +2631,10 @@
     (when (seq hits)
       (events/emit! ctx :session.memory/hinted {:keys (mapv :key hits) :matched (mapv :matched hits)}))))
 
-(def ^:private editor-context-templates
-  (delay (edn/read-string (slurp (io/resource "brainyard/prompts/editor-context.edn")))))
+(defn- editor-context-templates
+  "`prompts/editor-context.edn`, as the project's overlay has it (byj-8wu)."
+  []
+  (words/edn-map "prompts/editor-context.edn"))
 
 (defn- fill-once
   "`template` with each `{key}` replaced from `m` in one pass: what is put in
@@ -2647,7 +2658,7 @@
   or not, and the selection — or, for an error or no editor (nil), that it
   could not be read and why."
   [answer]
-  (let [t @editor-context-templates
+  (let [t (editor-context-templates)
         {:keys [program context error]} answer
         {:keys [file buffer line column modified region org]} context
         {:keys [heading block]} org]
@@ -2674,7 +2685,7 @@
   on the person's screen, or each file they visited most recently; that it
   could not be read, and why, for an error or no Emacs (nil)."
   [mention answer]
-  (let [t @editor-context-templates
+  (let [t (editor-context-templates)
         k (if (= :visible mention) :visible :trail)
         word (str "@" (name k))
         rows (get answer k)]
@@ -2722,8 +2733,10 @@
                      places]
                     (remove nil?) seq (str/join "\n\n")))))
 
-(def ^:private coach-templates
-  (delay (edn/read-string (slurp (io/resource "brainyard/prompts/coach.edn")))))
+(defn- coach-templates
+  "`prompts/coach.edn`, as the project's overlay has it (byj-8wu)."
+  []
+  (words/edn-map "prompts/coach.edn"))
 
 (defn ^{:reads #{} :writes #{:coach-context}}
   coach-context
@@ -2734,7 +2747,7 @@
   resume without being in the history; nil when coaching is off."
   [{:keys [st-memory] :as ctx}]
   (swap! st-memory assoc :coach-context
-         (try (coach/context-text @coach-templates (coach/stance (config-now ctx)))
+         (try (coach/context-text (coach-templates) (coach/stance (config-now ctx)))
               (catch Throwable _ nil))))
 
 (defn ^{:reads #{:input :command-input :console-activity :previous-turns} :writes #{:turn :turn-count :turn-started-at :turn-start :config-pending-told :injected-by :console-activity :history-context}}

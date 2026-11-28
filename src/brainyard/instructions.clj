@@ -23,6 +23,7 @@
   is loaded if it is not already, and the import line is not shown. A file
   left with nothing but blank lines is not shown at all."
   (:require [clojure.edn :as edn]
+            [brainyard.words :as words]
             [clojure.java.io :as io]
             [clojure.string :as str]))
 
@@ -117,8 +118,10 @@
               (get config :user-instruction-paths default-user-paths)
               (map :path (files config))))
 
-(def ^:private wording
-  (delay (edn/read-string (slurp (io/resource "brainyard/prompts/instructions.edn")))))
+(defn- wording
+  "`prompts/instructions.edn`, as the project's overlay has it (byj-8wu)."
+  []
+  (words/edn-map "prompts/instructions.edn"))
 
 (def ^:private fence #"^\s*(```|~~~).*")
 
@@ -135,7 +138,7 @@
   (byj-gly.314)."
   [{:keys [path text]} where-of label]
   (let [dir (.getParentFile (io/file path))
-        note (:import-note @wording)]
+        note (:import-note (wording))]
     (loop [[l & more :as ls] (str/split-lines (str text)) in-fence? false in-comment? false out [] own? false]
       (if (empty? ls)
         {:text (str/trim (str/join "\n" out)) :own? own?}
@@ -227,8 +230,8 @@
                             (and home (str/starts-with? p (str home "/"))) (str "~/" (subs p (inc (count home))))
                             :else p))
         parts (remove nil?
-                      [(render (:project @wording) (files config)
+                      [(render (:project (wording)) (files config)
                                (get config :project-instructions-max-chars default-budget) label)
-                       (render (:user @wording) (user-files config)
+                       (render (:user (wording)) (user-files config)
                                (get config :user-instructions-max-chars default-user-budget) label)])]
     (when (seq parts) (str/join "\n" parts))))

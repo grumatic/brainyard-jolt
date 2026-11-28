@@ -15,7 +15,7 @@
   ["channel.clj" "not-ported"             3 :cli]
   ["config.clj" "config-items"            114 :doc]
   ["emacs.clj" "install-el-text"          1 :cli]
-  ["events.clj" "catalogue"               34 :doc]
+  ["events.clj" "catalogue"               36 :doc]
   ["loop_tasks.clj" "summary-lines"       1 :cli]
   ["main.clj" "init-command"              1 :cli]
   ["main.clj" "loops-command"             5 :cli]

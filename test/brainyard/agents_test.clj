@@ -165,7 +165,7 @@
     (testing "the child read the agent's instruction, not the default one"
       (let [child (second (:prompts r))]
         (is (str/includes? child "## Instructions\nYou are a probe agent."))
-        (is (not (str/includes? child agent/react-instruction)))))
+        (is (not (str/includes? child (agent/react-instruction))))))
     (testing "the caller's context is part of the child's question — it has no conversation to put it in"
       (is (str/includes? (second (:prompts r)) "## Instructions")))
     (testing "the events fire: the tier chosen, the dispatch, the result"
@@ -217,7 +217,7 @@
       (is (str/includes? parent "`agent$general-purpose`")))
     (testing "its instruction replaces the ReAct instruction, opening with brainyard's react-agent overlay"
       (is (str/includes? child "You are a GENERAL-PURPOSE agent"))
-      (is (str/includes? child agent/react-instruction)))
+      (is (str/includes? child (agent/react-instruction))))
     (testing "the child has the session's tools, writing and the shell among them, and the other agents"
       (is (str/includes? child "- `bash`"))
       (is (str/includes? child "- `write-file`"))
@@ -795,7 +795,7 @@
         (is (= ["agent$general-purpose"] (:deny-tools a)))
         (is (nil? (:max-iterations a)) ":subagent-max-iterations is its cap")
         (is (= [:standard nil :deep] [(:tier a) (:min-tier a) (:max-tier a)]))
-        (is (str/starts-with? (:instruction a) agent/react-instruction)
+        (is (str/starts-with? (:instruction a) (agent/react-instruction))
             "its instruction replaces the ReAct one, so it opens with brainyard's react-agent overlay")))
 
     (testing "agent$codex is its own loop, and its commands are all it calls (RFC-049, byj-gly.430.6)"

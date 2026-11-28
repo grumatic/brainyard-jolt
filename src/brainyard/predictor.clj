@@ -48,6 +48,7 @@
   Every call emits :predictor/call through :on-event — the trace an optimizer
   would turn into demos."
   (:require [clojure.edn :as edn]
+            [brainyard.words :as words]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.json :as json]
@@ -157,8 +158,12 @@
 (defn- resolve-text [v base-dir]
   (cond
     (string? v) v
-    (:resource v) (or (some-> (io/resource (:resource v)) slurp)
-                      (throw (ex-info (str "instructions resource not found: " (:resource v)) {})))
+    ;; a prompt's words, as the project's overlay has them (byj-8wu): the
+    ;; predictor is the bundled one, what it says may be the project's
+    (:resource v) (if (str/starts-with? (:resource v) "brainyard/prompts/")
+                    (words/text (subs (:resource v) (count "brainyard/")))
+                    (or (some-> (io/resource (:resource v)) slurp)
+                        (throw (ex-info (str "instructions resource not found: " (:resource v)) {}))))
     (:file v) (let [f (io/file (:file v))
                     f (if (or (.isAbsolute f) (nil? base-dir)) f (io/file base-dir (:file v)))]
                 (if (.isFile f)

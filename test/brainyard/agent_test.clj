@@ -452,8 +452,8 @@
       (is (= ["tool" "answer"] (map :channel (:trajectory r))))
       (is (= ["list-dir"] (map :tool-name (:tool-results (first (:trajectory r))))))
       (testing "the reasoning written under the refusal is replaced, where it is shown and where it is kept (byj-gly.339)"
-        (is (= [agent/recovered-thought] (keep #(when (= :agent.tools/recovered (first %)) (:thought (second %))) @events)))
-        (is (= agent/recovered-thought (:thought (first (:trajectory r)))))
+        (is (= [(agent/recovered-thought)] (keep #(when (= :agent.tools/recovered (first %)) (:thought (second %))) @events)))
+        (is (= (agent/recovered-thought) (:thought (first (:trajectory r)))))
         (is (not (str/includes? (second @prompts) "not bound in this session")) "nor read again by the model"))
       (is (str/includes? (second @prompts) "TOOL CHANNEL"))
       (is (not (str/includes? (second @prompts) "UNBOUND TOOL")) "attempts naming no bound tool are dropped silently")))

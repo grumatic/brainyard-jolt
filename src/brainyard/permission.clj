@@ -18,6 +18,7 @@
   with permission\"). An allow is an abstention, not a licence: it only means
   this gate has nothing to say, and a later gate may still refuse."
   (:require [clojure.edn :as edn]
+            [brainyard.words :as words]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.configbox :as configbox]
@@ -74,17 +75,12 @@
   (edn/read-string (slurp (or (io/resource path)
                               (throw (ex-info (str "resource not found: " path) {:path path}))))))
 
-(def ^:private words
-  "What a refusal tells the model about getting past it, `prompts/permission.edn`
-  (byj-2e8.6)."
-  (read-resource "brainyard/prompts/permission.edn"))
-
 (defn- said
   "Words `k` of `prompts/permission.edn`, each `{name}` filled from `m` in one
   pass, so a filled-in value — a command, a path — is never read for names."
   ([k] (said k {}))
   ([k m]
-   (str/replace (or (get words k) (throw (ex-info (str "no permission words " k) {:words k})))
+   (str/replace (or (get (words/edn-map "prompts/permission.edn") k) (throw (ex-info (str "no permission words " k) {:words k})))
                 #"\{([a-z-]+)\}"
                 (fn [[whole n]] (if-let [[_ v] (find m (keyword n))] (str v) whole)))))
 
@@ -93,12 +89,14 @@
   (byj-2e8.6): policy as data, read once."
   (read-resource "brainyard/permission/read-only.edn"))
 
-(def approval-hint
+(defn approval-hint
   "The hint of a call refused for want of the person's approval."
+  []
   (said :approval))
 
-(def deny-hint
+(defn deny-hint
   "The hint of a call `:tool-deny-tools` refuses."
+  []
   (said :deny))
 
 (defn deny-replace
@@ -127,9 +125,10 @@
      ;; (byj-gly.285.4); otherwise by its program
      (if (= :command type) (some-> cmd str str/trim) (some-> cmd str command-segments first program-of))]))
 
-(def classifier-hint
+(defn classifier-hint
   "What a call the auto-mode classifier blocked says about letting one through:
   the person decides, not a turn — there is no override at the block itself."
+  []
   (said :classifier))
 
 (defn- classify
@@ -204,7 +203,7 @@
   (let [{:keys [verdict reason]} (classify ctx request)]
     (cond
       (= :allow verdict) nil
-      (= :block verdict) (refuse (str "blocked by auto mode: " reason ". " classifier-hint))
+      (= :block verdict) (refuse (str "blocked by auto mode: " reason ". " (classifier-hint)))
       (and (= :unsure verdict) (= :deny (config ctx :auto-mode-on-unsure :ask)))
       (refuse (str "the auto-mode classifier was unsure (" reason ") and :auto-mode-on-unsure is :deny"))
       :else (ask-person ctx request refuse headless))))
@@ -213,7 +212,7 @@
   (deny-replace {:by "tool-permission-gate" :display display :reason reason
                  :reason-prefix "Tool permission refused"
                  :error-prefix "Tool call refused (permission)"
-                 :hint approval-hint}))
+                 :hint (approval-hint)}))
 
 ;; --- the gates --------------------------------------------------------------------
 
@@ -275,7 +274,7 @@
                                (str "denied by :tool-deny-effects " effect))
                      :reason-prefix "Tool permission refused"
                      :error-prefix "Tool call refused (denied)"
-                     :hint deny-hint}))))
+                     :hint (deny-hint)}))))
 
 (defn permission-gate
   "Priority 85. A tool matching `:tool-approval-patterns` (and not
@@ -474,6 +473,18 @@
   (vec (distinct (map second (re-seq #"(\.brainyard/loops/(?:ext(?:/[^\s\"';|&>)]*)?|[\w-]+\.edn))(?:$|[\s\"';|&>)])"
                                      (str command))))))
 
+(defn words-file
+  "The project's own words a write to `path` would change, or nil: anything
+  under `<project-dir>/.brainyard/words`, or that directory itself — what the
+  model is told, every later session over (`brainyard.words`, byj-8wu). Like
+  a loop, the person's to make live."
+  [project-dir path]
+  (when (and project-dir (not (str/blank? (str project-dir))) path)
+    (let [dir (canonical (io/file (str project-dir) ".brainyard" "words"))
+          p (canonical path)]
+      (when (or (= dir p) (str/starts-with? p (str dir "/")))
+        p))))
+
 (defn profile-file
   "The project's profile a write to `path` would change, or nil:
   `<project-dir>/.brainyard/profile.edn` (RFC-073). Like a loop, it is the
@@ -540,6 +551,17 @@
                          :when (re-find profile-writing (segment-text seg))]
                      ".brainyard/profile.edn")))))
 
+(defn named-words-files
+  "The project's own words a shell `command` names, `.brainyard/words` or
+  anything under it, in a segment that may change them: one that only reads
+  (grep, cat, sed -n, git diff, …, no redirection into a file) is not
+  counted, so the agent can read what it is told (byj-8wu)."
+  [command]
+  (vec (distinct (for [seg (command-segments command)
+                       :when (not (reads-profile-only? seg))
+                       [_ f] (re-seq #"(\.brainyard/words(?:/[^\s\"';|&>)]*)?)(?:$|[\s\"';|&>)])" (str seg))]
+                   f))))
+
 (def ^:private removing
   ;; the commands that take a directory away whole, or move it
   #"^(?:sudo )?(?:rm|rmdir|mv|unlink|trash)(?:\s|$)")
@@ -547,21 +569,25 @@
 (defn- holds-guarded
   "What of a project's loop and profile directory `d` holds: `:profile` when
   its `profile.edn` is there, `:loop` when a loop file or `ext/` is in its
-  `loops/` (or in `d`, when `d` is that `loops/`), else nil."
+  `loops/` (or in `d`, when `d` is that `loops/`), `:words` when its `words/`
+  holds a file (or `d` is that `words/`, byj-8wu), else nil."
   [d]
   (let [loops? (fn [l] (and (.isDirectory l)
                             (or (.exists (io/file l "ext"))
-                                (some #(str/ends-with? (.getName %) ".edn") (.listFiles l)))))]
+                                (some #(str/ends-with? (.getName %) ".edn") (.listFiles l)))))
+        words? (fn [w] (and (.isDirectory w) (some #(.isFile %) (file-seq w))))]
     (cond
       (.isFile (io/file d "profile.edn")) :profile
       (or (loops? (io/file d "loops"))
-          (and (= "loops" (.getName (io/file d))) (loops? (io/file d)))) :loop)))
+          (and (= "loops" (.getName (io/file d))) (loops? (io/file d)))) :loop
+      (or (words? (io/file d "words"))
+          (and (= "words" (.getName (io/file d))) (words? (io/file d)))) :words)))
 
 (defn removed-guarded-dirs
   "The directories a shell `command` removes or moves whole — `.brainyard`,
-  `.brainyard/loops`, or everything in one (`.brainyard/*`) — that hold a
-  project's loop or profile, as `[word what]`, `what` being `:profile` or
-  `:loop`. The tripwires on the files name neither the directory nor the
+  `.brainyard/loops`, `.brainyard/words`, or everything in one
+  (`.brainyard/*`) — that hold a project's loop, profile or own words, as
+  `[word what]`, `what` being `:profile`, `:loop` or `:words`. The tripwires on the files name neither the directory nor the
   glob, and `rm -rf .brainyard` took the loop, its attachments and the
   profile at once (byj-cst). A word is read against `working-dir`; a
   directory that holds neither is nobody's to guard."
@@ -572,23 +598,24 @@
                        w (rest (str/split t #"\s+"))
                        :let [w (str/replace w #"^[\"']|[\"']$" "")]
                        :when (and (not (str/starts-with? w "-"))
-                                  (re-find #"(?:^|/)\.brainyard(?:/loops)?/?(?:\*)?$" w))
+                                  (re-find #"(?:^|/)\.brainyard(?:/loops|/words)?/?(?:\*)?$" w))
                        :let [p (str/replace w #"/?\*?$" "")
                              d (if (.isAbsolute (io/file p)) (io/file p) (io/file (str working-dir) p))
                              what (holds-guarded d)]
                        :when what]
                    [w what]))))
 
-(def ^:private profile-hint
+(defn- profile-hint
   ;; the way to the change the person asked for, not only the wall: told
   ;; only to have the person edit the EDN, a model left them to (byj-8b3)
+  []
   (said :profile))
 
 (defn- profile-refusal [by display reason]
   (deny-replace {:by by :display display :reason reason
                  :reason-prefix "Profile write refused"
                  :error-prefix "Tool call refused (profile)"
-                 :hint profile-hint}))
+                 :hint (profile-hint)}))
 
 (defn project-profile
   "The project's profile (RFC-073), resolved, or nil when it has none: read
@@ -678,14 +705,20 @@
                    (said :person-allowed {:display display :axis (name axis)})))
           r)))))
 
-(def ^:private loop-hint
+(defn- loop-hint []
   (said :loop))
+
+(defn- words-refusal [by display reason]
+  (deny-replace {:by by :display display :reason reason
+                 :reason-prefix "Words write refused"
+                 :error-prefix "Tool call refused (words)"
+                 :hint (said :words)}))
 
 (defn- loop-refusal [by display reason]
   (deny-replace {:by by :display display :reason reason
                  :reason-prefix "Loop write refused"
                  :error-prefix "Tool call refused (loop)"
-                 :hint loop-hint}))
+                 :hint (loop-hint)}))
 
 (defn path-gate
   "Priority 90. Every path a call names must be under `:allowed-dirs` (unset:
@@ -709,6 +742,10 @@
              paths (call-paths tool args working-dir)]
          (or (when-let [p (first (keep #(loop-file project-dir %) paths))]
                (loop-refusal "path-permission-gate" p (said :refused-loop-path)))
+             ;; and its own words: what every later session's model is told
+             ;; (byj-8wu)
+             (when-let [p (first (keep #(words-file project-dir %) paths))]
+               (words-refusal "path-permission-gate" p (said :refused-words-path)))
              ;; and its profile: how far an agent goes on its own, which an
              ;; agent that could write it could raise (RFC-073, byj-71w.2)
              (when-let [p (first (keep #(profile-file project-dir %) paths))]
@@ -991,6 +1028,9 @@
        ;; anything asks, so a person is not asked about what is refused (byj-ng7.12)
        (when-let [f (first (mapcat named-loop-files commands))]
          (loop-refusal "bash-command-gate" f (said :refused-loop-command)))
+       ;; and its own words, in a line that may change them (byj-8wu)
+       (when-let [f (first (mapcat named-words-files commands))]
+         (words-refusal "bash-command-gate" f (said :refused-words-command)))
        ;; a line that may change the project's profile: the person's, asked
        ;; every time and never in :deny-by-default or headless; what only
        ;; reads it passes (RFC-073, byj-bdd)
@@ -1005,8 +1045,9 @@
                          (said :refused-profile-headless)))))
        ;; and the directory holding either, taken away whole (byj-cst)
        (when-let [[w what] (first (mapcat #(removed-guarded-dirs % (config ctx :working-dir ".")) commands))]
-         (if (= :profile what)
-           (profile-refusal "bash-command-gate" w (said :refused-profile-dir))
+         (case what
+           :profile (profile-refusal "bash-command-gate" w (said :refused-profile-dir))
+           :words (words-refusal "bash-command-gate" w (said :refused-words-dir))
            (loop-refusal "bash-command-gate" w (said :refused-loop-dir))))
        ;; what the project's profile governs — a commit, a push, a bead
        ;; filed or closed — as its axis says, before the rest of the gate:

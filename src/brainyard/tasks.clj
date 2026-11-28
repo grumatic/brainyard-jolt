@@ -22,6 +22,7 @@
   tasks on `blk`, which is an unbounded cached pool, so there is no queue and no
   pool size to get wrong."
   (:require [brainyard.tool-words :as tool-words]
+            [brainyard.words :as words]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint]
@@ -415,8 +416,10 @@
   []
   (atom []))
 
-(def ^:private wakeup-templates
-  (delay (edn/read-string (slurp (io/resource "brainyard/prompts/task-wakeup.edn")))))
+(defn- wakeup-templates
+  "`prompts/task-wakeup.edn`, as the project's overlay has it (byj-8wu)."
+  []
+  (words/edn-map "prompts/task-wakeup.edn"))
 
 (defn- fill [template m]
   (reduce (fn [s [k v]] (str/replace s (str "{" (name k) "}") (str v))) (str template) m))
@@ -425,7 +428,7 @@
   "The words before the request in a wake-up message: what tells a woken
   turn's own question apart from a person's."
   []
-  (first (str/split (:request @wakeup-templates) #"\{request\}" 2)))
+  (first (str/split (:request (wakeup-templates)) #"\{request\}" 2)))
 
 (defn original-request
   "The request a turn is working on, for a wakeup to carry: a person's
@@ -445,7 +448,7 @@
   full — a woken turn's history cuts earlier questions short, and the steps
   that finish a long request were past the cut (byj-gly.389)."
   [{:keys [task-id note request]} task]
-  (let [{:keys [message] :as t} @wakeup-templates]
+  (let [{:keys [message] :as t} (wakeup-templates)]
     (fill message {:task-id task-id
                    :status (clojure.core/name (or (:status task) :unknown))
                    :note (if (str/blank? (str note)) "" (fill (:note t) {:note note}))

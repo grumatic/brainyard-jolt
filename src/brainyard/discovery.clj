@@ -7,6 +7,7 @@
   (brainyard.toolbox), so a tool created during a turn is discoverable at once
   though it is listed in the prompt only from the next turn (RFC-007)."
   (:require [clojure.edn :as edn]
+            [brainyard.words :as words]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.tool-words :as tool-words]
@@ -69,14 +70,16 @@
   "How many of a family's tool names its prompt line carries."
   12)
 
-(def ^:private family-blurbs
-  (delay (edn/read-string (slurp (io/resource "brainyard/prompts/tool-families.edn")))))
+(defn- family-blurbs
+  "`prompts/tool-families.edn`, as the project's overlay has it (byj-8wu)."
+  []
+  (words/edn-map "prompts/tool-families.edn"))
 
 (defn family-blurb
   "What a family is for, from `prompts/tool-families.edn`; an MCP server's
   family is named as that server."
   [family]
-  (or (get @family-blurbs family)
+  (or (get (family-blurbs) family)
       (when (str/starts-with? family "mcp$") (str "tools of the MCP server " (subs family 4)))))
 
 (defn format-tools-by-family

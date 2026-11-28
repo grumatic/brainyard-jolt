@@ -30,4 +30,9 @@
  :logins-command-lists "A person's logins and keys are read by no tool. A line that only lists {path} (ls, find without -exec, stat, du, tree), with no xargs, $(…) or read loop, may name it; to search files, name a directory under it that does not hold {holds}."
  :logins-command "A person's logins and keys are read by no tool."
  :project-homes-path "A project's tools reach its own folder in ~/.brainyard/projects only (byj project path names it); byj session list and session$* tools read its sessions. :project-homes-shared? true in config opens the others."
- :project-homes-command "A project's tools reach its own folder in ~/.brainyard/projects only. :project-homes-shared? true in config opens the others."}
+ :project-homes-command "A project's tools reach its own folder in ~/.brainyard/projects only. :project-homes-shared? true in config opens the others."
+ ;; the project's own words, .brainyard/words/ (byj-8wu)
+ :words "The words in .brainyard/words/ are what the model is told in every later session of this project, and a person puts them there (byj-8wu): write the candidate to another file, say what it changes and why, and the person copies it in."
+ :refused-words-path "it is the project's own words, which a person makes live, not a tool"
+ :refused-words-command "it may change the project's own words, which a person makes live, not a tool"
+ :refused-words-dir "it removes or moves the directory holding the project's own words, which a person makes live, not a tool"}

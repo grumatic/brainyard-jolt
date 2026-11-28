@@ -19,6 +19,7 @@
   typo reads `nil` today and the loop runs once; a misspelled zone sends no text
   and the model simply does worse. Neither fails, which is why neither is found."
   (:require [brainyard.tool-words :as tool-words]
+            [brainyard.words :as words]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pp]
@@ -653,7 +654,7 @@
       :input-schema [:map]
       :output-schema [:map [:format :string]]
       :effects #{}
-      :fn (fn [_ _] {:format (slurp (io/resource "brainyard/prompts/loop-format.md"))})}
+      :fn (fn [_ _] {:format (words/text "prompts/loop-format.md")})}
 
      {:name "flow$status" :kind :command
       :description (tool-words/description "flow$status")

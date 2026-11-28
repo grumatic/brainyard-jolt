@@ -418,12 +418,21 @@
                     (some? (:error raw))
                     (true? (:hook-blocked raw))))))
 
+(declare call-tool*)
+
 (defn call-tool
   "Validate args against the tool's :input-schema and invoke it. Never throws —
   except a cancellation. Fires brainyard's tool hooks around it (RFC-011):
   :agent.tool-use/rejected for invalid args, the gated :agent.tool-use/pre
   (block, replace or modify-args), then :agent.tool-use/post."
   [tool args ctx]
+  ;; the run's bindings, as a leaf has them (`bt`): which project's words the
+  ;; tool and its gates read (byj-8wu), on whatever thread it was called from
+  (if-let [b (not-empty (:bindings ctx))]
+    (with-bindings b (call-tool* tool args ctx))
+    (call-tool* tool args ctx)))
+
+(defn- call-tool* [tool args ctx]
   (let [args (normalize-args args)
         {checked :args :keys [problems]} (check-args tool args)]
     (if (seq problems)

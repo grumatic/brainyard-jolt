@@ -151,7 +151,12 @@
      (try
        ;; on blk: leaves block (brainyard nodes_task leaf-task)
        (let [before (when watch? @(:st-memory ctx))
-             r (m/? (fx/task-of #(g ctx)))
+             ;; the run's dynamic bindings, a ctx's `:bindings` — which
+             ;; project's words a leaf reads (`brainyard.words`, byj-8wu) —
+             ;; installed around the leaf, which runs on blk
+             r (m/? (fx/task-of (if-let [b (not-empty (:bindings ctx))]
+                                  #(with-bindings b (g ctx))
+                                  #(g ctx))))
              ;; an action may hand back a Task instead of a status (brainyard
              ;; nodes_task `lift`), so leaves migrate to effects one at a time
              r (if (and (= kind :action) (fn? r)) (m/? r) r)

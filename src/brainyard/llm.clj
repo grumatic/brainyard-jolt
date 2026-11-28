@@ -13,6 +13,7 @@
   `chat` takes that config and [{:role \"system\"} {:role \"user\"}] messages and
   returns {:content string :usage {:input-tokens n :output-tokens n}}."
   (:require [clojure.edn :as edn]
+            [brainyard.words :as words]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.effect :as fx]
@@ -686,7 +687,7 @@
 
 ;; --- claude-code: brainyard's clj-llm.core.claude-code, invocation for invocation --
 
-(def structured-output-directive
+(defn structured-output-directive
   "brainyard's `structured-output-directive`, appended to the system prompt when
   --json-schema is in force: the StructuredOutput tool is optional
   (tool_choice=auto), so without this the model may answer in prose. The
@@ -695,10 +696,9 @@
   `native-tool-calls-recovered`): brainyard's \"You have NO tools\" was quoted
   back by haiku as the reason a listed tool was unavailable. The words are
   `prompts/structured-output.md`'s (byj-2e8.4), set off from the prompt by a
-  blank line."
-  (str "\n\n" (str/trim-newline
-                (slurp (or (io/resource "brainyard/prompts/structured-output.md")
-                           (throw (ex-info "resource not found: brainyard/prompts/structured-output.md" {})))))))
+  blank line, as the project's overlay has them (byj-8wu)."
+  []
+  (str "\n\n" (str/trim-newline (words/text "prompts/structured-output.md"))))
 
 (def claude-code-max-turns
   "brainyard's default-max-turns. Must be > 1: the CLI spends the model's first
@@ -915,7 +915,7 @@
                           {:ignored ignored :model (:model lm)
                            :why "claude -p takes no sampling parameters"}))
         system (cond-> (str/join "\n\n" (keep #(when (= "system" (:role %)) (:content %)) messages))
-                 json-schema (str structured-output-directive))
+                 json-schema (str (structured-output-directive)))
         user (str/join "\n\n" (keep #(when (not= "system" (:role %)) (:content %)) messages))
         cmd (cond-> (claude-cli-args lm system json-schema stream?)
               ;; :cli-command swaps the executable (tests stand a script in)

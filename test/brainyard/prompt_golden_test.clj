@@ -84,7 +84,7 @@
   "Run one turn in a fresh project for `case`, the mock answering with
   `replies` in order (a reply is a string, or (fn [messages]) of one). Returns
   `{:dir :requests :result}`: every request's messages, in the order sent."
-  [case replies & [{:keys [config question setup]}]]
+  [case replies & [{:keys [config question setup on-event]}]]
   (let [dir (fresh-project case)
         _ (when setup (setup dir))
         requests (atom [])
@@ -96,6 +96,7 @@
                                         (let [[x] (swap-vals! left #(vec (rest %)))
                                               x (or (first x) done)]
                                           (if (fn? x) (x messages) x)))}
+                      :on-event on-event
                       :config (merge {:working-dir dir :project-dir dir
                                       :session-id "golden"
                                       :max-iterations 5
@@ -128,6 +129,54 @@
                 {:config {:permission-mode :deny-by-default :tool-approval-patterns ["write-file"]}})]
     (is (str/includes? (:content (last (second (:requests t)))) "refused"))
     (hold-request "permission-refused" t 1)))
+
+;; The project's own words (byj-8wu): an overlay in .brainyard/words/ of a
+;; whole prompt (the answer format, think-act's thought), of keys of an EDN
+;; one (a family's line, a refusal's hint, the NO ACTION notice) and of a
+;; tool's description reaches the model where each is read — the prompt's
+;; zones, the predictor's spec, a gate inside a tool call, a leaf, a tool's
+;; result; a key and a file no bundled words have change nothing and are said.
+(defn- overlay! [dir]
+  (let [w (io/file dir ".brainyard" "words")
+        put (fn [path text] (let [f (io/file w path)] (io/make-parents f) (spit f text)))]
+    (put "prompts/answer-format.md" "- Overlaid: answer in one word.\n")
+    (put "prompts/think-act-thought.md" "Overlaid: what you do next, in five words.\n")
+    (put "prompts/tool-families.edn" "{\"config\" \"overlaid: this project's settings\"}")
+    (put "prompts/permission.edn" "{:approval \"Overlaid: ask the person to allow it.\"}")
+    (put "prompts/loop-notices.edn" "{:no-action \"OVERLAID NO ACTION: call a tool or answer.\" :bogus \"x\"}")
+    (put "tools/descriptions/configbox.edn" "{\"config$read\" \"Overlaid: read the settings.\"}")
+    (put "prompts/no-such-prompt.md" "x")))
+
+(deftest a-turn-in-a-project-with-its-own-words
+  (let [events (atom [])
+        t (turn "overlaid-words"
+                [(reply {:tool-calls [{:name "get-tool-info" :args {:tool-id "config$read"}}
+                                      {:name "write-file" :args {:path "out.txt" :content "x"}}]})
+                 (reply {})
+                 done]
+                {:setup overlay!
+                 :on-event (fn [e d] (swap! events conj {:event e :data d}))
+                 :config {:permission-mode :deny-by-default :tool-approval-patterns ["write-file"]}})
+        [first-call _ third-call] (map messages-text (:requests t))]
+    (testing "the system prompt's zones and the predictor's spec"
+      (is (str/includes? first-call "- Overlaid: answer in one word."))
+      (is (not (str/includes? first-call "Never return raw EDN or JSON dumps")) "a .md overlay is the whole file")
+      (is (str/includes? first-call "Overlaid: what you do next, in five words."))
+      (is (str/includes? first-call "overlaid: this project's settings"))
+      (is (str/includes? first-call "the subagents you dispatched") "an EDN overlay changes its keys alone"))
+    (testing "a tool's description and a gate's hint, read inside the call; a leaf's notice"
+      (is (str/includes? third-call "Overlaid: read the settings."))
+      (is (str/includes? third-call "Overlaid: ask the person to allow it."))
+      (is (str/includes? third-call "OVERLAID NO ACTION: call a tool or answer.")))
+    (testing "the turn's record names what it was given, and what changed nothing"
+      (let [by (fn [k] (filter #(= k (:event %)) @events))
+            overlaid (:overlays (:data (first (by :agent.words/overlaid))))]
+        (is (= #{"prompts/answer-format.md" "prompts/think-act-thought.md" "prompts/tool-families.edn"
+                 "prompts/permission.edn" "prompts/loop-notices.edn" "tools/descriptions/configbox.edn"}
+               (set (map :path overlaid))))
+        (is (= #{"prompts/no-such-prompt.md" "prompts/loop-notices.edn"}
+               (set (map (comp :path :data) (by :agent.words/not-read)))))))
+    (hold-request "overlaid-words" t 2)))
 
 (deftest a-subagents-first-call
   ;; the parent's first call, the child's (explore's persona in place of the

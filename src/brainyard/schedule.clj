@@ -21,6 +21,7 @@
   keeps it — asked again every few minutes, so a daylight-saving change is
   noticed within them (byj-gly.382)."
   (:require [brainyard.tool-words :as tool-words]
+            [brainyard.words :as words]
             [brainyard.projects :as projects]
             [clojure.edn :as edn]
             [brainyard.clock :as clock]
@@ -324,8 +325,10 @@
                                        :gt (> n t) :ge (>= n t) :lt (< n t) :le (<= n t) :eq (== n t) false))))
       false)))
 
-(def ^:private watch-templates
-  (delay (edn/read-string (slurp (io/resource "brainyard/prompts/watch.edn")))))
+(defn- watch-templates
+  "`prompts/watch.edn`, as the project's overlay has it (byj-8wu)."
+  []
+  (words/edn-map "prompts/watch.edn"))
 
 (defn- fill [t m] (reduce-kv (fn [t k v] (str/replace t (str "{" (name k) "}") (str v))) t m))
 
@@ -338,7 +341,7 @@
 (defn fired-text
   "The turn a watch that fired wakes its session with (`prompts/watch.edn`)."
   [{:keys [id title probe note once] :as spec} obs]
-  (let [t @watch-templates
+  (let [t (watch-templates)
         seen (let [v (str (:value obs))] (if (> (count v) 1500) (str "…" (subs v (- (count v) 1500))) v))]
     (fill (:fired t) {:id id :title (or title id) :why (why-text (:when spec))
                       :probe (if (= :file (keyword (or (:type probe) :shell))) (str "file " (:path probe)) (str "$ " (:cmd probe)))

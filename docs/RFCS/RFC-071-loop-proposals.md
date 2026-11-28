@@ -25,6 +25,12 @@ distilled (RFC-010). Each changes what one step knows. None changes the
 procedure — which steps run, in what order, when a turn repairs, verifies or
 stops. That is the loop (RFC-002), and this RFC makes it the fourth kind.
 
+The words the model reads are found the same way a loop is: a project's
+`.brainyard/words/` before the bundled `prompts/` and `tools/descriptions/`,
+the person's to put there and no tool's to write (RFC-001, RFC-012,
+`byj-8wu`). Measuring a candidate wording as a candidate loop is measured here
+is not built — `byj-8wu.2`.
+
 ## Scope
 
 **This layer decides** what a candidate loop may contain, what it is

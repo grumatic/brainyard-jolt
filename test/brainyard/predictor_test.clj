@@ -166,7 +166,7 @@
                    (:content (first @seen))))
         field-line #(re-find #"1\. `reasoning` \(string\): [^\n]*" %)]
     (testing "by default, brainyard's"
-      (is (= (str "1. `reasoning` (string): " brainyard.signature/reasoning-field-desc)
+      (is (= (str "1. `reasoning` (string): " (brainyard.signature/reasoning-field-desc))
              (field-line (system (predictor/compile-spec spec) nil)))))
     (testing "a spec's own, as text or a resource, in the field list and the JSON schema"
       (let [p (predictor/compile-spec (assoc spec :reasoning {:desc "What is new, and why."}))

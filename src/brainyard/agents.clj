@@ -36,6 +36,7 @@
   Not ported: the parent trail (`byj-gly.39`), work tiers (`byj-gly.40`),
   background dispatch (`byj-gly.13`)."
   (:require [brainyard.tool-words :as tool-words]
+            [brainyard.words :as words]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint]
@@ -142,7 +143,11 @@
                :let [m (edn/read-string (slurp (io/resource (str "brainyard/agents/" n ".edn"))))]]
            (cond-> (assoc m :name n :source "builtin")
              (:instruction-resource m)
-             (assoc :instruction (slurp (io/resource (:instruction-resource m)))))))))
+             ;; a persona's words, as the project's overlay has them (byj-8wu)
+             (assoc :instruction (let [r (:instruction-resource m)]
+                                   (if (str/starts-with? r "brainyard/")
+                                     (words/text (subs r (count "brainyard/")))
+                                     (slurp (io/resource r))))))))))
 
 (defn- read-dir [{:keys [source]} ^java.io.File d]
   (let [f (io/file d "agent.edn")]
@@ -1118,7 +1123,7 @@
   the same reason (RFC-018)."
   [config run-turn]
   [{:name "meta-agent$create" :kind :command
-    :description (slurp (io/resource "brainyard/prompts/meta-agent-create.md"))
+    :description (words/text "prompts/meta-agent-create.md")
     :input-schema definition-schema
     :output-schema [:or [:map [:agent :string] [:id :string] [:version :int] [:persisted :string] [:note :string]]
              [:map {:desc (tool-words/description "meta-agent$create result error")} [:error :string]]]

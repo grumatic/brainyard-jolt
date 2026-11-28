@@ -23,6 +23,7 @@
   the context zones. User: `name: value` lines in declared order, then a
   reminder of the output field order."
   (:require [clojure.edn :as edn]
+            [brainyard.words :as words]
             [clojure.java.io :as io]
             [clojure.string :as str]
             ;; before malli: malli.transform builds a DateTimeFormatter at
@@ -32,31 +33,26 @@
             [malli.transform :as mt]
             [brainyard.schema :as schema]))
 
-(def ^:private words
-  "brainyard's clj-llm prompt words, `prompts/signature.edn` (byj-2e8.4): read
-  once, since every predictor call builds its messages from them."
-  (delay (edn/read-string (slurp (or (io/resource "brainyard/prompts/signature.edn")
-                                     (throw (ex-info "resource not found: brainyard/prompts/signature.edn" {})))))))
-
 (defn- said
   "Words `k` of `prompts/signature.edn`, each `{name}` filled from `m` in one
   pass: a value filled in — a field's description, a predictor's instructions,
   a schema — is never read for names again, whatever braces it holds."
   ([k] (said k {}))
   ([k m]
-   (str/replace (or (get @words k) (throw (ex-info (str "no signature words " k) {:words k})))
+   (str/replace (or (get (words/edn-map "prompts/signature.edn") k) (throw (ex-info (str "no signature words " k) {:words k})))
                 #"\{([a-z-]+)\}"
                 (fn [[whole n]] (if-let [[_ v] (find m (keyword n))] (str v) whole)))))
 
-(def reasoning-field-desc
+(defn reasoning-field-desc
   "brainyard's CoT reasoning description, `prompts/signature.edn`'s."
+  []
   (said :reasoning-desc))
 
 (defn- reasoning-field-of [desc]
   ;; brainyard's CoT augments the schema with this description too
   [:reasoning {:desc desc} [:string {:description desc}]])
 
-(def reasoning-field (reasoning-field-of reasoning-field-desc))
+(defn- reasoning-field [] (reasoning-field-of (reasoning-field-desc)))
 
 (defn field
   "A field as `[k props form]`: `[k form]` is a field with no properties."
@@ -157,7 +153,7 @@
   [signature]
   (if (false? (:chain-of-thought? signature))
     (vec (:outputs signature))
-    (into [(if-let [d (not-empty (:reasoning-desc signature))] (reasoning-field-of d) reasoning-field)]
+    (into [(if-let [d (not-empty (:reasoning-desc signature))] (reasoning-field-of d) (reasoning-field))]
           (:outputs signature))))
 
 (defn- input-line [k v] (str (name k) ": " (str v)))

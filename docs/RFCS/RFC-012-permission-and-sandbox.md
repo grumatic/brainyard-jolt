@@ -362,6 +362,20 @@ asked — a tripwire, as for a login. byj's hook gives Claude Code and Codex the
 answer. `permission-test/a-projects-loop-is-written-by-no-tool`,
 `tool-hook-test/another-agent-writes-no-project-loop`.
 
+**A project's own words are guarded as its loop is** (RFC-001, `byj-8wu`):
+a file under `<project>/.brainyard/words/` is what the model is told in every
+later session of the project, ahead of the bundled words, and a tool that
+wrote one would change its own instructions with no person putting them
+there. The path gate refuses a write to anything under it, or to the
+directory, in every mode (`permission/words-file`); the command gate refuses
+a line that names it in a segment that may change it
+(`permission/named-words-files`) — one that only reads it, `cat`, `grep`,
+`sed -n`, is not refused, so the agent can read what it is told — and a line
+removing `.brainyard` or `.brainyard/words` while it holds a file. The
+refusal's hint is `prompts/permission.edn`'s `:words`: write the candidate
+elsewhere and say what it changes; the person copies it in.
+`permission-test/a-projects-own-words-are-written-by-no-tool`.
+
 **A project's profile is guarded as its loop is** (RFC-073, `byj-71w.2`):
 `.brainyard/profile.edn` says how far an agent goes on its own, and an
 agent that wrote it could raise that. The path gate refuses a write to it
@@ -771,7 +785,8 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | `--sandbox-allow-write` expands `~`, resolves relatives and dedupes. | `permission-test/sandbox-allow-writes` |
 | A write to a project's loop — `.brainyard/loops/<name>.edn`, its `history.edn`, the directory, and anything under `ext/` (RFC-072) — is refused for every tool in every mode, `flow$patch` included; a shell line naming one is refused as a tripwire; Claude Code's and Codex's through byj's hook alike (RFC-071) | `permission-test/a-projects-loop-is-written-by-no-tool`, `tool-hook-test/another-agent-writes-no-project-loop` |
 | A write to a project's profile, `.brainyard/profile.edn`, is refused for every tool in every mode, and a shell line naming it as a tripwire; Claude Code's and Codex's through byj's hook alike (RFC-073) | `permission-test/a-projects-profile-is-written-by-no-tool`, `tool-hook-test/another-agent-writes-no-project-profile` |
-| A shell line removing or moving `.brainyard`, `.brainyard/loops` or all in one, while it holds a loop or the profile, is refused in every mode | `permission-test/the-directory-holding-a-loop-or-the-profile-is-not-taken-away-whole` |
+| A write to a project's own words, `.brainyard/words/` and anything under it, is refused for every tool in every mode; a shell line that may change them is refused, one that only reads them is not (byj-8wu) | `permission-test/a-projects-own-words-are-written-by-no-tool` |
+| A shell line removing or moving `.brainyard`, `.brainyard/loops`, `.brainyard/words` or all in one, while it holds a loop, the profile or the project's words, is refused in every mode | `permission-test/the-directory-holding-a-loop-or-the-profile-is-not-taken-away-whole`, `permission-test/a-projects-own-words-are-written-by-no-tool` |
 | What a project's profile governs (RFC-073 `:gates`) is held as its axis says: `:never` refused unasked, `:ask` asked of the person in every mode and never the classifier, refused headless and in `:deny-by-default`, `:act` left to the rest of the gate; through byj's hook Claude Code asks and Codex is refused | `permission-test/the-gate-follows-the-projects-profile`, `tool-hook-test/another-agent-is-held-to-the-projects-profile` |
 | A line a project's profile lets the agent run on its own — only `:act` axes' commands and their `:with` companions, no redirection but `2>&1` — is not put to the `:auto` classifier; the rest of the gate holds it | `permission-test/a-line-the-profile-lets-run-is-not-classified` |
 | A call made inside an accepted attachment (`:attached-to` on its ctx, RFC-072) is not put to the `:auto` classifier's every-command catch-all; the rest of the gate holds it | `permission-test/an-attachments-call-is-not-classified` |

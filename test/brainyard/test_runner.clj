@@ -116,6 +116,7 @@
             [brainyard.toolbox-test]
             [brainyard.tool-words-test]
             [brainyard.src-prose-test]
+            [brainyard.words-test]
             [brainyard.schema-test]))
 
 (def namespaces
@@ -220,6 +221,7 @@
     brainyard.toolbox-test
     brainyard.tool-words-test
     brainyard.src-prose-test
+    brainyard.words-test
     brainyard.schema-test])
 
 (defn run

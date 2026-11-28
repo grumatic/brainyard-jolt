@@ -23,6 +23,7 @@
   creates a team, the way a skill's procedure arrives when it is called
   (RFC-017)."
   (:require [brainyard.tool-words :as tool-words]
+            [brainyard.words :as words]
             [brainyard.projects :as projects]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
@@ -410,7 +411,7 @@
 ;; --- the tools -----------------------------------------------------------------------------
 
 (defn- protocol []
-  (some-> (io/resource "brainyard/prompts/team-lead.md") slurp))
+  (words/text "prompts/team-lead.md"))
 
 (defn commands
   "The leader's tools: create a team, start its members, hand them work, see

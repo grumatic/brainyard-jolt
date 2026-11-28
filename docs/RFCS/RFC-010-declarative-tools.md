@@ -63,7 +63,10 @@ under the family's, `"session$* :session"`. What a tool says back to the
 model in words — an error that says what to do next, a note, a refusal — is
 there too, by `"<namespace>/<definition>"`, read with `tool-words/says`; a
 namespace with no tools of its own whose words a tool returns (`changes`,
-`share`, `tools`) has a file of its own (byj-2e8.9).
+`share`, `tools`) has a file of its own (byj-2e8.9). A project changes any
+of them in `.brainyard/words/tools/descriptions/<file>.edn`, key by key, read
+for its turns (`brainyard.words`, RFC-001, byj-8wu); a primitive tool's spec
+is not overlaid (`byj-8wu.1`).
 
 ```clojure
 ;; primitive

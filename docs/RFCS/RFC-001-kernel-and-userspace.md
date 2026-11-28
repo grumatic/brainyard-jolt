@@ -29,7 +29,7 @@ predictor loader (RFC-005).
 | `bt` — tree interpreter | `resources/brainyard/loops/*.edn` |
 | `agent`, `session` — leaf fns | the trees that wire them |
 | `predictor`, `signature` — prompt assembly | `resources/brainyard/predictors/**.edn` |
-| `llm` — providers | `resources/brainyard/prompts/*.md` |
+| `llm` — providers; `words` — which project's words (byj-8wu) | `resources/brainyard/prompts/*`, `resources/brainyard/tools/descriptions/*`; a project's `.brainyard/words/` over them |
 | `config` — the key schema and its layers (RFC-013) | `~/.brainyard/config.edn`, `<working-dir>/.brainyard/config.edn`, `BY_*` |
 | `permission`, `sandbox` — the tool gate and seatbelt (RFC-012) | `resources/brainyard/hooks/tool-*-gate.edn`; `--ask`/`--allow`/`--deny` globs and effect sets |
 | `hooks`, `hookbox` — the hook bus (RFC-011) | `resources/brainyard/hooks/*.edn` built-in hooks; `.brainyard/hooks/<id>.edn` + `.clj` user hooks |
@@ -49,10 +49,29 @@ resources/ (classpath; baked into the binary by :jolt/build :embed)
    brainyard/loops/*.edn ───────── agent/load-tree ─ bt/expand ─ bt/validate ─ bt/tick
    brainyard/predictors/<id>.edn ─ predictor/load-predictor ─ predictor/run
    brainyard/prompts/*.md ──────── the words a predictor or an agent reads
+   brainyard/tools/descriptions/ ─ tool-words/description, tool-words/says
+<project>/.brainyard/words/<the same path> ── words/text, words/edn-map: before the bundled file
 <working-dir>/.brainyard/ then ~/.brainyard/
    predictors/user/<name>.edn ──── user predictors (user/ ids only)
    programs/<id>.edn ───────────── params (first layer with a record wins whole)
 ```
+
+**A project's own words** (byj-8wu). The words in `prompts/` and
+`tools/descriptions/` are read through `brainyard.words`, which finds the
+project's file at the same path under `.brainyard/words/` first, as
+`resolve-tree` finds `.brainyard/loops/<name>.edn` before the bundled loop: a
+text file whole, an EDN map key by key, merged onto the bundled one. So a
+built `byj` says something else to the model in one project with no rebuild,
+which is what moving the words out of `src/` was for (byj-2e8). The project is
+the turn's: `make-ctx` makes its tools and zones under
+`words/*project-dir*`, and its `:bindings` carry the same into every leaf
+(`bt`) and tool call (`tools/call-tool`). A turn's record says what it was
+given — `:agent.words/overlaid`, and `:agent.words/not-read` for a file or key
+no bundled words have, which would otherwise change nothing silently. The
+directory is the person's, as a loop is: no tool writes it (RFC-012). Not
+overlaid: `prompts/schemas.edn`, read once into the process's schema
+registry; and what a gate decides by, `permission/read-only.edn`, which is
+behaviour, not words.
 
 **Resolution order for a tree name**: a classpath resource first, then a file
 path (`agent/resolve-tree`). For a predictor id: the bundled resource, and only
@@ -80,6 +99,8 @@ today.
 | `(agent/resolve-tree name)` | Tree data for a resource name or file path. Throws naming both places when neither exists. |
 | `(agent/load-tree name)` | `resolve-tree` then `bt/expand` with `resolve-tree` as the include loader. `nil` is the bundled ReAct loop. |
 | `(agent/make-ctx opts)` | The tick context: `:config :lm :registry :tools :zones :params :on-event`. Fills `:predictor-roots` and `:params-roots` from `:working-dir` when absent. |
+| `(words/text path [project-dir])`, `(words/edn-map path [project-dir])` | The words at `path` under `resources/brainyard/` (`"prompts/answer-format.md"`), as `project-dir` (default `words/*project-dir*`) has them: its `.brainyard/words/` file whole, or an EDN map's keys merged on. With no project or no overlay, the bundled words, byte for byte. Read again once the overlay changes (a listing at most a second old). |
+| `(words/overlays project-dir)` | What the project overlays, `[{:path :keys?}]`, with `:problem` or `:unknown-keys` for what changes nothing. |
 | `(predictor/default-roots dir sub)` | `[<dir>/.brainyard/<sub> ~/.brainyard/<sub>]`, project scope first. |
 
 ## Invariants
@@ -92,6 +113,7 @@ today.
 | Every namespace `src` reaches by `requiring-resolve` is in the built binary: `brainyard.main` reaches it by `:require`, or `:jolt/build :include` names it. | `release-test/every-lazily-resolved-namespace-is-in-the-binary`. |
 | A built-in predictor is never redefined from disk. | `predictor-test/loading`. |
 | Moving words the model reads from `src/` into resources (byj-2e8) changes no byte it is sent unless the commit says so by re-recording the held prompts (RFC-005). | `prompt-golden-test/a-react-turn` and the six cases beside it. |
+| A project's `.brainyard/words/` file is what the model is sent where the bundled one would be — a prompt's zone, a predictor's spec, a tool's description and what a tool or a gate says, a leaf's notice — and with none the bundled words are sent byte for byte; a turn's events name the overlays it read and those that change nothing. | `prompt-golden-test/a-turn-in-a-project-with-its-own-words`, the seven cases beside it, `words-test` |
 | `src/` holds no sentence of more than a dozen words, docstrings aside, but those in `test/fixtures/src-prose.edn`, each with why: a person reads it (`:cli`, `:doc`). One the model reads goes in `resources/brainyard/prompts`, or a tool's — its arguments', its result's and what it says back — in `resources/brainyard/tools/descriptions` (byj-2e8.9). | `src-prose-test/src-keeps-no-prose-the-model-reads`. |
 | The CLI's help names every subcommand `main` dispatches, and no other. | `cli-help-test/every-dispatched-subcommand-has-help`. |
 | Every flag a usage line or an option in the help names is one `parse-args` accepts. | `cli-help-test/every-flag-the-help-names-is-parsed`. |
@@ -103,3 +125,11 @@ today.
 
 ## Known gaps
 
+- A word read inside a tool's own `via blk` — not on the thread `call-tool`
+  runs the tool on — is the bundled one: dynamic bindings are not conveyed
+  there (RFC-009 rule 5). None is read so today; nothing enforces it.
+- A primitive tool's spec (`resources/brainyard/tools/<name>.edn`: `bash`,
+  `read-file`, …), its description included, is not overlaid, nor are the
+  shared schemas' descriptions (`prompts/schemas.edn`) — `byj-8wu.1`.
+- A candidate wording is tried by a person copying it in; `byj loops eval`
+  measures a loop, not words — `byj-8wu.2`.

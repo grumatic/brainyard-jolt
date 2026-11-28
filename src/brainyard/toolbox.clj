@@ -20,6 +20,7 @@
     - argument checks on literal tool-call maps;
     - effects — a composite's :effects are the union over what it can call."
   (:require [brainyard.tool-words :as tool-words]
+            [brainyard.words :as words]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint]
@@ -284,21 +285,21 @@
   a live run `tool$run` did, and the model looked `tool$create` up (4,400
   characters) before writing a line (byj-gly.242)."
   []
-  (str (slurp (io/resource (if (seq @tl/extensions)
-                             "brainyard/prompts/tool-lisp-language-extended.md"
-                             "brainyard/prompts/tool-lisp-language.md")))
+  (str (words/text (if (seq @tl/extensions)
+                      "prompts/tool-lisp-language-extended.md"
+                      "prompts/tool-lisp-language.md"))
        ;; tier D, while it is in force (byj-gly.261)
        (when (contains? @tl/extensions :reach)
-         (slurp (io/resource "brainyard/prompts/tool-lisp-reach.md")))
+         (words/text "prompts/tool-lisp-reach.md"))
        "Allowed functions: " (str/join " " (tl/allowed-function-names))))
 
 (defn- reference []
-  (let [create (slurp (io/resource "brainyard/prompts/tool-lisp.md"))
+  (let [create (words/text "prompts/tool-lisp.md")
         [head tail] (str/split create #"\n\n(?=The body is validated)" 2)]
     (str head "\n\n" (language) "\n\n" tail)))
 
 (defn- run-reference []
-  (str (slurp (io/resource "brainyard/prompts/tool-run.md")) "\n" (language)))
+  (str (words/text "prompts/tool-run.md") "\n" (language)))
 
 (def ^:private definition-schema
   [:map
@@ -348,7 +349,7 @@
   "What a reply says of a body saved with its closers rebuilt: the words are a
   prompt resource, the lines are the ones that changed, as they now read."
   [{:keys [lines]}]
-  {:note (str/trim (slurp (io/resource "brainyard/prompts/tool-lisp-repaired.md")))
+  {:note (str/trim (words/text "prompts/tool-lisp-repaired.md"))
    :lines (mapv (fn [{:keys [line now]}] (str "line " line ": " (str/trim now))) lines)})
 
 (defn- user-tools [reg]

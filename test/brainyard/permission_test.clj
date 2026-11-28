@@ -13,6 +13,7 @@
             [brainyard.config :as config]
             [brainyard.effect :as fx]
             [brainyard.permission :as permission]
+            [brainyard.words :as words]
             [brainyard.persist :as persist]
             [brainyard.projects :as projects]
             [brainyard.profile]
@@ -72,7 +73,7 @@
     (doseq [mode [:auto-approve :ask-each-time :deny-by-default]]
       (let [c (ctx {:tool-deny-tools ["list-*"] :tool-allow-tools ["list-dir"] :permission-mode mode})]
         (is (= {:error (str "Tool call refused (denied): list-dir. denied by :tool-deny-tools pattern \"list-*\". "
-                            permission/deny-hint)}
+                            (permission/deny-hint))}
                (call c "list-dir" {:path "."}))))))
   (testing "an effect can deny too"
     (let [c (ctx {:tool-deny-effects #{:process} :permission-mode :auto-approve})]
@@ -116,7 +117,7 @@
                :args {:command "echo hi"} :effects #{:process}}]
              @asked))))
   (testing "the modes"
-    (let [refusal (str "Tool call refused (permission): bash. permission mode is :deny-by-default. " permission/approval-hint)]
+    (let [refusal (str "Tool call refused (permission): bash. permission mode is :deny-by-default. " (permission/approval-hint))]
       (is (= "hi\n" (:output (call (ctx {:tool-approval-patterns ["bash"] :permission-mode :auto-approve})
                                    "bash" {:command "echo hi"})))
           ":auto-approve abstains without asking")
@@ -554,6 +555,43 @@
       (is (some? (permission/loop-file dir (.getPath (project-loops/attachment-file dir "lint")))))
       (is (some? (permission/loop-file dir (.getPath (project-loops/attach-file dir)))))
       (is (nil? (permission/loop-file dir (.getPath (io/file loops "extra" "x.edn")))) "ext/, not a name that starts so"))))
+
+;; byj-8wu: a file in .brainyard/words/ is what the model is told in every
+;; later session of the project; a tool that wrote one would change its own
+;; instructions with no person putting them there
+(deftest a-projects-own-words-are-written-by-no-tool
+  (let [dir (.getAbsolutePath (io/file (fresh-dir "words")))
+        notices (io/file dir ".brainyard" "words" "prompts" "loop-notices.edn")
+        _ (io/make-parents notices)
+        _ (spit notices "{:no-action \"mine\"}")
+        c (fn [mode] (ctx {:working-dir dir :project-dir dir :allowed-dirs [dir] :permission-mode mode}
+                          :permission-fn (fn [_] {:allowed true})))
+        refused? #(str/includes? (str (:error %)) "Tool call refused (words)")]
+    (doseq [mode [:auto-approve :auto :ask-each-time :deny-by-default]]
+      (is (refused? (call (c mode) "write-file" {:path (.getPath notices) :content "{}"})) (str "write-file, " mode))
+      (is (refused? (call (c mode) "write-file" {:path ".brainyard/words/prompts/answer-format.md" :content "x"}))
+          (str "a new one, by a relative path, " mode))
+      (is (refused? (call (c mode) "bash" {:command "echo '{}' > .brainyard/words/prompts/loop-notices.edn"}))
+          (str "a shell writing one, " mode))
+      (is (refused? (call (c mode) "bash" {:command "cp /tmp/better.md .brainyard/words/prompts/answer-format.md"}))
+          (str "a shell copying one in, " mode)))
+    (is (= "{:no-action \"mine\"}" (slurp notices)) "and the file is as it was")
+    (testing "reading them, and a candidate elsewhere, are not refused"
+      (is (str/includes? (str (:content (call (c :auto-approve) "read-file" {:path (.getPath notices)}))) "mine"))
+      (is (not (refused? (call (c :auto-approve) "bash" {:command "cat .brainyard/words/prompts/loop-notices.edn"}))))
+      (is (not (refused? (call (c :auto-approve) "bash" {:command "grep -r no-action .brainyard/words"}))))
+      (is (not (refused? (call (c :auto-approve) "write-file" {:path "candidate-notices.edn" :content "{}"})))))
+    (testing "the directory it guards is the one brainyard.words reads"
+      (is (some? (permission/words-file dir (.getPath (io/file (words/root dir) "prompts" "x.md")))))
+      (is (some? (permission/words-file dir (.getPath (words/root dir)))) "the directory itself")
+      (is (nil? (permission/words-file dir (.getPath (io/file dir ".brainyard" "wordsmith.md")))))
+      (is (nil? (permission/words-file nil (.getPath notices))) "no project, no project words"))
+    (is (= [".brainyard/words/prompts/a.md"] (permission/named-words-files "sed -i '' s/a/b/ .brainyard/words/prompts/a.md")))
+    (is (empty? (permission/named-words-files "cat .brainyard/words/prompts/a.md | head")))
+    (testing "the directory holding them is not taken away whole"
+      (doseq [cmd ["rm -rf .brainyard" "rm -rf .brainyard/words" "mv .brainyard/words /tmp/w" "rm -rf .brainyard/*"]]
+        (is (refused? (call (c :auto-approve) "bash" {:command cmd})) cmd))
+      (is (.isFile notices) "and the words are there"))))
 
 ;; byj-71w.2: how far an agent goes on its own is the project's profile, and
 ;; an agent that could write it could raise its own autonomy (RFC-073)

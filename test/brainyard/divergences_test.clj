@@ -43,11 +43,11 @@
   (is (false? (:parallel-tools? agent/default-config))))
 
 (deftest directive-names-no-code-channel
-  (is (not (str/includes? llm/structured-output-directive "code-blocks")))
-  (is (str/includes? llm/structured-output-directive "calling the StructuredOutput tool"))
+  (is (not (str/includes? (llm/structured-output-directive) "code-blocks")))
+  (is (str/includes? (llm/structured-output-directive) "calling the StructuredOutput tool"))
   (testing "divergence native-tool-calls-recovered: the listed tools are said to exist"
-    (is (not (str/includes? llm/structured-output-directive "You have NO tools")))
-    (is (str/includes? llm/structured-output-directive "The tools named in the prompt DO exist"))))
+    (is (not (str/includes? (llm/structured-output-directive) "You have NO tools")))
+    (is (str/includes? (llm/structured-output-directive) "The tools named in the prompt DO exist"))))
 
 ;; --- every test a document names is there (byj-ahf.27) ----------------------------------------
 

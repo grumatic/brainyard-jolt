@@ -15,6 +15,7 @@
   hooks; an interpreted, budgeted body makes it safe here (divergence
   `user-hooks-may-gate`)."
   (:require [brainyard.tool-words :as tool-words]
+            [brainyard.words :as words]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint]
@@ -329,7 +330,7 @@
                           {:event (subs (str ev) 1) :payload-keys (vec (sort keys))
                            :gated? (boolean gates?) :doc doc}))})}
    {:name "hook$create" :kind :command
-    :description (slurp (io/resource "brainyard/prompts/hook-create.md"))
+    :description (words/text "prompts/hook-create.md")
     :input-schema definition-schema
     :output-schema [:or {:desc (tool-words/description "hook$create result")}
               [:map [:id :string] [:event :string] [:persisted :string]]

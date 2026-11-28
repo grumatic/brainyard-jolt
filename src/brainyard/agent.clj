@@ -18,6 +18,7 @@
   the original does."
   (:require [clojure.edn :as edn]
             [brainyard.clock :as clock]
+            [brainyard.words :as words]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.agents :as agents]
@@ -85,22 +86,25 @@
 ;; one of these for its child turn.
 (declare ask-task)
 
-(defn- load-resource [path]
-  (or (some-> (io/resource path) slurp)
-      (throw (ex-info (str "resource not found: " path) {:path path}))))
+(defn- load-resource
+  "The words at `path` (\"brainyard/prompts/…\"), as the project of the turn
+  has them: its `.brainyard/words/` overlay first (byj-8wu)."
+  ([path] (load-resource path words/*project-dir*))
+  ([path project-dir]
+   (words/text (subs path (count "brainyard/")) project-dir)))
 
-(def react-instruction
+(defn react-instruction
   "brainyard's react-agent `react-instruction`, its tool-only overlay: the
   `## Instructions` of a turn whose config names no `:agent-instruction` (a
   subagent's persona replaces it, RFC-018). The words are
   `prompts/react-agent-instruction.md`'s (byj-2e8.2), without brainyard's
   \"You are a tool-only ReAct agent\": who the agent is is said once, in
   think-act's instructions (divergence `meta-harness-identity`). Its last
-  newline is the file's, not the prompt's."
-  (str/trim-newline (load-resource "brainyard/prompts/react-agent-instruction.md")))
-
-(def ^:private loop-notices
-  (delay (edn/read-string (load-resource "brainyard/prompts/loop-notices.edn"))))
+  newline is the file's, not the prompt's. A function, as the project's
+  overlay may say it otherwise (byj-8wu)."
+  ([] (react-instruction words/*project-dir*))
+  ([project-dir]
+   (str/trim-newline (load-resource "brainyard/prompts/react-agent-instruction.md" project-dir))))
 
 (defn- notice
   "What the loop tells the model, `prompts/loop-notices.edn`'s notice `k`
@@ -108,7 +112,7 @@
   ([k] (notice k {}))
   ([k m]
    (reduce-kv (fn [t n v] (str/replace t (str "{" (name n) "}") (str v)))
-              (or (get @loop-notices k)
+              (or (get (words/edn-map "prompts/loop-notices.edn") k)
                   (throw (ex-info (str "no loop notice " k " in prompts/loop-notices.edn") {:notice k})))
               m)))
 
@@ -771,16 +775,18 @@
               (emit! ctx :agent.question/rewritten {:asked asked :question proposed})))))
     :success))
 
-(def native-tool-call-notice
+(defn native-tool-call-notice
   "What the model is told when its natively called tools were run from
   `tool-calls` for it (`prompts/loop-notices.edn`)."
+  []
   (notice :native-tool-call))
 
-(def recovered-thought
+(defn recovered-thought
   "An iteration's thought once its calls are recovered: what the model wrote
   then, believing the CLI's refusal (\"the bash tool is not bound\"), was
   shown to the person before a call that then ran, and stayed in the history
   the model reads (byj-gly.339)."
+  []
   (notice :recovered-thought))
 
 (defn unwrapped-args
@@ -833,9 +839,9 @@
                     bound)]
     (when (and (empty? tool-calls) (seq recovered))
       (swap! st-memory #(-> % (assoc :tool-calls recovered :answer "" :goal-achieved false
-                                     :last-reasoning recovered-thought)
-                            (queue-notice native-tool-call-notice)))
-      (emit! ctx :agent.tools/recovered {:tool-calls recovered :thought recovered-thought
+                                     :last-reasoning (recovered-thought))
+                            (queue-notice (native-tool-call-notice))))
+      (emit! ctx :agent.tools/recovered {:tool-calls recovered :thought (recovered-thought)
                                          :dropped (vec (for [c bound :when (not (some #{c} recovered))] (:tool-name c)))}))))
 
 (defn ^{:reads #{:tool-calls} :writes #{:pending-notices :tool-calls}}
@@ -1325,9 +1331,9 @@
               (when (pos? depth) (str "- Parent: " (or (last (butlast chain)) "root") "\n"))))
        "- Session: " (or (:session-id config) "<unknown>") "\n"
        "\n## Tools\n\n"
-       (load-resource "brainyard/prompts/tool-calls-channel.md")
+       (load-resource "brainyard/prompts/tool-calls-channel.md" (:project-dir config))
        (when (:tool-discovery? config)
-         (load-resource "brainyard/prompts/tool-calls-discovery.md"))
+         (load-resource "brainyard/prompts/tool-calls-discovery.md" (:project-dir config)))
        ;; the listing is 56% of the prompt at full specs; one line each with
        ;; `get-tool-info` for the rest is the progressive disclosure skills
        ;; already use (RFC-003). Verbose whenever discovery is off, since then
@@ -1345,7 +1351,7 @@
               (tools/format-tools tools) "\n"))
        (when (:tool-discovery? config)
          (str "\n### Discovery (other registered tools)\n\n"
-              (load-resource "brainyard/prompts/tool-discovery.md")))
+              (load-resource "brainyard/prompts/tool-discovery.md" (:project-dir config))))
        ;; when a composite can be run at all: a word on it with the command
        ;; unbound would send the model to call what is not there, and the
        ;; heuristics did not say when it pays (byj-gly.242)
@@ -1353,17 +1359,18 @@
          (str "\n### Composing Tools\n\n"
               (load-resource (if (seq (:tool-lisp-extensions config))
                                "brainyard/prompts/tool-composition-extended.md"
-                               "brainyard/prompts/tool-composition.md")) "\n"
+                               "brainyard/prompts/tool-composition.md")
+                             (:project-dir config)) "\n"
               ;; tier D, where a body is about to be written: said only in
               ;; tool$create's spec, haiku never used it (byj-gly.278)
               (when (some #{:reach "reach"} (:tool-lisp-extensions config))
-                (str (load-resource "brainyard/prompts/tool-composition-reach.md") "\n"))
+                (str (load-resource "brainyard/prompts/tool-composition-reach.md" (:project-dir config)) "\n"))
               ;; the tools this project has saved, named where a body is about
               ;; to be written: haiku wrote the body of an accepted tool again
               ;; half the time with the tool listed above (byj-gly.251)
               (when-let [saved (and (:composition-saved-tools? config)
                                     (seq (filter #(= :composite (:kind %)) tools)))]
-                (str "\n" (load-resource "brainyard/prompts/tool-composition-saved.md") "\n"
+                (str "\n" (load-resource "brainyard/prompts/tool-composition-saved.md" (:project-dir config)) "\n"
                      (str/join "\n" (for [t saved]
                                        (str "- `" (:name t) "`" (some->> (tools/args-line t) (str " "))
                                             (when-not (str/blank? (str (:description t)))
@@ -1371,7 +1378,7 @@
                      "\n"))))
        (when (seq skills)
          (str "\n### Skills\n\n"
-              (load-resource "brainyard/prompts/skill-substrate.md") "\n\n"
+              (load-resource "brainyard/prompts/skill-substrate.md" (:project-dir config)) "\n\n"
               ;; one line each: a name and what it is for is what the model
               ;; needs to know something exists and when to reach for it — the
               ;; title, or the description's first sentence where the title
@@ -1385,7 +1392,7 @@
               "\n"))
        (when (seq agent-roster)
          (str "\n### Agents (delegate a whole task; you get back only its answer)\n\n"
-              (load-resource "brainyard/prompts/agent-substrate.md") "\n\n"
+              (load-resource "brainyard/prompts/agent-substrate.md" (:project-dir config)) "\n\n"
               ;; one line each, as skills are: the roster is a menu, and an
               ;; agent's instruction is for the agent, not for its caller
               (str/join "\n" (for [a (take (:max-listed-agents config 20) agent-roster)]
@@ -1393,12 +1400,12 @@
               "\n"))
        ;; a subagent's persona replaces the ReAct instruction; the caller's
        ;; loop keeps its own (RFC-018)
-       "\n## Instructions\n" (or (not-empty (str (:agent-instruction config))) react-instruction) "\n"
+       "\n## Instructions\n" (or (not-empty (str (:agent-instruction config))) (react-instruction (:project-dir config))) "\n"
        ;; the project's CLAUDE.md and AGENTS.md, where brainyard puts its
        ;; BRAINYARD.md: after the instruction, session-stable; then the
        ;; person's own (RFC-040)
        (some->> (instructions/section config) (str "\n"))
-       "\n## Answer Format\n" (load-resource "brainyard/prompts/answer-format.md")))
+       "\n## Answer Format\n" (load-resource "brainyard/prompts/answer-format.md" (:project-dir config))))
 
 (def classifier-arg-chars
   "How much of each argument the auto-mode classifier is shown: a file's whole
@@ -1452,10 +1459,25 @@
         {:verdict (keyword (str/lower-case (str (:verdict outputs))))
          :reason (str (:reason outputs))}))))
 
+(declare make-ctx*)
+
 (defn make-ctx
   "The tick context shared by every loop over one agent: LM, tools, stable
   prompt zones, predictor params, config and the leaf registry. `:st-memory`
-  is set by the caller."
+  is set by the caller.
+
+  Its project's words are read throughout (`brainyard.words`, byj-8wu): its
+  tools and zones are made under `words/*project-dir*`, and the ctx's
+  `:bindings` hand the same to every leaf and tool call."
+  [opts]
+  (let [config (merge default-config (:config opts))
+        working-dir (or (config/canonical-dir (:working-dir config)) (:working-dir config))
+        project-dir (config/resolve-project-dir working-dir (:project-dir config))]
+    (binding [words/*project-dir* project-dir]
+      (let [ctx (make-ctx* opts)]
+        (update ctx :bindings assoc #'words/*project-dir* (:project-dir (:config ctx)))))))
+
+(defn- make-ctx*
   [{:keys [lm config tools registry zones params on-event permission-fn permission-mode-box allowed-dirs-box subagent-counter subagent-registry subagent-scope task-registry wakeups mcp-clients mcp-box env-fn start-session] extra-hooks :hooks}]
   (let [config (merge default-config config)
         ;; the Tool Lisp this run speaks (byj-gly.258): run-wide, as config is
@@ -1705,7 +1727,7 @@
      ;; another provider all need a key the CLI may only have found in a file
      ;; (`byj-gly.91`).
      :env-fn (or env-fn #(System/getenv %))
-     :zones (merge {:agent-core (load-resource "brainyard/prompts/agent-core.md")
+     :zones (merge {:agent-core (load-resource "brainyard/prompts/agent-core.md" (:project-dir config))
                     :session-context (session-context lm config listed skill-list agent-roster)}
                    zones)
      :params params
@@ -1755,6 +1777,17 @@
         ctx (assoc (make-ctx opts) :st-memory st-memory)
         tree (or tree (load-tree nil (:project-dir (:config ctx))))
         ctx (with-loop-hash ctx tree)]
+    ;; the words the turn is given, where a project changed them (byj-8wu):
+    ;; in its record, so its raw trace says what the model was told; and
+    ;; what changes nothing — a path or key with no bundled counterpart — as
+    ;; a problem, since otherwise it is silently not there
+    (when-let [ov (seq (words/overlays (:project-dir (:config ctx))))]
+      (when-let [read (seq (remove :problem ov))]
+        (emit! ctx :agent.words/overlaid {:overlays (vec read)}))
+      (doseq [{:keys [path problem]} (filter :problem ov)]
+        (emit! ctx :agent.words/not-read {:path path :problem problem}))
+      (doseq [{:keys [path unknown-keys]} (filter :unknown-keys ov)]
+        (emit! ctx :agent.words/not-read {:path path :problem (str "no bundled key " (str/join ", " unknown-keys))})))
     (when-let [problem (bt/validate tree (:registry ctx))]
       (throw (ex-info (str "invalid loop tree: " problem) {})))
     (m/sp

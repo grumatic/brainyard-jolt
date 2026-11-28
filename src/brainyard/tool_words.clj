@@ -14,36 +14,51 @@
 
   A description with a part only known at run time — an agent's own line,
   an MCP server's name, a configured limit — has a `{name}` for it, filled in
-  one pass, so a filled-in value is never read for names again."
+  one pass, so a filled-in value is never read for names again. A project
+  overlays any of them in `.brainyard/words/tools/descriptions/<file>.edn`,
+  key by key (`brainyard.words`, byj-8wu)."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
-            [clojure.string :as str]))
+            [clojure.string :as str]
+            [brainyard.words :as words]))
 
-(def ^:private dir "brainyard/tools/descriptions/")
+(def ^:private dir "tools/descriptions/")
 
-(defn- read-resource [path]
-  (edn/read-string (slurp (or (io/resource path)
-                              (throw (ex-info (str "resource not found: " path) {:path path}))))))
+(def ^:private index
+  ;; the files: a built binary cannot list a resource directory. Not
+  ;; overlaid — a project changes words, it adds no file of them
+  (delay (edn/read-string (slurp (io/resource (str "brainyard/" dir "index.edn"))))))
 
-(def ^:private table
-  (delay (reduce (fn [m file]
-                   (let [words (read-resource (str dir file ".edn"))]
-                     (when-let [twice (seq (filter #(contains? m %) (keys words)))]
-                       (throw (ex-info (str "tool descriptions given twice: " (str/join ", " twice)) {:file file})))
-                     (merge m words)))
-                 {}
-                 (read-resource (str dir "index.edn")))))
+(defn- build [project-dir]
+  (reduce (fn [m file]
+            (let [words (words/edn-map (str dir file ".edn") project-dir)]
+              (when-let [twice (seq (filter #(contains? m %) (keys words)))]
+                (throw (ex-info (str "tool descriptions given twice: " (str/join ", " twice)) {:file file})))
+              (merge m words)))
+          {}
+          @index))
+
+(def ^:private tables (atom {}))
+
+(defn- table
+  "Every description by tool id, as `*project-dir*`'s overlay has them
+  (byj-8wu): built once a generation of it."
+  []
+  (let [project-dir words/*project-dir*
+        k [(some-> (words/root project-dir) .getPath) (words/generation project-dir)]]
+    (or (get @tables k)
+        (let [t (build project-dir)] (swap! tables assoc k t) t))))
 
 (defn descriptions
   "Every description by tool id."
   []
-  @table)
+  (table))
 
 (defn description
   "The description of tool `id`, each `{name}` filled from `m`."
   ([id] (description id {}))
   ([id m]
-   (str/replace (or (get @table id)
+   (str/replace (or (get (table) id)
                     (throw (ex-info (str "no description for tool " id " in " dir) {:tool id})))
                 #"\{([a-z-]+)\}"
                 (fn [[whole n]] (if-let [[_ v] (find m (keyword n))] (str v) whole)))))
