@@ -598,6 +598,21 @@ the seatbelt. $13 for what follows up to the rerun.
   system prompt again, because it ends with what changes every turn and every
   minute (`## user-context`, `- Now:`). That, not the prompt's size, is what
   `byj-2ez` follows.
+- **The rerun**, every child `target/byj` at `b56e2ad` (`BY_SANDBOX_SELF`),
+  `--repeats 2`, kept: `:cheaper` — cost $0.162 → $0.149 a run (−8 %),
+  tokens −16 %, iterations 3.95 → 3.55, every check passed in both; native
+  attempts 0.40 → 0.31 a call (`:llm.cli/result`'s, `byj-xqe`), and replies
+  written as text first 29 → 46, the sentence against them doing the
+  opposite. Cost moved less than the A/A spread of the same order, so the
+  wording is not proposed: it is the person's to copy in, and the record does
+  not make the case. $6.23.
+- **The churn, fixed and measured** (`byj-2ez`): with `history-context` and
+  `user-context` on stdin (`llm/claude-cli-turn-zones`, divergence
+  `claude-cli-turn-zones-on-stdin`, RFC-015), two four-turn sessions an arm
+  of the same four lookups on sonnet, the binary before and after: the whole
+  prompt written again in 10 of 18 think-act calls before — every turn's
+  first — and in 2 of 18 after, each session's first; a session's cost $0.48
+  → $0.21 (−55 %), the answers as right. $1.48. Of $20.9 spent in all.
 
 ### Promotion to the bundled loops (`byj-ng7.7`)
 

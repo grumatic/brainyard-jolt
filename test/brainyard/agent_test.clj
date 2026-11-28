@@ -433,6 +433,24 @@
                                 {"type" "user" "message" {"content" [{"type" "tool_result" "tool_use_id" "t1" "is_error" true
                                                                       "content" "Output does not match required schema"}]}}])))))))
 
+(deftest a-claude-calls-system-prompt-holds-no-zone-that-changes-by-turn
+  ;; byj-2ez: the CLI caches --system-prompt whole, so the zones that change
+  ;; each turn and minute head stdin, and the system prompt is the session's
+  (let [msgs [{:role "system" :content "joined"
+               :parts [["preamble" "P"] ["agent-core" "## agent-core\nA"] ["session-context" "## session-context\nS"]
+                       ["history-context" "## history-context\nH"] ["user-context" "## user-context\n- Now: t"]]}
+              {:role "user" :content "question: q"}]
+        [system user] (llm/claude-cli-prompt msgs)]
+    (is (= "P\n\n## agent-core\nA\n\n## session-context\nS" system))
+    (is (= "## history-context\nH\n\n## user-context\n- Now: t\n\nquestion: q" user))
+    (is (= ["plain" "question: q"] (llm/claude-cli-prompt [{:role "system" :content "plain"} {:role "user" :content "question: q"}]))
+        "a system message without parts is sent as it was")
+    (testing "two turns of one session send one system prompt"
+      (let [turn (fn [h now] (first (llm/claude-cli-prompt [(assoc-in msgs [0 :parts 3 1] h) (second msgs)])))
+            turn2 (fn [now] (first (llm/claude-cli-prompt [(assoc-in msgs [0 :parts 4 1] (str "## user-context\n- Now: " now)) (second msgs)])))]
+        (is (= (turn "## history-context\nH1" "a") (turn "## history-context\nH2" "b")))
+        (is (= (turn2 "10:01") (turn2 "10:02")))))))
+
 (deftest a-claude-calls-own-requests-are-recorded
   ;; byj-xqe: the shape of a recorded sonnet call (RFC-071, 2026-11-28): two
   ;; native attempts refused, the JSON written as text, then StructuredOutput

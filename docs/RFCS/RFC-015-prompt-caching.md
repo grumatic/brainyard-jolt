@@ -89,7 +89,17 @@ it opt-in.
   is not `5m`), gated to `:openai` because a strict OpenAI-compatible server may
   reject an unknown parameter.
 - **claude-code** takes a flat system prompt on the command line; the CLI caches
-  on its own. Nothing is sent, but its reported cache tokens are now read back.
+  on its own, the system prompt whole, and its reported cache tokens are read
+  back. Whole is what made it costly: a zone that changes anywhere in it is
+  the whole prompt written again, and the last two zones change every turn
+  (`history-context`) and every minute (`user-context`'s clock). In the
+  person's sessions (2026-11-28, 1,571 think-act calls on sonnet), cache writes
+  were about 83 % of the input cost; 93 % of a new turn's first calls within
+  five minutes of the last call, and 40 % of the calls inside a turn, wrote the
+  ~21 k-token prompt again. So those two zones head the user's text on stdin
+  instead (`llm/claude-cli-turn-zones`, `claude-cli-prompt`, byj-2ez), and the
+  system prompt is the same for every call of a session — divergence
+  `claude-cli-turn-zones-on-stdin`.
 - Everything else ignores `:parts` and sends what it always sent — the
   OpenAI-format body without them: it had sent them beside `content`, the
   prompt twice (byj-tky).

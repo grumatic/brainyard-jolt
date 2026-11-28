@@ -279,6 +279,18 @@ and `ANTHROPIC_BASE_URL` alone as the call's environment, what the
 environment already says winning; nothing else of the settings
 (`byj-1wv.115.20`).
 
+<!-- divergence: claude-cli-turn-zones-on-stdin -->
+**Behind `claude -p`, the zones that change each turn are on stdin.**
+brainyard sends every system zone in `--system-prompt`, history and the
+turn's own context (its clock) last. The CLI caches that prompt whole, so
+each change rewrote all of it: in the person's sessions, 93 % of a new turn's
+first calls within five minutes and 40 % of the calls inside a turn wrote
+~21 k tokens again, about 83 % of what input cost. Here `history-context`
+and `user-context` head the user's text on stdin, and the system prompt is
+the same for every call of a session (RFC-015). The model reads the same
+words, in the user message rather than the system one; other providers keep
+brainyard's layout, with cache breakpoints at the zones' bounds.
+
 <!-- divergence: native-tool-calls-recovered -->
 **Tools a model calls natively are recovered.** Behind `claude -p`, haiku
 sometimes calls a prompt-listed tool as a native `tool_use`, gets "No such tool

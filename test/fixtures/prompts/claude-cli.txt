@@ -386,12 +386,6 @@ Answer in one sentence.
   don't re-fetch.
 
 
-## user-context
-## Turn
-
-- Now: <now>
-- Turn: 1
-
 === STRUCTURED OUTPUT — MANDATORY ===
 You are a headless structured-output endpoint, NOT an interactive assistant. Return your ENTIRE response by calling the StructuredOutput tool with a single JSON object matching the schema. Never reply in prose, markdown, or natural language, and never narrate a plan.
 You can call NO tool directly except StructuredOutput, and you have NO filesystem access: never write files, never run shell or heredocs (e.g. `cat > file <<'EOF'`), and never perform the task yourself. The tools named in the prompt DO exist: they run when you list them in `tool-calls`.
@@ -401,6 +395,12 @@ If you still need information, populate `tool-calls`. Populate `answer` ONLY whe
 === argv 18 ===
 {"type":"object","properties":{"reasoning":{"type":"string","description":"What is going on, for the person watching you work: what the last result told you that is new, and what you do next and why, naming the file, tool or thing it concerns when that helps. One or two short sentences, plain prose. Do not restate the question, the empty history or earlier iterations. When you answer, this is not shown, since the answer speaks for itself: write only what the answer leaves out, such as what you could not verify or what you assumed, or else the single word \"answering\"."},"tool-calls":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"args":{"type":"object","additionalProperties":{}}},"required":["name","args"],"additionalProperties":false}},"answer":{"type":"string"},"goal-achieved":{"type":"boolean"},"next-user-prompt":{"type":"string"}},"required":["reasoning","tool-calls","answer","goal-achieved","next-user-prompt"],"additionalProperties":false}
 === stdin ===
+## user-context
+## Turn
+
+- Now: <now>
+- Turn: 1
+
 question: What does notes.txt say?
 iterations: []
 

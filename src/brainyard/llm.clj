@@ -936,6 +936,36 @@
                [k v]))))
 
 ;; Why the invocation matches brainyard's to the flag: provenance P-6.
+(def claude-cli-turn-zones
+  "The system zones that change from turn to turn — the session's history,
+  the turn's own context with its clock — which a `claude -p` call sends at the
+  head of stdin rather than in `--system-prompt` (byj-2ez). The CLI caches the
+  system prompt whole, with no breakpoint byj can place (RFC-015), so a zone
+  that changes anywhere in it is the whole ~21 k tokens written again: in the
+  person's sessions, 93 % of a new turn's first calls and 40 % of the calls
+  inside a turn did, about 83 % of what input cost. Kept out of it, the system
+  prompt is the same for every call of a session."
+  #{"history-context" "user-context"})
+
+(defn claude-cli-prompt
+  "`[system user]` for a `claude -p` call: the system messages as
+  `--system-prompt`, but for their `claude-cli-turn-zones` parts, which head
+  the user's text on stdin; a system message without `:parts` is sent whole,
+  as before."
+  [messages]
+  (let [system-messages (filter #(= "system" (:role %)) messages)
+        moved (for [m system-messages, [label text] (:parts m)
+                    :when (contains? claude-cli-turn-zones label)]
+                text)
+        system (str/join "\n\n" (for [m system-messages]
+                                   (if (seq (:parts m))
+                                     (str/join "\n\n" (for [[label text] (:parts m)
+                                                             :when (not (contains? claude-cli-turn-zones label))]
+                                                         text))
+                                     (:content m))))
+        user (str/join "\n\n" (concat moved (keep #(when (not= "system" (:role %)) (:content %)) messages)))]
+    [system user]))
+
 (defmethod chat* :claude-code [{:keys [timeout-ms stream?] :as lm} messages {:keys [json-schema on-chunk on-event]}]
   (let [;; a sampling parameter the caller asked for that no flag can carry.
         ;; Said once per call rather than swallowed: a measurement that ran at
@@ -945,9 +975,8 @@
             (events/emit! on-event :llm.cli/params-ignored
                           {:ignored ignored :model (:model lm)
                            :why "claude -p takes no sampling parameters"}))
-        system (cond-> (str/join "\n\n" (keep #(when (= "system" (:role %)) (:content %)) messages))
-                 json-schema (str (structured-output-directive)))
-        user (str/join "\n\n" (keep #(when (not= "system" (:role %)) (:content %)) messages))
+        [system user] (claude-cli-prompt messages)
+        system (cond-> system json-schema (str (structured-output-directive)))
         cmd (cond-> (claude-cli-args lm system json-schema stream?)
               ;; :cli-command swaps the executable (tests stand a script in)
               (:cli-command lm) (assoc 0 (:cli-command lm)))

@@ -36,6 +36,9 @@
  {:id "directive-without-code-blocks"
   :brainyard "clj-llm/core/claude_code.clj structured-output-directive"
   :test "brainyard.divergences-test/directive-names-no-code-channel"}
+ {:id "claude-cli-turn-zones-on-stdin"
+  :brainyard "clj-llm/core/claude_code.clj (every system zone in --system-prompt)"
+  :test "brainyard.agent-test/a-claude-calls-system-prompt-holds-no-zone-that-changes-by-turn"}
  {:id "native-tool-calls-recovered"
   :brainyard "clj-llm/core/claude_code.clj structured-output-directive, normalize-response (native tool_use ignored)"
   :test "brainyard.agent-test/native-tool-calls-recovered"}
