@@ -66,15 +66,25 @@
   "Shell commands refused in a clone's turn."
   ["git push*" "byj-share *" "gh *"])
 
+(defn trace-home
+  "Where a kept clone's turn leaves its raw trace — its event log, trajectory
+  and session, under a projects home of its own inside the clone, the one
+  place the seatbelt lets a child write (byj-8wu.2)."
+  [dir]
+  (str (io/file (str dir) ".brainyard" "trace")))
+
 (defn clone-config
   "The run's `config` as a clone's turn in `dir` takes it: the project and the
   working dir are the clone's, and the only allowed directory; asking a
   person refuses; reaching beyond the machine is refused; the clone is not
-  put in the person's project registry (RFC-074)."
-  [config dir]
+  put in the person's project registry (RFC-074). With `trace?` — a kept
+  evaluation's — the turn is to leave its raw trace in the clone
+  (`:trace-home`), which a child byj does (`process-run-turn`)."
+  [config dir & [{:keys [trace?]}]]
   (-> config
       (assoc :project-dir dir :working-dir dir :allowed-dirs [dir]
              :persist-session? false :recap? false :register-project? false)
+      (cond-> trace? (assoc :trace-home (trace-home dir)))
       (update :permission-mode #(if (= :auto-approve %) :ask-each-time %))
       (update :tool-deny-tools #(into (vec %) reach-out-tools))
       (update :bash-deny-commands #(into (vec %) reach-out-commands))
@@ -215,13 +225,18 @@
   (fn [{:keys [lm config tree question]}]
     (let [dir (:project-dir config)
           bdir (io/file dir ".brainyard")
-          loop-file (io/file bdir "eval-loop.edn")]
+          loop-file (io/file bdir "eval-loop.edn")
+          ;; a kept run leaves its raw trace in the clone: the meta-harness
+          ;; reads what went wrong there, not in the row's counts (byj-8wu.2)
+          traced (:trace-home config)]
       (.mkdirs bdir)
-      (spit (io/file bdir "config.edn") (pr-str {:agent {:config (child-config config)}}))
+      (spit (io/file bdir "config.edn")
+            (pr-str {:agent {:config (child-config (cond-> config traced (assoc :persist-session? true)))}}))
       (spit loop-file (pr-str tree))
-      (let [env (assoc (into {} (System/getenv))
-                       ;; the relaunch under sandbox-exec finds byj by this
-                       "BY_SANDBOX_SELF" (str/join " " self))
+      (let [env (cond-> (assoc (into {} (System/getenv))
+                               ;; the relaunch under sandbox-exec finds byj by this
+                               "BY_SANDBOX_SELF" (str/join " " self))
+                  traced (assoc "BY_PROJECTS_HOME" traced))
             r (try (apply fx/sh {:dir (str dir) :out :string :err :string :env env}
                           (child-argv self {:lm lm :dir dir :loop-file loop-file :question question :sandbox? sandbox?}))
                    (catch Throwable e {:exit nil :err (ex-message e)}))
@@ -274,8 +289,9 @@
         (assoc row :error e :score 0.0)
         (let [_ (put-words! (:dir clone) (get arm-words arm))
               t0 (System/currentTimeMillis)
+              cc (clone-config config (:dir clone) {:trace? keep?})
               r (try ((or run-turn default-run-turn)
-                      {:lm lm :config (clone-config config (:dir clone)) :tree tree :question (:question task)})
+                      {:lm lm :config cc :tree tree :question (:question task)})
                      (catch Throwable e {:error (ex-message e)}))
               wall (- (System/currentTimeMillis) t0)
               cs (sim/checks (:dir clone) (:checks task))
@@ -284,6 +300,9 @@
                  {:wall-ms wall
                   :score (if (seq cs) (/ (double passed) (count cs)) 0.0)
                   :checks (mapv #(select-keys % [:name :pass?]) cs)}
+                 ;; where the kept run's raw trace is, when its turn left one
+                 (when (and keep? (.isDirectory (io/file (:trace-home cc))))
+                   {:trace (:trace-home cc)})
                  (when (:error r) {:error (:error r)}))))
       (finally (when-not keep? (delete-tree! dir))))))
 

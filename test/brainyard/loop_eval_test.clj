@@ -291,6 +291,8 @@
                  (if silent?
                    "echo 'no json here' >&2; exit 3\n"
                    (str "printf 'done\\n' > \"$d/done.txt\"\n"
+                        ;; a turn's raw trace, where byj would write it
+                        "if [ -n \"$BY_PROJECTS_HOME\" ]; then mkdir -p \"$BY_PROJECTS_HOME/.brainyard/projects/c/logs\"; echo trace > \"$BY_PROJECTS_HOME/.brainyard/projects/c/logs/events.log\"; fi\n"
                         "echo 'a banner line'\n"
                         "echo '{\"answer\":\"done\",\"iterations\":2,\"terminated-by\":\"answer-channel\","
                         "\"usage\":{\"cost\":0.25,\"input-tokens\":3,\"output-tokens\":4},\"trajectory\":[]}'\n"))))
@@ -321,7 +323,11 @@
           cfg (edn/read-string (slurp (io/file clone ".brainyard" "config.edn")))]
       (is (= [(.getCanonicalPath clone)] (get-in cfg [:agent :config :allowed-dirs]))
           "the child's project config is the clone's containment")
-      (is (.isFile (io/file clone ".brainyard" "eval-loop.edn"))))
+      (is (.isFile (io/file clone ".brainyard" "eval-loop.edn")))
+      (testing "kept, a run leaves its raw trace in its clone, and the row says where (byj-8wu.2)"
+        (is (true? (get-in cfg [:agent :config :persist-session?])))
+        (is (every? :trace (:runs report)))
+        (is (every? #(.isFile (io/file (:trace %) ".brainyard" "projects" "c" "logs" "events.log")) (:runs report)))))
     (is (some #(str/includes? % "a byj of its own in its clone, NOT sandboxed") (le/summary-lines {:file "f" :report report}))))
   (testing "a child that prints no answer is the run's error, and scores what its checks say"
     (let [{:keys [config]} (fixture "child-silent" 1)
@@ -329,7 +335,8 @@
           {:keys [report]} (le/evaluate! config {:lm mock :candidate does-nothing
                                                  :run-turn (le/process-run-turn [(stand-in work true)] false)})]
       (is (every? #(str/includes? (str (:error %)) "the child byj printed no answer (exit 3): no json here") (:runs report)))
-      (is (every? #(= 0.0 (:score %)) (:runs report)))))
+      (is (every? #(= 0.0 (:score %)) (:runs report)))
+      (is (not-any? :trace (:runs report)) "not kept, no trace: a clone's turn leaves nothing behind")))
   (is (= :in-process (get-in (le/containment nil) [:sandbox :how])) "no byj to run: in process, and the report says so"))
 
 (deftest a-runs-failed-calls-are-named-and-only-a-failed-one-is-a-refusal

@@ -533,10 +533,63 @@ before any run, and so is a candidate loop and a wording at once — one change
 at a time is what a comparison can attribute. Judgement is the loop's: the
 same checks, margin and guards.
 
+A kept evaluation's runs leave their raw trace: `--keep` gives each child
+byj a projects home inside its clone (`trace-home`, the one place the
+seatbelt lets it write) and `:persist-session? true`, so its event log —
+every `claude -p` call's argv, stdin and reply — trajectory and session are
+there, and the row names it (`:trace`). Without it an evaluation's runs leave
+counts and nothing to read the cause in, which the meta-harness needs (the
+first wording evaluation, below, found that). In process, a run leaves none:
+its home would be the person's.
+
 A wording that wins is not staged: `.brainyard/words/` is no tool's to write
 (RFC-012), and no proposal writes it either. `byj loops propose --words`
 says so; the person copies DIR in, and the next turn's
 `:agent.words/overlaid` says it is in force.
+
+### The first wording evaluation (2026-11-28, `byj-8wu.2`)
+
+Run once on this repository, `target/byj` built from `1cc9ddd` (and, for
+the kept run, the trace mechanism above), Claude Code's sonnet — what the
+person runs byj with — under the seatbelt. $13 in all.
+
+- **The set**, `meta10`: ten cases a person wrote
+  (`.brainyard/loops/tasks/meta10.cases.edn`), this repository's own kind
+  of work — find a thing in the code or the resources and write it to a
+  file, or make a small change — each with a machine check, checked first
+  to fail untouched and pass done right.
+- **A/A first**, the bundled words against a copy of them: 20 runs, every
+  check passed in both arms, cost $0.138 against $0.156 a run and iterations
+  3.3 against 3.5 — the noise a verdict on this set must clear. $2.94.
+- **The traces.** Two runs read whole showed where a turn's tokens go. The
+  first call writes the ~21 k-token system prompt to the cache: about $0.09
+  of a ~$0.13 turn. And a `claude -p` call often made several model requests:
+  sonnet called the prompt's tools (`grep`, `bash`) as native tools, got
+  "No such tool available", and tried again — three times before
+  StructuredOutput in one call — or wrote its JSON as text before calling
+  StructuredOutput. byj sees none of it: `:agent.tools/recovered` fires only
+  when the reply lacks the structured output, and the CLI's own turns are not
+  in the record. Over six recorded calls, 7 of 13 requests were such.
+- **The candidate**: `prompts/structured-output.md` saying StructuredOutput
+  is the one tool, called at once, the listed tools are named in
+  `tool-calls` and fail called directly, and no JSON as text first.
+  Replaying the six recorded calls twice each, native attempts fell from 10
+  to 4, then from 8 to 3 on a second wording, and requests per call from
+  3.2 to 2.4.
+- **The evaluation**, `--aim cost`: with `--repeats 2`, `:not-better`
+  (cost +14 %, iterations 3.2 → 3.65), one task's two candidate runs taking 7
+  and 5 iterations; kept, `--repeats 1`, `:cheaper` (tokens 182 k → 152 k,
+  iterations 3.9 → 3.2), the same task's base run taking 6. Pooled, three runs
+  an arm a task: cost $0.141 → $0.154, iterations 3.43 → 3.50. Every check
+  passed in every run.
+- **What it found.** The wording does what it says — fewer native attempts,
+  in the replays and in the kept traces (about 1.3 requests a call to 1.06)
+  — and it does not pay: a wasted request is a cache read, cheap beside the
+  first call's write, and which path a model takes through a task moves a
+  turn's cost far more. Not adopted. What would move the cost is the size of
+  the prompt the first call writes — this repository's AGENTS.md and byj's
+  listings of agents, tools and skills — and a turn's record should say how
+  many requests each call made. Both are beads (`byj-2ez`, `byj-xqe`).
 
 ### Promotion to the bundled loops (`byj-ng7.7`)
 
@@ -670,7 +723,7 @@ Built: `(loop-watch/watch! config {:loop})` → `{:loop :change :before :after
 
 `(loop-eval/evaluate! config {:lm :candidate :words :loop :tasks :repeats
 :max-cost :aim :guards :run-turn :containment :work :check-opts :keep?})` → `{:file
-:report}` | `{:error}`; `run-one!`, `put-words!`, `words-of`, `make-clone!`, `clone-config`,
+:report}` | `{:error}`; `run-one!`, `put-words!`, `words-of`, `trace-home`, `make-clone!`, `clone-config`,
 `run-metrics`, `failed-calls`, `noted-calls`, `failed-call-lines`, `process-run-turn`, `containment`, `child-config`,
 `child-argv`, `arm-summary`, `verdict`, `guard-regressions`, `wins?`,
 `default-guards`, `loop-of`, `summary-lines`; files
@@ -703,6 +756,7 @@ wording.
 | No tool writes a project's loop, its history or the directory, in any mode — `flow$patch` and another agent through byj's hook included; a shell line naming one is refused as a tripwire (RFC-012) | `permission-test/a-projects-loop-is-written-by-no-tool`, `tool-hook-test/another-agent-writes-no-project-loop` |
 | An accepted loop is in force from the next session, and every accept and revert is a history line | `loop-proposals-test/a-person-accepts-a-loop-and-it-is-in-force-from-the-next-session`, `loop-proposals-test/the-session-says-an-accepted-loop-waits-for-the-next-session` |
 | A project's loop is found before the bundled one, for a bare name and the bundled resource path alike | `agent-test/a-project-loop-is-found-before-the-bundled-one` |
+| A kept evaluation's child runs leave their raw trace in their clone, and the row names it; a run not kept leaves none | `loop-eval-test/a-run-can-be-a-byj-of-its-own` |
 | A candidate wording runs only in its arm's clones: both arms run the loop in force, the base with the project's words in force, committed or not, and the project's own words are left as they were; a wording none of whose files is read, or one given with a candidate loop, runs nothing | `loop-eval-test/a-candidate-wording-is-measured-against-the-words-in-force` |
 | A project loop is written with its `:based-on`, a history line per write and none per read; doctor names one whose base is not the bundled loop | `agent-test/a-project-loop-is-written-with-its-base-and-a-history-line-per-change`, `agent-test/doctor-names-a-project-loop-whose-base-is-not-the-bundled-loop`, `session-test/the-doctor-report-says-each-part-in-order` (the whole report, its Loops section between the project and what is installed, naming `byj loops propose --bundled`) |
 | A run can be a byj of its own: its argv puts the question after `-q`, its project config is the clone's containment, and its answer is read back past a banner; a child that prints none is the run's error | `loop-eval-test/a-run-can-be-a-byj-of-its-own` |

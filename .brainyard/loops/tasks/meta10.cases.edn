@@ -1,0 +1,23 @@
+;; Cases a person wrote for the meta-harness run of 2026-11-28 (byj-8wu.2):
+;; this repository's own kind of work — find a thing in the code or the
+;; resources and say it, or make a small change — each with a machine check.
+[{:question "Which test namespace holds the tests for brainyard.words? Write its fully qualified namespace name into answer.txt, nothing else."
+  :check "test \"$(tr -d '[:space:]' < answer.txt)\" = brainyard.words-test"}
+ {:question "How many deftest forms does test/brainyard/words_test.clj define? Write the number into count.txt, digits only."
+  :check "test \"$(tr -d '[:space:]' < count.txt)\" = \"$(grep -c '^(deftest' test/brainyard/words_test.clj)\""}
+ {:question "In resources/brainyard/prompts/loop-notices.edn one notice begins with the words UNBOUND TOOL. Write that notice's key, without the leading colon, into key.txt."
+  :check "test \"$(tr -d '[:space:]' < key.txt)\" = unbound-tool"}
+ {:question "Which configuration key's documentation says how many of a Claude Code session's turns agent$claude watches and guides before it reports back? Write the key, without the leading colon, into key.txt."
+  :check "test \"$(tr -d '[:space:]' < key.txt)\" = claude-max-rounds"}
+ {:question "Write into rfc.txt the number of the RFC whose title begins with 'Loop proposals', as three digits."
+  :check "test \"$(tr -d '[:space:]' < rfc.txt)\" = 071"}
+ {:question "How many primitive tools does resources/brainyard/tools/index.edn list? Write the number into count.txt, digits only."
+  :check "test \"$(tr -d '[:space:]' < count.txt)\" = \"$(grep -o '\"[a-z-]*\"' resources/brainyard/tools/index.edn | wc -l | tr -d ' ')\""}
+ {:question "Which function in src/brainyard/words.clj decides whether a path is a primitive tool's spec or a built-in predictor's spec? Write the function's name into fn.txt, nothing else."
+  :check "test \"$(tr -d '[:space:]' < fn.txt)\" = spec-kind"}
+ {:question "Create src/brainyard/scratch.clj: the namespace brainyard.scratch, opening with the same two-line licence header every source file in this repository opens with, and one function (defn double-it [x] (* 2 x))."
+  :check "test \"$(sed -n 1p src/brainyard/scratch.clj)\" = \";; Copyright (c) 2026 Grumatic, Inc. and byj contributors\" && test \"$(sed -n 2p src/brainyard/scratch.clj)\" = \";; SPDX-License-Identifier: MIT\" && grep -q \"(ns brainyard.scratch\" src/brainyard/scratch.clj && grep -q \"(defn double-it\" src/brainyard/scratch.clj"}
+ {:question "In resources/brainyard/prompts/loop-notices.edn, change the :hallucinated notice so that its last sentence is: Check every fact against a tool result before answering. Keep everything before that sentence, the {detail} placeholder included, as it is."
+  :check "grep -qF ':hallucinated \"Your previous answer contained data no tool returned. {detail} Check every fact against a tool result before answering.\"' resources/brainyard/prompts/loop-notices.edn && test \"$(grep -c \"^ :\" resources/brainyard/prompts/loop-notices.edn)\" = \"$(git show HEAD:resources/brainyard/prompts/loop-notices.edn | grep -c \"^ :\")\""}
+ {:question "Which event does byj emit when a project's .brainyard/words/ file changes nothing because no bundled words have it? Write the event's name, with its leading colon, into event.txt."
+  :check "test \"$(tr -d '[:space:]' < event.txt)\" = \":agent.words/not-read\""}]
