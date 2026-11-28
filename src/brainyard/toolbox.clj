@@ -301,7 +301,7 @@
 (defn- run-reference []
   (str (words/text "prompts/tool-run.md") "\n" (language)))
 
-(def ^:private definition-schema
+(defn- definition-schema []
   [:map
    [:name [:string {:desc (tool-words/description "tool$create :name")}]]
    [:body [:string {:desc (tool-words/description "tool$create :body")}]]
@@ -362,7 +362,7 @@
                           :effects (vec (sort (effects reg (:name t))))})]
     [{:name "tool$create" :kind :command
       :description (reference)
-      :input-schema definition-schema
+      :input-schema (definition-schema)
       :output-schema [:or {:desc (tool-words/description "tool$create result")}
                  [:map [:id :string] [:name :string] [:description :string] [:persisted :string]
                   [:effects [:vector :keyword]]
@@ -382,7 +382,7 @@
                     repaired (assoc :repaired (repaired-note repaired)))))))}
      {:name "tool$validate" :kind :command
       :description (tool-words/description "tool$validate")
-      :input-schema definition-schema
+      :input-schema (definition-schema)
       :output-schema [:or [:map [:valid :boolean] [:effects [:vector :keyword]] [:calls [:vector :string]]
                         [:repaired {:optional true} [:map [:note :string] [:lines [:vector :string]]]]]
                  [:map [:error :string]]]

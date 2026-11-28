@@ -596,7 +596,7 @@
       (try (request! (:ask-socket-path s) (assoc msg :from (:session-id config)) timeout-ms)
            (catch Throwable e {:status :error :error (ex-message e)})))))
 
-(def ^:private session-param
+(defn- session-param []
   [:session [:string {:desc (tool-words/description "session$* :session")}]])
 
 (defn- claude-opts [config] {:home (:claude-home config)})
@@ -657,7 +657,7 @@
               {:sessions ss :count (count ss)}))}
      {:name "session$status" :kind :command
       :description (tool-words/description "session$status")
-      :input-schema [:map session-param]
+      :input-schema [:map (session-param)]
       :output-schema [:map [:status :keyword]]
       :effects #{:fs/read}
       :fn (fn [{:keys [session]} _]
@@ -668,7 +668,7 @@
                     :else (ask-over config session {:op :status} 10000))))}
      {:name "session$ask" :kind :command
       :description (tool-words/description "session$ask" {:timeout timeout})
-      :input-schema [:map session-param
+      :input-schema [:map (session-param)
                      [:question [:string {:desc (tool-words/description "session$ask :question")}]]
                      [:timeout-ms {:optional true} [:int {:desc (tool-words/description "session$ask :timeout-ms")}]]]
       :output-schema [:or [:map [:status :keyword] [:answer :string]] [:map [:status :keyword] [:error :string]]]
@@ -687,7 +687,7 @@
                         r))))}
      {:name "session$send" :kind :command
       :description (tool-words/description "session$send")
-      :input-schema [:map session-param
+      :input-schema [:map (session-param)
                      [:question [:string {:desc (tool-words/description "session$send :question")}]]]
       :output-schema [:or [:map [:task-id :string] [:session-id :string]] [:map [:error :string]]]
       :effects #{:session/send}
@@ -734,7 +734,7 @@
                    :note "its answer is this task's result: task$wakeup to be resumed when it lands"}))))}
      {:name "session$cancel" :kind :command
       :description (tool-words/description "session$cancel")
-      :input-schema [:map session-param]
+      :input-schema [:map (session-param)]
       :output-schema [:map [:status :keyword]]
       :effects #{:session/send}
       :fn (fn [{:keys [session]} _]

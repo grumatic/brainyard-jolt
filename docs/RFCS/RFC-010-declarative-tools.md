@@ -65,8 +65,11 @@ there too, by `"<namespace>/<definition>"`, read with `tool-words/says`; a
 namespace with no tools of its own whose words a tool returns (`changes`,
 `share`, `tools`) has a file of its own (byj-2e8.9). A project changes any
 of them in `.brainyard/words/tools/descriptions/<file>.edn`, key by key, read
-for its turns (`brainyard.words`, RFC-001, byj-8wu); a primitive tool's spec
-is not overlaid (`byj-8wu.1`).
+for its turns (`brainyard.words`, RFC-001, byj-8wu). A primitive tool's words
+are its spec's, and a project overlays them alone in
+`.brainyard/words/tools/<name>.edn` — `{:description …, :desc {arg …
+:result …}}`; what it does, its effects and paths, stay the bundled spec's
+(`tools/worded`, byj-8wu.1).
 
 ```clojure
 ;; primitive

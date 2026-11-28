@@ -9,7 +9,8 @@
   as its `.brainyard/loops/<name>.edn` is found before the bundled loop:
   a `.md` (or any text) whole, an `.edn` map key by key, merged onto the
   bundled one, so a project changes one notice or one description without
-  copying the rest. A file there with no bundled counterpart, and a key the
+  copying the rest. A primitive tool's spec and a built-in predictor's have
+  their words overlaid and nothing else (`spec-words`, byj-8wu.1). A file there with no bundled counterpart, and a key the
   bundled map does not have, change nothing and are named by `overlays`.
 
   Nothing else is overlaid: what a gate decides by (`permission/read-only.edn`)
@@ -44,10 +45,23 @@
   ["prompts/" "tools/descriptions/"])
 
 (def not-overlaid
-  "Files under `overlaid` that are read once for the process, not for a
-  project, and so are not overlaid, with why."
-  {"prompts/schemas.edn" "read once, into the process's schema registry, before any project is known"
-   "tools/descriptions/index.edn" "names the bundled files; an overlay changes words, it adds no file of them"})
+  "Files under `resources/brainyard/` a project might name and that are not
+  overlaid, with why."
+  {"prompts/schemas.edn" "the shared schemas' :desc reach no request: the JSON Schema a model is sent carries none of them, and a field naming one is described by its predictor's spec"
+   "tools/descriptions/index.edn" "names the bundled files; an overlay changes words, it adds no file of them"
+   "tools/index.edn" "names the primitive tools; an overlay changes their words, not which there are"})
+
+(defn spec-kind
+  "`:tool` for a primitive tool's spec (`tools/<name>.edn`), `:predictor` for a
+  built-in predictor's (`predictors/<id>.edn`), else nil: specs whose WORDS
+  alone a project overlays — `{:description …, :desc {name …}}` for a tool,
+  its own line and its arguments' and result's (`:result`); `{:desc {field
+  …}}` for a predictor, its fields' — never what they do (byj-8wu.1)."
+  [path]
+  (when-not (contains? not-overlaid path)
+    (cond
+      (re-matches #"tools/[a-z0-9-]+\.edn" path) :tool
+      (re-matches #"predictors/[a-z0-9-]+/[a-z0-9-]+\.edn" path) :predictor)))
 
 (defn- overlaid? [path]
   (and (some #(str/starts-with? path %) overlaid) (not (contains? not-overlaid path))))
@@ -113,6 +127,46 @@
     (when-let [stamp (get (generation project-dir) path)]
       [(io/file (root project-dir) path) stamp])))
 
+(defn- input-names
+  "The argument names of a malli `[:map …]` input schema."
+  [schema]
+  (when (and (vector? schema) (= :map (first schema)))
+    (keep #(when (and (vector? %) (keyword? (first %))) (first %)) (rest schema))))
+
+(defn- spec-names
+  "What a spec's `:desc` overlay may name."
+  [kind spec]
+  (set (case kind
+         :tool (conj (vec (input-names (:input-schema spec))) :result)
+         :predictor (map first (concat (:inputs spec) (:outputs spec))))))
+
+(defn- spec-overlay
+  "An overlay of a spec's words as read: `{:map m}`, or `{:problem why}`."
+  [kind spec ^java.io.File f]
+  (let [m (try (edn/read-string (slurp f)) (catch Throwable e e))]
+    (cond
+      (instance? Throwable m) {:problem (str "unreadable EDN: " (ex-message m))}
+      (not (map? m)) {:problem "not a map: {:description …, :desc {name …}}"}
+      :else {:map m})))
+
+(defn spec-words
+  "A primitive tool's or a built-in predictor's words (`spec-kind`) as the
+  project overlays them: `{:description s, :desc {name s}}` holding only what
+  the spec has (a tool's line, its arguments' and `:result`'s; a predictor's
+  fields'), or nil with no overlay."
+  ([path] (spec-words path *project-dir*))
+  ([path project-dir]
+   (when-let [kind (spec-kind path)]
+     (when-let [stamp (get (generation project-dir) path)]
+       (let [f (io/file (root project-dir) path)]
+         (cached [:spec (.getPath f) stamp]
+                 #(when-let [m (:map (spec-overlay kind (bundled-edn path) f))]
+                    (let [names (spec-names kind (bundled-edn path))
+                          desc (into {} (filter (fn [[k v]] (and (names k) (string? v)))) (:desc m))]
+                      (not-empty (cond-> {}
+                                   (and (= :tool kind) (string? (:description m))) (assoc :description (:description m))
+                                   (seq desc) (assoc :desc desc)))))))))))
+
 (defn text
   "The text at `path` under `resources/brainyard/` (\"prompts/answer-format.md\"):
   the project's overlay of it when there is one, else the bundled file."
@@ -149,8 +203,22 @@
   (vec (for [[path _] (generation project-dir)]
          (cond
            (contains? not-overlaid path) {:path path :problem (str "not overlaid: " (not-overlaid path))}
-           (not (overlaid? path)) {:path path :problem "not a directory words are overlaid in (prompts/, tools/descriptions/)"}
+           (not (or (overlaid? path) (spec-kind path)))
+           {:path path :problem "not a place words are overlaid in (prompts/, tools/descriptions/, tools/<name>.edn, predictors/<id>.edn)"}
            (not (bundled? path)) {:path path :problem "no bundled file at this path"}
+           (spec-kind path)
+           (let [kind (spec-kind path)
+                 {m :map :keys [problem]} (spec-overlay kind (bundled-edn path) (io/file (root project-dir) path))
+                 names (spec-names kind (bundled-edn path))
+                 tops (if (= :tool kind) #{:description :desc} #{:desc})]
+             (if problem
+               {:path path :problem problem}
+               (let [ks (concat (when (and (= :tool kind) (contains? m :description)) [:description])
+                                (for [k (keys (:desc m)) :when (names k)] [:desc k]))
+                     unknown (concat (remove tops (keys m))
+                                     (for [k (keys (:desc m)) :when (not (names k))] [:desc k]))]
+                 (cond-> {:path path :keys (vec ks)}
+                   (seq unknown) (assoc :unknown-keys (vec unknown))))))
            (str/ends-with? path ".edn")
            (let [m (try (edn/read-string (slurp (io/file (root project-dir) path))) (catch Throwable e e))
                  known (set (keys (bundled-edn path)))]

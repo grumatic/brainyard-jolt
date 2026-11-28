@@ -304,7 +304,7 @@
 (defn- find-user-hook [hook-reg id]
   (first (filter #(= id (:id %)) (user-hooks hook-reg))))
 
-(def ^:private definition-schema
+(defn- definition-schema []
   [:map
    [:id [:string {:desc (tool-words/description "hook$create :id")}]]
    [:event [:string {:desc (tool-words/description "hook$create :event")}]]
@@ -331,7 +331,7 @@
                            :gated? (boolean gates?) :doc doc}))})}
    {:name "hook$create" :kind :command
     :description (words/text "prompts/hook-create.md")
-    :input-schema definition-schema
+    :input-schema (definition-schema)
     :output-schema [:or {:desc (tool-words/description "hook$create result")}
               [:map [:id :string] [:event :string] [:persisted :string]]
               [:map [:error :string]]]

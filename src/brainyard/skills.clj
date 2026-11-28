@@ -409,7 +409,7 @@
    [:shadowed-by {:optional true} :string]
    [:tags {:optional true} [:vector :string]]])
 
-(def ^:private type-param
+(defn- type-param []
   [:type {:optional true} [:string {:desc (tool-words/description "skills$* :type")}]])
 
 (defn commands
@@ -419,7 +419,7 @@
   [config]
   [{:name "skills$list" :kind :command
     :description (tool-words/description "skills$list")
-    :input-schema [:map type-param
+    :input-schema [:map (type-param)
                         [:scope {:optional true} [:string {:desc (tool-words/description "skills$list :scope")}]]]
     :output-schema [:map {:desc (tool-words/description "skills$list result")}
               [:result [:vector (into [:map] (conj skill-entry [:path :string]))]]
@@ -431,7 +431,7 @@
    {:name "skills$find"  :kind :command
     :description (tool-words/description "skills$find")
     :input-schema [:map [:query [:string {:desc (tool-words/description "skills$find :query")}]]
-                        type-param
+                        (type-param)
                         [:limit {:optional true} [:int {:desc (tool-words/description "skills$find :limit")}]]]
     :output-schema [:or {:desc (tool-words/description "skills$find result")}
               [:map [:result [:vector (into [:map] (conj skill-entry [:score :int]
@@ -453,7 +453,7 @@
    {:name "skills$read" :kind :command
     :description (tool-words/description "skills$read")
     :input-schema [:map [:skill-name [:string {:desc (tool-words/description "skills$read :skill-name")}]]
-                        type-param
+                        (type-param)
                         [:scope {:optional true} [:string {:desc (tool-words/description "skills$read :scope")}]]]
     :output-schema [:or [:map [:name :string] [:title :string] [:description :string]
                    [:content :string] [:path :string]

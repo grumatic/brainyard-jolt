@@ -145,6 +145,8 @@
     (put "prompts/permission.edn" "{:approval \"Overlaid: ask the person to allow it.\"}")
     (put "prompts/loop-notices.edn" "{:no-action \"OVERLAID NO ACTION: call a tool or answer.\" :bogus \"x\"}")
     (put "tools/descriptions/configbox.edn" "{\"config$read\" \"Overlaid: read the settings.\"}")
+    (put "tools/read-file.edn" "{:description \"Overlaid: read a file.\" :desc {:limit \"Overlaid: how many lines.\"} :effects #{}}")
+    (put "predictors/react/think-act.edn" "{:desc {:tool-calls \"Overlaid: the calls to run now.\"}}")
     (put "prompts/no-such-prompt.md" "x")))
 
 (deftest a-turn-in-a-project-with-its-own-words
@@ -163,7 +165,9 @@
       (is (not (str/includes? first-call "Never return raw EDN or JSON dumps")) "a .md overlay is the whole file")
       (is (str/includes? first-call "Overlaid: what you do next, in five words."))
       (is (str/includes? first-call "overlaid: this project's settings"))
-      (is (str/includes? first-call "the subagents you dispatched") "an EDN overlay changes its keys alone"))
+      (is (str/includes? first-call "the subagents you dispatched") "an EDN overlay changes its keys alone")
+      (is (str/includes? first-call "- `read-file` — Overlaid: read a file.") "a primitive tool's line (byj-8wu.1)")
+      (is (str/includes? first-call "`tool-calls` (list): Overlaid: the calls to run now.") "a built-in predictor's field"))
     (testing "a tool's description and a gate's hint, read inside the call; a leaf's notice"
       (is (str/includes? third-call "Overlaid: read the settings."))
       (is (str/includes? third-call "Overlaid: ask the person to allow it."))
@@ -172,9 +176,12 @@
       (let [by (fn [k] (filter #(= k (:event %)) @events))
             overlaid (:overlays (:data (first (by :agent.words/overlaid))))]
         (is (= #{"prompts/answer-format.md" "prompts/think-act-thought.md" "prompts/tool-families.edn"
-                 "prompts/permission.edn" "prompts/loop-notices.edn" "tools/descriptions/configbox.edn"}
+                 "prompts/permission.edn" "prompts/loop-notices.edn" "tools/descriptions/configbox.edn"
+                 "tools/read-file.edn" "predictors/react/think-act.edn"}
                (set (map :path overlaid))))
-        (is (= #{"prompts/no-such-prompt.md" "prompts/loop-notices.edn"}
+        (is (= [:effects] (:unknown-keys (first (filter #(= "tools/read-file.edn" (:path %)) overlaid))))
+            "what a tool does is not words, and is not read")
+        (is (= #{"prompts/no-such-prompt.md" "prompts/loop-notices.edn" "tools/read-file.edn"}
                (set (map (comp :path :data) (by :agent.words/not-read)))))))
     (hold-request "overlaid-words" t 2)))
 

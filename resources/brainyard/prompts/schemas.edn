@@ -1,6 +1,8 @@
 ;; What each of brainyard.schema's shared schemas says it is (brainyard's
-;; clj-llm schema-registry words), by its name. Read by the model: a predictor
-;; field naming one, as think-act's tool-calls does, is described with it.
+;; clj-llm schema-registry words), by its name. No request carries them today:
+;; the JSON Schema a model is sent has no :desc of a shared schema, and a
+;; predictor field naming one, as think-act's tool-calls does, is described by
+;; its own spec (words-test/the-shared-schemas-words-reach-no-request).
 {:question "User question"
  :answer "Answer to the question"
  :instruction "Instruction to help produce an objective"

@@ -9,6 +9,10 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [brainyard.tool-words :as tool-words]
+            [brainyard.tools :as tools]
+            [brainyard.predictor :as predictor]
+            [brainyard.schema :as schema]
+            [clojure.edn :as edn]
             [brainyard.words :as words]))
 
 (defn- project []
@@ -22,6 +26,27 @@
     (spit f text)))
 
 (defn- bundled [path] (slurp (io/resource (str "brainyard/" path))))
+
+(defn- forms [^java.io.File f]
+  (let [r (java.io.PushbackReader. (io/reader f))]
+    (loop [out []]
+      (let [x (read {:eof ::eof :read-cond :allow} r)]
+        (if (= ::eof x) out (recur (conj out x)))))))
+
+(def ^:private reads
+  "The calls that read words the model is sent: through `brainyard.words`, or
+  a namespace's own name for it."
+  '#{words/text words/edn-map words/spec-words tool-words/description tool-words/says notice said load-resource})
+
+(defn- read-calls
+  "The word reads `form` makes when it is evaluated: not inside a fn or a
+  delay, which read when called."
+  [form]
+  (cond
+    (and (seq? form) (contains? '#{fn fn* delay memoize} (first form))) []
+    (and (seq? form) (contains? reads (first form))) [form]
+    (coll? form) (mapcat read-calls (if (map? form) (mapcat identity form) form))
+    :else []))
 
 (deftest with-no-overlay-the-bundled-words-are-read
   (let [dir (project)]
@@ -59,7 +84,7 @@
       (is (str/starts-with? (problems "prompts/loop-notices.edn") "not a map"))
       (is (= "no bundled file at this path" (problems "prompts/no-such.md")))
       (is (str/starts-with? (problems "prompts/schemas.edn") "not overlaid"))
-      (is (str/starts-with? (problems "permission/read-only.edn") "not a directory words are overlaid in")
+      (is (str/starts-with? (problems "permission/read-only.edn") "not a place words are overlaid in")
           "what a gate decides by is not words"))))
 
 (deftest a-changed-overlay-is-read-again
@@ -78,3 +103,61 @@
     (is (= stock (tool-words/description "config$read")) "another project, or none, keeps the bundled")
     (is (= (tool-words/description "config$set")
            (binding [words/*project-dir* dir] (tool-words/description "config$set"))))))
+
+(deftest no-word-is-read-once-at-load
+  ;; a def evaluated at load reads the bundled words, whatever project runs
+  ;; the turn: what it holds must be read when it is used (byj-8wu.1)
+  (let [found (for [^java.io.File f (sort-by str (file-seq (io/file "src/brainyard")))
+                    :when (str/ends-with? (.getName f) ".clj")
+                    form (forms f)
+                    :when (and (seq? form) (= 'def (first form)))
+                    call (read-calls (last form))]
+                [(.getName f) (second form) (first call)])]
+    (is (empty? found)
+        (str "a def reads words at load; make it a fn, read when used: " (pr-str found)))))
+
+(deftest a-primitive-tools-words-are-the-projects-and-nothing-else-of-it
+  (let [dir (project)
+        stock (first (filter #(= "read-file" (:name %)) tools/builtin-tools))]
+    (put dir "tools/read-file.edn"
+         (pr-str {:description "mine" :desc {:path "where" :limit "how many" :result "what comes back" :nope "x"}
+                  :effects #{} :path-params [] :impl :brainyard.tools/write-file}))
+    (let [t (binding [words/*project-dir* dir] (tools/worded stock))
+          entry (fn [k] (first (filter #(and (vector? %) (= k (first %))) (:input-schema t))))]
+      (is (= "mine" (:description t)))
+      (is (= [:path [:string {:desc "where"}]] (entry :path)))
+      (is (= [:limit {:optional true} [:int {:desc "how many"}]] (entry :limit)))
+      (is (= "what comes back" (get-in t [:output-schema 1 :desc])))
+      (is (= (dissoc stock :description :input-schema :output-schema)
+             (dissoc t :description :input-schema :output-schema))
+          "its effects, paths and what it runs are the bundled spec's")
+      (is (= (tools/worded stock) stock) "with no project, the bundled spec"))
+    (is (= {:path "tools/read-file.edn"
+            :keys [:description [:desc :path] [:desc :limit] [:desc :result]]
+            :unknown-keys [:effects :path-params :impl [:desc :nope]]}
+           (update (first (words/overlays dir)) :keys vec)))))
+
+(deftest a-built-in-predictors-fields-are-described-as-the-project-has-them
+  (let [dir (project)
+        load #(binding [words/*project-dir* %] (predictor/load-predictor "react/think-act" []))
+        field (fn [p k] (first (filter #(= k (first %)) (get-in p [:signature :outputs]))))]
+    (put dir "predictors/react/think-act.edn" "{:desc {:answer \"mine\" :nope \"x\"} :instructions \"not words of a field\"}")
+    (is (= "mine" (get-in (field (load dir) :answer) [1 :desc])))
+    (is (= (get-in (load nil) [:signature :instructions]) (get-in (load dir) [:signature :instructions]))
+        "the predictor is the bundled one: its instructions are prompts/'s")
+    (is (= (field (load nil) :tool-calls) (field (load dir) :tool-calls)) "a field it does not name is as it was")))
+
+(deftest the-shared-schemas-words-reach-no-request
+  ;; byj-2e8.9 moved prompts/schemas.edn out of src believing think-act's
+  ;; tool-calls field sent one. It does not: the field's line is the
+  ;; predictor spec's :desc (overlaid as a predictor's, above), and the JSON
+  ;; Schema a model and a provider are sent carries no :desc of a shared
+  ;; schema. So they are not overlaid (words/not-overlaid); if one ever
+  ;; reaches a request, it must be.
+  (let [said (vals (edn/read-string (slurp (io/resource "brainyard/prompts/schemas.edn"))))
+        js (pr-str (schema/json-schema (into [:map] (for [k [:question :answer :instruction :tool-context :tool-name
+                                                             :tool-args :tool-call :tool-calls :agent-id]]
+                                                         [k (keyword "brainyard.schema" (name k))]))))]
+    (is (< 5 (count said)))
+    (is (not-any? #(str/includes? js %) said))
+    (is (contains? words/not-overlaid "prompts/schemas.edn"))))

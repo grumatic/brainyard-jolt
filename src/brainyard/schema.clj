@@ -53,8 +53,10 @@
   [form]
   (m/schema form {:registry registry}))
 
-;; What each says it is, which a predictor's prompt shows the model under the
-;; field that names it (think-act's tool-calls), so a prompt's (byj-2e8.9).
+;; What each says it is, a resource (byj-2e8.9). It reaches no request today —
+;; a field naming one is described by its predictor's spec, and the JSON
+;; Schema sent carries no :desc — so it is read once, here, and not per
+;; project (`words/not-overlaid`, byj-8wu.1).
 (def ^:private descs
   (delay (edn/read-string (slurp (io/resource "brainyard/prompts/schemas.edn")))))
 

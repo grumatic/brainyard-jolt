@@ -136,7 +136,7 @@
   [ctx]
   (int (* 0.85 (get-in ctx [:config :max-output-chars] 16000))))
 
-(def ^:private detail-note
+(defn- detail-note []
   (tool-words/says "discovery/detail-note"))
 
 (defn- ids-by-family
@@ -175,7 +175,7 @@
       (and flat? detail) (let [v (mapv #(cond-> (merge (summary %) {:input-schema (schema/tool-schema %)})
                                             (:output-schema %) (assoc :output-schema (:output-schema %)))
                                          ts)]
-                           (if (<= (count (pr-str v)) (room ctx)) v (ids-by-family ts detail-note)))
+                           (if (<= (count (pr-str v)) (room ctx)) v (ids-by-family ts (detail-note))))
       ;; many hits, shorter lines: a broad pattern over sixty skills was a
       ;; single result past :max-output-chars (byj-gly.189)
       flat? (fit-listing ts (room ctx))

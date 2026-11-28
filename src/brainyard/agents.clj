@@ -1105,7 +1105,7 @@
       (spit (io/file d "tool-context.md") tool-context))
     d))
 
-(def ^:private definition-schema
+(defn- definition-schema []
   [:map
    [:name [:string {:desc (tool-words/description "meta-agent$create :name")}]]
    [:instruction [:string {:desc (tool-words/description "meta-agent$create :instruction")}]]
@@ -1124,7 +1124,7 @@
   [config run-turn]
   [{:name "meta-agent$create" :kind :command
     :description (words/text "prompts/meta-agent-create.md")
-    :input-schema definition-schema
+    :input-schema (definition-schema)
     :output-schema [:or [:map [:agent :string] [:id :string] [:version :int] [:persisted :string] [:note :string]]
              [:map {:desc (tool-words/description "meta-agent$create result error")} [:error :string]]]
     :effects #{:fs/write :agents/define}
@@ -1147,7 +1147,7 @@
 
    {:name "meta-agent$validate" :kind :command
     :description (tool-words/description "meta-agent$validate")
-    :input-schema (conj (schema/all-optional definition-schema)
+    :input-schema (conj (schema/all-optional (definition-schema))
                         [:sample {:optional true} [:string {:desc (tool-words/description "meta-agent$validate :sample")}]])
     :output-schema [:map [:valid :boolean] [:errors [:vector :string]] [:exists :boolean]
               [:sample-answer {:optional true} [:maybe :string]]]

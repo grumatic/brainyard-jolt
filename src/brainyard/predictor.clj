@@ -230,6 +230,20 @@
        (into (set bundled-ids))
        sort vec))
 
+(defn- worded
+  "A built-in predictor's `spec` with its fields' descriptions as its project
+  overlays them, `.brainyard/words/predictors/<id>.edn`'s `{:desc {field …}}`:
+  the predictor stays the bundled one, what its fields say may be the
+  project's (`brainyard.words`, byj-8wu.1)."
+  [spec id]
+  (if-let [desc (:desc (words/spec-words (str "predictors/" id ".edn")))]
+    (let [field (fn [[k & more :as entry]]
+                  (if-let [d (get desc k)]
+                    (if (map? (first more)) (assoc-in entry [1 :desc] d) (into [k {:desc d}] more))
+                    entry))]
+      (-> spec (update :inputs #(mapv field %)) (update :outputs #(mapv field %))))
+    spec))
+
 (defn load-predictor
   "Resolve and compile a predictor by id. A built-in resource always wins; a
   file under a predictor root is consulted only for `user/` ids."
@@ -237,7 +251,7 @@
   (when-not (valid-id? id)
     (throw (ex-info (str "invalid predictor id " (pr-str id)) {:id id})))
   (if-let [r (bundled-resource id)]
-    (let [spec (edn/read-string (slurp r))]
+    (let [spec (worded (edn/read-string (slurp r)) id)]
       (when (not= id (:id spec))
         (throw (ex-info (str "predictor resource " id " declares :id " (pr-str (:id spec))) {:id id})))
       (compile-spec spec {:source :builtin}))

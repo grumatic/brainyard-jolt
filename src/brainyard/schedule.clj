@@ -453,7 +453,8 @@
 (defn- project-of [ctx] (let [c (:config ctx)] (or (:project-dir c) (:working-dir c) ".")))
 (defn- session-of [ctx] (some-> (:config ctx) :session-id str))
 (def ^:private err [:map [:error :string]])
-(def ^:private id-arg [:map [:id [:string {:desc (tool-words/description "schedule$* :id")}]]])
+(defn- id-arg []
+  [:map [:id [:string {:desc (tool-words/description "schedule$* :id")}]]])
 
 (defn- summary [s]
   (select-keys s [:id :kind :title :prompt :probe :when :every :once :cron :fire-at :enabled :next-fire
@@ -530,17 +531,17 @@
     :fn (fn [_ ctx] {:schedules (mapv summary (filter #(mine? % (session-of ctx)) (specs (project-of ctx))))})}
    {:name "schedule$remove" :kind :command
     :description (tool-words/description "schedule$remove")
-    :input-schema id-arg :output-schema [:or [:map [:removed :string]] err] :effects #{:fs/write}
+    :input-schema (id-arg) :output-schema [:or [:map [:removed :string]] err] :effects #{:fs/write}
     :fn (fn [{:keys [id]} ctx] (if (remove! (project-of ctx) id) {:removed id} {:error (str "no schedule '" id "'")}))}
    {:name "schedule$enable" :kind :command
     :description (tool-words/description "schedule$enable")
-    :input-schema id-arg :output-schema [:or [:map [:id :string] [:enabled :boolean]] err] :effects #{:fs/write}
+    :input-schema (id-arg) :output-schema [:or [:map [:id :string] [:enabled :boolean]] err] :effects #{:fs/write}
     :fn (fn [{:keys [id]} ctx] (let [r (set-enabled! (project-of ctx) id true)] (if (:error r) r {:id id :enabled true})))}
    {:name "schedule$disable" :kind :command
     :description (tool-words/description "schedule$disable")
-    :input-schema id-arg :output-schema [:or [:map [:id :string] [:enabled :boolean]] err] :effects #{:fs/write}
+    :input-schema (id-arg) :output-schema [:or [:map [:id :string] [:enabled :boolean]] err] :effects #{:fs/write}
     :fn (fn [{:keys [id]} ctx] (let [r (set-enabled! (project-of ctx) id false)] (if (:error r) r {:id id :enabled false})))}
    {:name "schedule$run-now" :kind :command
     :description (tool-words/description "schedule$run-now")
-    :input-schema id-arg :output-schema [:or [:map [:id :string] [:queued :boolean]] err] :effects #{:fs/write}
+    :input-schema (id-arg) :output-schema [:or [:map [:id :string] [:queued :boolean]] err] :effects #{:fs/write}
     :fn (fn [{:keys [id]} ctx] (let [r (run-now! (project-of ctx) id)] (if (:error r) r {:id id :queued true})))}])

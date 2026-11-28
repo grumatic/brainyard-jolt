@@ -161,8 +161,9 @@
     (.setExecutable f true)
     (.getCanonicalPath f)))
 
-(def guard-alone-note
+(defn guard-alone-note
   "What a delegation says when its session runs without Codex's sandbox."
+  []
   (tool-words/says "codex-agent/guard-alone-note"))
 
 (defn- sandbox
@@ -176,7 +177,7 @@
           (:codex-require-sandbox? config)
           {:error (str "Codex's sandbox cannot start here (" (:why c) ") and :codex-require-sandbox? is on: "
                        "no Codex session is opened")}
-          :else {:mode "danger-full-access" :note guard-alone-note :why (:why c)})))
+          :else {:mode "danger-full-access" :note (guard-alone-note) :why (:why c)})))
 
 (defn- start-opts
   "How a delegated session starts: in `mode` — the workspace-write sandbox,

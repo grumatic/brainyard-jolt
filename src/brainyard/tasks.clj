@@ -385,9 +385,10 @@
 
 (def ^:private error-schema [:map [:error :string]])
 
-(def detail-schema
+(defn detail-schema
   "A task as `snapshot` returns it — what `task$detail` answers and `task$wait`
   extends. `:status` and `:job-type` are keywords in the record."
+  []
   [:map
    [:id :string]
    [:name :string]
@@ -659,7 +660,7 @@
     :description (tool-words/description "task$detail")
     :input-schema [:map [:task-id [:string {:desc (tool-words/description "task$detail :task-id")}]]]
     :output-schema [:or {:desc (tool-words/description "task$detail result")}
-               detail-schema error-schema]
+               (detail-schema) error-schema]
     :effects #{}
     :fn (fn [{:keys [task-id]} ctx]
           (if (str/blank? (str task-id))
@@ -671,7 +672,7 @@
     :input-schema [:map [:task-id :string]
                         [:timeout-ms [:int {:desc (tool-words/description "task$wait :timeout-ms")}]]]
     :output-schema [:or {:desc (tool-words/description "task$wait result")}
-               (conj detail-schema [:still-running {:optional true} :boolean] [:note {:optional true} :string])
+               (conj (detail-schema) [:still-running {:optional true} :boolean] [:note {:optional true} :string])
                error-schema]
     :effects #{:dynamic}
     :fn (fn [{:keys [task-id timeout-ms]} ctx]

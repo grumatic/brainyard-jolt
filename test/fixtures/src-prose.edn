@@ -42,4 +42,5 @@
   ["tui.clj" "footer-view"                1 :cli]
   ["tui.clj" "help-tips"                  1 :cli]
   ["tui.clj" "sessions-view"              2 :cli]
-  ["update.clj" "latest-release"          1 :cli]]}
+  ["update.clj" "latest-release"          1 :cli]
+  ["words.clj" "not-overlaid"             1 :cli]]}

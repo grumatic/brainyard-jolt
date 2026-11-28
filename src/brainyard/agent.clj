@@ -862,16 +862,17 @@
   has-tool-calls? [ctx]
   (boolean (seq (:tool-calls (mem ctx)))))
 
-(def premature-answer-notice
+(defn premature-answer-notice
   "What the model is told when its answer came beside tool calls and was
   discarded (`prompts/loop-notices.edn`)."
+  []
   (notice :channel-conflict))
 
 (defn ^{:reads #{:answer :tool-calls} :writes #{:answer :goal-achieved :pending-notices}}
   resolve-channel-conflicts-action [ctx]
   (when (and (answer-non-blank? ctx) (has-tool-calls? ctx))
     (swap! (:st-memory ctx) #(-> % (assoc :answer "" :goal-achieved false)
-                                 (queue-notice premature-answer-notice)))))
+                                 (queue-notice (premature-answer-notice))))))
 
 (defn ^{:reads #{:answer} :writes #{:last-channel :no-action-streak :terminated :terminated-by}}
   stamp-answer-action [{:keys [st-memory] :as ctx}]
@@ -1495,8 +1496,9 @@
                  (assoc :predictor-roots (predictor/default-roots (:project-dir config) "predictors"))
                  (nil? (:params-roots config))
                  (assoc :params-roots (predictor/default-roots (:project-dir config) "programs")))
-        own-tools (cond-> (vec (or tools tools/builtin-tools))
-                    (:tool-discovery? config) (into discovery/discovery-tools))
+        own-tools (mapv #(if (= :primitive (:kind %)) (tools/worded %) %)
+                        (cond-> (vec (or tools tools/builtin-tools))
+                          (:tool-discovery? config) (into discovery/discovery-tools)))
         ;; the run's MCP servers as they stand NOW (byj-gly.182): a box moves
         ;; while the run goes on, so its tools are added here, per build, and
         ;; never kept in :base-tools — a child adds them again from the box.
@@ -1787,7 +1789,7 @@
       (doseq [{:keys [path problem]} (filter :problem ov)]
         (emit! ctx :agent.words/not-read {:path path :problem problem}))
       (doseq [{:keys [path unknown-keys]} (filter :unknown-keys ov)]
-        (emit! ctx :agent.words/not-read {:path path :problem (str "no bundled key " (str/join ", " unknown-keys))})))
+        (emit! ctx :agent.words/not-read {:path path :problem (str "changes nothing, no word the bundled file has: " (str/join ", " (map pr-str unknown-keys)))})))
     (when-let [problem (bt/validate tree (:registry ctx))]
       (throw (ex-info (str "invalid loop tree: " problem) {})))
     (m/sp

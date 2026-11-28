@@ -19,6 +19,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.tool-words :as tool-words]
+            [brainyard.words :as words]
             [brainyard.effect :as fx]
             [brainyard.hooks :as hooks]
             [brainyard.events :as events]
@@ -321,6 +322,42 @@
     ;; :output-schema is checked against, and the model reads the one line
     ;; written from it (RFC-030 stage 2, `schema/output-text`)
     (assoc spec :fn f :kind :primitive))))
+
+(defn with-desc
+  "Malli `form` with `d` as its `:desc`: in its properties, added when it has
+  none."
+  [form d]
+  (cond
+    (keyword? form) [form {:desc d}]
+    (and (vector? form) (map? (second form))) (assoc-in form [1 :desc] d)
+    (vector? form) (into [(first form) {:desc d}] (rest form))
+    :else form))
+
+(defn- entry-with-desc
+  "A `[:map …]` entry `[k props? schema]` described by `d`: where the bundled
+  entry's description is — its own properties, or its schema's."
+  [[k & more :as entry] d]
+  (if (and (map? (first more)) (contains? (first more) :desc))
+    (assoc-in entry [1 :desc] d)
+    (conj (vec (butlast entry)) (with-desc (last entry) d))))
+
+(defn worded
+  "A primitive tool `spec` with the words its project overlays in
+  `.brainyard/words/tools/<name>.edn` — its `:description`, its arguments' and
+  its result's (`:desc {arg … :result …}`) — and nothing else of it: what it
+  does, its effects and paths, stay the bundled spec's (`brainyard.words`,
+  byj-8wu.1). The project is `words/*project-dir*`."
+  [spec]
+  (if-let [{:keys [description desc]} (words/spec-words (str "tools/" (:name spec) ".edn"))]
+    (cond-> spec
+      description (assoc :description description)
+      (seq (dissoc desc :result))
+      (update :input-schema (fn [schema]
+                              (into [(first schema)]
+                                    (map #(if-let [d (and (vector? %) (get desc (first %)))] (entry-with-desc % d) %))
+                                    (rest schema))))
+      (:result desc) (update :output-schema with-desc (:result desc)))
+    spec))
 
 (def builtin-tools
   "The primitive tools, from resources/brainyard/tools/ (listing order from its

@@ -174,7 +174,7 @@
        (testing "else the session runs unsandboxed, the guard its hook, and the delegation says so"
          (let [r (cxa/open config {:session "new" :brief "Fix the parser."})]
            (is (= "danger-full-access" (:sandbox r)) (pr-str r))
-           (is (= cxa/guard-alone-note (:note r)))
+           (is (= (cxa/guard-alone-note) (:note r)))
            (is (str/includes? (slurp log) "-s danger-full-access"))
            (is (not (str/includes? (slurp log) "workspace-write")))
            (is (= "danger-full-access" (:sandbox (cxa/read-record config (:session-id r)))))))))))

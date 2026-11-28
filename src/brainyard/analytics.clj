@@ -311,10 +311,11 @@
 
 ;; --- the command ---------------------------------------------------------------------
 
-(def returns
+(defn returns
   "`session$analytics`'s result, as `analyze` builds it. A metric with no data
   is nil; `:latency`, `:cache`, `:tools` and `:rework` are there only with
   `detail: full`."
+  []
   (let [score [:maybe :double]]
     [:or {:desc (tool-words/description "session$analytics result")}
      [:map
@@ -362,7 +363,7 @@
       :description (tool-words/description "session$analytics")
       :input-schema [:map [:session-id {:optional true} [:string {:desc (tool-words/description "session$analytics :session-id")}]]
                           [:detail {:optional true} [:string {:desc (tool-words/description "session$analytics :detail")}]]]
-      :output-schema returns
+      :output-schema (returns)
       :effects #{:fs/read}
       :fn (fn [{:keys [session-id detail]} ctx]
             (let [c (:config ctx)

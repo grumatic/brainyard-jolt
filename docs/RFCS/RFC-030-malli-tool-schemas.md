@@ -126,8 +126,11 @@ growing `:params` into a nested spec of our own and writing a validator for
   `ai.brainyard.agent.common.schema` domain, in this port's own namespace
   (`:brainyard.schema/question`, `answer`, `tool-name`, `tool-args`, `tool-call(s)`,
   `map-object-arg`, `vector-object-arg`, `agent-id`, …). What each says it
-  is, its `:desc`, is `prompts/schemas.edn`'s: think-act's `tool-calls`
-  field names one, so the model reads it (byj-2e8.9). A brainyard tool file
+  is, its `:desc`, is `prompts/schemas.edn`'s (byj-2e8.9). No request
+  carries one today: think-act's `tool-calls` field names one, but is
+  described by the predictor's own spec, and the JSON Schema a model is sent
+  has no `:desc` of a shared schema
+  (`words-test/the-shared-schemas-words-reach-no-request`). A brainyard tool file
   that refers to brainyard's names does not resolve here. A tool call is
   `{name args}`, which is what `react/think-act` asks a model for: divergence
   `a-tool-call-is-name-and-args`.
