@@ -245,17 +245,42 @@
             {:error (str "the child byj printed no answer (exit " (:exit r) "): "
                          (let [e (str/trim (str (:err r)))] (if (> (count e) 300) (str "…" (subs e (- (count e) 300))) e)))})))))
 
+(defn child-version
+  "What `self --version` says, its first line, or nil."
+  [self]
+  (let [r (try (apply fx/sh {:out :string :err :string} (concat self ["--version"]))
+               (catch Throwable _ nil))]
+    (when (and r (zero? (:exit r)))
+      (some-> (:out r) str/split-lines first str/trim not-empty))))
+
 (defn containment
   "How an evaluation's turns are contained: `{:run-turn :sandbox}` — a child
   byj under the seatbelt where it can be (macOS, `self` known), a child
   unsandboxed elsewhere, or in process when no `self` is given. `:sandbox`
-  is what the report says: `{:on? :how :reason?}`."
-  [self]
-  (let [{:keys [ok? reason]} (sandbox/available?)]
-    (cond
-      (empty? self) {:run-turn nil :sandbox {:on? false :how :in-process :reason "no byj to run as a child"}}
-      ok? {:run-turn (process-run-turn self true) :sandbox {:on? true :how :seatbelt :self (vec self)}}
-      :else {:run-turn (process-run-turn self false) :sandbox {:on? false :how :child :reason reason :self (vec self)}})))
+  is what the report says: `{:on? :how :reason? :self :child-version}`.
+
+  The child must be this byj: jolt has no API for the running executable, so
+  `self` is found on PATH, and there an installed byj of another version ran
+  every child of the first wording evaluation — one that read no
+  `.brainyard/words`, so both arms ran the same words (RFC-071). A child whose
+  `--version` does not name this byj's version (`version-of`, default
+  `version/version`) is an `:error`: set BY_SANDBOX_SELF to this byj, or
+  pass --in-process."
+  ([self] (containment self {}))
+  ([self {:keys [version-of version] :or {version-of child-version}}]
+   (let [{:keys [ok? reason]} (sandbox/available?)
+         mine (or version (version/version))
+         theirs (when (seq self) (version-of self))]
+     (cond
+       (empty? self) {:run-turn nil :sandbox {:on? false :how :in-process :reason "no byj to run as a child"}}
+       ;; `byj v0.3.22-22-gf41621d (…)`: the version is the second word, whole
+       (not= mine (second (str/split (str theirs) #"\s+")))
+       {:error (str "the child byj, " (str/join " " self) ", is " (or theirs "of no version it can say")
+                    ", not this byj (" mine "): its runs would not be what is measured — set BY_SANDBOX_SELF"
+                    " to this byj, or pass --in-process")}
+       ok? {:run-turn (process-run-turn self true) :sandbox {:on? true :how :seatbelt :self (vec self) :child-version theirs}}
+       :else {:run-turn (process-run-turn self false) :sandbox {:on? false :how :child :reason reason :self (vec self)
+                                                                :child-version theirs}}))))
 
 (defn- copy-tree! [^java.io.File from ^java.io.File to]
   (doseq [^java.io.File f (file-seq from)
@@ -434,6 +459,7 @@
         root (repo-root (loop-proposals/project-dir config))
         problems (when (and cand-tree (not wording)) (loop-proposals/problems config cand-tree check-opts))]
     (cond
+      (get-in opts [:containment :error]) {:error (get-in opts [:containment :error])}
       (and (:words opts) (:candidate opts)) {:error "a candidate loop or a candidate wording (--words), not both: one change at a time is what a comparison can attribute"}
       (and (:words opts) (nil? wording)) {:error (str "no candidate wording: " (:words opts) " is not a directory")}
       (and wording (every? :problem (:files wording)))

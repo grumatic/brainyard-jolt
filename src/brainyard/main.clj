@@ -944,8 +944,9 @@
         contained (fn [] (let [self (when-not in-process
                                       (or (some-> (System/getProperty "jolt.launcher") vector)
                                           (sandbox/self-argv #(System/getenv %))))
-                               {:keys [run-turn sandbox]} (loop-eval/containment self)]
-                           {:run-turn run-turn :containment sandbox}))]
+                               {:keys [run-turn sandbox error]} (loop-eval/containment self)]
+                           ;; a child of another version is refused, said in the report's place
+                           {:run-turn run-turn :containment (if error {:error error} sandbox)}))]
     (case sub
       "tasks" (if (= "retire" (first more))
                 (let [r (loop-tasks/retire! config name (rest more))]

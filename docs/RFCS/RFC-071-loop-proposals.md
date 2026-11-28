@@ -549,9 +549,10 @@ says so; the person copies DIR in, and the next turn's
 
 ### The first wording evaluation (2026-11-28, `byj-8wu.2`)
 
-Run once on this repository, `target/byj` built from `1cc9ddd` (and, for
-the kept run, the trace mechanism above), Claude Code's sonnet — what the
-person runs byj with — under the seatbelt. $13 in all.
+Run on this repository by `target/byj` built from `1cc9ddd` (and, for the
+kept run, the trace mechanism above) — though not its children, as it turned
+out (below) — on Claude Code's sonnet, what the person runs byj with, under
+the seatbelt. $13 for what follows up to the rerun.
 
 - **The set**, `meta10`: ten cases a person wrote
   (`.brainyard/loops/tasks/meta10.cases.edn`), this repository's own kind
@@ -576,20 +577,27 @@ person runs byj with — under the seatbelt. $13 in all.
   Replaying the six recorded calls twice each, native attempts fell from 10
   to 4, then from 8 to 3 on a second wording, and requests per call from
   3.2 to 2.4.
-- **The evaluation**, `--aim cost`: with `--repeats 2`, `:not-better`
-  (cost +14 %, iterations 3.2 → 3.65), one task's two candidate runs taking 7
-  and 5 iterations; kept, `--repeats 1`, `:cheaper` (tokens 182 k → 152 k,
-  iterations 3.9 → 3.2), the same task's base run taking 6. Pooled, three runs
-  an arm a task: cost $0.141 → $0.154, iterations 3.43 → 3.50. Every check
-  passed in every run.
-- **What it found.** The wording does what it says — fewer native attempts,
-  in the replays and in the kept traces (about 1.3 requests a call to 1.06)
-  — and it does not pay: a wasted request is a cache read, cheap beside the
-  first call's write, and which path a model takes through a task moves a
-  turn's cost far more. Not adopted. What would move the cost is the size of
-  the prompt the first call writes — this repository's AGENTS.md and byj's
-  listings of agents, tools and skills — and a turn's record should say how
-  many requests each call made — `byj-2ez`; the record says so now, `:llm.cli/result`'s `:requests` and `:native-attempts` (RFC-026, `byj-xqe`).
+- **The evaluation was not one.** Its runs were made, `:not-better` with
+  `--repeats 2` (cost +14 %), `:cheaper` kept with `--repeats 1` (tokens
+  −16 %) — and every child was the byj installed on PATH, v0.3.22 from before
+  `byj-2e8`: jolt has no API for the running executable, so `self` was found
+  with `which byj`. That byj reads no `.brainyard/words`, so both arms ran the
+  same words, and a kept trace's prompt opening "You are a CoAct agent" is how
+  it was found. What the three runs measured is one wording three times: the
+  spread — cost $0.138 to $0.158 a run, iterations 3.2 to 3.9 — is this set's
+  noise. `containment` now asks the child its `--version` and refuses one that
+  is not this byj (set `BY_SANDBOX_SELF`, or `--in-process`), and the report
+  names the child's version (`loop-eval-test/a-run-can-be-a-byj-of-its-own`).
+- **What stands** is what did not go through the child: the replays, and the
+  two traces of `target/byj` run by hand. The candidate wording cuts native
+  attempts where a call is replayed; whether that pays over a turn is
+  measured again below. And the record of the person's own sessions says
+  where a turn's cost goes: in 1,571 think-act calls, cache writes are about
+  83 % of the input cost, and 93 % of a new turn's first calls within five
+  minutes of the last call — 40 % of the calls inside a turn — write the whole
+  system prompt again, because it ends with what changes every turn and every
+  minute (`## user-context`, `- Now:`). That, not the prompt's size, is what
+  `byj-2ez` follows.
 
 ### Promotion to the bundled loops (`byj-ng7.7`)
 

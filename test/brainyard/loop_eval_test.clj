@@ -337,7 +337,17 @@
       (is (every? #(str/includes? (str (:error %)) "the child byj printed no answer (exit 3): no json here") (:runs report)))
       (is (every? #(= 0.0 (:score %)) (:runs report)))
       (is (not-any? :trace (:runs report)) "not kept, no trace: a clone's turn leaves nothing behind")))
-  (is (= :in-process (get-in (le/containment nil) [:sandbox :how])) "no byj to run: in process, and the report says so"))
+  (is (= :in-process (get-in (le/containment nil) [:sandbox :how])) "no byj to run: in process, and the report says so")
+  (testing "the child must be this byj: one of another version found on PATH is refused (RFC-071)"
+    (let [c (fn [theirs] (le/containment ["byj"] {:version "v0.3.22-22-gf41621d" :version-of (constantly theirs)}))]
+      (is (= "byj v0.3.22-22-gf41621d (f41621d, main)" (get-in (c "byj v0.3.22-22-gf41621d (f41621d, main)") [:sandbox :child-version])))
+      (is (str/includes? (:error (c "byj v0.3.22 (3f2cee1, HEAD)")) "not this byj"))
+      (is (str/includes? (:error (c "byj v0.3.22-22-gf41621d-dirty (f41621d)")) "BY_SANDBOX_SELF") "a dirty build is another byj")
+      (is (:error (c nil)) "a child that cannot say its version is not run")
+      (let [{:keys [dir config]} (fixture "wrong-child" 1)]
+        (is (str/includes? (:error (le/evaluate! config {:lm mock :candidate does-nothing :containment (c "byj v0.1.0 (x)")}))
+                           "not this byj")
+            "and the evaluation runs nothing")))))
 
 (deftest a-runs-failed-calls-are-named-and-only-a-failed-one-is-a-refusal
   ;; byj-ng7.15's live run counted a refusal in every run of the task that
