@@ -105,7 +105,7 @@
    :llm.cli/call {:level :trace
                   :doc "A claude -p invocation, argv and stdin together — the pair that makes a call replayable; {:provider :model :args :stdin}."}
    :llm.cli/result {:level :trace
-                    :doc "What the CLI returned; {:duration-ms :usage :response}, and :on-line-error {:count :message} when a stream callback threw — the reply is whole, the live view was not (byj-ku1.6)."}
+                    :doc "What the CLI returned; {:duration-ms :usage :response}, and :on-line-error {:count :message} when a stream callback threw — the reply is whole, the live view was not (byj-ku1.6). For claude -p, what the call did inside the CLI: :requests (its model requests), :native-attempts (tools it called natively, refused) and :text-replies (replies written as text, not StructuredOutput) — what a call paid for that byj otherwise never sees (byj-xqe)."}
 
    ;; --- the turn, narrating itself ----------------------------------------------
    :agent.iteration/start {:level :trace :doc "An iteration began; {:iteration}."}

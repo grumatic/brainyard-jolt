@@ -201,8 +201,17 @@ It emits these, named for brainyard's so the two logs compare field by field:
 :llm.wire/response  {:status :duration-ms :body :usage}
 :llm.wire/failed    {:status :duration-ms :error :retryable? :attempt}
 :llm.cli/call       {:provider :model :args :stdin}
-:llm.cli/result     {:duration-ms :usage :cost :response}
+:llm.cli/result     {:duration-ms :usage :cost :response :requests :native-attempts :text-replies}
 ```
+
+A `claude -p` call is a loop of the CLI's own, and `:llm.cli/result` says what
+it did there (byj-xqe, `llm/cli-call-record`): `:requests`, its model
+requests (`num_turns`) — two for a call that went straight, StructuredOutput
+then the CLI's close; `:native-attempts`, each tool the model called natively
+and the CLI refused; `:text-replies`, replies written as text rather than
+through StructuredOutput. Each is a request the call paid for that the reply
+does not show: the first wording evaluation (RFC-071) had to infer them from
+input tokens being a multiple of the prompt.
 
 `:llm.cli/call` is the one that earns the losslessness: argv and stdin together are a
 replayable call, which is why `dev/brainyard/dev/replay.clj` can replay

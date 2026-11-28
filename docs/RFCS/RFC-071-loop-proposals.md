@@ -589,7 +589,7 @@ person runs byj with — under the seatbelt. $13 in all.
   turn's cost far more. Not adopted. What would move the cost is the size of
   the prompt the first call writes — this repository's AGENTS.md and byj's
   listings of agents, tools and skills — and a turn's record should say how
-  many requests each call made. Both are beads (`byj-2ez`, `byj-xqe`).
+  many requests each call made — `byj-2ez`; the record says so now, `:llm.cli/result`'s `:requests` and `:native-attempts` (RFC-026, `byj-xqe`).
 
 ### Promotion to the bundled loops (`byj-ng7.7`)
 

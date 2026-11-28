@@ -433,6 +433,24 @@
                                 {"type" "user" "message" {"content" [{"type" "tool_result" "tool_use_id" "t1" "is_error" true
                                                                       "content" "Output does not match required schema"}]}}])))))))
 
+(deftest a-claude-calls-own-requests-are-recorded
+  ;; byj-xqe: the shape of a recorded sonnet call (RFC-071, 2026-11-28): two
+  ;; native attempts refused, the JSON written as text, then StructuredOutput
+  (let [refused (fn [id n] [{"type" "assistant" "message" {"content" [{"type" "tool_use" "id" id "name" n "input" {}}]}}
+                            {"type" "user" "message" {"content" [{"type" "tool_result" "tool_use_id" id "is_error" true
+                                                                  "content" (str "<tool_use_error>Error: No such tool available: " n "</tool_use_error>")}]}}])
+        events (json/read-str
+                (json/write-str
+                 (concat [{"type" "system"}]
+                         (refused "t1" "grep") (refused "t2" "grep")
+                         [{"type" "assistant" "message" {"content" [{"type" "text" "text" "{\"answer\": \"\"}"}]}}
+                          {"type" "assistant" "message" {"content" [{"type" "tool_use" "id" "t3" "name" "StructuredOutput" "input" {}}]}}
+                          {"type" "result" "num_turns" 5 "structured_output" {"answer" ""}}])))]
+    (is (= {:requests 5 :native-attempts ["grep" "grep"] :text-replies 1} (llm/cli-call-record events)))
+    (is (= [{:tool-name "grep" :tool-args {}}] (llm/rejected-tool-calls events)) "recovery's view: each tool once")
+    (is (= {:requests 1} (llm/cli-call-record (json/read-str (json/write-str [{"type" "result" "num_turns" 1}]))))
+        "a call that went straight says only that")))
+
 (deftest native-tool-calls-recovered
   (testing "an answer written after a rejected native call is replaced by the calls"
     (let [prompts (atom [])

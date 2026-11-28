@@ -885,6 +885,37 @@
                          :when (and (not= "StructuredOutput" (:name b)) (contains? rejected (:id b)))]
                      {:tool-name (:name b) :tool-args (or (:input b) {})})))))
 
+(defn cli-call-record
+  "What a `claude -p` call did inside the CLI's own loop, for its record
+  (`:llm.cli/result`, byj-xqe): `:requests`, the model requests it made (the
+  result's `num_turns`); `:native-attempts`, the tools it called natively and
+  the CLI refused (\"No such tool available\"), each attempt in order; and
+  `:text-replies`, the replies it wrote as text rather than through
+  StructuredOutput. Each is a request the call paid for and byj otherwise never
+  sees: the first wording evaluation inferred them from input tokens being a
+  multiple of the prompt (RFC-071). Keys with nothing to say are left out."
+  [events]
+  (let [result (last (filter #(= "result" (:type %)) events))
+        blocks (fn [type] (for [e events
+                                b (get-in e [:message :content])
+                                :when (= type (:type b))]
+                            b))
+        refused (set (for [b (blocks "tool_result")
+                           :when (and (:is_error b) (str/includes? (str (:content b)) "No such tool available"))]
+                       (:tool_use_id b)))
+        native (vec (for [b (blocks "tool_use")
+                          :when (and (not= "StructuredOutput" (:name b)) (contains? refused (:id b)))]
+                      (:name b)))
+        texts (count (for [e events
+                           :when (= "assistant" (:type e))
+                           b (get-in e [:message :content])
+                           :when (and (= "text" (:type b)) (not (str/blank? (str (:text b)))))]
+                       b))]
+    (cond-> {}
+      (number? (:num_turns result)) (assoc :requests (:num_turns result))
+      (seq native) (assoc :native-attempts native)
+      (pos? texts) (assoc :text-replies texts))))
+
 (def claude-credential-keys
   "What of Claude Code's settings' `env` says how it signs in."
   ["ANTHROPIC_API_KEY" "ANTHROPIC_AUTH_TOKEN" "CLAUDE_CODE_OAUTH_TOKEN" "ANTHROPIC_BASE_URL"])
@@ -968,9 +999,10 @@
                              (or (:result result) (str/trim (str (:err r) (:out r)))))
                         {:retryable? false})))
       (events/emit! on-event :llm.cli/result
-                    (cond-> {:duration-ms (- (System/currentTimeMillis) t0)
-                             :usage (anthropic-usage (:usage result))
-                             :response (:result result)}
+                    (cond-> (merge {:duration-ms (- (System/currentTimeMillis) t0)
+                                    :usage (anthropic-usage (:usage result))
+                                    :response (:result result)}
+                                   (cli-call-record events))
                       ;; a stream callback (the front end's on-chunk) that
                       ;; threw: the reply is whole, the live view was not
                       (:on-line-error r) (assoc :on-line-error (:on-line-error r))))
