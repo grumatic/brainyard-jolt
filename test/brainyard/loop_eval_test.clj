@@ -13,7 +13,8 @@
             [brainyard.effect :as fx]
             [brainyard.loop-eval :as le]
             [brainyard.loop-tasks :as loop-tasks]
-            [brainyard.project-loops :as project-loops]))
+            [brainyard.project-loops :as project-loops]
+            [brainyard.words :as words]))
 
 (defn- sh [dir & args] (apply fx/sh {:dir (str dir) :out :string :err :string} args))
 
@@ -112,6 +113,59 @@
     (is (every? #(= "done" (:name (first (:checks %)))) (:runs report)))
     (is (str/includes? (str/join "\n" (le/summary-lines {:file "f" :report report})) "verdict: not-better"))
     (is (.isDirectory (projects/runtime-path dir "loops/evals")))))
+
+;; byj-8wu.2: a candidate WORDING — a directory laid out as .brainyard/words/
+;; — measured as a candidate loop is: both arms run the loop in force, each
+;; clone given its arm's words. The turn here does the task only when the
+;; words it is given say to, so the score says which words each arm had.
+(defn- words-turn
+  "A `:run-turn` that writes done.txt in its clone when the clone's answer
+  format says DO IT, as a model told so would."
+  [{:keys [config]}]
+  (when (str/includes? (words/text "prompts/answer-format.md" (:project-dir config)) "DO IT")
+    (spit (io/file (:project-dir config) "done.txt") "done\n"))
+  {:answer "done" :terminated-by :answer})
+
+(defn- words-dir [dir name text]
+  (let [f (io/file dir name "prompts" "answer-format.md")]
+    (io/make-parents f)
+    (spit f text)
+    (.getPath (io/file dir name))))
+
+(deftest a-candidate-wording-is-measured-against-the-words-in-force
+  (let [{:keys [dir config]} (fixture "words" 6)
+        in-force (io/file (words/root dir) "prompts" "answer-format.md")
+        _ (io/make-parents in-force)
+        _ (spit in-force "- answer\n")
+        work (fresh-dir "words-work")]
+    (testing "words that make the turn do the task beat the words in force"
+      (let [cand (words-dir work "cand" "- DO IT, then answer\n")
+            {:keys [file report]} (le/evaluate! config {:lm mock :words cand :run-turn words-turn})]
+        (is (= :better (:verdict report)))
+        (is (= [0.0 1.0] [(get-in report [:primary :base]) (get-in report [:primary :candidate])]))
+        (is (= [{:path "prompts/answer-format.md"}] (get-in report [:candidate :words :files])))
+        (is (= [{:path "prompts/answer-format.md"}] (get-in report [:base :words :files])) "the words in force, named")
+        (is (not= (get-in report [:base :words :hash]) (get-in report [:candidate :words :hash])))
+        (is (nil? (get-in report [:candidate :hash])) "no candidate loop: the loop in force ran both arms")
+        (is (str/includes? (.getName (io/file file)) "react-words-"))
+        (is (str/includes? (str/join "\n" (le/summary-lines {:file file :report report}))
+                           "candidate wording: "))))
+    (testing "the words in force run the base arm, committed or not, and are left as they were"
+      (spit in-force "- DO IT\n")
+      (let [{:keys [report]} (le/evaluate! config {:lm mock :words (words-dir work "same" "- DO IT too\n")
+                                                   :run-turn words-turn})]
+        (is (= 1.0 (get-in report [:primary :base]) (get-in report [:primary :candidate])))
+        (is (= :not-better (:verdict report))))
+      (is (= "- DO IT\n" (slurp in-force))))
+    (testing "what cannot be measured is said, and nothing runs"
+      (is (str/includes? (:error (le/evaluate! config {:lm mock :words (.getPath (io/file work "none"))})) "not a directory"))
+      (let [nothing (io/file work "nothing" "prompts" "no-such.md")]
+        (io/make-parents nothing)
+        (spit nothing "x")
+        (is (str/includes? (:error (le/evaluate! config {:lm mock :words (.getPath (io/file work "nothing"))}))
+                           "changes nothing: prompts/no-such.md")))
+      (is (str/includes? (:error (le/evaluate! config {:lm mock :words (words-dir work "w" "x") :candidate does-nothing}))
+                         "not both")))))
 
 (deftest a-run-is-contained-in-its-clone
   (let [{:keys [dir config]} (fixture "contained" 1)

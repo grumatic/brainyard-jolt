@@ -194,6 +194,8 @@
           "--max-cost" (recur (rest more) (assoc opts :max-cost (parse-double (str (first more)))))
           "--aim" (recur (rest more) (assoc opts :aim (keyword (first more))))
           "--keep" (recur more (assoc opts :keep true))
+          ;; `loops eval`: a candidate wording, laid out as .brainyard/words/ (byj-8wu.2)
+          "--words" (recur (rest more) (assoc opts :words-dir (first more)))
           ;; `loops propose`: why, in words; the bundled loop as the candidate
           "--why" (recur (rest more) (assoc opts :why (first more)))
           "--scope" (recur (rest more) (assoc opts :scope (first more)))
@@ -926,7 +928,8 @@
   .brainyard/loops/tasks/SET.edn (RFC-071, byj-ng7.3); `byj loops revert
   [LOOP]`: the loop before its last change, staged as a proposal
   (byj-ng7.2); `byj loops eval CANDIDATE`: the candidate against the loop in
-  force on a task set, each run in a clone (byj-ng7.4); `byj loops propose
+  force on a task set, each run in a clone (byj-ng7.4), or `--words DIR`: a
+  candidate wording against the words in force (byj-8wu.2); `byj loops propose
   CANDIDATE | --bundled [LOOP]`: that evaluation, staged as a proposal when
   it wins (byj-ng7.5); `byj loops watch [LOOP]`: the turns since the loop's
   last change against those before, a regression staged as a revert
@@ -934,7 +937,7 @@
   attached to a slot of the ReAct loop, evaluated, and staged when it wins;
   `byj loops detach SLOT NAME`: a detach staged (RFC-072); `json` for what
   each returns. The exit code."
-  [{:keys [questions json name from check-cmd plan stage judge tasks repeats max-cost aim keep why bundled in-process]} lm config]
+  [{:keys [questions json name from check-cmd plan stage judge tasks repeats max-cost aim keep why bundled in-process words-dir]} lm config]
   (let [[sub & more] questions
         ;; an evaluation's turns: each a byj of its own under the seatbelt
         ;; where it can be, else in this one (RFC-071, byj-ng7.14)
@@ -962,10 +965,10 @@
                     json (do (println (json/write-str r)) (if (:error r) 1 0))
                     (:error r) (do (err-println (:error r)) 1)
                     :else (do (doseq [l (loop-tasks/summary-lines r)] (println l)) 0)))))
-      "eval" (if (str/blank? (str (first more)))
-               (do (err-println "usage: byj loops eval CANDIDATE [--tasks SET] [--repeats N] [--max-cost USD] [--aim cost] [--in-process] [--keep] [--json]") 2)
-               (let [r (loop-eval/evaluate! config (merge {:lm lm :candidate (first more)
-                                                            :loop (loop-eval/loop-of (first more))
+      "eval" (if (and (str/blank? (str (first more))) (str/blank? (str words-dir)))
+               (do (err-println "usage: byj loops eval CANDIDATE | --words DIR [--tasks SET] [--repeats N] [--max-cost USD] [--aim cost] [--in-process] [--keep] [--json]") 2)
+               (let [r (loop-eval/evaluate! config (merge {:lm lm :candidate (first more) :words words-dir
+                                                            :loop (if (first more) (loop-eval/loop-of (first more)) "react")
                                                             :tasks tasks :repeats repeats :max-cost max-cost
                                                             :aim aim :keep? keep}
                                                            (contained)))]
@@ -977,7 +980,13 @@
                                     (err-println (str "  " node " " problem)))
                                   1)
                    :else (do (doseq [l (loop-eval/summary-lines r)] (println l)) 0))))
-      "propose" (if (and (not bundled) (str/blank? (str (first more))))
+      "propose" (cond
+                  ;; a wording is the person's to put in place: the gates
+                  ;; refuse a tool writing .brainyard/words, and no proposal
+                  ;; writes it either (byj-8wu.2)
+                  words-dir (do (err-println "a wording is not staged: byj loops eval --words DIR measures it, and a person copies DIR into .brainyard/words/") 2)
+                  :else
+                  (if (and (not bundled) (str/blank? (str (first more))))
                   (do (err-println "usage: byj loops propose CANDIDATE | --bundled [LOOP]  [--tasks SET] [--repeats N] [--max-cost USD] [--aim cost] [--why TEXT] [--json]") 2)
                   (let [r (loop-eval/propose! config (merge {:lm lm :candidate (when-not bundled (first more))
                                                              :loop (if bundled (or (first more) "react") (loop-eval/loop-of (first more)))
@@ -993,7 +1002,7 @@
                                            (str "staged loop/" id " — /proposals show loop/" id
                                                 " to read it; a person's accept makes it the project's loop from the next session")
                                            (str "not staged: " (:not-staged r))))
-                                0))))
+                                0)))))
       "watch" (let [r (loop-watch/watch! config {:loop (first more)})]
                 (if json
                   (do (println (json/write-str r)) 0)

@@ -193,14 +193,15 @@
 
 (defn- bundled? [path] (some? (io/resource (str "brainyard/" path))))
 
-(defn overlays
-  "What `project-dir` overlays, for the turn's record: one map a file, its
+(defn overlays-in
+  "What the words directory `d` — a project's `.brainyard/words`, or a
+  candidate laid out as one — overlays: one map a file, its
   `:path` under `resources/brainyard/`, and `:keys` an EDN overlay changes;
   with `:problem` when it changes nothing — no such bundled file, a
   directory nobody may overlay, an unreadable or non-map EDN, keys the bundled
   map does not have (`:unknown-keys`). Empty when there is no overlay."
-  [project-dir]
-  (vec (for [[path _] (generation project-dir)]
+  [^java.io.File d]
+  (vec (for [[path _] (if (and d (.isDirectory d)) (list-files d) {})]
          (cond
            (contains? not-overlaid path) {:path path :problem (str "not overlaid: " (not-overlaid path))}
            (not (or (overlaid? path) (spec-kind path)))
@@ -208,7 +209,7 @@
            (not (bundled? path)) {:path path :problem "no bundled file at this path"}
            (spec-kind path)
            (let [kind (spec-kind path)
-                 {m :map :keys [problem]} (spec-overlay kind (bundled-edn path) (io/file (root project-dir) path))
+                 {m :map :keys [problem]} (spec-overlay kind (bundled-edn path) (io/file d path))
                  names (spec-names kind (bundled-edn path))
                  tops (if (= :tool kind) #{:description :desc} #{:desc})]
              (if problem
@@ -220,7 +221,7 @@
                  (cond-> {:path path :keys (vec ks)}
                    (seq unknown) (assoc :unknown-keys (vec unknown))))))
            (str/ends-with? path ".edn")
-           (let [m (try (edn/read-string (slurp (io/file (root project-dir) path))) (catch Throwable e e))
+           (let [m (try (edn/read-string (slurp (io/file d path))) (catch Throwable e e))
                  known (set (keys (bundled-edn path)))]
              (cond
                (instance? Throwable m) {:path path :problem (str "unreadable EDN: " (ex-message m))}
@@ -229,3 +230,8 @@
                        (cond-> {:path path :keys (vec (sort-by str (filter known (keys m))))}
                          (seq unknown) (assoc :unknown-keys unknown)))))
            :else {:path path}))))
+
+(defn overlays
+  "What `project-dir` overlays, for the turn's record (`overlays-in`)."
+  [project-dir]
+  (if-let [d (root project-dir)] (overlays-in d) []))

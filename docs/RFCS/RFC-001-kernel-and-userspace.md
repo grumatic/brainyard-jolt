@@ -85,6 +85,11 @@ reach no request (RFC-030); and what a gate decides by,
 once at load: a `def` that read words would hold the bundled ones whatever
 project runs (`words-test/no-word-is-read-once-at-load`).
 
+A candidate wording is measured as a candidate loop is: `byj loops eval
+--words DIR` runs the loop in force with the project's words against it with
+DIR's, each in its own clones (RFC-071 "A candidate wording", `byj-8wu.2`);
+the person copies a winner in.
+
 **Resolution order for a tree name**: a classpath resource first, then a file
 path (`agent/resolve-tree`). For a predictor id: the bundled resource, and only
 for `user/` ids a file under the predictor roots. For params: dynamic, then the
@@ -140,5 +145,3 @@ today.
 - A word read inside a tool's own `via blk` — not on the thread `call-tool`
   runs the tool on — is the bundled one: dynamic bindings are not conveyed
   there (RFC-009 rule 5). None is read so today; nothing enforces it.
-- A candidate wording is tried by a person copying it in; `byj loops eval`
-  measures a loop, not words — `byj-8wu.2`.

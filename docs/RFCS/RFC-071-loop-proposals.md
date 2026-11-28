@@ -28,8 +28,8 @@ stops. That is the loop (RFC-002), and this RFC makes it the fourth kind.
 The words the model reads are found the same way a loop is: a project's
 `.brainyard/words/` before the bundled `prompts/` and `tools/descriptions/`,
 the person's to put there and no tool's to write (RFC-001, RFC-012,
-`byj-8wu`). Measuring a candidate wording as a candidate loop is measured here
-is not built — `byj-8wu.2`.
+`byj-8wu`). A candidate wording is measured as a candidate loop is
+(`byj-8wu.2`, "A candidate wording" below).
 
 ## Scope
 
@@ -513,6 +513,31 @@ failing again, the no-action guard — and six or more tasks with a machine
 check: it prints that count last. Then measure what the bead asked, on that
 project, against a person's candidates. Auto-acceptance stays out of scope.
 
+### A candidate wording (`byj-8wu.2`)
+
+The words the model reads are a project's to change too (RFC-001, `byj-8wu`),
+and a wording is measured the way a loop is. `byj loops eval --words DIR`
+takes a directory laid out as `.brainyard/words/` — `prompts/`,
+`tools/descriptions/`, `tools/<name>.edn`, `predictors/<id>.edn` — as the
+candidate: both arms run the loop in force, the base with the project's
+`.brainyard/words/` and the candidate with DIR. The clone is the agent with
+only its words replaced, as it is otherwise the agent with only its loop
+replaced: each clone is given its arm's words before its turn
+(`put-words!`), in place of whatever its commit holds, so the words in force
+run the base arm whether the project commits them or not — and in a loop's
+evaluation both arms run with them. The project's own directory is not
+touched. The report names each arm's words, `{:dir :hash :files}`, a file as
+`words/overlays-in` reads it, so it says what a candidate's file changes and
+which change nothing; a candidate none of whose files is read is refused
+before any run, and so is a candidate loop and a wording at once — one change
+at a time is what a comparison can attribute. Judgement is the loop's: the
+same checks, margin and guards.
+
+A wording that wins is not staged: `.brainyard/words/` is no tool's to write
+(RFC-012), and no proposal writes it either. `byj loops propose --words`
+says so; the person copies DIR in, and the next turn's
+`:agent.words/overlaid` says it is in force.
+
 ### Promotion to the bundled loops (`byj-ng7.7`)
 
 An accepted loop is proven for one project. Making it everyone's is a
@@ -620,7 +645,7 @@ governing that run.
 ```
 byj loops tasks build [--name SET] [--from SESSIONS] [--check CMD | --plan FILE [--stage ID]] [--judge LM [--max-cost USD]] [--json]
 byj loops tasks retire ID… [--name SET] [--json]                                 ; (built)   ; a task set from past turns (built)
-byj loops eval CANDIDATE [--tasks SET] [--repeats N] [--max-cost USD] [--aim cost] [--in-process] [--keep] [--json]   ; (built)
+byj loops eval CANDIDATE | --words DIR [--tasks SET] [--repeats N] [--max-cost USD] [--aim cost] [--in-process] [--keep] [--json]   ; (built)
 byj loops propose CANDIDATE | --bundled [LOOP] [eval's flags] [--why TEXT]   ; eval, then stage when it wins (built)
 byj loops watch [LOOP] [--json]                         ; the turns since a change against those before; a regression staged as a revert (built)
 byj loops revert [LOOP] [--json]                        ; the previous loop, as a proposal (built)
@@ -643,13 +668,14 @@ Built: `(loop-watch/watch! config {:loop})` → `{:loop :change :before :after
 `{:file :report :staged {:id :dir}}` | `{:file :report :not-staged}` |
 `{:error}`.
 
-`(loop-eval/evaluate! config {:lm :candidate :loop :tasks :repeats
+`(loop-eval/evaluate! config {:lm :candidate :words :loop :tasks :repeats
 :max-cost :aim :guards :run-turn :containment :work :check-opts :keep?})` → `{:file
-:report}` | `{:error}`; `run-one!`, `make-clone!`, `clone-config`,
+:report}` | `{:error}`; `run-one!`, `put-words!`, `words-of`, `make-clone!`, `clone-config`,
 `run-metrics`, `failed-calls`, `noted-calls`, `failed-call-lines`, `process-run-turn`, `containment`, `child-config`,
 `child-argv`, `arm-summary`, `verdict`, `guard-regressions`, `wins?`,
 `default-guards`, `loop-of`, `summary-lines`; files
-`.brainyard/loops/evals/<loop>-<ms>.edn`.
+`.brainyard/loops/evals/<loop>-<ms>.edn`, and `<loop>-words-<ms>.edn` for a
+wording.
 
 `(loop-proposals/stage! config {:loop :tree :action :report :why
 :check-opts})` → `{:id :dir}` | `{:error :problems}`; `list-proposals`,
@@ -677,6 +703,7 @@ Built: `(loop-watch/watch! config {:loop})` → `{:loop :change :before :after
 | No tool writes a project's loop, its history or the directory, in any mode — `flow$patch` and another agent through byj's hook included; a shell line naming one is refused as a tripwire (RFC-012) | `permission-test/a-projects-loop-is-written-by-no-tool`, `tool-hook-test/another-agent-writes-no-project-loop` |
 | An accepted loop is in force from the next session, and every accept and revert is a history line | `loop-proposals-test/a-person-accepts-a-loop-and-it-is-in-force-from-the-next-session`, `loop-proposals-test/the-session-says-an-accepted-loop-waits-for-the-next-session` |
 | A project's loop is found before the bundled one, for a bare name and the bundled resource path alike | `agent-test/a-project-loop-is-found-before-the-bundled-one` |
+| A candidate wording runs only in its arm's clones: both arms run the loop in force, the base with the project's words in force, committed or not, and the project's own words are left as they were; a wording none of whose files is read, or one given with a candidate loop, runs nothing | `loop-eval-test/a-candidate-wording-is-measured-against-the-words-in-force` |
 | A project loop is written with its `:based-on`, a history line per write and none per read; doctor names one whose base is not the bundled loop | `agent-test/a-project-loop-is-written-with-its-base-and-a-history-line-per-change`, `agent-test/doctor-names-a-project-loop-whose-base-is-not-the-bundled-loop`, `session-test/the-doctor-report-says-each-part-in-order` (the whole report, its Loops section between the project and what is installed, naming `byj loops propose --bundled`) |
 | A run can be a byj of its own: its argv puts the question after `-q`, its project config is the clone's containment, and its answer is read back past a banner; a child that prints none is the run's error | `loop-eval-test/a-run-can-be-a-byj-of-its-own` |
 | The clone differs from the agent only in its loop, and leaves nothing in the project's sessions or refs | `loop-eval-test/a-worse-candidate-loses-and-an-equal-one-ties`, `loop-eval-test/a-run-is-contained-in-its-clone` |

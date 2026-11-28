@@ -52,7 +52,8 @@
             [brainyard.trajectory :as trajectory]
             [brainyard.sandbox :as sandbox]
             [brainyard.sim :as sim]
-            [brainyard.version :as version]))
+            [brainyard.version :as version]
+            [brainyard.words :as words]))
 
 ;; --- what the clone may reach ------------------------------------------------------------
 
@@ -241,18 +242,38 @@
       ok? {:run-turn (process-run-turn self true) :sandbox {:on? true :how :seatbelt :self (vec self)}}
       :else {:run-turn (process-run-turn self false) :sandbox {:on? false :how :child :reason reason :self (vec self)}})))
 
+(defn- copy-tree! [^java.io.File from ^java.io.File to]
+  (doseq [^java.io.File f (file-seq from)
+          :when (.isFile f)
+          :let [t (io/file to (subs (.getPath f) (inc (count (.getPath from)))))]]
+    (io/make-parents t)
+    (io/copy f t)))
+
+(defn put-words!
+  "The clone at `dir` given `words` — a directory laid out as
+  `.brainyard/words/`, or nil for none — as its own words, in place of what
+  its commit holds: the words an arm runs with are the ones it is measured
+  with, committed or not (byj-8wu.2)."
+  [dir words]
+  (let [w (words/root (str dir))]
+    (delete-tree! w)
+    (when (and words (.isDirectory (io/file (str words))))
+      (copy-tree! (io/file (str words)) w))))
+
 (defn run-one!
   "Run `task` once with `tree` in a fresh clone under `work`: `{:task :arm
   :repeat :score :checks :wall-ms …metrics}` or with `:error`. The clone is
-  removed after unless `keep?`."
-  [{:keys [root work lm config run-turn keep?]} task arm tree rep]
+  given the arm's words (`:words`, `{arm dir}`: the project's in force, or a
+  candidate's) before its turn. The clone is removed after unless `keep?`."
+  [{:keys [root work lm config run-turn keep?] arm-words :words} task arm tree rep]
   (let [dir (io/file work (str (:id task) "-" (name arm) "-" rep))
         clone (make-clone! root (:start task) dir)
         row {:task (:id task) :arm arm :repeat rep}]
     (try
       (if-let [e (:error clone)]
         (assoc row :error e :score 0.0)
-        (let [t0 (System/currentTimeMillis)
+        (let [_ (put-words! (:dir clone) (get arm-words arm))
+              t0 (System/currentTimeMillis)
               r (try ((or run-turn default-run-turn)
                       {:lm lm :config (clone-config config (:dir clone)) :tree tree :question (:question task)})
                      (catch Throwable e {:error (ex-message e)}))
@@ -353,10 +374,26 @@
         (when (and stem (project-loops/bundled-tree stem)) stem)
         "react")))
 
+(defn words-of
+  "What a words directory holds, for a report: `{:dir :hash :files}`, each
+  file as `words/overlays-in` reads it — so a report says which words each
+  arm ran with, and which of a candidate's change nothing."
+  [dir]
+  (when (and dir (.isDirectory (io/file (str dir))))
+    (let [d (io/file (str dir))
+          files (words/overlays-in d)]
+      {:dir (.getPath d)
+       :hash (flow/tree-hash (vec (for [{:keys [path]} files] [path (slurp (io/file d path))])))
+       :files files})))
+
 (defn evaluate!
   "Run `candidate` (a tree, or a file holding one) against the loop in force
   for `:loop` (react when nil) on task set `:tasks`, and write the report:
-  `{:file :report}` or `{:error}`.
+  `{:file :report}` or `{:error}`. With `:words` — a directory laid out as
+  `.brainyard/words/` — and no candidate, the candidate is that WORDING: both
+  arms run the loop in force, the base with the project's words in force and
+  the candidate with these (byj-8wu.2). Either way each clone is given its
+  arm's words, the project's own `.brainyard/words/` untouched.
 
   opts: `:lm`, `:loop`, `:tasks` (a set name), `:repeats` (1), `:max-cost`
   (USD, none when nil), `:aim` (`:cost` for non-inferiority), `:guards`
@@ -369,11 +406,22 @@
   :stopped}`."
   [config {:keys [lm tasks repeats max-cost aim work check-opts] :as opts}]
   (let [ln (or (project-loops/loop-name (or (:loop opts) "react")) "react")
-        cand-tree (read-candidate (:candidate opts))
+        wording (when (and (:words opts) (nil? (:candidate opts))) (words-of (:words opts)))
+        in-force (words/root (loop-proposals/project-dir config))
+        cand-tree (if (:words opts)
+                    (when wording ((requiring-resolve 'brainyard.agent/load-tree) ln (loop-proposals/project-dir config)))
+                    (read-candidate (:candidate opts)))
         set-data (loop-tasks/read-set config (or tasks loop-tasks/default-set))
         root (repo-root (loop-proposals/project-dir config))
-        problems (when cand-tree (loop-proposals/problems config cand-tree check-opts))]
+        problems (when (and cand-tree (not wording)) (loop-proposals/problems config cand-tree check-opts))]
     (cond
+      (and (:words opts) (:candidate opts)) {:error "a candidate loop or a candidate wording (--words), not both: one change at a time is what a comparison can attribute"}
+      (and (:words opts) (nil? wording)) {:error (str "no candidate wording: " (:words opts) " is not a directory")}
+      (and wording (every? :problem (:files wording)))
+      {:error (str "the candidate wording changes nothing: "
+                   (if (seq (:files wording))
+                     (str/join "; " (for [{:keys [path problem]} (:files wording)] (str path " — " problem)))
+                     "it holds no file"))}
       (nil? cand-tree) {:error (str "no candidate loop: " (:candidate opts) " is not a file holding a tree")}
       problems {:error (str "the candidate does not check: " (:problem (first problems))) :problems (vec problems)}
       (nil? set-data) {:error (str "no task set " (or tasks loop-tasks/default-set)
@@ -388,7 +436,8 @@
             work (or work (str (doto (io/file (System/getProperty "java.io.tmpdir")
                                               (str "byj-loop-eval-" (System/currentTimeMillis) "-" (rand-int 100000)))
                                  (.mkdirs))))
-            ctx {:root root :work work :lm lm :config config :run-turn (:run-turn opts) :keep? (:keep? opts)}
+            ctx {:root root :work work :lm lm :config config :run-turn (:run-turn opts) :keep? (:keep? opts)
+                 :words {:base in-force :candidate (if wording (:dir wording) in-force)}}
             plan (for [rep (range repeats) t scored arm [:base :candidate]] [t arm rep])
             {:keys [rows spent stopped]}
             (reduce (fn [{:keys [spent] :as acc} [t arm rep]]
@@ -408,9 +457,12 @@
                 :else (verdict base cand-sum {:aim aim :guards (:guards opts)}))
             report (merge {:set (or tasks loop-tasks/default-set) :set-hash (:hash set-data)
                            :loop ln
-                           :base (assoc (loop-proposals/in-force config ln) :expanded-hash (flow/tree-hash base-tree))
-                           :candidate {:hash (flow/tree-hash cand-tree) :expanded-hash (flow/tree-hash cand)
-                                       :file (when-not (vector? (:candidate opts)) (str (:candidate opts)))}
+                           :base (cond-> (assoc (loop-proposals/in-force config ln) :expanded-hash (flow/tree-hash base-tree))
+                                   (words-of in-force) (assoc :words (words-of in-force)))
+                           :candidate (if wording
+                                        {:words wording}
+                                        {:hash (flow/tree-hash cand-tree) :expanded-hash (flow/tree-hash cand)
+                                         :file (when-not (vector? (:candidate opts)) (str (:candidate opts)))})
                            :byj (version/version) :model (select-keys lm [:provider :model])
                            :repeats repeats :aim (or aim :checks)
                            :tasks (count scored) :unscored unscored
@@ -423,7 +475,7 @@
                                               {:on? false :how :in-process :reason "the turn runs in this byj; the gates contain it"}))}
                           v)
             dir (evals-dir config)
-            f (io/file dir (str ln "-" (System/currentTimeMillis) ".edn"))]
+            f (io/file dir (str ln (when wording "-words") "-" (System/currentTimeMillis) ".edn"))]
         ;; --keep keeps the clones, so the directory that holds them stays
         ;; too, and the report says where
         (when-not (or (:work opts) (:keep? opts)) (delete-tree! work))
@@ -509,7 +561,7 @@
            (case verdict
              :better " — the candidate passes more checks, past the margin"
              :cheaper " — not worse past the margin, and cheaper"
-             :not-better " — the loop in force is kept"
+             :not-better (if (get-in report [:candidate :words]) " — the words in force are kept" " — the loop in force is kept")
              :guard-regressed " — a guard metric regressed past its bound"
              :incomplete " — nothing is decided"
              ""))
@@ -523,6 +575,12 @@
                              :in-process "in this byj, in its clone, contained by the gates alone"
                              (name how))
              (when (and (not on?) reason) (str " (" reason ")")))])
+     (when-let [w (get-in report [:candidate :words])]
+       (cons (str "candidate wording: " (:dir w) " (" (count (remove :problem (:files w))) " file(s) read)")
+             (for [{:keys [path keys problem]} (:files w)]
+               (str "  " path (cond problem (str " — changes nothing: " problem)
+                                    (seq keys) (str " " (pr-str keys))
+                                    :else " (whole)")))))
      (when primary
        [(format "checks passed: candidate %.3f, base %.3f%s" (double (:candidate primary)) (double (:base primary))
                 (if (:margin c) (format " (diff %.3f, margin %.3f%s)" (double (:diff c)) (double (:margin c))
