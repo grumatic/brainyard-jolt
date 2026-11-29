@@ -47,6 +47,23 @@
   (testing "another control character is not text"
     (is (= "ab" (:line (first (keys-> ["a" "\u0007" "b" "\r"])))))))
 
+(deftest the-prompt-shows-once-a-long-line-can-be-typed
+  ;; byj-98m: the prompt was written before stty took the terminal out of
+  ;; canonical mode — a process, seconds under load — and a 1025-character
+  ;; line typed when it showed was the driver's, cut at MAX_CANON with its
+  ;; return, and lost
+  (let [out (java.io.StringWriter.)
+        at-mode-change (atom ::never)
+        ks (atom ["o" "k" "\r"])]
+    (with-redefs-fn {#'li/stty! (fn [& args]
+                                  (when (= "-icanon" (first args)) (reset! at-mode-change (str out)))
+                                  "saved")
+                     #'li/read-key (fn [] (let [k (first @ks)] (swap! ks rest) k))}
+      (fn []
+        (is (= "ok" (li/read-terminal-line out {:prompt "you> "})))
+        (is (= "" @at-mode-change) "nothing written before the mode changed")
+        (is (str/starts-with? (str out) "you> ok"))))))
+
 (deftest a-parked-turn-wakes-an-idle-prompt
   ;; byj-gly.315.15: through a reader, .ready was true before anything was
   ;; typed, so the prompt never polled, and a timer's turn waited for the

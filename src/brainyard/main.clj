@@ -1196,30 +1196,35 @@
         tty? (stdin-tty?)
         out (java.io.OutputStreamWriter. System/out "UTF-8")]
     (fn [prompt]
-      (print prompt)
       (flush)
       (if tty?
         ;; fd 0 itself, so that whether a key is waiting can be known and a
         ;; parked turn run meanwhile (byj-gly.315.15: through a reader,
         ;; .ready said true before anything was typed, and the prompt never
-        ;; polled — a timer wakeup waited for the person's next line)
+        ;; polled — a timer wakeup waited for the person's next line). The
+        ;; prompt is written by the reader, once the terminal is ready for a
+        ;; long line (byj-98m)
         (let [r (line-input/read-terminal-line out
-                                               {:poll #(ready-turn wakeups task-registry ch println config)})]
+                                               {:prompt prompt
+                                                :poll #(ready-turn wakeups task-registry ch println config)})]
           (if (map? r)
             (do (println (:polled r)) (:polled r))
             r))
-      (if (and (empty? @wakeups) (nil? ch))
-        ;; nothing parked and no channel: block as always, so end of input is
-        ;; still nil. A wakeup can only be parked BY a turn, and no turn runs
-        ;; while we wait. A channel is opened only on a terminal (`stdin-tty?`),
-        ;; where polling cannot miss the end of a pipe
-        (.readLine in)
-        (loop []
-          (if (.ready in)
-            (.readLine in)
-            (if-let [turn (ready-turn wakeups task-registry ch println config)]
-              (do (println turn) turn)
-              (do (Thread/sleep 60) (recur))))))))))
+      (do
+        (print prompt)
+        (flush)
+        (if (and (empty? @wakeups) (nil? ch))
+          ;; nothing parked and no channel: block as always, so end of input is
+          ;; still nil. A wakeup can only be parked BY a turn, and no turn runs
+          ;; while we wait. A channel is opened only on a terminal (`stdin-tty?`),
+          ;; where polling cannot miss the end of a pipe
+          (.readLine in)
+          (loop []
+            (if (.ready in)
+              (.readLine in)
+              (if-let [turn (ready-turn wakeups task-registry ch println config)]
+                (do (println turn) turn)
+                (do (Thread/sleep 60) (recur)))))))))))
 
 (defn- emit-to-terminal [kind text]
   (case kind

@@ -191,6 +191,10 @@ MAX_CANON, and the line never completes: no turn, no error. The inline reader
 now reads out of canonical mode itself (`brainyard.line-input`), and the
 runner leaves the pane as a person's terminal is, so it would see a
 regression. The playground plan's backlog line is about 1,350 characters.
+The prompt is written only once the terminal is out of canonical mode: written
+before, a line typed the moment it showed was still the driver's while stty
+ran — seconds under the full suite's load — and was lost the same way
+(`byj-98m`, `line-input-test/the-prompt-shows-once-a-long-line-can-be-typed`).
 
 **First live run** (2026-10-09, stages `init` and `server`, claude-code/sonnet,
 `~/Projects/byj-sim/playground-20261009-0801`):

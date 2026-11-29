@@ -118,11 +118,19 @@
   between keys — while nothing has been typed — `poll` is asked whether a
   parked turn or a channel's is ready, and is answered by a real test of
   whether a key is waiting (`key-waiting?`). The line, nil at the end of
-  input, or `{:polled x}`."
-  [^java.io.Writer out & [{:keys [poll]}]]
+  input, or `{:polled x}`.
+
+  `:prompt` is written once the terminal is out of canonical mode, never
+  before: a line typed between a prompt and the mode change is the driver's,
+  which drops what is past MAX_CANON — the return with it — and the line is
+  lost. Setting the mode is a process (stty), so under load that window was
+  seconds wide, and the simulation's 1025-character line, typed the moment
+  the prompt showed, fell into it (byj-98m)."
+  [^java.io.Writer out & [{:keys [poll prompt]}]]
   (let [saved (stty! "-g")]
     (try
       (stty! "-icanon" "-echo" "-ixon" "min" "1" "time" "0")
+      (when prompt (.write out (str prompt)) (.flush out))
       (loop [st {:buf []}]
         (cond
           (:line st) (:line st)
