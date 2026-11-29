@@ -274,25 +274,39 @@
   [screen]
   (some (fn [[needle mode]] (when (str/includes? (str screen) needle) mode)) mode-lines))
 
+(def auto-hold-ms
+  "How long the footer must keep saying auto mode before it is taken at its
+  word: Claude Code 2.1.332, started with a brief on a model it offers no
+  auto mode for, shows \"auto mode on\" for about half a second, then \"auto
+  mode unavailable for this model\" and manual mode (measured, byj-tdv4)."
+  2000)
+
 (defn ensure-mode
   "A Task: session `id` in permission mode `want`, as far as it can be.
   Claude Code does not offer auto mode with every model — with haiku,
   `--permission-mode auto` started it in manual mode, which asks before every
   edit too (byj-gly.290.9, measured) — so when `want` is auto and the footer
   shows another mode, shift+tab is pressed until it shows `fallback`
-  (acceptEdits). `{:mode m}` — with `:wanted` when it is not what was asked
-  for — or `{:mode nil}` when the footer cannot be read (a dialog over it)."
-  [id want fallback]
+  (acceptEdits). Auto is believed only once the footer has said it for
+  `auto-hold-ms`: 2.1.332 says it first and falls back after, and a session
+  taken for auto then stayed in manual mode, every edit and command a
+  question with no one to answer it (byj-tdv4). `{:mode m}` — with `:wanted`
+  when it is not what was asked for — or `{:mode nil}` when the footer cannot
+  be read (a dialog over it)."
+  [id want fallback & [{:keys [hold-ms] :or {hold-ms auto-hold-ms}}]]
   (m/sp
    (let [read-mode (fn [] (fx/task-of #(mode-of (pane id))))]
-     (loop [n 0 seen nil]
-       (let [mode (m/? (read-mode))]
+     (loop [n 0 seen nil auto-since nil]
+       (let [mode (m/? (read-mode))
+             now (System/currentTimeMillis)]
          (cond
-           (nil? mode) (if (< n 25) (do (m/? (sleep 200)) (recur (inc n) seen)) {:mode seen})
+           (nil? mode) (if (< n 25) (do (m/? (sleep 200)) (recur (inc n) seen nil)) {:mode seen})
+           (and (= "auto" mode want) (< (- now (or auto-since now)) hold-ms))
+           (do (m/? (sleep 200)) (recur n mode (or auto-since now)))
            (= mode want) {:mode mode}
            (not= "auto" want) {:mode mode :wanted want}
            (= mode fallback) {:mode mode :wanted want}
-           (< n 8) (do (m/? (fx/task-of #(keys! id "BTab"))) (m/? (sleep 400)) (recur (inc n) mode))
+           (< n 8) (do (m/? (fx/task-of #(keys! id "BTab"))) (m/? (sleep 400)) (recur (inc n) mode nil))
            :else {:mode mode :wanted want}))))))
 
 (defn transcript

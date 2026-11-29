@@ -14,6 +14,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   `.brainyard/claude-guidance/`, which git ignores. A project whose
   CLAUDE.md imports files from outside it now gets an error saying that
   Claude Code is asking you to allow them, instead of the timeout.
+- **agent$claude on Haiku 4.5 no longer asks before every edit.** Claude
+  Code offers no auto mode on some models, and byj switches such a session
+  to accept edits; but Claude Code 2.1.332 first shows "auto mode on" and
+  only then falls back to manual, and byj believed the first. It now waits
+  until auto mode holds.
 - **Anthropic and OpenAI-compatible replies stream.** With `:stream?` (or
   `-v`), the Anthropic API and OpenAI-format providers — OpenAI,
   OpenRouter, Ollama, freellm — show a reply as it is written, as the claude

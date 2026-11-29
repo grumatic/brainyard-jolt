@@ -280,7 +280,17 @@
     (is (zero? @presses))
     (is (= {:mode "manual" :wanted "plan"} (drive "manual" "plan")) "only auto is moved off")
     (with-redefs [host/pane (fn [_] "⏵⏵ auto mode on")]
-      (is (= {:mode "auto"} (:ok (fx/run!! (host/ensure-mode "s" "auto" "acceptEdits") 10000)))))))
+      (is (= {:mode "auto"} (:ok (fx/run!! (host/ensure-mode "s" "auto" "acceptEdits" {:hold-ms 300}) 10000)))))
+    (testing "auto said first, then unavailable: not taken at its word (Claude Code 2.1.332, byj-tdv4)"
+      (let [t0 (System/currentTimeMillis)]
+        (reset! at 0) (reset! presses 0)
+        (with-redefs [host/pane (fn [_] (if (< (- (System/currentTimeMillis) t0) 500)
+                                          "  ⏵⏵ auto mode on"
+                                          (str "auto mode unavailable for this model\n  " (footer (nth cycle @at)))))
+                      host/keys! (fn [_ k] (when (= "BTab" k) (swap! presses inc) (swap! at #(mod (inc %) 3))))]
+          (is (= {:mode "acceptEdits" :wanted "auto"}
+                 (:ok (fx/run!! (host/ensure-mode "s" "auto" "acceptEdits" {:hold-ms 1500}) 10000)))))
+        (is (= 1 @presses))))))
 
 (deftest every-tmux-command-reaches-one-server
   ;; byj-gly.306: inside a tmux that is not the default, the start went to the

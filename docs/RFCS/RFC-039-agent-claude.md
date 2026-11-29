@@ -535,6 +535,12 @@ now.
   session's footer once it is up and, when auto was asked for and is not there,
   presses shift+tab until it shows accept edits (`:wanted` in its result); the
   record keeps the mode in force, and `:where` says why it is not auto.
+  Claude Code 2.1.332, started with a brief on such a model, shows "auto
+  mode on" for about half a second and only then "auto mode unavailable for
+  this model" and manual mode: auto is believed once the footer has said it
+  for `auto-hold-ms` (2 s). Read at once, it was taken as given, and every
+  Haiku 4.5 delegation stayed in manual mode, stopping at each edit with a
+  question (`byj-tdv4`).
 - **Live, on sonnet:** bead `lc-hjp` (`mean(xs)` with tests) went from brief to
   finished in one round with no dialog at all — `bd show`, the tests, the
   commit — then asked to publish. The first time, the commit had swept in a
@@ -577,7 +583,7 @@ Checked live (haiku, so accept edits):
 `brainyard.claude-host`: `inherited`, `start-argv`, `start!`, `ready`, `pane`,
 `trust-dialog?`, `cursor-on-yes?`, `imports-dialog?`, `record`, `transcript`, `observe`,
 `settled?`, `await-settled`, `type-line`, `choose`, `mode-of`, `mode-lines`,
-`ensure-mode`, `stop!`. `brainyard.claude-sessions`:
+`ensure-mode`, `auto-hold-ms`, `stop!`. `brainyard.claude-sessions`:
 `last-turn` (with `:usage`), `first-read-bytes`, `ended-reasons`,
 `interrupted-text`, `unpasted`. `brainyard.worktree`: `add!`, `dirs`,
 `common-dir`. `brainyard.claude-agent`: `commands` — `claude$sessions`,
@@ -613,7 +619,7 @@ attach`, `byj-oer`), `forget!`, `forget-session!` (`byj-wb6`); `delete-record!` 
 | The trust dialog, and where its cursor is, are read from the screen. | `claude-host-test/the-trust-dialog-is-read-from-the-screen` |
 | Claude Code asking whether to allow a CLAUDE.md's imports from outside the project is an error at once, saying it is the person's to answer, not a wait to the timeout. | `claude-host-test/a-question-that-is-the-persons-is-said-not-waited-out` |
 | A session is given no directory with `--add-dir`, whose trust Claude Code 2.1.332 asks of every new session; guidance too long to type is a file in the session's own directory, out of git. The stand-in asks of `--add-dir` as 2.1.332 does, and answers nothing. | `claude-agent-test/the-commands-start-a-session-in-a-worktree-and-guide-it` |
-| The permission mode is read from the footer; auto asked for and not offered gives accept edits, never manual; another mode asked for is left as it is. | `claude-host-test/the-mode-asked-for-is-the-mode-it-gets-or-the-nearest` |
+| The permission mode is read from the footer; auto asked for and not offered gives accept edits, never manual — auto shown first and withdrawn included; another mode asked for is left as it is. | `claude-host-test/the-mode-asked-for-is-the-mode-it-gets-or-the-nearest` |
 | A typed line whose turn the record never showed busy has started when the transcript holds it since the line was typed; a line typed twice is told apart by the transcript growing. | `claude-host-test/a-turn-too-short-to-see-busy-has-still-started` |
 | A turn is settled only when the record says idle and the transcript has the reply. | `claude-host-test/a-turn-is-settled-only-when-idle-and-the-transcript-has-the-reply` |
 | A session Claude Code continued under a new id is read from the newest transcript of the chain, never settled on the old one's turn, its usage summed across it; `turn_duration` ends a turn. | `claude-host-test/a-session-continued-under-a-new-id-is-read-where-it-went-on`, `claude-sessions-test/the-newest-turn-is-read-as-the-transcript-grows` |
