@@ -149,6 +149,15 @@ Two trackers, each with its own job.
   it back, and a fresh clone runs `bd bootstrap`. Nothing goes in a bead
   that could not go in a public issue, and a vulnerability never does
   ([SECURITY.md](SECURITY.md)).
+- `sync.remote` is the repository's https URL, which anyone can read with
+  no account or key; `bd bootstrap` clones from it and makes it the
+  database's `origin`. Push and pull go through that remote, which is kept
+  in the local database (`bd dolt remote list`), not in the file; pushing
+  over https takes git's own credentials. To push over SSH instead,
+  `bd dolt remote add origin <url>` changes it — and also writes the URL
+  into `.beads/config.yaml` and commits that, unsigned: restore the file
+  and drop the commit. A host alias from one person's `~/.ssh/config` in
+  `sync.remote` kept every other clone from bootstrapping (byj-9wq).
 - **Pull before creating, push after.** A bead's id, and a child's number
   under `--parent`, is counted in the local Dolt database, so two clones
   that create without syncing both make the same next one. Run

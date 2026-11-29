@@ -71,4 +71,8 @@
 # - linear.api_key  → use LINEAR_API_KEY env var instead
 # - github.token    → use GITHUB_TOKEN env var instead
 
-sync.remote: "git+ssh://git@github-jkna88/grumatic/brainyard-jolt.git"
+# Where `bd bootstrap` in a fresh clone gets the beads (refs/dolt/data on
+# origin): https, which anyone can read with no account or SSH key. bd dolt
+# push and pull use the database's own remote (`bd dolt remote list`), which
+# bootstrap sets to this; it is kept on the machine, not in this file.
+sync.remote: "git+https://github.com/grumatic/brainyard-jolt.git"
