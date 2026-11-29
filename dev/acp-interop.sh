@@ -11,8 +11,12 @@
 #
 #   dev/acp-interop.sh            # byj from this checkout (jolt -m brainyard.main)
 #   dev/acp-interop.sh --binary   # the byj on PATH
+#
+# The byj it starts keeps its projects and sessions in a home of the run's
+# own, and the run fails if the person's registry gained one (dev/own-homes.sh).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
+. "$here/own-homes.sh"
 cd "$here/acp-interop"
 [ -d node_modules ] || npm install --silent --no-audit --no-fund
 if [ "${1:-}" = "--binary" ]; then argv='["byj"]'; else argv='["jolt","-m","brainyard.main"]'; fi
@@ -27,3 +31,4 @@ if [ -d "$repo/../brainyard/components/acp-client" ] && command -v clojure >/dev
 else
   echo "== brainyard's client: skipped (no ../brainyard or no clojure)"
 fi
+own_homes_check
