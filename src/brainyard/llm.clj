@@ -3,9 +3,10 @@
 
 (ns brainyard.llm
   "Chat completion over jolt.http-client (and the `claude` CLI), ported from
-  brainyard's `clj-llm.core.llm` / `providers`. Only the claude CLI streams,
-  under `:stream?`; every other provider waits for the whole reply (divergence
-  `no-streaming`).
+  brainyard's `clj-llm.core.llm` / `providers`. Under `:stream?` the claude
+  CLI streams, and Anthropic and the OpenAI format stream through curl
+  (`post-sse`, divergence `http-streams-through-curl`); Bedrock and codex
+  wait for the whole reply (divergence `no-streaming`).
 
   An LM config is a map:
     {:provider :openai|:anthropic|:bedrock|:claude-code|:codex|:ollama|:freellm|:mock
@@ -466,6 +467,171 @@
   [messages]
   (vec (mapcat :images messages)))
 
+;; --- streaming over curl (byj-2m9.2) ---------------------------------------------
+;; jolt.http-client reads a whole response before it hands any of it over
+;; (its `recv-all`), so a reply cannot stream through it. curl can, and
+;; `fx/streaming-process` already reads a child's stdout line by line as it
+;; arrives — the claude CLI's stream — and destroys its tree on a cancel or a
+;; timeout. The credentials go on curl's stdin as its config (`--config -`),
+;; never on its argv, which any process on the machine can read; the body
+;; goes in a file of a private folder, gone when the call settles, since a
+;; config line holds ~10 MB and a body with images can hold more.
+
+(def curl-available?
+  "Is there a curl on PATH to stream through? Without one a call waits for
+  the whole reply, as before."
+  (delay (boolean (some #(.canExecute (io/file % "curl"))
+                        (str/split (or (System/getenv "PATH") "") #":")))))
+
+(defn- curl-quote
+  "`s` as a double-quoted curl config value: curl unescapes `\\\\`, `\\\"`,
+  `\\n`, `\\r` and `\\t` inside one."
+  [s]
+  (str "\"" (-> (str s)
+                (str/replace "\\" "\\\\")
+                (str/replace "\"" "\\\"")
+                (str/replace "\n" "\\n")
+                (str/replace "\r" "\\r")
+                (str/replace "\t" "\\t"))
+       "\""))
+
+(defn curl-config
+  "The config a streaming POST is given on curl's stdin: the URL, each header
+  — the credential among them — and the body file."
+  [url headers body-file]
+  (str (str/join "\n" (concat [(str "url = " (curl-quote url))]
+                              (for [[k v] headers] (str "header = " (curl-quote (str k ": " v))))
+                              [(str "data-binary = " (curl-quote (str "@" body-file)))]))
+       "\n"))
+
+(def curl-sse-args
+  "curl for a streamed reply: the status and headers first (`--include`, for
+  an error's status and a Retry-After), nothing buffered, http(s) only, the
+  rest from the config on stdin."
+  ["curl" "--silent" "--show-error" "--include" "--no-buffer"
+   "--proto" "=https,http" "--connect-timeout" "15" "--config" "-"])
+
+(defn sse-lines
+  "A stateful `(fn [line])` over `curl --include`'s output: the head — the
+  status and the headers, a proxy's or a 100's skipped — then, on a 2xx, each
+  `data:` line's payload to `on-data`, else the body kept for the error.
+  `(deref state)` is `{:status :headers :body [lines] :data? bool}`."
+  [on-data]
+  (let [state (atom {:phase :head :headers {} :body []})]
+    {:state state
+     :on-line
+     (fn [raw]
+       (let [line (str/replace (str raw) #"\r$" "")
+             {:keys [phase status data?]} @state
+             status-line (re-find #"^HTTP/\S+ (\d{3})" line)]
+         (cond
+           ;; a new head: the first, or the real one after a proxy's CONNECT
+           ;; or a 100 Continue, before any data came
+           (and status-line (not data?))
+           (swap! state assoc :phase :head :status (parse-long (second status-line)) :headers {})
+           (= :head phase)
+           (if (str/blank? line)
+             (swap! state assoc :phase :body)
+             (when-let [i (str/index-of line ":")]
+               (swap! state assoc-in [:headers (str/lower-case (str/trim (subs line 0 i)))] (str/trim (subs line (inc i))))))
+           (and (<= 200 (or status 0) 299) (str/starts-with? line "data:"))
+           (do (swap! state assoc :data? true)
+               (on-data (str/trim (subs line 5))))
+           (not (<= 200 (or status 0) 299))
+           (swap! state update :body conj line)
+           :else nil)))}))
+
+(defn- post-sse
+  "POST `body` to `url` with `stream: true` and read the reply as it streams:
+  each `data:` payload, decoded, to `on-event` — the provider's own fold —
+  until curl ends. Returns `{:status}`; throws as `post-json` does, an error
+  status through `api-error`, a curl that reached nothing as a retryable
+  network error."
+  [lm url headers body on-wire on-data]
+  (let [t0 (System/currentTimeMillis)
+        dir (io/file (System/getProperty "java.io.tmpdir") (str "byj-sse-" (random-uuid)))
+        body-file (io/file dir "body.json")]
+    (events/emit! on-wire :llm.wire/request
+                  {:provider (:provider lm) :model (:model lm) :url url :stream true
+                   :body (without-image-data body) :headers (redact headers)})
+    (try
+      (.mkdirs dir)
+      ;; the folder its owner's alone, where the temporary directory is shared
+      (try (doseq [[set-fn] [[#(.setReadable ^java.io.File dir %1 %2)] [#(.setWritable ^java.io.File dir %1 %2)] [#(.setExecutable ^java.io.File dir %1 %2)]]]
+             (set-fn false false) (set-fn true true))
+           (catch Throwable _ nil))
+      (spit body-file (json/write-str body))
+      (let [{:keys [state on-line]} (sse-lines (fn [payload]
+                                                 (when-not (= "[DONE]" payload)
+                                                   (when-let [e (try (json/read-str payload) (catch Throwable _ nil))]
+                                                     (on-data e)))))
+            r (try
+                (fx/run-value!! (fx/timeout (apply fx/streaming-process {:in (curl-config url headers (.getPath body-file))
+                                                                         :out :string :err :string}
+                                                   on-line curl-sse-args)
+                                            (or (:timeout-ms lm) 300000) ::timeout))
+                (catch Throwable e
+                  (if (fx/cancelled? e) (throw e)
+                      (throw (ex-info (str "network error: " (ex-message e)) {:retryable? true})))))
+            {:keys [status headers body]} @state
+            fail! (fn [ex retryable?]
+                    (events/emit! on-wire :llm.wire/failed {:status status :duration-ms (- (System/currentTimeMillis) t0)
+                                                            :error (ex-message ex) :retryable? retryable?})
+                    (throw ex))]
+        (cond
+          (= ::timeout r) (fail! (ex-info (str (name (:provider lm)) " stream timed out") {:retryable? true}) true)
+          (nil? status) (fail! (ex-info (str "network error: curl exit " (:exit r) ": " (str/trim (str (:err r)))) {:retryable? true}) true)
+          (not (<= 200 status 299)) (let [e (api-error (:provider lm) status (str/join "\n" body) headers)]
+                                      (fail! e (boolean (:retryable? (ex-data e)))))
+          :else {:status status :duration-ms (- (System/currentTimeMillis) t0)}))
+      (finally
+        (doseq [f (reverse (file-seq dir))] (.delete ^java.io.File f))))))
+
+(defn anthropic-stream-fold
+  "Anthropic's events folded into the reply: each `text_delta` to `on-chunk`
+  as it comes, the usage from `message_start` and `message_delta`, an `error`
+  event kept. `(deref acc)` is `{:text :usage :error}`."
+  [on-chunk]
+  (let [acc (atom {:text (StringBuilder.) :usage {}})]
+    {:acc acc
+     :on-data
+     (fn [{:keys [type] :as e}]
+       (case type
+         "message_start" (swap! acc update :usage merge (get-in e [:message :usage]))
+         "content_block_delta" (when (= "text_delta" (get-in e [:delta :type]))
+                                 (let [t (str (get-in e [:delta :text]))]
+                                   (.append ^StringBuilder (:text @acc) t)
+                                   (when on-chunk (on-chunk t))))
+         "message_delta" (swap! acc update :usage merge (:usage e))
+         "error" (swap! acc assoc :error (:error e))
+         nil))}))
+
+(defn openai-stream-fold
+  "OpenAI's chunks folded into the reply: each `delta.content` to `on-chunk`,
+  the usage from the chunk that carries it (`stream_options.include_usage`)."
+  [on-chunk]
+  (let [acc (atom {:text (StringBuilder.) :usage nil})]
+    {:acc acc
+     :on-data
+     (fn [e]
+       (when-let [t (get-in e [:choices 0 :delta :content])]
+         (.append ^StringBuilder (:text @acc) (str t))
+         (when on-chunk (on-chunk (str t))))
+       (when-let [u (:usage e)] (swap! acc assoc :usage u))
+       (when-let [err (:error e)] (swap! acc assoc :error err)))}))
+
+(defn- stream-error [provider err]
+  (ex-info (str (name provider) " API error in stream: " (or (:message err) (pr-str err)))
+           {:retryable? (contains? #{"overloaded_error" "api_error" "rate_limit_error"} (:type err))}))
+
+(def openai-stream-usage-providers
+  "The OpenAI-format providers asked for the usage in their stream
+  (`stream_options`); a stricter server 400s on a field it does not know, so
+  the others stream without it and their calls go unpriced."
+  #{:openai :openrouter :ollama})
+
+(defn- stream? [lm] (and (:stream? lm) @curl-available?))
+
 (defn openai-body
   "The request body. OpenAI caches long prefixes by itself, so the zone
   ordering IS the optimization (RFC-015); the two cache keys only steer routing
@@ -495,16 +661,28 @@
        (and (= :openai provider) prompt-cache-key) (assoc :prompt_cache_key prompt-cache-key)
        (and (= :openai provider) cache-ttl (not= "5m" cache-ttl)) (assoc :prompt_cache_retention "24h")))))
 
-(defmethod chat* :openai [{:keys [base-url api-key] :as lm} messages {:keys [json-schema on-event]}]
+(defmethod chat* :openai [{:keys [base-url api-key] :as lm} messages {:keys [json-schema on-event on-chunk]}]
   (when (str/blank? base-url)
     (throw (ex-info (str (name (:provider lm)) ": no base URL configured") {})))
-  (let [resp (post-json lm (str base-url "/chat/completions")
-                        (when api-key {"Authorization" (str "Bearer " api-key)})
-                        (openai-body lm messages json-schema)
-                        on-event)]
-    {:content (get-in resp [:choices 0 :message :content])
-     :usage {:input-tokens (get-in resp [:usage :prompt_tokens])
-             :output-tokens (get-in resp [:usage :completion_tokens])}}))
+  (let [url (str base-url "/chat/completions")
+        headers (when api-key {"Authorization" (str "Bearer " api-key)})
+        body (openai-body lm messages json-schema)]
+    (if (stream? lm)
+      ;; the reply as it is written (byj-2m9.2)
+      (let [{:keys [acc on-data]} (openai-stream-fold on-chunk)
+            body (cond-> (assoc body :stream true)
+                   (openai-stream-usage-providers (:provider lm)) (assoc :stream_options {:include_usage true}))
+            {:keys [status duration-ms]} (post-sse lm url headers body on-event on-data)
+            {:keys [text usage error]} @acc]
+        (when error (throw (stream-error (:provider lm) error)))
+        (events/emit! on-event :llm.wire/response {:status status :duration-ms duration-ms
+                                                   :body {:stream true :content (str text) :usage usage}})
+        {:content (str text)
+         :usage {:input-tokens (:prompt_tokens usage) :output-tokens (:completion_tokens usage)}})
+      (let [resp (post-json lm url headers body on-event)]
+        {:content (get-in resp [:choices 0 :message :content])
+         :usage {:input-tokens (get-in resp [:usage :prompt_tokens])
+                 :output-tokens (get-in resp [:usage :completion_tokens])}}))))
 
 (defn anthropic-headers
   "Exactly one auth header, as in brainyard's build-anthropic-headers, plus the
@@ -580,10 +758,20 @@
              :output-tokens (:output_tokens usage)}
       (pos? (+ read write)) (assoc :cache {:read-tokens read :write-tokens write}))))
 
-(defmethod chat* :anthropic [{:keys [base-url] :as lm} messages {:keys [on-event]}]
-  (let [resp (post-json lm (str base-url "/messages") (anthropic-headers lm) (anthropic-body lm messages) on-event)]
-    {:content (some #(when (= "text" (:type %)) (:text %)) (:content resp))
-     :usage (anthropic-usage (:usage resp))}))
+(defmethod chat* :anthropic [{:keys [base-url] :as lm} messages {:keys [on-event on-chunk]}]
+  (if (stream? lm)
+    ;; the reply as it is written (byj-2m9.2)
+    (let [{:keys [acc on-data]} (anthropic-stream-fold on-chunk)
+          {:keys [status duration-ms]} (post-sse lm (str base-url "/messages") (anthropic-headers lm)
+                                                 (assoc (anthropic-body lm messages) :stream true) on-event on-data)
+          {:keys [text usage error]} @acc]
+      (when error (throw (stream-error (:provider lm) error)))
+      (events/emit! on-event :llm.wire/response {:status status :duration-ms duration-ms
+                                                 :body {:stream true :content (str text) :usage usage}})
+      {:content (str text) :usage (anthropic-usage usage)})
+    (let [resp (post-json lm (str base-url "/messages") (anthropic-headers lm) (anthropic-body lm messages) on-event)]
+      {:content (some #(when (= "text" (:type %)) (:text %)) (:content resp))
+       :usage (anthropic-usage (:usage resp))})))
 
 ;; --- bedrock ----------------------------------------------------------------------
 

@@ -325,8 +325,5 @@ Two guards the migration needed:
 
 ## Known gaps
 
-- Streaming over HTTP — the direct providers' replies (`byj-2m9.2`) — should
-  follow brainyard's §18 pushed-body flow, including its finding that
-  `m/subscribe` drops the last value of an eagerly completing publisher. The
-  `claude` CLI's replies already stream, as lines read by `streaming-process`
-  (`llm/chat*` `:claude-code`), which needs no pushed body.
+
+None open.

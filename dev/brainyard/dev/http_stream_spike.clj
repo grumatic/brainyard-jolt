@@ -2,7 +2,7 @@
 ;; SPDX-License-Identifier: MIT
 
 (ns brainyard.dev.http-stream-spike
-  "Measurements behind the `no-http-streaming` divergence and RFC-006
+  "Measurements behind the `http-streams-through-curl` divergence and RFC-006
   'Streaming': can an HTTP provider receive a reply incrementally under jolt?
 
       jolt -A:dev -m brainyard.dev.http-stream-spike

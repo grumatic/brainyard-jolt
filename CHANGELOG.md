@@ -6,6 +6,12 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **Anthropic and OpenAI-compatible replies stream.** With `:stream?` (or
+  `-v`), the Anthropic API and OpenAI-format providers — OpenAI,
+  OpenRouter, Ollama, freellm — show a reply as it is written, as the claude
+  CLI already did. byj asks them through `curl`, the key passed on its
+  standard input, never on its command line; without curl the reply is
+  waited for as before. Bedrock still waits.
 - **A remote MCP server's sign-in link is shown.** Where mcp-remote cannot
   open a browser — over SSH, in a container — the URL it prints used to go
   unseen until the server timed out. byj now shows it while the server

@@ -60,7 +60,7 @@
    :rebudget-every-n-iter {:family :context :type "integer" :default 4 :doc "Measure again every nth iteration."}
    :keep-verbatim-iterations {:family :context :type "integer" :default 3 :doc "Most recent iteration records never elided or dropped."}
    :stream? {:type "boolean" :default false :family :provider
-             :doc "Read the reply as it is generated, emitting :agent.llm/chunk. Only the claude-code provider can: jolt's http client buffers a whole response before handing it over (RFC-006)."}
+             :doc "Read the reply as it is generated, emitting :agent.llm/chunk: the claude CLI's stream-json, and Anthropic's and the OpenAI format's server-sent events through curl (byj-2m9.2). Bedrock and codex wait for the whole reply (RFC-006)."}
    :default-lm {:type "string" :default "claude-code/sonnet" :family :provider
                 :doc "The model a run asks unless -p/-m say otherwise, as provider/model (e.g. claude-code/haiku, anthropic/claude-sonnet-5, openai/gpt-4.1-mini). Sonnet through the Claude Code CLI unless set (byj-gly.366; haiku before). An API key in the environment does not choose it."}
    :prompt-cache? {:type "boolean" :default true :family :provider

@@ -228,9 +228,9 @@
  {:id "search-has-no-memory-section"
   :brainyard "agent/common/tools.clj search, block 4 (mem/contextual-recall)"
   :test "brainyard.memory-test/search-has-no-memory-section"}
- {:id "no-http-streaming"
+ {:id "http-streams-through-curl"
   :brainyard "clj-llm/core/{sse,sse_flow,http_flow,sse_publisher}.clj (SSE for every HTTP provider, on java.net.http BodyHandlers/ofPublisher)"
-  :test "brainyard.agent-test/streaming-is-off-unless-asked-for"}
+  :test "brainyard.http-stream-test/anthropics-reply-arrives-as-it-is-written"}
 
  {:id "evaluation-passes-params-explicitly"
   :brainyard "clj-llm/core/evaluate.clj evaluate-pass (bound-fn over a thread pool, conveying *params* and *trace*)"

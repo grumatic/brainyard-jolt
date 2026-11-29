@@ -341,13 +341,14 @@ its buckets out first: `fresh = max(0, in − cache-read − cache-write)`.
 provider.** brainyard streams whenever an `on-chunk` handler is present and
 `:stream?` does not say otherwise (`clj-llm/core/llm.clj` `chat-completion`),
 on every provider. Here a reply streams only when `:stream?` is on — off by
-default, turned on by `-v` unless config set it (RFC-006) — and only through
+default, turned on by `-v` unless config set it (RFC-006) — and only from
 the claude-code provider, which reads the CLI's `stream-json` events as they
-arrive (`llm/claude-cli-args`, `chat*` `:claude-code`; `byj-gly.8`). Every
-other provider waits for the whole reply: anthropic, openai and the
-OpenAI-format freellm, openrouter and ollama because jolt's HTTP client
-buffers a whole body (divergence `no-http-streaming`, `byj-2m9.2`); bedrock because it runs
-the `aws` CLI and reads the reply from its output file; codex because
+arrive (`llm/claude-cli-args`, `chat*` `:claude-code`; `byj-gly.8`), and
+from anthropic, openai and the OpenAI-format freellm, openrouter and ollama,
+through curl (divergence `http-streams-through-curl`, `byj-2m9.2`). Bedrock
+waits for the whole reply because it runs the `aws` CLI, which has no
+streaming command (2.25.1 offers neither `converse-stream` nor
+`invoke-model-with-response-stream`; `byj-2m9.4`); codex because
 `codex exec` is read once it exits (a provider brainyard does not have).
 
 <!-- divergence: wire-headers-redacted -->
@@ -804,24 +805,20 @@ something it does not have, `bd` prints `No memories matching …` — a good an
 for an explicit recall, and noise on every single search. There is no general
 way to tell a store's polite miss from a hit, so `search` does not guess.
 
-<!-- divergence: no-http-streaming -->
-**Only the CLI provider streams.** brainyard streams every HTTP provider over
-SSE (`clj-llm/core/{sse,sse_flow,http_flow}.clj`) and the claude CLI through
-`stream-json`. Here the HTTP half is not available, and not for the reason first
-published: brainyard's own client is reachable. `sse_publisher.clj` streams on
-`java.net.http`, and jolt provides enough of it to send a request and read a
-body — but `BodyHandlers/ofPublisher`, the one method the SSE path subscribes
-to, is not implemented, and the `ofInputStream` route that is delivers the whole
-body at once. Against a server writing three chunks 600 ms apart
-(`dev/brainyard/dev/http_stream_spike.clj`): `jolt.http-client {:as :stream}`
-buffered to 1,811 ms, `java.net.http` + `ofInputStream` to 1,812 ms, and a raw
-`java.net.Socket` streamed at 3 / 607 / 1,209 ms. So the only route that does
-arrive incrementally is a hand-written socket — and `javax.net.ssl.SSLSocketFactory`
-is unimplemented, so it cannot reach an `https://` provider, which is all of
-them. A subprocess streams, which is why the claude-code provider can. Reaching
-the HTTP providers would mean running `curl` and moving auth, headers, timeouts
-and retries out of the client into a command line; that trade has not been
-made.
+<!-- divergence: http-streams-through-curl -->
+**The HTTP providers stream through curl.** brainyard streams every HTTP
+provider over SSE on `java.net.http` (`clj-llm/core/{sse,sse_flow,http_flow,sse_publisher}.clj`,
+subscribing to `BodyHandlers/ofPublisher`). jolt implements no
+`ofPublisher`, its `ofInputStream` and `jolt.http-client` both read a whole
+body before handing any of it over, and a hand-written socket has no TLS
+(`dev/brainyard/dev/http_stream_spike.clj`: three chunks 600 ms apart all
+landed at ~1,810 ms). So under `:stream?` Anthropic and the OpenAI format
+are asked with `curl` (`llm/post-sse`), whose stdout `fx/streaming-process`
+reads as it arrives: the key and headers on its stdin as its config, never
+its argv; the body in a file of a private folder, gone when the call
+settles; the status and headers read from `--include`, so an error and a
+Retry-After are what `post-json` makes of them. No curl on PATH: the reply
+is waited for, as before (byj-2m9.2).
 
 <!-- divergence: evaluation-passes-params-explicitly -->
 **An evaluation hands each call its params, rather than binding them.**

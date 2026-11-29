@@ -272,8 +272,10 @@ codex exec --json --ephemeral --skip-git-repo-check
 ### Streaming
 
 `:stream?` makes a reply arrive as it is written, as `:agent.llm/chunk` events.
-**Only the claude-code provider can**, and the reason is measured rather than
-assumed:
+The claude-code provider streams the CLI's `stream-json`; Anthropic and the
+OpenAI format stream their server-sent events **through curl** (below);
+Bedrock and codex wait. Why curl and not this process's own client is
+measured rather than assumed:
 
 `dev/brainyard/dev/http_stream_spike.clj` runs every route against a server
 writing three SSE chunks 600 ms apart, and prints when each read landed:
@@ -297,8 +299,39 @@ a request and read a body. What it does not provide is `ofPublisher`; the
 
 The one route that genuinely streams is a socket with HTTP written by hand, and
 it cannot be used: `SSLSocketFactory` is unimplemented, so it reaches no
-`https://` endpoint, and every provider is one. The `claude` CLI is a
-subprocess, which is why it streams (divergence `no-http-streaming`).
+`https://` endpoint, and every provider is one. A subprocess streams — the
+`claude` CLI does — so the HTTP providers are asked through one (divergence
+`http-streams-through-curl`, byj-2m9.2):
+
+- `llm/post-sse` runs `curl --silent --show-error --include --no-buffer
+  --proto =https,http --connect-timeout 15 --config -` under
+  `fx/streaming-process`, as the claude CLI is run: each stdout line as it
+  arrives, the tree destroyed on a cancel or on `:timeout-ms`.
+- **The key is never on curl's argv**, which any process on the machine can
+  read: the URL and every header go on its stdin as its config
+  (`curl-config`, values quoted as curl unquotes them). The body, which with
+  images outgrows a config line (~10 MB), is a file of a private folder,
+  deleted when the call settles, as Bedrock's is.
+- `--include` gives the status and headers (`sse-lines`, a proxy's or a
+  100's head skipped): an error status is `api-error`'s, Retry-After and
+  all, as `post-json` makes it; a curl that reached nothing is a retryable
+  network error.
+- Each provider folds its own events: Anthropic's `content_block_delta` text
+  to `on-chunk`, its usage from `message_start` and `message_delta`, an
+  `error` event an error — retryable when overloaded
+  (`anthropic-stream-fold`); the OpenAI format's `delta.content`, its usage
+  from the last chunk, asked for with `stream_options.include_usage` from
+  openai, openrouter and ollama only, since a stricter server 400s on a
+  field it does not know (`openai-stream-fold`).
+- `:llm.wire/request` is recorded as before, with `:stream true`;
+  `:llm.wire/response` records the folded reply and usage once, not every
+  event.
+- No curl on PATH (`curl-available?`): the reply is waited for, as before.
+
+Measured live on ollama (qwen2.5-coder 1.5B, OpenAI format): 80 fragments
+from 2,260 to 2,689 ms, the usage 28 in / 81 out. Anthropic's path is
+tested against a provider of the test's own; there is no key here to run
+it live.
 
 Streaming adds `--output-format stream-json --include-partial-messages
 --verbose` and reads `content_block_delta` events for their text. Everything
@@ -520,6 +553,7 @@ brainyard-playground-apps' Desktop (`claude-usage.ts`).
 
 | invariant | enforced by |
 |---|---|
+| Under `:stream?`, Anthropic's and the OpenAI format's replies arrive as written through curl, their usage folded, the key never on curl's argv; an error status or event is the same error a whole reply gives; without `:stream?` or a curl, the reply is waited for. | `http-stream-test/anthropics-reply-arrives-as-it-is-written`, `http-stream-test/the-openai-format-streams-and-asks-for-its-usage-where-it-may`, `http-stream-test/a-refusal-is-the-same-error-streamed-or-not`, `http-stream-test/without-stream-or-curl-the-reply-is-waited-for`, `http-stream-test/the-key-never-reaches-curls-argv` |
 | A message's `:images` reach Anthropic, Bedrock (Anthropic, Converse, Nova), OpenAI-format and `claude -p` requests each its way, the text unchanged without them; another provider is sent the text and told so; no event records an image's bytes. | `images-test/each-provider-carries-the-images-its-way`, `images-test/claude-p-is-sent-an-image-as-a-stream-json-message`, `images-test/a-provider-that-takes-no-images-is-sent-the-text-and-says-so`, `images-test/an-event-never-holds-an-images-bytes` |
 | `claude -p` runs in the session's project directory, not this process's cwd. | `agent-test/a-cli-model-runs-in-the-sessions-project` |
 | A mock named by label (`mock/m`) answers as `-p mock` does, never failing for want of scripted replies. | `predictor-test/a-mock-named-by-label-answers` |
@@ -561,18 +595,15 @@ brainyard-playground-apps' Desktop (`claude-usage.ts`).
 
 ## Known gaps
 
-- **HTTP providers cannot stream** — every in-process route either buffers or
-  is unimplemented, and the one that streams has no TLS (measured above). Only
-  claude-code streams; OpenAI and Anthropic would need a `curl` subprocess,
-  which would move auth, headers, timeouts and retries out of the
-  client and into a command line. If jolt ever implements
-  `BodyHandlers/ofPublisher`, brainyard's `sse_publisher.clj` becomes portable
-  as written (divergence `no-http-streaming`) — `byj-2m9.2`.
 - Prompt caching on the direct Anthropic and OpenAI paths (RFC-015) is built
   and has not been measured live: no key here. The Anthropic body is the one
   measured through Bedrock — `byj-62k`.
-- Bedrock does not stream: the aws CLI is a subprocess, which can, and its
-  `invoke-model-with-response-stream` is not used yet — `byj-2m9.2`.
+- Bedrock does not stream: the aws CLI has no streaming command (2.25.1
+  offers neither `converse-stream` nor `invoke-model-with-response-stream`),
+  and curl's `--aws-sigv4` would need the binary event-stream framing read —
+  `byj-2m9.4`.
+- A retried call that had already streamed shows its new fragments after the
+  old: the field-streamer is not told a new attempt began — `byj-ti2y`.
 - The `:lev` decision format is specified and not built — `byj-gly.115`, gated
   on `byj-gly.113`. It is reached over HTTP rather than as a `deps.edn` entry so
   that `jolt build:byj` stays self-contained and `dev/cold-load.sh` keeps loading
