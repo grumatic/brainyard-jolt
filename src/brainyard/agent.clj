@@ -346,6 +346,9 @@
                                      ;; breakdown describes the prompt that was
                                      ;; actually sent rather than a later one
                                      :zones zones
+                                     ;; what read-file read this turn and the
+                                     ;; prompt held, beside the question (byj-6xl.3)
+                                     :images (:turn-images @st-memory)
                                      :params params
                                      :params-roots (:params-roots config)
                                      ;; where a CLI model runs: the session's

@@ -892,6 +892,24 @@
                   :when (seq t)]
               t)))
 
+(def prompt-image-types
+  "The image types a prompt may carry: those read-file shows, which every
+  provider that takes images takes (byj-6xl.3)."
+  #{"image/png" "image/jpeg" "image/gif" "image/webp"})
+
+(defn prompt-images
+  "A prompt's image blocks as the images a turn shows its model, or an error
+  naming the first one this cannot show."
+  [blocks]
+  (reduce (fn [acc {:keys [type data mimeType]}]
+            (cond
+              (not= "image" type) acc
+              (not (prompt-image-types mimeType)) (reduced {:error (str "an image of type " mimeType " cannot be shown; send PNG, JPEG, GIF or WebP")})
+              (str/blank? (str data)) (reduced {:error "an image block without data: send it as base64 :data, not only a uri"})
+              :else (update acc :images conj {:media-type mimeType :data data :source "prompt"})))
+          {:images []}
+          blocks))
+
 (defn- stop-reason [{:keys [terminated-by]}]
   (case terminated-by
     :cancelled "cancelled"
@@ -906,11 +924,17 @@
         _ (when out-schema
             (try (#'sdk/schema-fields out-schema)
                  (catch clojure.lang.ExceptionInfo e (throw (rpc-error -32602 (str "outputSchema: " (ex-message e)))))))
-        text (prompt-text prompt)
+        {:keys [images error]} (prompt-images prompt)
+        _ (when error (throw (rpc-error -32602 error)))
+        ;; a prompt that is only images still asks something: the line names them
+        text (let [t (prompt-text prompt)]
+               (if (and (str/blank? t) (seq images))
+                 (str "[" (count images) (if (= 1 (count images)) " image]" " images]"))
+                 t))
         _ (swap! (:state conn) #(-> % (assoc-in [:streamed sessionId] false) (update :ended dissoc sessionId)
                                     (update :suggestion dissoc sessionId)
                                     (assoc-in [:prompting sessionId] true)))
-        r (try (deref (sdk/submit! s text))
+        r (try (deref (sdk/submit! s text {:images images}))
                (finally (swap! (:state conn) update :prompting dissoc sessionId)))
         ;; the turn this ran, and what it changed (byj-d8c.2)
         {:keys [turn files-changed]} (get-in @(:state conn) [:ended sessionId])
@@ -1167,7 +1191,7 @@
      {:protocolVersion (min protocol-version (or protocolVersion protocol-version))
       :agentCapabilities {:loadSession true
                           :sessionCapabilities {:close {} :list {} :resume {} :delete {}}
-                          :promptCapabilities {:image false :audio false :embeddedContext true}
+                          :promptCapabilities {:image true :audio false :embeddedContext true}
                           :mcpCapabilities {:http false :sse false}
                           :_meta {:brainyard {:protocol extensions-version
                                               :extensions extensions}}}

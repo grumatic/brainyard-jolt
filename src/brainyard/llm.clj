@@ -18,6 +18,7 @@
             [brainyard.words :as words]
             [clojure.java.io :as io]
             [clojure.string :as str]
+            [clojure.walk :as walk]
             [brainyard.effect :as fx]
             [brainyard.events :as events]
             [brainyard.json :as json]
@@ -338,11 +339,13 @@
                   [k (if (credential-headers (str/lower-case (name k))) "[redacted]" v)])
                 headers)))
 
+(declare without-image-data)
+
 (defn- post-json [lm url headers body on-event]
   (let [t0 (System/currentTimeMillis)
         _ (events/emit! on-event :llm.wire/request
                         {:provider (:provider lm) :model (:model lm) :url url
-                         :body body :headers (redact headers)})
+                         :body (without-image-data body) :headers (redact headers)})
         resp (try
                (http/post url {:headers (merge {"Content-Type" "application/json"} headers)
                                :body (json/write-str body)
@@ -396,6 +399,73 @@
     (boolean (:json-schema-strict? lm))
     (sig/strict-eligible? json-schema)))
 
+;; --- images (byj-6xl.3) ---------------------------------------------------------
+;; A message may carry `:images`, `[{:media-type "image/png" :data base64} …]`:
+;; what read-file read this turn and what the person's prompt held. Each body
+;; builder writes them its provider's way, before the message's text, as
+;; Anthropic advises; brainyard sends no images (divergence
+;; `images-reach-the-model`).
+
+(def image-formats
+  "The provider formats whose requests carry a message's `:images`; any other
+  provider is sent the text alone, and `chat` says so."
+  #{:anthropic :openai :bedrock :claude-code :mock})
+
+(defn- anthropic-image [{:keys [media-type data]}]
+  {:type "image" :source {:type "base64" :media_type media-type :data data}})
+
+(defn anthropic-message
+  "`m` as a Messages API message: with `:images`, its content is their blocks
+  then its text."
+  [m]
+  (let [m (dissoc m :parts)]
+    (if (seq (:images m))
+      (-> m (dissoc :images)
+          (assoc :content (conj (mapv anthropic-image (:images m)) {:type "text" :text (str (:content m))})))
+      (dissoc m :images))))
+
+(defn openai-message
+  "`m` as a chat-completions message: with `:images`, its content is its text
+  then each image as a `data:` URL."
+  [m]
+  (let [m (dissoc m :parts)]
+    (if (seq (:images m))
+      (-> m (dissoc :images)
+          (assoc :content (into [{:type "text" :text (str (:content m))}]
+                                (for [{:keys [media-type data]} (:images m)]
+                                  {:type "image_url" :image_url {:url (str "data:" media-type ";base64," data)}}))))
+      (dissoc m :images))))
+
+(defn- bedrock-content
+  "A message's content as Converse's and Nova's blocks: its images, then its
+  text."
+  [m]
+  (conj (vec (for [{:keys [media-type data]} (:images m)]
+               {:image {:format (last (str/split (str media-type) #"/")) :source {:bytes data}}}))
+        {:text (:content m)}))
+
+(defn without-image-data
+  "`x` — a body, a message list, a stdin line — with each image's base64
+  replaced by its length: what an event records, since a log line per call
+  holding megabytes of image would be the log (RFC-026)."
+  [x]
+  (walk/postwalk
+   (fn [v]
+     (cond
+       (not (map? v)) v
+       (and (= "base64" (:type v)) (string? (:data v))) (assoc v :data (str "<" (count (:data v)) " base64 chars>"))
+       (and (string? (:url v)) (str/starts-with? (:url v) "data:image/"))
+       (assoc v :url (str (first (str/split (:url v) #"," 2)) ",<" (count (:url v)) " chars>"))
+       (string? (:bytes v)) (assoc v :bytes (str "<" (count (:bytes v)) " base64 chars>"))
+       (and (:media-type v) (string? (:data v))) (assoc v :data (str "<" (count (:data v)) " base64 chars>"))
+       :else v))
+   x))
+
+(defn message-images
+  "Every image the messages carry."
+  [messages]
+  (vec (mapcat :images messages)))
+
 (defn openai-body
   "The request body. OpenAI caches long prefixes by itself, so the zone
   ordering IS the optimization (RFC-015); the two cache keys only steer routing
@@ -414,7 +484,7 @@
    (let [schema? (boolean (and json-schema supports-json-schema?))]
      ;; a system message's :parts are its zones for Anthropic's cache blocks:
      ;; sent here, the prompt went twice, in a field the API does not name (byj-tky)
-     (cond-> {:model model :messages (mapv #(dissoc % :parts) messages)}
+     (cond-> {:model model :messages (mapv openai-message messages)}
        (and temperature (takes-temperature? model)) (assoc :temperature temperature)
        max-tokens (assoc :max_tokens max-tokens)
        schema? (assoc :response_format
@@ -493,7 +563,7 @@
         parts (mapcat :parts system-messages)]
     (cond-> {:model model
              :max_tokens (or max-tokens 4096)
-             :messages (vec (remove #(= "system" (:role %)) messages))}
+             :messages (vec (for [m messages :when (not= "system" (:role m))] (anthropic-message m)))}
       (not (str/blank? system)) (assoc :system system)
       (and (not (false? prompt-cache?)) (seq parts))
       (assoc :system (system-blocks (vec parts) {:ttl cache-ttl}))
@@ -572,7 +642,7 @@
           system (str/join "\n\n" (keep :content system-messages))]
       (cond-> {:schemaVersion "messages-v1"
                :messages (vec (for [m messages :when (not= "system" (:role m))]
-                                {:role (:role m) :content [{:text (:content m)}]}))
+                                {:role (:role m) :content (bedrock-content m)}))
                :inferenceConfig (cond-> {:maxTokens (or max-tokens 4096)}
                                   (and temperature (takes-temperature? model)) (assoc :temperature temperature))}
         (not (str/blank? system)) (assoc :system (nova-system lm system (mapcat :parts system-messages)))))
@@ -581,7 +651,7 @@
     (let [system (str/join "\n\n" (keep #(when (= "system" (:role %)) (:content %)) messages))]
       (cond-> {:modelId model
                :messages (vec (for [m messages :when (not= "system" (:role m))]
-                                {:role (:role m) :content [{:text (:content m)}]}))
+                                {:role (:role m) :content (bedrock-content m)}))
                :inferenceConfig (cond-> {:maxTokens (or max-tokens 4096)}
                                   (and temperature (takes-temperature? model)) (assoc :temperature temperature))}
         (not (str/blank? system)) (assoc :system [{:text system}])))))
@@ -968,7 +1038,16 @@
         user (str/join "\n\n" (concat moved (keep #(when (not= "system" (:role %)) (:content %)) messages)))]
     [system user]))
 
-(defmethod chat* :claude-code [{:keys [timeout-ms stream?] :as lm} messages {:keys [json-schema on-chunk on-event]}]
+(defn claude-cli-image-stdin
+  "The stdin of a `claude -p` call whose prompt holds images: one
+  `--input-format stream-json` user message, its images as Messages API
+  blocks before `user`'s text. The CLI takes images no other way."
+  [user images]
+  (json/write-str {:type "user"
+                   :message {:role "user"
+                             :content (conj (mapv anthropic-image images) {:type "text" :text user})}}))
+
+(defmethod chat* :claude-code [{:keys [timeout-ms] :as lm} messages {:keys [json-schema on-chunk on-event]}]
   (let [;; a sampling parameter the caller asked for that no flag can carry.
         ;; Said once per call rather than swallowed: a measurement that ran at
         ;; an unknown temperature must not look like one that ran at 0
@@ -978,8 +1057,14 @@
                           {:ignored ignored :model (:model lm)
                            :why "claude -p takes no sampling parameters"}))
         [system user] (claude-cli-prompt messages)
+        ;; images go as a stream-json message, which the CLI reads only with
+        ;; stream-json out (byj-6xl.3)
+        images (message-images messages)
+        stream? (or (:stream? lm) (boolean (seq images)))
+        stdin (if (seq images) (claude-cli-image-stdin user images) user)
         system (cond-> system json-schema (str (structured-output-directive)))
         cmd (cond-> (claude-cli-args lm system json-schema stream?)
+              (seq images) (into ["--input-format" "stream-json"])
               ;; :cli-command swaps the executable (tests stand a script in)
               (:cli-command lm) (assoc 0 (:cli-command lm)))
         ;; brainyard strips CLAUDECODE from the child: set when the host itself
@@ -994,7 +1079,7 @@
         ;; babashka.process does — spread it (provenance P-1).
         ;; a process-task, so a cancelled turn or the timeout kills the CLI and
         ;; its children rather than leaving them running (RFC-009 rule 1)
-        opts (cond-> {:in user :out :string :err :string :env env}
+        opts (cond-> {:in stdin :out :string :err :string :env env}
                ;; the session's project: Claude Code tells the model its cwd,
                ;; and this process's may be another repository (byj-gly.338)
                (and (:dir lm) (.isDirectory (java.io.File. (str (:dir lm))))) (assoc :dir (str (:dir lm))))
@@ -1005,7 +1090,9 @@
         ;; the same (::cli-call, :args + :prompt), which is why its calls can be
         ;; replayed and this port's could not (byj-gly.119, provenance P-6)
         _ (events/emit! on-event :llm.cli/call
-                        {:provider (:provider lm) :model (:model lm) :args cmd :stdin user})
+                        {:provider (:provider lm) :model (:model lm) :args cmd
+                         ;; an image's bytes are not kept: their length is
+                         :stdin (if (seq images) (json/write-str (without-image-data (json/read-str stdin))) stdin)})
         task (if stream?
                (apply fx/streaming-process opts
                       (fn [line] (when-let [t (stream-delta line)]
@@ -1166,5 +1253,9 @@
   opts: :json-schema — the reply schema, for structured-output providers."
   ([lm messages] (chat lm messages {}))
   ([lm messages opts]
+   ;; a provider whose requests carry no images is sent the text, and the
+   ;; bus is told, rather than the call failing (byj-6xl.3)
+   (when-let [imgs (and (not (image-formats (:format lm))) (seq (message-images messages)))]
+     (events/emit! (:on-event opts) :llm/images-not-sent {:provider (:provider lm) :count (count imgs)}))
    (with-retry (select-keys lm [:max-retries :base-delay-ms])
      #(chat* lm messages opts))))

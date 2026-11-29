@@ -6,6 +6,12 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **The agent sees images.** `read-file` of a PNG, JPEG, GIF or WebP shows
+  it to the model for the rest of the turn instead of reading bytes as text,
+  and an editor or SDK application can put an image in its prompt (ACP's
+  image capability is on). Anthropic, Bedrock, OpenAI-compatible providers
+  and the claude CLI send them; Codex is sent the text and says so.
+  `:max-turn-images` (4) and `:max-image-bytes` (3.75 MB) bound them.
 - **The agent reads the web.** `fetch-url` gets a page or an API's answer as
   text, and `web-search` searches through Tavily when `TAVILY_API_KEY` is
   set — brainyard's two tools, with its arguments and results. explore has

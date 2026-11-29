@@ -386,13 +386,14 @@
     :on-event      (fn [event data]); receives :predictor/call
     :dir           the directory a model that runs as a process (claude -p)
                    is started in; this process's cwd when absent
+    :images        [{:media-type :data}] the user message carries (byj-6xl.3)
 
   Returns {:predictor-id :params-source :outputs :reasoning :usage}, plus
   :attempted-tool-calls when the provider saw the model call tools natively
   (llm/rejected-tool-calls) — what to do with them is the caller's. Throws
   ex-info with :kind :empty or :malformed for an unusable reply, or the LLM
   layer's error for a failed call."
-  [{id :predictor/id :as p} inputs {:keys [zones on-event on-chunk] :as opts}]
+  [{id :predictor/id :as p} inputs {:keys [zones on-event on-chunk images] :as opts}]
   (let [{:keys [params source skipped]} (resolve-params p opts)
         lm (cond-> (resolve-lm p params opts)
              ;; the directory a process-run model starts in (byj-gly.338),
@@ -400,7 +401,7 @@
              (:dir opts) (assoc :dir (:dir opts)))
         signature (apply-params (:signature p) params)
         demos (prepare-demos params)
-        messages (sig/build-messages signature inputs zones {:demos demos})
+        messages (sig/build-messages signature inputs zones {:demos demos :images images})
         emit (fn [e d] (events/emit! on-event e d))
         base {:predictor-id id :params-source source :params-version (:version params)
               :inputs inputs}
@@ -409,7 +410,9 @@
     ;; each zone by its name and length, not its words again: the prompt is
     ;; :content, and the zones' bounds are what a cache breakpoint is read by (byj-tky)
     (emit :agent.llm/request {:messages (mapv (fn [m] (cond-> m
-                                                        (:parts m) (update :parts #(mapv (fn [[zone text]] [zone (count text)]) %))))
+                                                        (:parts m) (update :parts #(mapv (fn [[zone text]] [zone (count text)]) %))
+                                                        ;; an image by its type and size, never its bytes
+                                                        (:images m) (update :images #(mapv (fn [i] {:media-type (:media-type i) :chars (count (:data i))}) %))))
                                               messages)
                               :predictor-id id})
     (try

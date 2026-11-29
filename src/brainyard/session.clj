@@ -270,7 +270,7 @@
                   (emit ctx :info (str "this session leads team " (:id t) " (" n " member(s), stopped with the last run)"
                                        " — ask to bring it back (team$resume) or close it (team$close)"))))))))))
 
-(defn ^{:reads #{} :writes #{:eof? :input :tool-rows-shown}}
+(defn ^{:reads #{} :writes #{:eof? :input :tool-rows-shown :turn-images}}
   read-input [ctx]
   ;; waiting again: a request the session channel handed over and that never
   ;; became a turn — a slash command, an empty line — has no answer (RFC-031)
@@ -285,7 +285,10 @@
         (swap! (:st-memory ctx) assoc :tool-rows-shown k)
         (present :tool-rows {:rows (toolshelf/rows ctx)}))))
   (let [line ((:read-input ctx) "you> ")]
-    (swap! (:st-memory ctx) assoc :input (some-> line str/trim) :eof? (nil? line))))
+    (swap! (:st-memory ctx) assoc :input (some-> line str/trim) :eof? (nil? line)
+           ;; the images the line came with — an application's prompt over
+           ;; ACP — shown beside its question, and no earlier line's (byj-6xl.3)
+           :turn-images (some-> (:take-images ctx) (apply []) not-empty vec))))
 
 (defn ^{:reads #{:eof?} :writes #{}}
   eof? [ctx] (:eof? (mem ctx)))
@@ -3472,6 +3475,9 @@
                                        :config (merge default-config config)
                                        :registry (merge brainyard.session/registry registry)))
                 (assoc :st-memory st-memory :read-input read-input :emit emit
+                       ;; the images of the line read-input last gave, when its
+                       ;; caller has any (`sdk`, byj-6xl.3)
+                       :take-images (:take-images opts)
                        ;; what a turn's start re-reads the config through, and
                        ;; where what it finds is laid over the ctx (RFC-013)
                        :reload-config (:reload-config opts)

@@ -659,6 +659,7 @@ Planned:
 
 | invariant | enforced by |
 |---|---|
+| `promptCapabilities.image` is true: a prompt's PNG, JPEG, GIF or WebP block, base64, is shown beside that turn's question and no later one's; another type, or a block with only a URI, is refused with what to send. | `images-test/a-prompts-images-reach-that-turn-and-no-other`, `images-test/an-acp-prompts-image-is-shown` |
 | A session opened through the SDK is an ordinary session: a prompt is a turn answered with its result, its events reach the viewer, it is locked while open and leaves its snapshot under its own project — never the repository above it — and closing releases the lock. | `sdk-test/an-sdk-session-is-an-ordinary-session` |
 | `session/new` and `session/load` answer the provider and model the session runs on: the one asked for, and, loaded asking for none, the one it chose with `/model`, which `session/list` says too; a prompt's answer says it as a command left it. | `acp-test/a-session-answers-the-provider-and-model-it-runs-on` |
 | A prompt is answered when its turn's answer is saved, while the recap after it still runs; a prompt sent meanwhile is a turn of its own once the recap ends. | `sdk-test/a-prompt-is-answered-when-its-turn-ends-not-after-the-recap` |

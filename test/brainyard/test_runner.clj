@@ -118,7 +118,8 @@
             [brainyard.src-prose-test]
             [brainyard.words-test]
             [brainyard.schema-test]
-            [brainyard.web-test]))
+            [brainyard.web-test]
+            [brainyard.images-test]))
 
 (def namespaces
   '[brainyard.agent-test
@@ -224,7 +225,8 @@
     brainyard.src-prose-test
     brainyard.words-test
     brainyard.schema-test
-    brainyard.web-test])
+    brainyard.web-test
+    brainyard.images-test])
 
 (defn run
   "byj's suite in this process, `test-run/run` over `namespaces` unless

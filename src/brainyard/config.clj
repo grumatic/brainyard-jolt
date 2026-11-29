@@ -44,6 +44,10 @@
    ;; tier 0 (RFC-014): 64000 chars is ~16k tokens for ONE result — a sixth of a
    ;; small window; measured, a whole source file is ~28000 chars
    :max-output-chars {:family :context :type "integer" :default 16000 :doc "Cap on a tool result in the prompt."}
+   :max-turn-images {:family :context :type "integer" :default 4
+                     :doc "How many images a turn shows the model — those read-file read and the prompt held, the latest kept. Every call of the turn sends them again, so each costs its tokens on every iteration (byj-6xl.3)."}
+   :max-image-bytes {:family :context :type "integer" :default 3750000
+                     :doc "The largest image file read-file shows the model: Anthropic takes 5 MB of base64 an image, which is 3.75 MB of file (byj-6xl.3)."}
    :max-thought-chars {:family :context :type "integer" :default 2000 :doc "Cap on a recorded reasoning field."}
    :max-history-iterations {:family :context :type "integer" :default 10 :doc "Iteration records kept in the prompt."}
    ;; context budget and compaction (RFC-014)

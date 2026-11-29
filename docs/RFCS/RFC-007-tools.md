@@ -82,6 +82,20 @@ Schema type (`schema/inputs`). `call-tool`:
 
 Relative paths resolve against `(:working-dir config)`.
 
+### Images
+
+`read-file` of a PNG, JPEG, GIF or WebP, by extension, reads no text: it
+puts the file, base64, in the turn's `:turn-images` and answers `{:path
+:size :media-type :note}`. Every later call of the turn carries those images
+on its user message (RFC-006 "Images"), the latest `:max-turn-images` (4),
+since each call is the whole prompt again and each image costs its tokens on
+every one; a file over `:max-image-bytes` (3.75 MB, Anthropic's 5 MB of
+base64) is refused with how to make a smaller copy. Outside a turn there is
+nowhere to show one, and it says so. The session's loop passes the line's
+images into the turn's scope as `:turn-images` (`loops/session.edn`), so an
+ACP prompt's image and read-file's are one list (RFC-053). brainyard reads
+an image as text (divergence `images-reach-the-model`).
+
 ### The web
 
 `fetch-url` and `web-search` are brainyard's, with its arguments, results and
@@ -198,6 +212,7 @@ marker in its place (RFC-019, `tasks/detachable`).
 
 | invariant | enforced by |
 |---|---|
+| `read-file` shows an image beside the question for the rest of the turn — the latest `:max-turn-images`, none over `:max-image-bytes`, none outside a turn — and the turn's next call carries it. | `images-test/read-file-shows-an-image-beside-the-question`, `images-test/a-turn-sends-what-read-file-read` |
 | `fetch-url` and `web-search` take and return brainyard's shapes and reach nothing but http(s): a page as UTF-8 text, a redirect followed, `:max-chars` kept and said, an error status a result, a refused URL or key an `{:error}`, never a throw; both carry `:network`. | `web-test/a-page-is-fetched-as-text`, `web-test/what-cannot-be-fetched-is-an-error-not-a-throw`, `web-test/a-search-asks-tavily-with-the-persons-key`, `web-test/both-are-built-in-and-reach-the-network` |
 | The prompt lists the primitives a line each with their result shapes, every other family on one line with its purpose and full ids (an MCP server named as itself, capped), how to get the rest; `:tool-listing-by-family? false` restores a line per tool. | `discovery-test/the-prompt-lists-a-family-a-line` |
 | A failed call is knowable as failed: `tools/failed?` names the three shapes this layer produces, so a reader does not pattern-match result text. | `analytics-test/the-error-rate-is-carried-not-pattern-matched` |

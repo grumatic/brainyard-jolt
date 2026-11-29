@@ -10,6 +10,7 @@
 ;;   in:  inner :question        ← outer :input
 ;;        inner :history-context ← outer :history-context  (previous turns)
 ;;        inner :turn-number     ← outer :turn-count
+;;        inner :turn-images     ← outer :turn-images      (the line's images)
 ;;   out: outer :turn            ← the whole inner memory (:*)
 ;;
 ;; After the turn, :session/recap runs the session/recap predictor when the
@@ -104,7 +105,10 @@
                     :injected-by :injected-by
                     ;; the command it was typed as, when it was one, for the
                     ;; trajectory (byj-gly.350)
-                    :command-input :command-input}
+                    :command-input :command-input
+                    ;; the images the line came with (an ACP prompt's), shown
+                    ;; beside its question; read-file adds to them (byj-6xl.3)
+                    :turn-images :turn-images}
                :out {:turn :*}
                :cancellable :turn
                :on-cancel {:answer "*(Turn cancelled.)*"

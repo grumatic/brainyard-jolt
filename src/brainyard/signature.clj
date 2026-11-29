@@ -224,12 +224,15 @@
                                            (map #(str "`" (name (first %)) "`") (cot-outputs signature)))})))
 
 (defn build-messages
-  "opts: :demos — [{:inputs :outputs :reasoning?}] rendered into the system message."
+  "opts: :demos — [{:inputs :outputs :reasoning?}] rendered into the system
+  message; :images — `[{:media-type :data}]` the user message carries, what
+  read-file read this turn and the prompt held (byj-6xl.3)."
   ([signature inputs context-blocks] (build-messages signature inputs context-blocks nil))
-  ([signature inputs context-blocks {:keys [demos]}]
+  ([signature inputs context-blocks {:keys [demos images]}]
    (let [parts (system-parts signature context-blocks demos)]
      [{:role "system" :content (str/join "\n\n" (map second parts)) :parts parts}
-      {:role "user" :content (user-message signature inputs)}])))
+      (cond-> {:role "user" :content (user-message signature inputs)}
+        (seq images) (assoc :images (vec images)))])))
 
 ;; --- output repair -------------------------------------------------------------
 

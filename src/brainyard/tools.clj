@@ -193,10 +193,46 @@
             (spit f text)
             nil)})
 
+(def image-types
+  "The image files read-file shows the model rather than reads as text, by
+  extension: the four every provider that takes images takes (byj-6xl.3)."
+  {"png" "image/png" "jpg" "image/jpeg" "jpeg" "image/jpeg" "gif" "image/gif" "webp" "image/webp"})
+
+(defn image-type [path]
+  (get image-types (some-> (re-find #"\.([A-Za-z0-9]+)$" (str path)) second str/lower-case)))
+
+(defn attach-image!
+  "Put `image` (`{:media-type :data :source}`) beside the turn's question:
+  the turn's `:turn-images`, which every later call of the turn sends, the
+  latest `:max-turn-images` kept. False when there is no turn to show it in."
+  [ctx image]
+  (if-let [st (:st-memory ctx)]
+    (let [n (max 1 (get-in ctx [:config :max-turn-images] 4))]
+      (swap! st update :turn-images #(vec (take-last n (conj (vec %) image))))
+      true)
+    false))
+
+(defn- read-image
+  "read-file of an image: its bytes, base64, attached to the turn (byj-6xl.3)."
+  [f path media-type ctx]
+  (let [cap (get-in ctx [:config :max-image-bytes] 3750000)
+        size (.length ^java.io.File f)]
+    (cond
+      (not (.isFile ^java.io.File f)) {:error (str "file not found: " path)}
+      (> size cap) {:error (tool-words/says "tools/image-too-large" {:size size :cap cap})}
+      :else
+      (let [data (.encodeToString (java.util.Base64/getEncoder)
+                                  (java.nio.file.Files/readAllBytes (.toPath ^java.io.File f)))]
+        (if (attach-image! ctx {:media-type media-type :data data :source (str path)})
+          {:path path :size size :media-type media-type :note (tool-words/says "tools/image-attached" {})}
+          {:error (tool-words/says "tools/image-outside-a-turn" {:path path})})))))
+
 (defn read-file* [fs {:keys [path offset limit column]} ctx]
   (let [f (resolve-path ctx path)
-        content (when-not (.isDirectory f) ((:read fs) f))]
+        media-type (image-type path)
+        content (when-not (or media-type (.isDirectory f)) ((:read fs) f))]
     (cond
+      media-type (read-image f path media-type ctx)
       (.isDirectory f) {:error (str "is a directory: " path " (use list-dir)")}
       (nil? content) {:error (str "file not found: " path)}
       :else

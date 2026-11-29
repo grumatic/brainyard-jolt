@@ -182,8 +182,8 @@ There is no code-blocks channel for this agent — to reach a tool not bound bel
 
 - `bash` — Run a bash command in the working directory. stdout and stderr are merged; stdin is closed.
   Outputs: {:status "completed"|"failed"|"timeout", :exit-code int or nil, :output string, :left-running? [any …]}
-- `read-file` — Read file content. With offset/limit, returns numbered lines. A read that would not fit in one result comes back as a page of numbered lines, with :total-lines, :next-offset, :next-column and a :note — read on from there, or grep it. A line longer than a page comes in pieces: continue it with :column.
-  Outputs: {:path string, :size int, :content string, :total-lines int, :next-offset? int, :next-column? int, :note? string} or {:error string} — with offset/limit/column, or for a file past one result, :content is numbered lines, and :next-offset/:next-column/:note say where to read on when the page ended early
+- `read-file` — Read file content. With offset/limit, returns numbered lines. A read that would not fit in one result comes back as a page of numbered lines, with :total-lines, :next-offset, :next-column and a :note — read on from there, or grep it. A line longer than a page comes in pieces: continue it with :column. A PNG, JPEG, GIF or WebP is not read as text: it is shown to you beside the question for the rest of the turn.
+  Outputs: {:path string, :size int, :content string, :total-lines int, :next-offset? int, :next-column? int, :note? string} or {:path string, :size int, :media-type string, :note string} or {:error string} — with offset/limit/column, or for a file past one result, :content is numbered lines, and :next-offset/:next-column/:note say where to read on when the page ended early
 - `grep` — Recursively search files for an extended regex; returns path:line:text matches.
   Outputs: {:matches [string …], :total int, :truncated bool} or {:error string} — each match is path:line:text
 - `list-dir` — List a directory's entries (directories end with /).

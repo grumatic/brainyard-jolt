@@ -188,6 +188,15 @@ asked about is the same; one gate and one allow-list serve every tool, and the
 person can deny or ask about MCP writes as about any effect. There is no
 `mcp$tools :op :call` batch to look inside (divergence `mcp-has-no-call-proxy`).
 
+<!-- divergence: images-reach-the-model -->
+**The model sees images.** brainyard sends text only: its read-file reads
+any file as text, its providers carry no image blocks, and its ACP side is
+a client. Here read-file shows a PNG, JPEG, GIF or WebP beside the turn's
+question, an ACP prompt may hold one (`promptCapabilities.image` true), and
+the Anthropic, Bedrock, OpenAI-format and `claude -p` requests carry them
+(RFC-006, RFC-007, RFC-053; byj-6xl.3). A person coming from other coding
+agents expects to show the agent a screenshot.
+
 <!-- divergence: path-match-by-segment -->
 **A path is inside a directory by segment, not by string prefix.** brainyard's
 `resolve-allowed-path` tests `starts-with?` on canonical paths, so an allowed

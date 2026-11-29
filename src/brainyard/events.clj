@@ -89,6 +89,10 @@
    {:level :problem :label "model takes no such parameter"
     :doc "A sampling parameter the caller set explicitly that the provider cannot convey, so the model's own default is used; {:ignored :model :why}. claude -p takes neither --temperature nor --max-tokens, and while the LM map still carried them a measurement through it looked reproducible when it was not (byj-gly.126)."}
 
+   :llm/images-not-sent
+   {:level :problem :label "this model was not sent the images"
+    :doc "The call's messages held images (read-file read one, or the prompt had one) and the provider's requests carry none, so it was sent the text alone; {:provider :count} (byj-6xl.3)."}
+
    :programs/dataset-ready
    {:level :notice :label "enough predictions to compile"
     :doc "The prediction pool for a predictor reached :prediction-notice-at, so program$build-dataset has something to build from; {:predictor-id :records :threshold}. Once per session."}
@@ -97,7 +101,7 @@
    ;; Written whole, like everything else: the log is lossless, and these are
    ;; what makes a provider call reproducible (RFC-026).
    :llm.wire/request {:level :trace
-                      :doc "The HTTP body actually sent, after the provider's own shaping; {:provider :model :url :body :headers}. Headers arrive credential-redacted."}
+                      :doc "The HTTP body actually sent, after the provider's own shaping; {:provider :model :url :body :headers}. Headers arrive credential-redacted, and an image's base64 as its length (byj-6xl.3)."}
    :llm.wire/response {:level :trace
                        :doc "What came back, body verbatim — the usage is inside it; {:status :duration-ms :body}."}
    :llm.wire/failed {:level :trace

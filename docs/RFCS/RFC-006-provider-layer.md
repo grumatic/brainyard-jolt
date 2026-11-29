@@ -416,6 +416,25 @@ brainyard has the same limitation and additionally passes `--max-tokens`, which
 this CLI now rejects, so omitting it here is correct rather than a gap. Not a
 divergence: the behaviour is the same, only the honesty about it differs.
 
+### Images (`byj-6xl.3`)
+
+A message may carry `:images`, `[{:media-type :data}]` with the data base64:
+the turn's user message does when read-file read an image or the person's
+prompt held one (RFC-007, RFC-053). Each request carries them its provider's
+way, before the text: Anthropic's image blocks (`anthropic-message`, and
+through it Bedrock's Anthropic models); OpenAI's format a `data:` URL after
+the text (`openai-message`); Converse and Nova an `image` block with its
+format. `claude -p` takes an image no other way than a `--input-format
+stream-json` user message on stdin, which the CLI reads only with
+`--output-format stream-json`, so a call with images streams
+(`claude-cli-image-stdin`; verified live on haiku, a red PNG answered
+"Red."). Codex, and any format outside `image-formats`, is sent the text
+alone, and `:llm/images-not-sent` says so. An event — `:llm.wire/request`,
+`:llm.cli/call`, `:agent.llm/request` — records an image by its length,
+never its bytes (`without-image-data`): a call's log line would otherwise
+be the image. brainyard sends no images (divergence
+`images-reach-the-model`).
+
 ### Signing in: `/login` and `/logout` (`byj-gly.311`)
 
 This ports brainyard's `/login` (`agent-tui/commands.clj`
@@ -501,6 +520,7 @@ brainyard-playground-apps' Desktop (`claude-usage.ts`).
 
 | invariant | enforced by |
 |---|---|
+| A message's `:images` reach Anthropic, Bedrock (Anthropic, Converse, Nova), OpenAI-format and `claude -p` requests each its way, the text unchanged without them; another provider is sent the text and told so; no event records an image's bytes. | `images-test/each-provider-carries-the-images-its-way`, `images-test/claude-p-is-sent-an-image-as-a-stream-json-message`, `images-test/a-provider-that-takes-no-images-is-sent-the-text-and-says-so`, `images-test/an-event-never-holds-an-images-bytes` |
 | `claude -p` runs in the session's project directory, not this process's cwd. | `agent-test/a-cli-model-runs-in-the-sessions-project` |
 | A mock named by label (`mock/m`) answers as `-p mock` does, never failing for want of scripted replies. | `predictor-test/a-mock-named-by-label-answers` |
 | `-p mock -m script:FILE` answers with FILE's replies in turn and then echoes: how a test drives another process's turns — `byj acp` from a client (RFC-053) — without a model. | `acp-test/a-prompt-streams-its-turn-and-ends` |

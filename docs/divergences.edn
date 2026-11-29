@@ -144,6 +144,9 @@
  {:id "mcp-asks-through-the-effects-gate"
   :brainyard "agent/mcp/permission.clj mcp-permission-gate (priority 80, readOnlyHint, :mcp-allow-tools)"
   :test "brainyard.mcp-test/a-tool-that-writes-is-asked-about-by-default"}
+ {:id "images-reach-the-model"
+  :brainyard "agent/common/reference.clj read-project-file (text only); clj-llm/core/llm.clj request bodies (no image blocks)"
+  :test "brainyard.images-test/a-turn-sends-what-read-file-read"}
  {:id "path-match-by-segment"
   :brainyard "agent/common/reference.clj resolve-allowed-path (string prefix) vs agent-tui permissions.clj within-allowed-dir? (segment-aware)"
   :test "brainyard.permission-test/path-gate"}

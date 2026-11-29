@@ -2,4 +2,10 @@
 ;; errors that say what to do next, notes, refusals (brainyard.tool-words/says,
 ;; byj-2e8.9). Read by the model, so a resource (RFC-001).
 {"tools/timed-out"
-  "command timed out after {timeout} ms; it and every process it started were stopped, so nothing of it is left running. If it needs longer, run it again with a larger :timeout (ms)."}
+  "command timed out after {timeout} ms; it and every process it started were stopped, so nothing of it is left running. If it needs longer, run it again with a larger :timeout (ms)."
+ "tools/image-too-large"
+  "image too large to show: {size} bytes, over :max-image-bytes {cap} — make a smaller copy (sips -Z 1568 on macOS, or ImageMagick's convert -resize) and read that"
+ "tools/image-attached"
+  "the image is attached beside the question for the rest of this turn: look at it there"
+ "tools/image-outside-a-turn"
+  "an image is shown only inside a turn: {path}"}

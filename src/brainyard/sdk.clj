@@ -357,6 +357,7 @@
         worker (Thread. (fn []
                           (try
                             (session/run (cond-> (assoc b :read-input read-input :emit emit :lm-box lm-box
+                                                        :take-images #(get-in @state [:current :images])
                                                         :mcp-box mcp-box :cancellers cancellers
                                                         :wakeups wakeups :task-registry task-registry
                                                         ;; the prompt is answered once its turn's
@@ -424,17 +425,20 @@
       (>= (count (:queue @state)) max-queue) (str "input queue is full (max " max-queue ")"))))
 
 (defn submit!
-  "Queue `text` for the session. Returns a promise of the answer:
+  "Queue `text` for the session, with `:images` (`[{:media-type :data}]`)
+  shown beside it when given (byj-6xl.3). Returns a promise of the answer:
   `{:result turn-result :said [[kind text]…]}` once the turn ran (the result
   is `agent/turn-result`'s with `:elapsed-ms`), `{:no-turn true :said …}` when
   the line ran none, `{:refused reason}` at once, or `{:closed true}` when the
   session ends first."
-  [session text]
-  (let [reply (promise)]
-    (if-let [why (refusal session text)]
-      (deliver reply {:refused why})
-      (swap! (:state session) update :queue conj {:text (str/trim (str text)) :reply reply}))
-    reply))
+  ([session text] (submit! session text nil))
+  ([session text {:keys [images]}]
+   (let [reply (promise)]
+     (if-let [why (refusal session text)]
+       (deliver reply {:refused why})
+       (swap! (:state session) update :queue conj (cond-> {:text (str/trim (str text)) :reply reply}
+                                                    (seq images) (assoc :images (vec images)))))
+     reply)))
 
 (defn command!
   "Queue the byj command `text` (`/rewind 3`) for the session as `submit!`
