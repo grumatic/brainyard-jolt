@@ -154,6 +154,61 @@ a `name` that is the tool's own (the whole call wrapped, byj-gly.395), unless
 the tool takes an `args` input (`unwrapped-args`, byj-gly.352). Not in brainyard
 (divergence `native-tool-calls-recovered`).
 
+### Native tool_use on the direct providers: not adopted (`byj-2m9.1`, 2026-11-29)
+
+**Decision: tool calls stay in the reply's `tool-calls` field** on every
+provider; the Anthropic API and Bedrock's Anthropic models are not asked for
+`tool_use`. The case for native calls was that a reply the parser cannot use,
+and the FORMAT ERROR turn it costs, would go away, and that a model shown each
+tool's schema need not ask `get-tool-info`. Measured, neither holds, and native
+calls cost more.
+
+`dev/brainyard/dev/native_tools_eval.clj` reproduces it: ten tasks on one small
+fixture project — five questions, five changes, each graded by a script — on
+Bedrock's Claude Haiku 4.5 through `invoke-model`, the prompt cached alike, six
+tools and the discovery tools, `:permission-mode :auto-approve`. The `native`
+arm is a provider format of the spike's own: byj's messages word for word, an
+overlay saying tools are called with tool use, the tools as Anthropic `tools`
+with their input schemas, and the `tool_use` blocks turned back into the field,
+so the loop and the grading are the same code.
+
+| 3 runs × 10 tasks | field | native |
+|---|---|---|
+| solved | 27/30 | 29/30 |
+| LLM calls | 106 | 134 (+26%) |
+| input tokens | 758,444 | 1,238,302 (+63%) |
+| output tokens | 29,282 | 24,475 |
+| cost | $0.553 | $0.724 (+31%) |
+| cost per task solved | $0.0205 | $0.0250 |
+| FORMAT ERROR turns | 0 | 1 |
+| `get-tool-info` calls | 0 | 0 |
+| wall time | 365 s | 425 s |
+
+- **Format errors were not the problem.** None in 106 field calls; none in
+  991 logged claude-code replies, whose shape StructuredOutput enforces. The
+  native arm had one.
+- **The schemas bought nothing.** Neither arm asked `get-tool-info` once;
+  sent with every call, the schemas and the native arm's extra iterations
+  (edits re-read and re-checked: 5–7 iterations where the field took 3–4) are
+  the 63% more input.
+- **The field's three misses are one failure, and it is not a format error.**
+  On one task the first reply wrote a dozen calls in Claude's own
+  `<function_calls>` markup inside prose, imagined their results and ended in a
+  JSON object answering "I could not find it" — 5 runs in 5, 2 of 71 calls in a
+  second field run. `parse-json-response` takes the last balanced object, so
+  nothing ran and nothing was repaired. That is fixed on the field's own
+  protocol — such a reply is unusable (`byj-42r3`), or the shape is enforced
+  by a forced reply tool as `claude -p` enforces it (`byj-tvpt`; Converse's is
+  `byj-gly.373`) — not by a second protocol. The native arm's miss described
+  a fix without writing it.
+- **Native calls would not carry byj's tools.** Anthropic's names are
+  `^[a-zA-Z0-9_-]{1,64}$`, so no family tool (`todo$create`, an MCP server's
+  `mcp$…`) can be one, and an argument name with `?` (`update-file`'s `all?`)
+  is refused — measured, a ValidationException; the spike renames it.
+- Parallel tool calls, `byj-2m9.3`'s premise, need no native calls: a field
+  reply already lists a batch, which `:parallel-tools?` runs concurrently
+  (divergence `parallel-tools-off`).
+
 ### Termination
 
 | `:terminated-by` | when |
@@ -399,4 +454,6 @@ that is the case in which this gate would earn its call.
 
 ## Known gaps
 
-None known.
+- A reply that writes tool calls as prose markup (`<function_calls>`) and
+  ends in a JSON object is taken as that object, though nothing ran — measured
+  on the direct providers' prompted-JSON path (`byj-42r3`).
