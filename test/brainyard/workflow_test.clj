@@ -55,6 +55,18 @@
   [asked yes?]
   (fn [req] (swap! asked conj req) (if yes? {:allowed true} {:denied true :reason "the person said no"})))
 
+(deftest two-writers-of-one-run-do-not-trip-on-each-other
+  ;; byj-5oy: the stage's session and the runner both wrote run 1 through
+  ;; .1.edn.tmp, and the second's rename found it gone
+  (let [dir (fresh-dir "two-writers")
+        write! #'workflow/write-run!
+        r (fx/run!! (fx/all (for [i (range 16)]
+                              (fx/task-of #(do (write! dir {:n 1 :writer i}) i))))
+                    20000)]
+    (is (= {:ok (vec (range 16))} r) "no write threw")
+    (is (contains? (set (range 16)) (:writer (workflow/read-run dir 1))) "the run is one writer's whole write")
+    (is (= ["1.edn"] (vec (.list (workflow/runs-dir dir)))) "and no temp file is left")))
+
 (deftest stages-are-worked-in-link-order
   (is (= [:design :implement :review] (workflow/order (get-in spec [:workflows :feature]))))
   (is (= [:b :c :a] (workflow/order {:stages {:a {} :b {} :c {}} :links [{:from :c :to :a}]}))

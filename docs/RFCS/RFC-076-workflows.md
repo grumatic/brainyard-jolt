@@ -391,6 +391,7 @@ Config:
 | Invariant | Enforced by |
 |---|---|
 | A run works stages each after what links to it, ties by name | `workflow-test/stages-are-worked-in-link-order` |
+| A run is written whole through a temp file of the write's own, so two writers of one run at once never trip on each other; the later whole write is the run (byj-5oy) | `workflow-test/two-writers-of-one-run-do-not-trip-on-each-other` |
 | The workflows, roles and errors are listed, and one is shown whole | `workflow-test/workflows-are-listed-and-shown` |
 | A workflow is added on the person's yes, with the roles it names, and the others are kept | `workflow-test/a-workflow-is-added-on-the-persons-yes` |
 | A workflow hands on an issue, never a bead: a `:bead` give is shown and written as the issue in beads it is, and said; the tools offer no `:bead` | `workflow-test/a-workflow-hands-on-an-issue-never-a-bead` |

@@ -392,13 +392,19 @@
        (catch Throwable _ nil)))
 
 (defn- write-run!
-  "`run` written whole, through a file beside it and a rename."
+  "`run` written whole, through a file beside it and a rename. The file's
+  name is its own write's, as persist's is: one shared name let the stage's
+  session and the runner, writing one run at once, rename it from under each
+  other (byj-5oy). Two such writes do not merge: the later whole write is
+  the run, and what only the earlier one held is lost."
   [dir run]
   (let [f (run-file dir (:n run))
-        tmp (io/file (.getParentFile f) (str "." (:n run) ".edn.tmp"))]
+        tmp (io/file (.getParentFile f) (str "." (:n run) ".edn." (random-uuid) ".tmp"))]
     (io/make-parents f)
-    (spit tmp (with-out-str (pp/pprint run)))
-    (when-not (.renameTo tmp f) (io/copy tmp f) (.delete tmp))
+    (try
+      (spit tmp (with-out-str (pp/pprint run)))
+      (when-not (.renameTo tmp f) (io/copy tmp f))
+      (finally (when (.exists tmp) (.delete tmp))))
     run))
 
 (defn- last-n-file [dir] (io/file (runs-dir dir) ".last-n"))
