@@ -1,0 +1,8 @@
+# Names dev/identifier-check.sh does not count as internal identifiers, each
+# with why. One per line, matched whole and case ignored against the entries
+# of the list kept outside the tree.
+
+# Private repositories named where byj says where code came from or what
+# reaches it through its protocols; a name is not access (decided 2026-11-29).
+brainyard-apps
+brainyard-playground-apps

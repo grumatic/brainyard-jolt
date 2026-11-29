@@ -190,6 +190,7 @@ jolt test:sdk                  # the Agent SDK's TypeScript and Python libraries
 dev/cold-load.sh               # every namespace loads on its own
 dev/acp-interop.sh [--binary]  # byj acp driven by the official ACP TypeScript client; no model spent
 dev/samizdat-check.sh [DIR]    # by hand, only when wanted: text shared with samizdat (GPL) for eight words or more, beyond the reviewed runs (RFC-070); nothing runs it on its own; network on the first run
+dev/identifier-check.sh LIST   # by hand, before a release or after a large change: internal identifiers from a list kept outside the tree, and gitleaks over the history (RFC-070)
 dev/flake-hunt.sh N            # the suite N times, keeping the output of any run that failed
 dev/jolt-from-source.sh OUT    # jolt built from its source for this Linux machine (Docker), for linux-arm64, which jolt publishes no build of
 jolt -M:test brainyard.foo-test [brainyard.bar-test …]   # named namespaces, behind the suite's guards

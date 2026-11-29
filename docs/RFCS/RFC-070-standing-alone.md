@@ -112,8 +112,8 @@ share sidecar (RFC-043), ACP and the SDK (RFC-053), the trajectory
    builds the binary and runs the SDK against it (`nightly.yml`), a test
    holds NOTICE to `deps.edn`, and `split-test` keeps byj naming no program
    built on it. What it searched for is GitHub secret scanning's for secrets,
-   with push protection, since 2026-11-13; nothing searches for an internal
-   identifier yet (`byj-okw`). The tracker and the agents'
+   with push protection, since 2026-11-13, and an internal identifier is
+   `dev/identifier-check.sh`'s, run by a person (`byj-okw`, below). The tracker and the agents'
    settings, which it kept out, are public by design since: beads sync to
    this repository (AGENTS.md "Issues").
 
@@ -143,16 +143,13 @@ share sidecar (RFC-043), ACP and the SDK (RFC-053), the trajectory
 | Every test byj's RFCs, divergences and provenance cite, by namespace and name, is a test or helper of that namespace (a `*` for the name, the namespace) | `divergences-test/every-test-a-document-cites-is-there` |
 | byj's tree passes its suite and loads each namespace on its own, and builds | `.github/workflows/ci.yml` (`jolt test:byj`, `dev/cold-load.sh`) on every pull request and push to main; `.github/workflows/nightly.yml` builds the binary and runs the SDK against it, nightly; until the split, `dev/byj-export.sh` (item 5) |
 | byj's tree carries its LICENSE and a NOTICE that names every library `deps.edn` pins, at its revision | `release-test/the-notice-names-every-library-deps-edn-pins`; what those libraries depend on in turn is read by a person |
-| byj's tree holds no secret | GitHub secret scanning with push protection on the public repository (on since 2026-11-13; until the split, gitleaks in `dev/byj-export.sh`); a person read the key-shaped fixtures (`trajectory_export_test.clj`'s are an alphabet run) |
-| byj's tree names no internal identifier | nothing since the split (`byj-okw`): until then `dev/byj-export.sh`'s search, its list kept outside the tree; a person in review |
+| byj's tree holds no secret | GitHub secret scanning with push protection on the public repository (on since 2026-11-13; until the split, gitleaks in `dev/byj-export.sh`); gitleaks over the history in `dev/identifier-check.sh`, by hand (none in 267 commits, 2026-11-29); a person read the key-shaped fixtures (`trajectory_export_test.clj`'s are an alphabet run) |
+| byj's tree names no internal identifier | nothing runs it on its own (decided 2026-11-29, `byj-okw`): `dev/identifier-check.sh LIST`, by hand before a release or after a large change, its list kept outside the tree and the names `dev/identifier-check.allowed` gives a reason for taken off it; until the split, `dev/byj-export.sh`'s search |
 | byj's source holds no run of eight words or more of samizdat's text beyond the reviewed runs | nothing runs it on its own (decided 2026-11-13): `dev/samizdat-check.sh`, by hand, when wanted |
 | An accepted run that no longer occurs is taken off the list | nothing enforces it: `dev/samizdat-check.sh` over the whole checkout names one as a warning |
 
 ## Known gaps
 
-- Nothing searches the public repository for an internal identifier
-  since the export gate retired (`byj-okw`); secrets are GitHub secret
-  scanning's, with push protection, since 2026-11-13.
 - Nothing yet shows that a person outside the team can build, test and send
   a change from the public documents alone; the public CI has run since
   2026-11-11 (`byj-s97`).

@@ -30,7 +30,7 @@
   ;; dev: the SDK and ACP
   "dev/sdk-test.sh" "dev/sdk-publish.sh" "dev/sdk-acp-spike" "dev/acp-interop.sh" "dev/acp-interop"
   ;; dev: samizdat's text kept out
-  "dev/samizdat-check.sh" "dev/samizdat-check.edn"
+  "dev/samizdat-check.sh" "dev/samizdat-check.edn" "dev/identifier-check.sh" "dev/identifier-check.allowed"
   ;; dev: the dogfood simulation (RFC-041) and measurements
   "dev/sim" "dev/hook-latency.sh" "dev/glyph-probe.sh" "dev/ob-clojure-spike.sh"]
 
