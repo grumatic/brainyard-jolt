@@ -810,7 +810,8 @@
                           cmd (first (:install st))]]
                 (cond
                   (nil? req) [n nil (str n ": not one of the tools /init knows")]
-                  (:available? st) [n nil (str n ": already installed (" (:version st) ")")]
+                  ;; the version when it said one in time (byj-s4qc)
+                  (:available? st) [n nil (str n ": already installed" (some->> (:version st) (format " (%s)")))]
                   (nil? cmd) [n nil (str n ": no install command for this platform" (when (:url req) (str " — see " (:url req))))]
                   (not (runnable? cmd)) [n nil (str n ": run it yourself — " (str/join ", or " (:install st)))]
                   :else

@@ -391,8 +391,10 @@
         asked (atom [])
         ask (fn [answer] {:permission-fn (fn [req] (swap! asked conj (:display req)) answer)})
         ;; brew's hints, on any platform: Linux's are apt's, which only a
-        ;; person runs (byj-ahf.29)
-        install #(with-redefs [init/platform (constantly :macos)]
+        ;; person runs (byj-ahf.29); the version asked with the bound the
+        ;; suite's load does not outrun, as `version-of` above (byj-s4qc)
+        install #(with-redefs [init/platform (constantly :macos)
+                               init/version-timeout-ms 60000]
                    (init/install {} %1 {:tools %2 :path bin}))]
     (tool! bin "brew" (str "echo \"$*\" >> " log "; [ \"$HOMEBREW_NO_AUTO_UPDATE\" = 1 ] || exit 9"))
     (tool! bin "git" "echo 'git version 2.50.1'")
