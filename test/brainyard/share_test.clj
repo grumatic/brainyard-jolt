@@ -529,6 +529,15 @@
         (is (some #(str/includes? (str (second %)) "the sidecar is starting") @said) "/share before anyone joined")
         (is (nil? (share/running-task {:task-registry reg})) "closing the session ended the sidecar")))))
 
+(deftest a-sidecar-that-ended-is-not-running-while-its-task-settles
+  ;; byj-hxz: its end is recorded and said before its task settles; a /share
+  ;; in between said it was still sharing
+  (let [reg (atom {"t1" {:id "t1" :job-type share/job-type :status :running}})]
+    (is (= "t1" (share/running-task {:task-registry reg})))
+    (swap! reg assoc-in ["t1" :share-why] "byj-share: logged in elsewhere")
+    (is (nil? (share/running-task {:task-registry reg})))
+    (is (= "byj-share: logged in elsewhere" (:why (share/last-ended {:task-registry reg}))))))
+
 (deftest a-sidecar-that-ends-at-once-says-why
   ;; byj-gly.362.4: a sidecar that ends by itself — here, logged in to
   ;; another relay — is said, with its last lines: share$start's wait returns

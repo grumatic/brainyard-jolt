@@ -95,10 +95,14 @@
              ((fn [t] {:task-id (:id t) :status (:status t) :completed-at (:completed-at t) :why (:share-why t)})))))
 
 (defn running-task
-  "The id of this session's running sidecar task, or nil."
+  "The id of this session's running sidecar task, or nil. One whose process
+  has ended by itself is not, though its task has yet to settle: its end is
+  recorded (`:share-why`) and said before the task settles, and a /share
+  between the two said it was still sharing — seen only under the full
+  suite's load (byj-hxz)."
   [{:keys [task-registry]}]
   (when task-registry
-    (some (fn [[id t]] (when (and (= job-type (:job-type t)) (= :running (:status t))) id))
+    (some (fn [[id t]] (when (and (= job-type (:job-type t)) (= :running (:status t)) (not (:share-why t))) id))
           @task-registry)))
 
 (declare relay-of)
