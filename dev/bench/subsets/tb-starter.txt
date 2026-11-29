@@ -1,0 +1,7 @@
+# Five Terminal-Bench 2.1 tasks to try the pipeline on: the four Share
+# checks as valid and rates easy, and regex-log, which needs no Dockerfile.
+fix-git
+cobol-modernization
+overfull-hbox
+prove-plus-comm
+regex-log

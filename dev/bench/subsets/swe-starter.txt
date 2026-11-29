@@ -1,0 +1,7 @@
+# Five SWE-bench Verified instances to try the pipeline on: the first
+# '<15 min fix' of five repositories, in the dataset's order.
+django__django-10097
+psf__requests-1766
+pallets__flask-5014
+pytest-dev__pytest-10081
+sympy__sympy-12481

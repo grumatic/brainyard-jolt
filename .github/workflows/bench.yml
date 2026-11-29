@@ -1,0 +1,144 @@
+# byj on a public coding benchmark, by hand only (RFC-077): Terminal-Bench
+# 2.1 or SWE-bench Verified through Harbor, each task in its own container
+# and graded by its own tests, byj reached only by `byj acp`
+# (dev/bench.sh, dev/bench/byj_agent.py). A live model costs money: a run
+# is started by a person with write access, never on a schedule or a push,
+# and one at a time. `model: mock` spends nothing and checks the pipeline.
+# The provider's key is the `bench` environment's secret, given only to
+# the step that runs Harbor; it is never written to the job uploaded.
+name: bench
+
+on:
+  workflow_dispatch:
+    inputs:
+      bench:
+        description: "tb (Terminal-Bench 2.1) or swe (SWE-bench Verified)"
+        type: choice
+        options: [tb, swe]
+        default: tb
+      subset:
+        description: "a list in dev/bench/subsets (starter, valid — as <bench>-<subset>), or all"
+        type: string
+        default: starter
+      model:
+        description: "<provider>/<model> for byj, or mock"
+        type: string
+        default: anthropic/claude-sonnet-5-5
+      attempts:
+        description: "trials per task"
+        type: string
+        default: "1"
+      concurrency:
+        description: "trials at once"
+        type: string
+        default: "2"
+      byj:
+        description: "build (byj built from this ref) or a release tag (v0.3.22)"
+        type: string
+        default: build
+
+permissions:
+  contents: read
+
+# one benchmark run at a time: they share the key's rate limit and the budget
+concurrency:
+  group: bench
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: inputs.byj == 'build'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # the stamp is `git describe`: it needs the tags
+          fetch-depth: 0
+
+      - name: jolt, the version the suite was verified against
+        run: dev/ci-jolt.sh
+
+      - name: byj
+        run: |
+          jolt build:byj
+          target/byj --version
+
+      # upload-artifact drops the executable bit: a tarball keeps it
+      - name: pack
+        run: tar czf "$RUNNER_TEMP/bench-byj.tgz" target/byj
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bench-byj
+          path: ${{ runner.temp }}/bench-byj.tgz
+          if-no-files-found: error
+          retention-days: 3
+
+  bench:
+    needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    # x86_64: the tasks' images are linux/amd64 and run here unemulated
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    environment: bench
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        if: inputs.byj == 'build'
+        with:
+          name: bench-byj
+          path: ${{ runner.temp }}
+
+      - name: the byj to run
+        env:
+          BYJ_INPUT: ${{ inputs.byj }}
+        run: |
+          if [ "$BYJ_INPUT" = build ]; then
+            tar xzf "$RUNNER_TEMP/bench-byj.tgz"
+            echo "BYJ_BIN=$GITHUB_WORKSPACE/target/byj" >> "$GITHUB_ENV"
+          else
+            echo "BYJ_RELEASE=$BYJ_INPUT" >> "$GITHUB_ENV"
+          fi
+
+      # SWE-bench's images are gigabytes each; the runner's 14 GB is not enough
+      - name: room for the tasks' images
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - uses: astral-sh/setup-uv@v10.3.3
+
+      - name: Harbor
+        run: uv tool install "harbor==$(sed -nE 's/^HARBOR_VERSION=(.*)/\1/p' dev/bench.sh)"
+
+      - name: the benchmark
+        id: run
+        env:
+          BENCH: ${{ inputs.bench }}
+          SUBSET: ${{ inputs.subset }}
+          MODEL: ${{ inputs.model }}
+          ATTEMPTS: ${{ inputs.attempts }}
+          CONCURRENCY: ${{ inputs.concurrency }}
+          JOB: ${{ inputs.bench }}-${{ inputs.subset }}-${{ github.run_id }}-${{ github.run_attempt }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          echo "job=$GITHUB_WORKSPACE/target/bench/$JOB" >> "$GITHUB_OUTPUT"
+          dev/bench.sh "$BENCH" "$SUBSET"
+
+      - name: summary
+        if: ${{ !cancelled() && steps.run.outputs.job != '' }}
+        env:
+          JOB_DIR: ${{ steps.run.outputs.job }}
+        run: python3 dev/bench/summary.py "$JOB_DIR" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.run.outputs.job != '' }}
+        with:
+          name: bench-${{ inputs.bench }}-${{ inputs.subset }}-${{ github.run_id }}
+          path: ${{ steps.run.outputs.job }}
+          if-no-files-found: warn
+          retention-days: 30

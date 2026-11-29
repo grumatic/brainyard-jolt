@@ -61,6 +61,7 @@ A number missing from the table is an RFC that is not byj's.
 | [074](RFC-074-project-registry.md) | Project registry | The person's projects, one folder each in `~/.brainyard/projects`, brainyard's registry and slug byte for byte so `by` and byj keep one; registered as a session or a question starts, and `byj project list\|path\|add\|prune\|remove` (built, `byj-k29`) |
 | [075](RFC-075-project-dependencies.md) | Project dependencies | The projects one depends on and the handoffs between its sessions' roles, in `.brainyard/deps.edn` and `deps-local.edn`: read leniently, resolved, checked, and written whole through `byj deps write` with a snapshot; `byj deps --json` for a client's dependencies tab (built, `byj-9dv`) |
 | [076](RFC-076-workflows.md) | Workflows | `/workflow` and `agent$workflow`: a project's workflows (`deps.edn`'s `:workflows`) listed, shown, added, changed and removed on the person's yes, and run: each stage a ReAct turn with its role's brief, its gives checked, the master role judging each handoff, under the profile; its runs as data for a client, `byj workflow runs --json` (built, `byj-edw`) |
+| [077](RFC-077-benchmarks.md) | Benchmarks | byj scored on Terminal-Bench 2.1 and SWE-bench Verified by Harbor, each task in its own container, byj reached only by `byj acp`: the harness in `dev/bench`, its task lists, what byj promises it, `bench.yml` run by hand, and the budget (decided 2026-11-29, `byj-ahz.1`; partial, `byj-ahz`) |
 
 ## The reference implementation
 

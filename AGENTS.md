@@ -22,6 +22,9 @@ this repository. byj reaches them, and they reach byj, only by the
 protocols byj offers: a process and its `--json` outputs, the session
 socket, ACP, and what a session leaves on disk (RFC-070 "Standing alone").
 `contract/` is what byj promises them, and `contract-test` holds byj to it.
+One measuring tool is kept here, under `dev/`, and reaches byj the same
+way: `dev/bench`, which scores byj on public coding benchmarks through
+`byj acp` (RFC-077).
 
 ## The standing rule: behaviour is data, `src/` is mechanism
 
@@ -200,6 +203,7 @@ jolt version:byj               # just the version stamp (RFC-029); tags are semv
 jolt test:sdk                  # the Agent SDK's TypeScript and Python libraries against byj acp on a scripted mock (RFC-053)
 dev/cold-load.sh               # every namespace loads on its own
 dev/acp-interop.sh [--binary]  # byj acp driven by the official ACP TypeScript client; no model spent
+dev/bench.sh tb|swe LIST       # by hand: byj on Terminal-Bench 2.1 or SWE-bench Verified through Harbor and Docker (RFC-077); MODEL=mock spends nothing, a live model costs money
 dev/samizdat-check.sh [DIR]    # by hand, only when wanted: text shared with samizdat (GPL) for eight words or more, beyond the reviewed runs (RFC-070); nothing runs it on its own; network on the first run
 dev/identifier-check.sh LIST   # by hand, before a release or after a large change: internal identifiers from a list kept outside the tree, and gitleaks over the history (RFC-070)
 dev/flake-hunt.sh N            # the suite N times, keeping the output of any run that failed
