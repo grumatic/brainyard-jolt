@@ -114,6 +114,17 @@ carries `:injected-by {:user :name :role :approval}` (a session's
 them: `read-trajectories` leaves notes out, `read-notes` reads only them, and
 `read-entries` both. No `:v` bump: a reader of turns never sees a note.
 
+**A delegated turn says who did it** (`byj-kjs.1`, the port's). A subagent's
+record — `agent$explore`, `agent$claude`, `agent$codex`, a follow-up asked of
+an instance — carries `:delegation {:worker :work-tier :tier}`: the agent
+dispatched, the work as its caller described it (`work-tier`, its words, absent
+when it said nothing) and the tier the dispatch ran at (RFC-018). With the
+record's own `:question`, `:success`, `:terminated-by`, `:cost` (a Claude Code
+or Codex session's spend included, RFC-039) and `:duration-ms`, it is one row
+of the dataset a routing choice is measured on (RFC-021, `byj-kjs`):
+`delegations` reads them back, `delegation-row` makes one. Recorded, not
+guessed — no model is asked what kind of task it was. Optional, no `:v` bump.
+
 **A question asked differently** (RFC-072, `byj-10y`). When the person accepts
 a project's proposal to ask the question differently, `:question` is what the
 turn worked on and `:asked` is what they asked, as `:command` keeps a slash
@@ -217,7 +228,8 @@ session directory, and two half-lines interleaved make a record nobody can read.
 `max-thought-chars`, `max-answer-chars`, `trunc`, `project-iteration`,
 `with-answer-iteration`, `record-answer`, `succeeded-by`, `succeeded?`,
 `record`, `note-record`, `note?`, `log-file`, `append!`, `read-entries`,
-`read-trajectories`, `read-notes`, `sessions`.
+`read-trajectories`, `read-notes`, `sessions`, `delegation-row`,
+`delegations`.
 
 Leaf: `:react/store-trajectory` → `agent/store-trajectory-action`.
 
@@ -242,6 +254,7 @@ hold, and neither does the default.
 
 | invariant | enforced by |
 |---|---|
+| A delegated turn's record names its worker and what its caller said of the work, a follow-up's too; `delegations` reads the rows back and a top-level turn is none. | `agents-test/a-delegated-turn-records-its-worker-and-what-it-was-asked` |
 | What a turn leaves on disk — `trajectory.edn` and the session's `meta.edn` — is exported as `contract/trajectory/` and held to what byj writes (RFC-070 phase 2) | `contract-test/the-session-socket-and-the-trajectory-are-byjs-contract` |
 | A turn appends exactly one record, with its question, answer, iterations, model, provider, usage and duration. | `trajectory-test/a-turn-records-what-it-did` |
 | A call's record says when it began and how long it ran, and the prompt that shows the call again does not | `trajectory-test/a-call-is-recorded-with-when-it-began-and-how-long-it-ran` |

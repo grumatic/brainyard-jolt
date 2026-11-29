@@ -562,6 +562,9 @@ kernel rather than by a user: `:agent-depth`, `:agent-chain`,
 `:agent-instruction`, `:agent-instance-id`, `:agent-owner` (who dispatched the
 instance: another instance, or "root" — recorded on each of its turns in the
 session's trajectory, so the agent page can rebuild the tree, byj-gly.298.1),
+`:agent-delegation` (`agents/delegation`: the worker, the caller's
+`work-tier` and the tier run at, on each of its turns' records — the
+delegation dataset, RFC-025, byj-kjs.1),
 `:visible-tools`, `:hidden-tools`.
 
 ## Invariants

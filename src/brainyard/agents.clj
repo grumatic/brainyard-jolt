@@ -706,6 +706,19 @@
                                              :last-question question))))]
     (= :idle (get-in old [id :status]))))
 
+(defn delegation
+  "What a delegated turn's trajectory record says of the delegation
+  (byj-kjs.1): the worker — the agent dispatched, `explore`, `claude`,
+  `codex` — the work as its caller described it (`:work-tier`, its words, nil
+  when it said nothing) and the tier the dispatch ran at. With the record's
+  own question, outcome, cost and duration it is one row of the dataset a
+  routing choice is measured on (`trajectory/delegations`). Recorded, not
+  guessed: no model is asked what kind of task it was."
+  [{:keys [agent work-tier tier]}]
+  (cond-> {:worker (str agent)}
+    work-tier (assoc :work-tier work-tier)
+    tier (assoc :tier tier)))
+
 (defn- run-instance-turn!
   "One turn of instance `id`, whose own previous turns are its history — this is
   what a subagent remembers and a fresh dispatch does not. Returns `::busy`
@@ -727,6 +740,9 @@
                    (update :on-event tagged id (:agent (get @reg id)))
                    (assoc :history-context (history/format-previous-turns previous-turns config))
                    (assoc-in [:config :agent-instance-id] id)
+                   ;; which worker did it, and what its caller said of the
+                   ;; work, for its trajectory record (byj-kjs.1)
+                   (assoc-in [:config :agent-delegation] (delegation (get @reg id)))
                    ;; who dispatched it, for its trajectory record: another
                    ;; instance, or "root" (byj-gly.298.1)
                    (assoc-in [:config :agent-owner] (caller-id config))
@@ -825,7 +841,9 @@
             id (instance-id name)
             inst (cond-> {:id id :agent name :spec agent :owner (caller-id config)
                           :status :idle :answers 0 :created-at (System/currentTimeMillis)
-                          :previous-turns [] :usage {} :tier tier}
+                          :previous-turns [] :usage {} :tier tier
+                          ;; what the caller said of the work, as it said it
+                          :work-tier (some-> work-tier str str/trim not-empty)}
                    tier-lm (assoc :tier-lm tier-lm))]
         (when reg (swap! reg assoc id inst))
         (emit :agent.instance/created {:id id :agent name :owner (:owner inst)})
@@ -843,6 +861,7 @@
                        (let [r (fx/run-value!! (run-turn question (-> (child-opts agent ctx tier-lm)
                                                                       (update :on-event tagged id name)
                                                                       (assoc-in [:config :agent-instance-id] id)
+                                                                      (assoc-in [:config :agent-delegation] (delegation inst))
                                                                       (assoc-in [:config :agent-owner] (caller-id config))
                                                                       (assoc-in [:config :session-turn] (session-turn ctx)))))]
                          (roll-up! (:st-memory ctx) (:usage r))

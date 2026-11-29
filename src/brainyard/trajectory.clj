@@ -183,6 +183,9 @@
    [:session {:optional true} :string]
    [:asked {:optional true} :string]
    [:agent {:optional true} :string]
+   [:delegation {:optional true} [:map [:worker :string]
+                                  [:work-tier {:optional true} :string]
+                                  [:tier {:optional true} :keyword]]]
    ;; who injected the turn over the session channel (RFC-043): a person's
    ;; {:user :name :role}, a session's {:session}, with its :approval
    [:injected-by {:optional true} [:map-of :keyword :any]]
@@ -210,7 +213,7 @@
   session turn was running (`byj ask`). Position in the append-only file is
   still the ordering; `:turn` is what names a turn to a person (divergence
   `trajectory-records-the-session-turn`, byj-pzb)."
-  [{:keys [session agent owner question asked iterations answer success terminated-by
+  [{:keys [session agent owner delegation question asked iterations answer success terminated-by
            model provider usage started-at ended-at injected-by command permission-mode loop-hash turn]}]
   (let [entries (with-answer-iteration (mapv project-iteration iterations) answer)
         ended (or ended-at (System/currentTimeMillis))]
@@ -227,6 +230,9 @@
       ;; who dispatched a subagent's turn — another instance, or "root" — so a
       ;; session's children can be put back into their tree (byj-gly.298.1)
       owner (assoc :owner (str owner))
+      ;; a delegated turn's worker and what its caller said of the work, a
+      ;; row of the dataset a routing choice is measured on (byj-kjs.1)
+      (seq delegation) (assoc :delegation delegation)
       ;; a turn someone else put in the session (RFC-043): an intervention,
       ;; which an evaluator counts apart from the owner's own
       (some? injected-by) (assoc :injected-by injected-by)
@@ -341,6 +347,34 @@
   "A session's notes for people (RFC-043), oldest first."
   [config session-id]
   (filterv note? (read-entries config session-id)))
+
+(declare sessions)
+
+(defn delegation-row
+  "One delegated turn's record as a row of the delegation dataset
+  (byj-kjs.1), or nil for a turn that was no delegation: who did it
+  (`:worker`), what its caller said of the work (`:work-tier`, `:tier`), the
+  task (`:question`), how it went (`:success`, `:terminated-by`,
+  `:iterations`) and what it took (`:cost`, nil when unknown and never 0.0
+  for it; `:cost-partial?`; `:duration-ms`), and where it ran (`:session`,
+  `:turn`, `:agent` the instance, `:owner` its caller, `:model`)."
+  [{:keys [delegation] :as rec}]
+  (when (seq delegation)
+    (merge (select-keys delegation [:worker :work-tier :tier])
+           (select-keys rec [:question :success :terminated-by :cost :cost-partial? :duration-ms
+                             :session :turn :agent :owner :model :provider :ts])
+           {:iterations (:total-iterations rec)})))
+
+(defn delegations
+  "The project's delegated turns, as `delegation-row`s, oldest first within
+  each session, the sessions newest-written first — the dataset a routing
+  choice is measured on (RFC-021, byj-kjs)."
+  [config]
+  (vec (for [sid (sessions config)
+             rec (read-trajectories config sid)
+             :let [row (delegation-row rec)]
+             :when row]
+         row)))
 
 (defn sessions
   "Session ids that have a trajectory, newest-written first."

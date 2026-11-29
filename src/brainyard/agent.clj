@@ -1125,6 +1125,8 @@
                 :agent (or (:agent-instance-id config) hookbox/agent-id)
                 ;; and, for a subagent's turn, who dispatched it
                 :owner (:agent-owner config)
+                ;; and which worker it was, with what its caller said of the work (byj-kjs.1)
+                :delegation (:agent-delegation config)
                 ;; a turn put in the session over its channel (RFC-043), from
                 ;; the session's scope
                 :injected-by injected-by

@@ -1175,6 +1175,41 @@
       (agent/store-trajectory-action ctx)
       (is (= [7] (mapv :turn (trajectory/read-trajectories {:project-dir dir} "ct")))))))
 
+(deftest a-delegated-turn-records-its-worker-and-what-it-was-asked
+  ;; byj-kjs.1: a row of the dataset a routing choice is measured on — the
+  ;; worker, the work as its caller described it, and the record's own
+  ;; question, outcome and cost
+  (let [seen (atom nil)
+        run-turn (fn [_question opts] (reset! seen opts) (brainyard.effect/success {:answer "done"}))]
+    (testing "a dispatch that keeps nothing"
+      (agents/dispatch {:name "explore" :instruction "Look."} {:question "find it" :work-tier " light "}
+                       {:config {}} run-turn {:keep? false})
+      (is (= {:worker "explore" :work-tier "light" :tier :light} (get-in @seen [:config :agent-delegation]))))
+    (testing "an instance kept to be asked again, its follow-ups too"
+      (let [reg (atom {})
+            ctx {:config {} :subagent-registry reg}
+            r (agents/dispatch {:name "claude" :instruction "Code."} {:question "fix it"} ctx run-turn {:keep? true})]
+        (is (= {:worker "claude" :tier :standard} (get-in @seen [:config :agent-delegation]))
+            "no tier said: none recorded as said, the one it ran at kept")
+        (reset! seen nil)
+        (#'agents/run-instance-turn! reg (:subagent-id r) "and the test" ctx run-turn)
+        (is (= "claude" (get-in @seen [:config :agent-delegation :worker])))))
+    (testing "the record carries it, and the dataset reads it back"
+      (let [dir (fresh-dir "delegation-row")
+            ctx {:config {:project-dir dir :session-id "dr" :agent-instance-id "explore/a-1" :agent-owner "root"
+                          :agent-delegation {:worker "explore" :work-tier "light" :tier :light}}
+                 :st-memory (atom {:question "find it" :answer "here" :terminated-by :answer-channel
+                                   :trajectory-iterations [] :usage {:cost 0.0123}})}]
+        (agent/store-trajectory-action ctx)
+        (agent/store-trajectory-action (-> ctx (update :config dissoc :agent-delegation :agent-owner :agent-instance-id)
+                                           (assoc :st-memory (atom {:question "top" :answer "a" :terminated-by :answer-channel
+                                                                    :trajectory-iterations []}))))
+        (is (= [{:worker "explore" :work-tier "light" :tier :light :question "find it" :success true
+                 :terminated-by :answer-channel :cost 0.0123 :session "dr" :agent "explore/a-1" :owner "root"
+                 :iterations 1}]
+               (mapv #(dissoc % :ts :duration-ms) (trajectory/delegations {:project-dir dir})))
+            "the top-level turn is no delegation")))))
+
 (deftest a-dispatch-that-keeps-nothing-is-still-its-callers-child
   ;; byj-gly.376: a dispatch: agent skill (:keep? false) ran its child turn
   ;; with no instance id and no owner, and the trajectory recorded it as a
