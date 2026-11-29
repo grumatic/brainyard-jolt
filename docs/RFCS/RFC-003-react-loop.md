@@ -209,6 +209,27 @@ so the loop and the grading are the same code.
   reply already lists a batch, which `:parallel-tools?` runs concurrently
   (divergence `parallel-tools-off`).
 
+**Nor is the reply's shape forced with a tool** (`byj-tvpt`, 2026-11-29). The
+same spike's `forced` arm sends the reply's JSON Schema as one tool,
+`tool_choice` forcing it — the API enforcing the shape, as StructuredOutput
+does for `claude -p` — the prompt word for word. Against the field with the
+prose-markup repair above (`byj-42r3`), 3 runs × 10 tasks each:
+
+| | field | forced |
+|---|---|---|
+| solved | 29/30 | 29/30 |
+| LLM calls | 118 | 116 |
+| input tokens | 847,740 | 938,625 (+11%) |
+| cost | $0.556 | $0.628 (+13%) |
+| FORMAT ERROR turns | 2 (both prose markup, repaired) | 0 |
+
+Forcing ends the format errors, and they were already cheap: the two the
+field had cost one extra call each and both turns were solved. The schema sent
+as a tool is the prompt's Response format a second time, ~900 tokens a call.
+Each arm's miss was an answer that left out the value asked for. Worth
+measuring again where a model breaks the format more often — gpt-oss on
+Converse, `byj-gly.373`.
+
 ### Termination
 
 | `:terminated-by` | when |

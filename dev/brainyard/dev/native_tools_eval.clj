@@ -4,7 +4,7 @@
 (ns brainyard.dev.native-tools-eval
   "Native tool_use against the tool-calls field, on one model (byj-2m9.1).
 
-      REPS=1 [TASKS=port,fix-mean] jolt -A:dev -m brainyard.dev.native-tools-eval [field|native …]
+      REPS=1 [TASKS=port,fix-mean] jolt -A:dev -m brainyard.dev.native-tools-eval [field|native|forced …]
 
   byj asks for a tool call as an entry of its reply's `tool-calls` field
   (divergence `tool-only-signature`); Anthropic's API, and Bedrock's for an
@@ -216,16 +216,46 @@
           {:content (native-reply text uses) :usage (llm/anthropic-usage (:usage resp))}))
       (finally (doseq [f (reverse (file-seq dir))] (.delete ^java.io.File f))))))
 
+;; --- the forced arm (byj-tvpt) ----------------------------------------------------------------
+;; The reply's own schema as one tool, `tool_choice` forcing it: the shape
+;; enforced by the API, as `claude -p` enforces it with StructuredOutput,
+;; on the field's one protocol. The prompt is byj's, word for word.
+
+(def forced-stats (atom {}))
+
+(defmethod llm/chat* ::forced [lm messages {:keys [json-schema]}]
+  (let [dir (io/file (System/getProperty "java.io.tmpdir") (str "byj-forced-" (random-uuid)))
+        _ (.mkdirs dir)
+        body-file (.getPath (io/file dir "body.json"))
+        out-file (.getPath (io/file dir "out.json"))]
+    (try
+      (spit body-file (json/write-str (assoc (llm/bedrock-body lm messages)
+                                             :tools [{:name "reply" :description "Your reply, in the response format."
+                                                      :input_schema json-schema}]
+                                             :tool_choice {:type "tool" :name "reply"})))
+      (let [r (fx/run-value!! (apply fx/process-task {:out :string :err :string} (llm/bedrock-args lm true body-file out-file)))]
+        (when-not (zero? (:exit r))
+          (throw (ex-info (str "bedrock call failed: " (str/trim (str (:err r))))
+                          {:retryable? (boolean (re-find #"Throttling|ServiceUnavailable" (str (:err r))))})))
+        (let [resp (json/read-str (slurp out-file))
+              use (first (filter #(= "tool_use" (:type %)) (:content resp)))]
+          (swap! forced-stats #(cond-> (update % :calls (fnil inc 0)) (nil? use) (update :no-reply-tool (fnil inc 0))))
+          {:content (if use (json/write-str (:input use)) (str/join (keep :text (:content resp))))
+           :usage (llm/anthropic-usage (:usage resp))}))
+      (finally (doseq [f (reverse (file-seq dir))] (.delete ^java.io.File f))))))
+
 ;; --- a run ------------------------------------------------------------------------------------
 
 (defn lm-for [arm]
   (cond-> (llm/create-lm :bedrock #(System/getenv %) {:model model :stream? false})
-    (= arm :native) (assoc :format ::native)))
+    (= arm :native) (assoc :format ::native)
+    (= arm :forced) (assoc :format ::forced)))
 
 (defn run-task [arm {:keys [id prompt check]}]
   (let [dir (.getCanonicalPath (io/file "target/native-tools-eval" (name arm) (name id)))
         _ (setup! dir)
         _ (reset! native-stats {})
+        _ (reset! forced-stats {})
         counts (atom {})
         t0 (System/currentTimeMillis)
         bump (fn [k] (swap! counts update k (fnil inc 0)))
@@ -258,7 +288,8 @@
             :answer (some-> (:answer r) str (subs 0 (min 160 (count (str (:answer r))))))
             :elapsed-ms (- (System/currentTimeMillis) t0)}
            @counts
-           (when (= arm :native) {:native @native-stats}))))
+           (when (= arm :native) {:native @native-stats})
+           (when (= arm :forced) {:forced @forced-stats}))))
 
 (defn- sum [rs k] (reduce + 0 (keep k rs)))
 
