@@ -175,6 +175,19 @@ lists tool *names* (`:tool-approval-patterns`, `:tool-allow-tools`,
 `:effects` (RFC-010) — so `#{:process}` covers `bash` and any user tool that
 reaches it, without naming either. This is what `:effects` were declared for.
 
+<!-- divergence: mcp-asks-through-the-effects-gate -->
+**An MCP tool is asked about by the effects gate, not a gate of its own.**
+brainyard installs `mcp-permission-gate` at priority 80, which asks before an
+MCP call unless the tool says `readOnlyHint` or a `:mcp-allow-tools`
+`server/tool` glob matches, and asks with an `:mcp-tool` request. Here a tool
+its server does not say is read-only (`readOnlyHint`, or the server spec's
+`:read-only-tools`) carries `:mcp/write`, which `:tool-ask-effects`' default
+holds, so `tool-permission-gate` (85) asks, with its `:tool-use` request and
+the same modes; `:tool-allow-tools` names it as `mcp$<server>$<tool>`. What is
+asked about is the same; one gate and one allow-list serve every tool, and the
+person can deny or ask about MCP writes as about any effect. There is no
+`mcp$tools :op :call` batch to look inside (divergence `mcp-has-no-call-proxy`).
+
 <!-- divergence: path-match-by-segment -->
 **A path is inside a directory by segment, not by string prefix.** brainyard's
 `resolve-allowed-path` tests `starts-with?` on canonical paths, so an allowed

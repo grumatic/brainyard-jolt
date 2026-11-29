@@ -141,8 +141,14 @@ where the model never sees them (divergences `mcp-results-are-flattened`,
 An MCP tool is an external side effect on someone's machine, so its effects say
 so. A tool declaring `readOnlyHint` carries `#{:mcp/call}`; **a tool that does
 not is treated as though it writes** and carries `#{:mcp/call :mcp/write}`,
-reachable by `--ask-effects mcp/write` or `--deny-effects mcp/write` through the
-gate that already exists (RFC-012). A server's spec may say it instead:
+which `:tool-ask-effects`' default holds, so the gate that already exists
+(RFC-012) asks before it runs, as brainyard's MCP gate (80) does — in `:auto`
+the classifier judges the call first, as it does a bash line; with no one to
+ask it is refused; under `:auto-approve` or in a container it runs — and
+`--deny-effects mcp/write` refuses it outright. `:tool-allow-tools` naming it
+(`mcp$<server>$<tool>`, a glob) lets it through unasked, where brainyard's
+`:mcp-allow-tools` names `server/tool` (divergence
+`mcp-asks-through-the-effects-gate`, byj-n3nj). A server's spec may say it instead:
 `:read-only-tools` names, by the server's own names, tools that only read
 whatever the server says — the npm GitHub server annotates none of its
 tools — and those carry `#{:mcp/call}` too (`byj-1wv.115.44`; no test of

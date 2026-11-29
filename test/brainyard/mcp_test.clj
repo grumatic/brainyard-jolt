@@ -14,9 +14,11 @@
             [brainyard.agent :as agent]
             [brainyard.schema :as schema]
             [brainyard.agents :as agents]
+            [brainyard.config :as config]
             [brainyard.effect :as fx]
             [brainyard.mcp :as mcp]
             [brainyard.mcp-registry :as mcp-registry]
+            [brainyard.permission :as permission]
             [brainyard.tools :as tools]))
 
 (def ^:private stub
@@ -116,6 +118,25 @@
       (testing "and the description says which, since the model reads that"
         (is (str/includes? (:description (tool-of r "echo")) "read-only"))
         (is (not (str/includes? (:description (tool-of r "write-thing")) "read-only")))))))
+
+(deftest a-tool-that-writes-is-asked-about-by-default
+  ;; brainyard's MCP gate (80) asks before a call unless the tool says
+  ;; readOnlyHint or :mcp-allow-tools names it; here :mcp/write is in
+  ;; :tool-ask-effects' default and :tool-allow-tools names it (byj-n3nj)
+  (with-stub
+    (fn [r]
+      (let [reg (atom (into {} (map (juxt :name identity)) (:tools r)))
+            verdict (fn [tool cfg]
+                      (permission/tool-verdict (str "mcp$stub$" tool)
+                                               {:tools reg :config (merge config/defaults cfg)}))]
+        (is (contains? (:tool-ask-effects config/defaults) :mcp/write))
+        (is (= :ask (:verdict (verdict "write-thing" {:permission-mode :ask-each-time}))))
+        (is (= :allow (:verdict (verdict "echo" {:permission-mode :ask-each-time}))) "it said readOnlyHint")
+        (is (= :allow (:verdict (verdict "write-thing" {:permission-mode :ask-each-time
+                                                        :tool-allow-tools ["mcp$stub$*"]})))
+            "brainyard's :mcp-allow-tools, by the tool's name here")
+        (is (= :deny (:verdict (verdict "write-thing" {:permission-mode :deny-by-default}))))
+        (is (= :allow (:verdict (verdict "write-thing" {:permission-mode :auto-approve}))))))))
 
 ;; --- failure is reported, never thrown ------------------------------------------------
 

@@ -6,6 +6,14 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **An MCP tool that may change something asks first.** A tool whose server
+  does not mark it read-only is now asked about before it runs, as in
+  brainyard: in the default `:auto` mode the auto-mode classifier judges the
+  call first, and if it is unsure you are asked — or, with no one to ask
+  (`byj -p`), the call is refused. In a container, or with
+  `--permission-mode auto-approve`, it runs as before. To let one through, add `mcp$<server>$<tool>` (a glob) to
+  `:tool-allow-tools`, or name the server's read-only tools in its
+  `:read-only-tools`.
 - **Two processes no longer both take one session.** A session's lock is
   taken by creating its file exclusively. Before, a process checked that
   the session was free and then wrote the lock, so two processes starting

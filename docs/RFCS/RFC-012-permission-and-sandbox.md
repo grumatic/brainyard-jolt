@@ -38,12 +38,18 @@ and a refusal to `tools/call-tool` as a tool result.
 brainyard's order (its cache gate sat at 90) and its `:on-error :throw`: a gate that cannot decide must
 not quietly let the call through, so its failure surfaces instead of being
 logged and skipped. brainyard's cache gate (90) is not ported
-(`byj-dwx`), nor its MCP gate (80): an MCP tool passes these gates by
-its effects (RFC-024).
+(`byj-dwx`). Its MCP gate (80) is this gate: an MCP tool its server does not
+say is read-only carries `:mcp/write` (RFC-024), which `:tool-ask-effects`'
+default holds, so it is asked about as brainyard asks, and `:tool-allow-tools`
+naming it (`mcp$<server>$<tool>`) lets it through as brainyard's
+`:mcp-allow-tools` does (divergence `mcp-asks-through-the-effects-gate`,
+byj-n3nj).
 
-**The name and effect gates ship inert.** With no patterns and no effect rules —
-the defaults — each reads one config key and abstains
-(`permission-test/the-gates-ship-inert`). **The path gate is on by default**,
+**The name gates ship inert, the effect gate nearly.** With no patterns — the
+default — each reads one config key and abstains
+(`permission-test/the-gates-ship-inert`); `:tool-ask-effects`' default names
+only effects that publish, type into a program, run code in the person's
+Emacs, or change something through an MCP server (the table below). **The path gate is on by default**,
 because its default allow-list is the working directory plus the temp
 directories and `~/.brainyard`: the agent can work where it was started, and a
 path outside that is asked about or refused.
@@ -686,7 +692,7 @@ gates and their config stay the one source of the decision.
 | `:tool-approval-patterns` | `[]` | `--ask a,b` |
 | `:tool-allow-tools` | `[]` | `--allow a,b` |
 | `:tool-deny-tools` | `[]` | `--deny a,b` |
-| `:tool-ask-effects` | `#{:share/publish :terminal/input}` — starting a share (`share$start`, byj-gly.362.2), and typing into a terminal program (`terminal$send`, byj-gly.417), which in a shell runs commands, judged in `:auto` by the classifier as a bash line is; a set given replaces it | `--ask-effects process,fs/write` |
+| `:tool-ask-effects` | `#{:share/publish :terminal/input :editor/eval :editor/execute :mcp/write}` — starting a share (`share$start`, byj-gly.362.2); typing into a terminal program (`terminal$send`, byj-gly.417), which in a shell runs commands, judged in `:auto` by the classifier as a bash line is; running code in the person's Emacs (`emacs$eval`, `emacs$org-execute`, RFC-067); and calling an MCP tool its server does not say is read-only (brainyard's MCP gate, byj-n3nj). A set given replaces it | `--ask-effects process,fs/write` |
 | `:tool-deny-effects` | `#{}` | `--deny-effects` |
 | `:allowed-dirs` | `/tmp`, temp dir, working dir, `~/.brainyard` | `--allow-path a,b` |
 | `:path-permission?` | `true` | `--no-path-permission` |
@@ -749,6 +755,7 @@ takes `:permission-mode-box`, and a subagent inherits both.
 
 | invariant | enforced by |
 |---|---|
+| An MCP tool its server does not say is read-only is asked about by default, as brainyard's MCP gate (80) asks: `:mcp/write` is in `:tool-ask-effects`' default; a read-only one is not, and `:tool-allow-tools` naming it lets it through (byj-n3nj). | `mcp-test/a-tool-that-writes-is-asked-about-by-default` |
 | What a refusal tells the model about getting past it — the approval, deny, classifier, profile and loop hints, the hints of a login or another project's folder, the reasons the gates give in words, and the notice that the person allowed a call the profile asks them about — is `prompts/permission.edn`'s (byj-2e8.6, byj-2e8.9); the programs counted as only reading (the profile's readers and git subcommands, the name listers) are `permission/read-only.edn`'s, policy read as data (byj-2e8.6). | `permission-test/a-shell-line-reads-the-profile-and-asks-to-change-it`, `permission-test/listing-a-directory-that-holds-a-login-opens-nothing-of-it`, `prompt-golden-test/the-call-after-a-refused-tool` |
 | Another agent's call refused by a rule is `deny`, one a gate would ask about is `ask`, and nothing objecting, a tool byj lacks or a hook that fails is no opinion; every decision is logged | `tool-hook-test/another-agents-calls-meet-byjs-gates` |
 | What a gate would ask about is `ask` for Claude Code and, as Codex takes no ask, `deny` with the gate's words for Codex; the log says what each was answered | `tool-hook-test/codex-is-refused-what-claude-code-is-asked-about` |
@@ -803,10 +810,6 @@ takes `:permission-mode-box`, and a subagent inherits both.
 - No tool-result cache gate (brainyard's 90): it belongs with brainyard's
   cross-turn tool-result cache, `:tool-cache-ttl` and its eligible tools, which
   is not ported either (`byj-dwx`).
-- No MCP permission gate (brainyard's 80). An MCP tool that writes carries
-  `:mcp/write` (RFC-024), which `:tool-ask-effects` does not hold by default,
-  so it runs unasked where brainyard's gate asks; whether it should ask by
-  default is `byj-n3nj`.
 - The sandbox is macOS-only, as brainyard's is: on Linux `--sandbox` says so
   and runs unsandboxed. A Linux sandbox (bubblewrap or landlock) has not been
   attempted (`byj-kkc`).

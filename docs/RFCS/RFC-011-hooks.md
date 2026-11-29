@@ -247,9 +247,5 @@ built-ins. Config: `:builtin-hooks?`, `:hook-authoring?`, `:enable-user-hooks`
   `fsm/*` have nothing to fire here: this port has no finite-state machines.
 - brainyard's tool-cache gate (90) is not ported, nor the `:tool-cache-ttl`
   cache it guards (`byj-dwx`, RFC-012).
-- brainyard's MCP gate (80) is not ported. An MCP tool that writes carries
-  `:mcp/write` (RFC-024), which `:tool-ask-effects` does not hold by default,
-  so it runs unasked where brainyard's gate asks; whether it should ask by
-  default is `byj-n3nj`.
 - brainyard's user-defined events — `event$define`, `event$emit` and the rest,
   kept under `.brainyard/events/` — are not ported (`byj-j02`).

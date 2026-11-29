@@ -141,6 +141,9 @@
  {:id "permission-by-effects"
   :brainyard "agent/common/tool_permission.clj gate-matches? / deny-matches? (tool-name globs only)"
   :test "brainyard.permission-test/permission-gate"}
+ {:id "mcp-asks-through-the-effects-gate"
+  :brainyard "agent/mcp/permission.clj mcp-permission-gate (priority 80, readOnlyHint, :mcp-allow-tools)"
+  :test "brainyard.mcp-test/a-tool-that-writes-is-asked-about-by-default"}
  {:id "path-match-by-segment"
   :brainyard "agent/common/reference.clj resolve-allowed-path (string prefix) vs agent-tui permissions.clj within-allowed-dir? (segment-aware)"
   :test "brainyard.permission-test/path-gate"}
