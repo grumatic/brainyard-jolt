@@ -304,13 +304,16 @@ is a real delegation: a parent turn on the mock model calls
 `agent$<worker>` once with the task, so the child's record carries its
 `:delegation`. The ten script-graded tasks and the fixture project are
 `native_tools_eval`'s. Every worker's own model is Bedrock's Claude Haiku
-4.5, through `:agent-lm-tiers`. Two runs each, 2026-11-29:
+4.5, through `:agent-lm-tiers`, and so is the Claude Code session's
+(`:claude-model`); the Codex session runs on the ChatGPT plan's own model
+(`gpt-6-luna`). Two runs each, 2026-11-29 and (`claude`) 2026-11-30:
 
 | worker | solved | questions | changes | recorded cost | time |
 |---|---|---|---|---|---|
 | `explore` | 10/20 | 9/10 | 1/10 | $0.312 | 222 s |
 | `general-purpose` | 18/20 | 8/10 | 10/10 | $0.526 | 346 s |
 | `codex` | 19/20 | 9/10 | 10/10 | $0.140 | 744 s |
+| `claude` | 13/20 | 7/10 | 6/10 | $0.856 | 438 s |
 
 - `explore` reads well and cheaply but changes nothing. It is read-only,
   and the one change it made was a file it wrote through bash.
@@ -319,9 +322,18 @@ is a real delegation: a parent turn on the mock model calls
 - `codex` solved the most and took twice as long. Its recorded cost is only
   its driver's model: the Codex session ran on a ChatGPT plan, which no
   price table can price, so a table that ranks by cost ranks it too well.
-- `claude` was not measured. Every new session stopped at Claude Code
-  2.1.332's trust dialog for the directory byj gave it with `--add-dir`
-  (`byj-ixa9`, since fixed: no directory is given).
+- `claude`'s cost includes its Claude Code session's tokens, priced. Every
+  miss stopped at a question for the person: Claude Code offers no auto
+  mode on Haiku 4.5, so the session runs in accept edits, where a command
+  off the shipped allow list — the tests, `find` — asks (RFC-039's known
+  gap), and the eval has no one to answer. On a model it offers auto mode
+  for, nothing asked: Haiku 5.5 solved 20/20 for $0.648 in 521 s, and the
+  plan's default, Opus 5.5, 20/20 for $3.281 in 551 s. Measuring it first
+  took two fixes. Every new session stopped at 2.1.332's trust dialog for
+  the directory byj gave it with `--add-dir` (`byj-ixa9`). Then, on Haiku
+  4.5, the session stayed in manual mode, asking before every edit, because
+  2.1.332 says "auto mode on" before it falls back (`byj-tdv4`): 9/20,
+  changes 1/10.
 
 The bead proposed a predictor compiled on the delegations (RFC-021) to make
 the choice. That waits for data. A project's record held 18 delegations,

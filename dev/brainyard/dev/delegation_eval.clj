@@ -17,8 +17,9 @@
   `agent$<worker>` once with the task, through the dispatch every session
   uses, so the child's trajectory record carries its `:delegation`. The
   children run on one model, Bedrock's Claude Haiku 4.5 — every tier of
-  `:agent-lm-tiers` names it — so the workers differ in what they are, not
-  in the model behind them. The Claude Code and Codex workers drive their
+  `:agent-lm-tiers` names it, and the Claude Code session's `:claude-model`
+  — so the workers differ in what they are, not in the model behind them,
+  except Codex, whose session runs on the ChatGPT plan's own model. The Claude Code and Codex workers drive their
   CLIs in tmux (RFC-039, RFC-049) on the person's own plan, in a git
   worktree of their own: a change is graded where it was made, the newest
   worktree's tip, else the project. The projects are made in the temporary
@@ -97,7 +98,10 @@
                                              :config {:working-dir dir :project-dir dir :session-id session
                                                       :permission-mode :auto-approve :mcp-servers {}
                                                       :max-iterations 3 :subagent-max-iterations 15
-                                                      :agent-lm-tiers {:light haiku :standard haiku :deep haiku}}
+                                                      :agent-lm-tiers {:light haiku :standard haiku :deep haiku}
+                                                      ;; the Claude Code session on Haiku 4.5 too: unsaid,
+                                                      ;; it ran on the plan's default, Opus 5.5, and "haiku" is Haiku 5.5
+                                                      :claude-model "claude-haiku-4-5-20251001"}
                                              :on-event (fn [e d] (when (= e :agent.subagent/result) (reset! child d)))})
             (catch Throwable e {:error (ex-message e)}))
         row (first (filter #(= worker (:worker %)) (trajectory/delegations {:project-dir dir})))
