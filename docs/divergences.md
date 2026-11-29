@@ -344,11 +344,12 @@ as long as nobody ran a live turn (`byj-gly.94`). Anything reading `:in` takes
 its buckets out first: `fresh = max(0, in − cache-read − cache-write)`.
 
 <!-- divergence: no-streaming -->
-**A reply streams only when asked for, and only from the claude-code
-provider.** brainyard streams whenever an `on-chunk` handler is present and
-`:stream?` does not say otherwise (`clj-llm/core/llm.clj` `chat-completion`),
-on every provider. Here a reply streams only when `:stream?` is on — off by
-default, turned on by `-v` unless config set it (RFC-006) — and only from
+**A reply streams only where someone watches it.** brainyard streams
+whenever an `on-chunk` handler is present and `:stream?` does not say
+otherwise (`clj-llm/core/llm.clj` `chat-completion`), on every provider.
+Here an `on-chunk` is needed too, but a reply streams only when `:stream?` is on — off by
+default, on where someone watches — a session, an ACP client, a one-shot
+run under `-v` — unless a config layer set it (RFC-006, byj-2m9.5) — and only from
 the claude-code provider, which reads the CLI's `stream-json` events as they
 arrive (`llm/claude-cli-args`, `chat*` `:claude-code`; `byj-gly.8`), and
 from anthropic, openai and the OpenAI-format freellm, openrouter and ollama,

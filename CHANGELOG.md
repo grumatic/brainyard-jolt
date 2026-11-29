@@ -12,6 +12,10 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   CLI already did. byj asks them through `curl`, the key passed on its
   standard input, never on its command line; without curl the reply is
   waited for as before.
+- **Sessions and editors stream by default.** The full-screen and inline
+  sessions and ACP editors now show a reply as it is written without `-v`;
+  `byj ask` still waits unless `-v`. A `:stream?` you set in `config.edn`
+  is now obeyed — `-v` used to turn it back on.
 - **Bedrock replies stream too.** With `:stream?` (or `-v`), Anthropic,
   Nova and every other Bedrock model show a reply as it is written. byj
   signs the request itself and sends it with `curl`; the aws CLI still

@@ -633,7 +633,13 @@
   the others stream without it and their calls go unpriced."
   #{:openai :openrouter :ollama})
 
-(defn- stream? [lm] (and (:stream? lm) @curl-available?))
+(defn- stream?
+  "Is this call streamed through curl? Under `:stream?`, with curl on PATH,
+  and only when an `:on-chunk` is there to be handed the reply: a call no
+  one shows — the classifier's, a compaction's — waits for it whole rather
+  than start a process for nothing (byj-2m9.5)."
+  [lm opts]
+  (boolean (and (:stream? lm) (:on-chunk opts) @curl-available?)))
 
 (defn openai-body
   "The request body. OpenAI caches long prefixes by itself, so the zone
@@ -670,7 +676,7 @@
   (let [url (str base-url "/chat/completions")
         headers (when api-key {"Authorization" (str "Bearer " api-key)})
         body (openai-body lm messages json-schema)]
-    (if (stream? lm)
+    (if (stream? lm {:on-chunk on-chunk})
       ;; the reply as it is written (byj-2m9.2)
       (let [{:keys [acc on-data]} (openai-stream-fold on-chunk)
             body (cond-> (assoc body :stream true)
@@ -762,7 +768,7 @@
       (pos? (+ read write)) (assoc :cache {:read-tokens read :write-tokens write}))))
 
 (defmethod chat* :anthropic [{:keys [base-url] :as lm} messages {:keys [on-event on-chunk]}]
-  (if (stream? lm)
+  (if (stream? lm {:on-chunk on-chunk})
     ;; the reply as it is written (byj-2m9.2)
     (let [{:keys [acc on-data]} (anthropic-stream-fold on-chunk)
           {:keys [status duration-ms]} (post-sse lm (str base-url "/messages") (anthropic-headers lm)
@@ -1152,7 +1158,7 @@
 (defmethod chat* :bedrock [lm messages opts]
   ;; streamed when asked and curl and the credentials are there; otherwise —
   ;; no curl, a CLI that cannot export them — the CLI's way, whole
-  (if-let [creds (and (stream? lm) (aws/export-credentials (:profile lm)))]
+  (if-let [creds (and (stream? lm opts) (aws/export-credentials (:profile lm)))]
     (bedrock-stream lm messages opts creds)
     (bedrock-cli lm messages)))
 

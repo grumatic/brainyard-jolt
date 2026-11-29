@@ -315,3 +315,24 @@
         (is (not (contains? config :eval-root)) "byj does not read it")
         (is (= 4 (:max-iterations config)))))
     (is (= #{:eval-root :exam-kits-dir} (config/declared-keys home)) "an unreadable declaration declares nothing")))
+
+(deftest a-watched-run-streams-unless-config-said
+  ;; byj-2m9.5: a session, an ACP client and a one-shot run under -v stream;
+  ;; a :stream? any layer set is obeyed, -v or not
+  (let [dir (doto (java.io.File. "target/config-test/stream") .mkdirs)
+        home (doto (java.io.File. "target/config-test/stream-home") .mkdirs)
+        file (java.io.File. dir ".brainyard/config.edn")
+        load #(config/load-config {:working-dir (.getPath dir) :user-dir (.getPath home)
+                                   :overrides (merge {:project-dir (.getCanonicalPath dir)} %)})
+        streams? (fn [{:keys [config sources]} watched?] (:stream? (config/stream-where-watched config sources watched?)))]
+    (.delete file)
+    (testing "nothing set: on where watched, off where not"
+      (is (true? (streams? (load {}) true)))
+      (is (false? (streams? (load {}) false))))
+    (testing "the caller's :stream? false holds where watched"
+      (is (false? (streams? (load {:stream? false}) true))))
+    (testing "the project file's too — -v used to turn it back on"
+      (.mkdirs (.getParentFile file))
+      (spit file "{:agent {:config {:stream? false}}}")
+      (try (is (false? (streams? (load {}) true)))
+           (finally (.delete file))))))

@@ -197,6 +197,16 @@
           "under the cwd as the client gave it, with the session's id")
       (finally (acp/end! (:conn c))))))
 
+(deftest an-acp-session-is-watched-so-it-streams
+  ;; byj-2m9.5: an editor shows the reply as it is written; an SDK session
+  ;; opened by a program is not watched unless it says so
+  (is (true? (get-in (sdk/base {:project-dir (fresh-dir "watched") :provider :mock :watched? true}) [:config :stream?])))
+  (is (false? (get-in (sdk/base {:project-dir (fresh-dir "watched") :provider :mock}) [:config :stream?])))
+  (is (false? (get-in (sdk/base {:project-dir (fresh-dir "watched") :provider :mock :watched? true
+                                 :config {:stream? false}})
+                      [:config :stream?]))
+      "a client's own :stream? holds"))
+
 (deftest a-tool-given-in-a-primitives-name-takes-its-place
   (let [mine (assoc (first (filter #(= "read-file" (:name %)) tools/builtin-tools)) :description "mine")
         names (mapv :name (:tools (sdk/base {:project-dir (fresh-dir "replace") :provider :mock :tools [mine]})))]

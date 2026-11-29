@@ -806,6 +806,9 @@
         s (try
             (sdk/open-session
              (cond-> {:project-dir cwd
+                      ;; an editor shows the thought and the answer as they
+                      ;; are written (byj-2m9.5)
+                      :watched? true
                       :provider (or (:provider o) (:provider defaults))
                       :model (or (:model o) (:model defaults))
                       :agent (or (:agent o) (:agent defaults))

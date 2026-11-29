@@ -2769,9 +2769,11 @@
             ;; outranked by a flag is the whole of "I edited config.edn and
             ;; nothing happened" (RFC-013)
             config (assoc config :config-sources sources)
-            ;; tracing the turn means watching it: -v turns streaming on unless
-            ;; config already decided (RFC-006)
-            config (cond-> config (and verbose (not (contains? overrides :stream?))) (assoc :stream? true))
+            ;; a session is watched as it works, and a one-shot run is under
+            ;; -v: their replies stream unless a config layer decided
+            ;; (RFC-006, byj-2m9.5)
+            watched? (or verbose (= :run command))
+            config (config/stream-where-watched config sources watched?)
             _ (doseq [p problems] (err-println (str "config: " p)))
             [provider model] (run-lm-choice provider model config)
             lm (launch/make-lm provider model config env)
@@ -2826,8 +2828,8 @@
                   :reload-config (fn []
                                    (let [{:keys [config problems sources]}
                                          (config/load-config {:working-dir working-dir :overrides overrides :env-fn env})]
-                                     {:config (cond-> (assoc config :config-sources sources)
-                                                (and verbose (not (contains? overrides :stream?))) (assoc :stream? true))
+                                     {:config (-> (assoc config :config-sources sources)
+                                                  (config/stream-where-watched sources watched?))
                                       :problems problems}))
                   ;; ...and the load this run started from, which the next
                   ;; one is compared to

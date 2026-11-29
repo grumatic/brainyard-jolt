@@ -150,3 +150,11 @@
               [:agent.llm/chunk {:field :reasoning :text "Second"}]
               [:agent.llm/chunk {:field :answer :text "done"}]]
              @events)))))
+
+(deftest a-call-no-one-shows-is-not-streamed
+  ;; byj-2m9.5: the classifier's, a compaction's — no :on-chunk, no curl
+  (with-provider
+    (fn [base]
+      (let [r (llm/chat (lm base :anthropic) msgs {})]
+        (is (= "whole reply" (:content r)))
+        (is (nil? (get-in (last-request base) [:body :stream])))))))

@@ -60,7 +60,7 @@
    :rebudget-every-n-iter {:family :context :type "integer" :default 4 :doc "Measure again every nth iteration."}
    :keep-verbatim-iterations {:family :context :type "integer" :default 3 :doc "Most recent iteration records never elided or dropped."}
    :stream? {:type "boolean" :default false :family :provider
-             :doc "Read the reply as it is generated, emitting :agent.llm/chunk: the claude CLI's stream-json, and Anthropic's and the OpenAI format's server-sent events through curl (byj-2m9.2), and Bedrock's event stream, signed here, through curl (byj-2m9.4). Codex waits for the whole reply (RFC-006)."}
+             :doc "Read the reply as it is generated, emitting :agent.llm/chunk. Unset, it is on where someone watches — a session, an ACP client, a one-shot run under -v — and off elsewhere; set, it is obeyed (byj-2m9.5). Streams: the claude CLI's stream-json, and Anthropic's and the OpenAI format's server-sent events through curl (byj-2m9.2), and Bedrock's event stream, signed here, through curl (byj-2m9.4). Codex waits for the whole reply (RFC-006)."}
    :default-lm {:type "string" :default "claude-code/sonnet" :family :provider
                 :doc "The model a run asks unless -p/-m say otherwise, as provider/model (e.g. claude-code/haiku, anthropic/claude-sonnet-5, openai/gpt-4.1-mini). Sonnet through the Claude Code CLI unless set (byj-gly.366; haiku before). An API key in the environment does not choose it."}
    :prompt-cache? {:type "boolean" :default true :family :provider
@@ -557,6 +557,17 @@
   (`:display-box`, RFC-004): default the answer and its tool calls, concise the
   answer alone, explanatory every event's payload too."
   {:default :normal :concise :quiet :explanatory :debug})
+
+(defn stream-where-watched
+  "`config` with `:stream?` on when no layer set it and someone watches the
+  run's replies being written — a session, an ACP client, a one-shot run
+  under -v — `watched?` (byj-2m9.5). Streaming changes what is shown, never
+  the reply, so it is worth a curl per call only there. Set in a file, by
+  the caller or in the environment (`sources`, `load-config`'s), it is
+  obeyed as set, -v or not."
+  [config sources watched?]
+  (cond-> config
+    (and watched? (contains? #{nil :default} (get sources :stream?))) (assoc :stream? true)))
 
 (defn display-level
   "The display level a run starts at: `-v`'s narrating turn when asked for,

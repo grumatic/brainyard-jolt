@@ -103,8 +103,8 @@
                    (into {:model model}
                          (remove (comp nil? val)
                                  (assoc (select-keys config [:prompt-cache? :cache-ttl :prompt-cache-key
-                                                             ;; -v shows the reply as it arrives, so it
-                                                             ;; implies streaming where a provider can
+                                                             ;; on where someone watches the reply
+                                                             ;; (config/stream-where-watched)
                                                              :stream?])
                                         ;; the reply's most, when the person set one;
                                         ;; else the model's own (byj-3dr)

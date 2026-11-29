@@ -152,7 +152,9 @@
   new session on a checkout, `new-worktree!` — or what those returned, to
   open one already made). A fork's outcome is `:fork` in what it returns:
   `{:from :before-turn :files :saved :error :worktree}`; a worktree made is
-  `:worktree`."
+  `:worktree`. :watched? true says a person watches the replies being
+  written — an ACP client — so they stream unless config set `:stream?`
+  (`config/stream-where-watched`, byj-2m9.5)."
   [{:keys [project-dir provider model loop agent mcp-servers permission-mode permission-fn
            tools hooks on-event resume env-fn on-problem] :as opts}]
   (when (str/blank? (str project-dir))
@@ -176,7 +178,9 @@
         load (fn []
                (let [{:keys [config problems sources]}
                      (config/load-config {:working-dir wd :overrides overrides :env-fn env})]
-                 {:config (assoc config :config-sources sources) :problems problems}))
+                 {:config (-> (assoc config :config-sources sources)
+                              (config/stream-where-watched sources (:watched? opts)))
+                  :problems problems}))
         {:keys [config problems]} (load)
         _ (doseq [p problems] (problem! on-problem (str "config: " p)))
         provider (some-> provider keyword)
