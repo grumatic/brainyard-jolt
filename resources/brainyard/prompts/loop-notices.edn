@@ -5,12 +5,15 @@
 ;;
 ;; :format-error   {error} what was wrong with the reply (brainyard's
 ;;                 coact-repair-action)
+;; :prose-tool-calls  the {error} of a reply that wrote tool calls as markup
+;;                 in prose (byj-42r3)
 ;; :unbound-tool   {tools} the names called that are not bound, comma-separated
 ;; :answer-refused {reason} why the answer was refused, ending in a stop
 ;; :refused-self-next {next} the next step the model named for itself
 ;; :hallucinated, :incomplete {detail} the answer check's verdict and its
 ;;                 detail (brainyard's EvaluateAnswer), kept as the critique
 {:format-error "FORMAT ERROR: your previous reply could not be used ({error}). Reply with ONLY the JSON object described in the response format."
+ :prose-tool-calls "it wrote tool calls as <function_calls> markup in prose, so none of them ran and any results it described were invented; list the calls in `tool-calls` and wait for their results"
  :no-action "NO ACTION: your previous reply populated neither `tool-calls` nor `answer`. Call a tool or write the final answer."
  :unbound-tool "UNBOUND TOOL: these tool calls name tools that do not exist and were NOT run: {tools}"
  :channel-conflict "CHANNEL CONFLICT: your previous reply populated `answer` together with `tool-calls`. The tools ran and the answer was DISCARDED — it was written before the tools' output existed, so any results it described were invented. Read the actual results above, then answer in a reply of its own, leaving `tool-calls` empty."

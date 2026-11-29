@@ -12,6 +12,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   CLI already did. byj asks them through `curl`, the key passed on its
   standard input, never on its command line; without curl the reply is
   waited for as before.
+- **A reply that only pretends to call tools is caught.** On the Anthropic
+  API and Bedrock, a model sometimes wrote its tool calls as text, imagined
+  the results and answered from them; byj took that answer. It is now
+  treated as a malformed reply: the model is told none of the calls ran and
+  goes on to make them.
 - **Sessions and editors stream by default.** The full-screen and inline
   sessions and ACP editors now show a reply as it is written without `-v`;
   `byj ask` still waits unless `-v`. A `:stream?` you set in `config.edn`

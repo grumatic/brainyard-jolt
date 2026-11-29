@@ -197,7 +197,7 @@ so the loop and the grading are the same code.
   JSON object answering "I could not find it" — 5 runs in 5, 2 of 71 calls in a
   second field run. `parse-json-response` takes the last balanced object, so
   nothing ran and nothing was repaired. That is fixed on the field's own
-  protocol — such a reply is unusable (`byj-42r3`), or the shape is enforced
+  protocol — such a reply is now unusable ("Repair", `byj-42r3`), or the shape is enforced
   by a forced reply tool as `claude -p` enforces it (`byj-tvpt`; Converse's is
   `byj-gly.373`) — not by a second protocol. The native arm's miss described
   a fix without writing it.
@@ -228,7 +228,14 @@ so the loop and the grading are the same code.
 the llm-guard or the router's path D.
 
 - **Unusable reply** (`:kind :malformed` or `:empty`): queue a `FORMAT ERROR`
-  notice the model sees next iteration.
+  notice the model sees next iteration. A reply that writes tool calls as
+  markup in prose — Claude's `<function_calls>`/`<invoke>`, outside the JSON
+  object it ends in — is one (`json/prose-tool-calls?`, `predictor/run`): the
+  object answers from results that never existed, and taken as it was it
+  ended the turn on an invented answer, 5 runs in 5 on one task of the
+  native-tool_use measurement below (byj-42r3). The notice says why in
+  `loop-notices.edn`'s `:prose-tool-calls`; with it, the same task's turns
+  went on to make the calls, 2 of 3 then answering right.
 - **Failed call** (network, provider error, refusal): record `:last-channel
   :llm-error` and **no notice**. The model produced nothing; replaying a
   provider's error text into every later prompt bloats it, and a refusal's
@@ -438,6 +445,7 @@ that is the case in which this gate would earn its call.
 | The loop's slots are empty unless a project attaches to them. What is attached after the tools is heard in the next iteration, and its failure costs the turn nothing. | `agent-test/the-bundled-loop-offers-its-slots-empty`, `agent-test/an-attachment-after-the-tools-is-heard-next-iteration`, `agent-test/an-attachment-after-the-tools-that-fails-costs-the-turn-nothing` |
 | A project's answer check runs before every stamp, refuses for its own reason on each path that accepts, and stops refusing at `:max-answer-checks`. | `agent-test/the-answer-check-sits-before-every-stamp`, `agent-test/a-projects-answer-check-refuses-on-every-path-that-accepts` |
 | A malformed reply is repaired with a notice and the loop continues. | `agent-test/malformed-reply-is-repaired` |
+| A reply that writes tool calls as markup in prose around its object is malformed, not that object; a reply that is one object whole is taken whatever its strings say. | `agent-test/tool-calls-written-as-prose-markup-are-repaired` |
 | How often a reply is repaired, and which failures the model hears of, are the repair node's opts; the bundled tree names the config keys, and a node without them reads the config. | `agent-test/how-often-to-repair-is-the-repair-nodes` |
 | The loop's notices are `prompts/loop-notices.edn`'s words, and moving them there changed none the model is sent. | `prompt-golden-test/the-call-after-a-format-error`, `prompt-golden-test/the-call-after-no-action` |
 | Three consecutive failures abort with `:llm-error`. | `agent-test/repeated-llm-failure-aborts` |
@@ -454,6 +462,4 @@ that is the case in which this gate would earn its call.
 
 ## Known gaps
 
-- A reply that writes tool calls as prose markup (`<function_calls>`) and
-  ends in a JSON object is taken as that object, though nothing ran — measured
-  on the direct providers' prompted-JSON path (`byj-42r3`).
+None known.

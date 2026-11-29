@@ -432,6 +432,11 @@
             _ (emit :agent.llm/response {:content content :usage usage :predictor-id id})
             _ (when (str/blank? content)
                 (throw (ex-info "LLM returned an empty response" {:kind :empty :usage usage})))
+            ;; calls written as markup in prose are no reply to use: the object
+            ;; after them answers from results that never existed (byj-42r3)
+            _ (when (json/prose-tool-calls? content)
+                (throw (ex-info (str (get (words/edn-map "prompts/loop-notices.edn") :prose-tool-calls))
+                                {:kind :malformed :usage usage :prose-tool-calls? true})))
             parsed (try (json/parse-json-response content)
                         (catch Throwable e
                           (throw (ex-info (ex-message e)

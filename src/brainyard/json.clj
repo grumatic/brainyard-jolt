@@ -76,6 +76,30 @@
                          (recur (inc i) start d false false last-obj)))
             :else (recur (inc i) start depth false false last-obj)))))))
 
+(def ^:private tool-call-markup
+  "Tool calls written as markup rather than made: Claude's own
+  `<function_calls>`/`<invoke>` and a bare `<tool_use>`."
+  #"<function_calls>|<invoke[\s>]|<tool_use>")
+
+(defn prose-tool-calls?
+  "Does `text`, a reply that should be one JSON object, write tool calls as
+  markup in prose around it? A model asked for JSON by the prompt alone
+  wrote a dozen calls in `<function_calls>` markup, imagined their results
+  and ended in an object answering from them; `parse-json-response` takes
+  that object, so nothing ran and nothing was repaired (byj-42r3, measured
+  in byj-2m9.1). A reply that is one object whole is never this, whatever
+  its strings say — an answer may well be about such markup."
+  [text]
+  (let [cleaned (-> (str text) str/trim
+                    (str/replace #"^```(?:json)?\s*\n?" "")
+                    (str/replace #"\n?```\s*$" "")
+                    str/trim)]
+    (boolean
+     (and (re-find tool-call-markup cleaned)
+          (not (map? (try (read-str cleaned) (catch Throwable _ nil))))
+          (let [obj (find-last-json-object cleaned)]
+            (re-find tool-call-markup (if obj (str/replace cleaned obj "") cleaned)))))))
+
 (defn parse-json-response
   "Parse a model reply that should be one JSON object. Strips markdown fences;
   falls back to the last balanced object when the model wrapped it in prose.

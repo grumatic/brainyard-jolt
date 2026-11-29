@@ -292,6 +292,28 @@
     (is (= "ok" (:answer r)))
     (is (= :answer-channel (:terminated-by r)))))
 
+(deftest tool-calls-written-as-prose-markup-are-repaired
+  ;; byj-42r3: haiku, asked for JSON by the prompt alone, wrote calls in
+  ;; <function_calls> markup, imagined their results and ended in an object
+  ;; answering from them — taken as it was, the turn ended on an invented answer
+  (let [prose (str "Let me look.\n<function_calls>\n[{\"name\": \"grep\", \"args\": {\"pattern\": \"helpers\"}}]\n</function_calls>\n"
+                   "Nothing found.\n" (reply {:answer "I could not find it" :goal-achieved true}))
+        r (run [prose
+                (fn [messages]
+                  (is (str/includes? (:content (second messages)) "FORMAT ERROR"))
+                  (is (str/includes? (:content (second messages)) "none of them ran"))
+                  (reply {:answer "parse 12.5" :goal-achieved true}))])]
+    (is (= "parse 12.5" (:answer r)) "the invented answer was not taken")
+    (is (= :answer-channel (:terminated-by r))))
+  (testing "a reply that is one object whole is taken, whatever its answer says"
+    (let [whole (reply {:answer "Claude writes <function_calls> markup when it imitates a call." :goal-achieved true})]
+      (is (false? (json/prose-tool-calls? whole)))
+      (is (str/includes? (:answer (run [whole])) "<function_calls>"))))
+  (testing "markup with no object, a fenced object, plain prose"
+    (is (true? (json/prose-tool-calls? "<function_calls><invoke name=\"bash\"></invoke></function_calls>")))
+    (is (false? (json/prose-tool-calls? (str "```json\n" (reply {:answer "<invoke x>"}) "\n```"))))
+    (is (false? (json/prose-tool-calls? "just prose, no markup")))))
+
 (deftest repeated-llm-failure-aborts
   (let [r (run ["x" "y" "z"])]
     (is (= :llm-error (:terminated-by r)))
