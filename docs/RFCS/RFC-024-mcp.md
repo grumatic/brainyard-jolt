@@ -223,6 +223,10 @@ through the box's `:say` (`set-say!`): a session's `:info` line, or a
 one-shot run's stderr, and one written before anyone listened is said when
 someone does.
 
+Under `--sandbox` a server keeps npx's and uvx's caches and mcp-remote's
+tokens under `~/.brainyard`, which the profile writes (RFC-012
+`launcher-env`, byj-6xl.8): in their own places none could start.
+
 ### The catalogue, and `${VAR}` (byj-gly.183)
 
 `/mcp find [WORDS]` searches a catalogue of servers worth offering —

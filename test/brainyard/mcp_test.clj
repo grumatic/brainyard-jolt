@@ -18,6 +18,7 @@
             [brainyard.effect :as fx]
             [brainyard.mcp :as mcp]
             [brainyard.mcp-registry :as mcp-registry]
+            [brainyard.sandbox :as sandbox]
             [brainyard.permission :as permission]
             [brainyard.tools :as tools]))
 
@@ -926,3 +927,31 @@
         (is (= 1 (count @said)))
         (is (nil? (:unsaid @b)))
         (finally (mcp/stop-all! b))))))
+
+(deftest a-sandboxed-runs-servers-keep-their-caches-where-it-writes
+  ;; under --sandbox npx failed on ~/.npm and uvx on ~/.cache/uv, and
+  ;; mcp-remote could keep no token in ~/.mcp-auth: none is a write root
+  ;; (byj-6xl.8)
+  (let [env-of (fn [spec]
+                 (let [seen (atom [])
+                       c (mcp/connect! "env" (merge {:command "sh"
+                                                     :args ["-c" "echo \"npm=$npm_config_cache uv=$UV_CACHE_DIR tools=$UV_TOOL_DIR auth=$MCP_REMOTE_CONFIG_DIR\" >&2; exec python3 test/fixtures/mcp/stub_server.py"]}
+                                                    spec)
+                                       {:on-stderr #(swap! seen conj %)})]
+                   (mcp/disconnect! c)
+                   (first @seen)))
+        home (System/getenv "HOME")]
+    (testing "sandboxed: each under ~/.brainyard, which the profile writes"
+      (with-redefs [sandbox/sandboxed? (constantly true)]
+        (is (= (str "npm=" home "/.brainyard/cache/npm uv=" home "/.brainyard/cache/uv tools=" home
+                    "/.brainyard/cache/uv-tools auth=" home "/.brainyard/mcp-auth")
+               (env-of {})))
+        (is (str/includes? (env-of {:env {"MCP_REMOTE_CONFIG_DIR" "/elsewhere"}}) "auth=/elsewhere")
+            "a server's own spec still wins")))
+    (testing "not sandboxed: nothing is moved"
+      (with-redefs [sandbox/sandboxed? (constantly false)]
+        (is (not (str/includes? (str (env-of {})) ".brainyard/mcp-auth")))))
+    (testing "and every one is under a write root of the profile"
+      (let [roots (sandbox/write-roots {:home home :cwd "/x" :project-dir "/x" :tmpdir "/tmp"})]
+        (doseq [[k v] (sandbox/launcher-env home)]
+          (is (some #(str/starts-with? v (str % "/")) roots) k))))))

@@ -97,6 +97,29 @@
                  ["-p" (profile opts)])
                child-argv)))
 
+(defn sandboxed?
+  "Is this process the sandboxed child `relaunch!` started?"
+  []
+  (= "1" (System/getenv "BY_SANDBOX_CHILD")))
+
+(defn launcher-env
+  "Where the programs that start MCP servers keep what they write, under
+  `home`'s `.brainyard`, which the profile lets a sandboxed run write: npx's
+  cache (`npm_config_cache`), uvx's cache and tools (`UV_CACHE_DIR`,
+  `UV_TOOL_DIR`) and mcp-remote's tokens (`MCP_REMOTE_CONFIG_DIR`). Their
+  own places — ~/.npm, ~/.cache/uv, ~/.local/share/uv, ~/.mcp-auth — are no
+  write root, and measured under the profile npx failed at once (EPERM on
+  ~/.npm) and uvx on ~/.cache/uv; with these both started a server
+  (byj-6xl.8). The write roots stay as they are: `.brainyard` is one
+  already, so nothing a sandboxed agent can write is added. A server signed
+  in to outside the sandbox is signed in to again inside it, once."
+  [home]
+  (let [d (str home "/.brainyard")]
+    {"npm_config_cache" (str d "/cache/npm")
+     "UV_CACHE_DIR" (str d "/cache/uv")
+     "UV_TOOL_DIR" (str d "/cache/uv-tools")
+     "MCP_REMOTE_CONFIG_DIR" (str d "/mcp-auth")}))
+
 (defn parse-allow-writes
   "brainyard's `parse-allow-writes`: a string or a vector, comma-separated, `~`
   expanded, relatives resolved against `cwd`."

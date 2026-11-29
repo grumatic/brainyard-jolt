@@ -11,6 +11,10 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   unseen until the server timed out. byj now shows it while the server
   starts, and `/mcp NAME` shows what a server wrote last. mcp-remote is
   also pinned to one version (0.16.6) instead of whatever was newest.
+- **MCP servers start under `--sandbox`.** npx, uvx and mcp-remote could not
+  write their caches or tokens in the sandbox, so no npm, PyPI or hosted
+  server started; they now keep them under `~/.brainyard`. A hosted server
+  asks you to sign in once more inside the sandbox.
 - **The agent sees images.** `read-file` of a PNG, JPEG, GIF or WebP shows
   it to the model for the rest of the turn instead of reading bytes as text,
   and an editor or SDK application can put an image in its prompt (ACP's

@@ -720,6 +720,17 @@ inherits the terminal, and its exit status becomes the CLI's. Off macOS, or
 without `sandbox-exec`, the run says so and continues unsandboxed — as
 brainyard does.
 
+An MCP server a sandboxed run starts gets `sandbox/launcher-env`: npx's
+cache, uvx's cache and tools and mcp-remote's tokens under `~/.brainyard`
+(`npm_config_cache`, `UV_CACHE_DIR`, `UV_TOOL_DIR`,
+`MCP_REMOTE_CONFIG_DIR`), the spec's own variables winning. Their own places
+(~/.npm, ~/.cache/uv, ~/.local/share/uv, ~/.mcp-auth) are no write root:
+measured under the profile, npx failed at once on ~/.npm and uvx on
+~/.cache/uv, so no npm or PyPI server and no hosted one through mcp-remote
+could start; with these, both started one (byj-6xl.8). The write roots are
+unchanged — `.brainyard` already is one — and a hosted server is signed in
+to once more inside the sandbox, its tokens kept apart from the person's.
+
 jolt has no "current executable" API, so relaunching resolves
 `BY_SANDBOX_SELF`, else `byj` on PATH; with neither, the run says so and
 continues unsandboxed (divergence `sandbox-self-exec`).
@@ -755,6 +766,7 @@ takes `:permission-mode-box`, and a subagent inherits both.
 
 | invariant | enforced by |
 |---|---|
+| Under `--sandbox`, an MCP server keeps npx's and uvx's caches and mcp-remote's tokens under `~/.brainyard`, a write root, the spec's own variables winning; unsandboxed, nothing is moved. | `mcp-test/a-sandboxed-runs-servers-keep-their-caches-where-it-writes` |
 | An MCP tool its server does not say is read-only is asked about by default, as brainyard's MCP gate (80) asks: `:mcp/write` is in `:tool-ask-effects`' default; a read-only one is not, and `:tool-allow-tools` naming it lets it through (byj-n3nj). | `mcp-test/a-tool-that-writes-is-asked-about-by-default` |
 | What a refusal tells the model about getting past it — the approval, deny, classifier, profile and loop hints, the hints of a login or another project's folder, the reasons the gates give in words, and the notice that the person allowed a call the profile asks them about — is `prompts/permission.edn`'s (byj-2e8.6, byj-2e8.9); the programs counted as only reading (the profile's readers and git subcommands, the name listers) are `permission/read-only.edn`'s, policy read as data (byj-2e8.6). | `permission-test/a-shell-line-reads-the-profile-and-asks-to-change-it`, `permission-test/listing-a-directory-that-holds-a-login-opens-nothing-of-it`, `prompt-golden-test/the-call-after-a-refused-tool` |
 | Another agent's call refused by a rule is `deny`, one a gate would ask about is `ask`, and nothing objecting, a tool byj lacks or a hook that fails is no opinion; every decision is logged | `tool-hook-test/another-agents-calls-meet-byjs-gates` |

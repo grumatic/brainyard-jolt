@@ -33,6 +33,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.effect :as fx]
+            [brainyard.sandbox :as sandbox]
             [brainyard.json :as json]
             [jolt.process :as p]))
 
@@ -218,6 +219,10 @@
       (let [;; jolt's :env REPLACES the environment, so the server's additions
             ;; are merged over the process's own (provenance P-1's neighbour)
             env* (merge (into {} (System/getenv))
+                        ;; under --sandbox, npx's, uvx's and mcp-remote's stores
+                        ;; where the sandbox writes (byj-6xl.8); the spec's
+                        ;; own variables still win
+                        (when (sandbox/sandboxed?) (sandbox/launcher-env (System/getenv "HOME")))
                         (into {} (for [[k v] env] [(name k) (str v)])))
             proc (apply fx/start (cond-> {:in :stream :out :stream :err :stream :env env*}
                                     working-dir (assoc :dir working-dir))
