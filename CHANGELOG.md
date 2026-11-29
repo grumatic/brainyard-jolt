@@ -11,7 +11,12 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   OpenRouter, Ollama, freellm — show a reply as it is written, as the claude
   CLI already did. byj asks them through `curl`, the key passed on its
   standard input, never on its command line; without curl the reply is
-  waited for as before. Bedrock still waits.
+  waited for as before.
+- **Bedrock replies stream too.** With `:stream?` (or `-v`), Anthropic,
+  Nova and every other Bedrock model show a reply as it is written. byj
+  signs the request itself and sends it with `curl`; the aws CLI still
+  finds your credentials (profile, SSO, role), and a CLI too old to hand
+  them over means the reply is waited for as before.
 - **A retried reply no longer runs on from the failed one.** When a call
   that had started streaming failed and was tried again, the new reply was
   shown glued to the end of the old one, garbled; the screen now drops the

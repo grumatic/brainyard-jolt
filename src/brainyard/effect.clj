@@ -462,6 +462,43 @@
           (end-tree! proc))
         (cancel)))))
 
+(defn streaming-bytes
+  "Run a subprocess, calling `on-bytes` with each read of its stdout — a fresh
+  byte array — AS IT ARRIVES, for output that is not lines of text: Bedrock's
+  binary event stream through curl (byj-2m9.4). Read as `streaming-process`
+  reads, one buffer at a time from the raw `InputStream`; settles with
+  `jolt.process`'s result map, `:out` nil. An `on-bytes` that throws ends the
+  reading — a frame that will not decode leaves nothing after it to read —
+  and the call fails with what it threw. Cancelling destroys the process
+  tree."
+  [opts on-bytes & cmd]
+  (fn [s f]
+    (let [state (atom {:cancelled? false :proc nil})
+          waiter (via-blk
+                        (let [proc (apply start (assoc opts :out :stream) cmd)
+                              {:keys [cancelled?]} (swap! state assoc :proc proc)]
+                          (when cancelled?
+                            (end-tree! proc)
+                            (throw (InterruptedException. "streaming-bytes cancelled before start")))
+                          (try
+                            (let [is (:out proc) buf (byte-array 8192)]
+                              (loop []
+                                (let [n (.read is buf)]
+                                  (when (pos? n)
+                                    (let [chunk (byte-array n)]
+                                      (System/arraycopy buf 0 chunk 0 n)
+                                      (on-bytes chunk))
+                                    (recur))))
+                              (unless-cancelled state (assoc @proc :out nil) "streaming-bytes"))
+                            (catch Throwable e
+                              (end-tree! proc)
+                              (throw e)))))
+          cancel (waiter s f)]
+      (fn []
+        (let [{:keys [proc]} (swap! state assoc :cancelled? true)]
+          (end-tree! proc))
+        (cancel)))))
+
 (defn process-task
   "Run a subprocess as a Task of `jolt.process`'s result map (`:exit :out :err`).
   Cancelling it destroys the process tree.

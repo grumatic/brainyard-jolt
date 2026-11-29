@@ -274,7 +274,8 @@ codex exec --json --ephemeral --skip-git-repo-check
 `:stream?` makes a reply arrive as it is written, as `:agent.llm/chunk` events.
 The claude-code provider streams the CLI's `stream-json`; Anthropic and the
 OpenAI format stream their server-sent events **through curl** (below);
-Bedrock and codex wait. Why curl and not this process's own client is
+Bedrock streams its event stream through curl too ("Bedrock", streamed);
+codex waits. Why curl and not this process's own client is
 measured rather than assumed:
 
 `dev/brainyard/dev/http_stream_spike.clj` runs every route against a server
@@ -388,9 +389,9 @@ and decodes each line, so a multi-byte character straddling two reads survives.
 
 ### Bedrock
 
-`aws bedrock-runtime` as a subprocess, not signed HTTP: jolt has no SigV4, and
-the CLI already resolves profiles, SSO and regions (divergence
-`bedrock-via-cli`). The model family picks the shape:
+`aws bedrock-runtime` as a subprocess, not signed HTTP: the CLI already
+resolves profiles, SSO and regions (divergence `bedrock-via-cli`) — except a
+streamed call, below. The model family picks the shape:
 
 | model | command | body | caching |
 |---|---|---|---|
@@ -430,6 +431,45 @@ no text is a retryable failure, not prose with no JSON object
 (`bedrock-converse-reply`): gpt-oss-120b ended turns that way, and with
 byj's think-act prompt answered 2 runs in 4 (byj-gly.371) — its picker entry
 says so.
+
+
+**Streamed** (byj-2m9.4). The aws CLI has no streaming command (2.25.1
+offers neither `converse-stream` nor `invoke-model-with-response-stream`),
+so under `:stream?` a call is made with curl, as Anthropic's are, and the
+CLI only resolves the credentials:
+
+- `aws/export-credentials` runs `aws configure export-credentials --format
+  process` (a profile, SSO, a role — whatever the CLI resolves), ~0.3 s,
+  reused for five minutes; the CLI refreshes credentials near their expiry
+  before it exports them. An expired token answered by Bedrock is forgotten
+  and the call retried. A CLI that cannot export them: the call goes the
+  CLI's way, whole.
+- **Signed here** (`aws/sign`, SigV4, checked against AWS's own get-vanilla
+  case and, in the test, by an independent Python signer). curl's
+  `--aws-sigv4` was measured and cannot be used: a model id's `:` must be
+  encoded twice in the canonical path (`%253A`), and curl 8.7.1 signed it
+  once (sent as `%3A`) or not at all (sent raw) — both 403
+  InvalidSignatureException. The signature, the date and a session token
+  go to curl as headers on its stdin, with the URL; the secret never leaves
+  this process.
+- invoke-with-response-stream for the models whose own body carries their
+  cache markers (Anthropic's, Nova's — the same bodies as `invoke-model`),
+  converse-stream for the rest, the model in the path and not the body.
+- The reply is `application/vnd.amazon.eventstream`: binary messages — a
+  prelude (length, headers' length, CRC32), string headers, the payload, a
+  CRC32 — read as bytes as they arrive (`fx/streaming-bytes`,
+  `llm/http-bytes` for curl's head, `aws/event-stream-decoder`). A
+  `chunk` event carries the model's own event in base64: an Anthropic
+  model's are Anthropic's (`anthropic-stream-fold`), Nova's Converse-shaped;
+  converse-stream's are Converse's, named by `:event-type`. An `exception`
+  message is an error, retryable when throttled or Bedrock's own failure.
+- `AWS_ENDPOINT_URL_BEDROCK_RUNTIME` / `AWS_ENDPOINT_URL` are honoured as
+  the CLI honours them; China's regions answer under `amazonaws.com.cn`.
+
+Measured live, `us-east-1`: haiku 4.5's count to ten came in 4 fragments
+over 1,833–1,901 ms with its usage (21/22); Nova Micro's in 6 over
+1,573–1,608 ms (14/20); gpt-oss-20b through converse-stream in one
+fragment after its reasoning (85/69).
 
 ### Newer models take no temperature
 
@@ -569,6 +609,7 @@ brainyard-playground-apps' Desktop (`claude-usage.ts`).
 | invariant | enforced by |
 |---|---|
 | Under `:stream?`, Anthropic's and the OpenAI format's replies arrive as written through curl, their usage folded, the key never on curl's argv; an error status or event is the same error a whole reply gives; without `:stream?` or a curl, the reply is waited for. | `http-stream-test/anthropics-reply-arrives-as-it-is-written`, `http-stream-test/the-openai-format-streams-and-asks-for-its-usage-where-it-may`, `http-stream-test/a-refusal-is-the-same-error-streamed-or-not`, `http-stream-test/without-stream-or-curl-the-reply-is-waited-for`, `http-stream-test/the-key-never-reaches-curls-argv` |
+| Under `:stream?`, a Bedrock call is SigV4-signed here and its event stream read as it arrives — Anthropic, Nova and Converse — the secret never on curl's argv nor in an event; an error status or an exception message is an error; with no credentials to export, the CLI is asked. | `bedrock-stream-test/sigv4-is-signed-as-aws-signs-it`, `bedrock-stream-test/the-event-stream-is-read-whatever-its-pieces`, `bedrock-stream-test/an-anthropic-models-reply-streams-from-bedrock`, `bedrock-stream-test/nova-and-converse-stream-too`, `bedrock-stream-test/a-refusal-is-an-error-streamed-or-not`, `bedrock-stream-test/without-credentials-to-export-the-cli-is-asked`, `bedrock-stream-test/the-secret-never-reaches-curls-argv` |
 | A retry after an attempt that streamed begins the live view again: a fresh field-streamer, `:agent.llm/stream-restarted`, and no viewer grows the retry's text onto the failed attempt's. | `http-stream-test/a-retried-stream-begins-again`, `tui-test/a-retried-calls-stream-starts-again` |
 | A message's `:images` reach Anthropic, Bedrock (Anthropic, Converse, Nova), OpenAI-format and `claude -p` requests each its way, the text unchanged without them; another provider is sent the text and told so; no event records an image's bytes. | `images-test/each-provider-carries-the-images-its-way`, `images-test/claude-p-is-sent-an-image-as-a-stream-json-message`, `images-test/a-provider-that-takes-no-images-is-sent-the-text-and-says-so`, `images-test/an-event-never-holds-an-images-bytes` |
 | `claude -p` runs in the session's project directory, not this process's cwd. | `agent-test/a-cli-model-runs-in-the-sessions-project` |
@@ -614,10 +655,6 @@ brainyard-playground-apps' Desktop (`claude-usage.ts`).
 - Prompt caching on the direct Anthropic and OpenAI paths (RFC-015) is built
   and has not been measured live: no key here. The Anthropic body is the one
   measured through Bedrock — `byj-62k`.
-- Bedrock does not stream: the aws CLI has no streaming command (2.25.1
-  offers neither `converse-stream` nor `invoke-model-with-response-stream`),
-  and curl's `--aws-sigv4` would need the binary event-stream framing read —
-  `byj-2m9.4`.
 - The `:lev` decision format is specified and not built — `byj-gly.115`, gated
   on `byj-gly.113`. It is reached over HTTP rather than as a `deps.edn` entry so
   that `jolt build:byj` stays self-contained and `dev/cold-load.sh` keeps loading

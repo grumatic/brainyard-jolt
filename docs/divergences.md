@@ -253,6 +253,13 @@ keeps working. It also picks the transport: `invoke-model` passes the body
 through unvalidated, which is how `cache_control` reaches the model, where the
 CLI's Converse schema would reject it.
 
+A streamed call (`:stream?`) is the exception, since the CLI has no
+streaming command (2.25.1): it is signed here — SigV4 in `brainyard.aws`,
+which curl's own `--aws-sigv4` cannot do for a model id holding a `:` — and
+posted with curl to `invoke-with-response-stream` or `converse-stream`, the
+credentials still the CLI's, from `aws configure export-credentials`. A CLI
+that cannot export them sends the call the CLI's way, whole (byj-2m9.4).
+
 ## Configuration
 
 <!-- divergence: config-files-merge -->
@@ -345,11 +352,11 @@ default, turned on by `-v` unless config set it (RFC-006) — and only from
 the claude-code provider, which reads the CLI's `stream-json` events as they
 arrive (`llm/claude-cli-args`, `chat*` `:claude-code`; `byj-gly.8`), and
 from anthropic, openai and the OpenAI-format freellm, openrouter and ollama,
-through curl (divergence `http-streams-through-curl`, `byj-2m9.2`). Bedrock
-waits for the whole reply because it runs the `aws` CLI, which has no
-streaming command (2.25.1 offers neither `converse-stream` nor
-`invoke-model-with-response-stream`; `byj-2m9.4`); codex because
-`codex exec` is read once it exits (a provider brainyard does not have).
+through curl (divergence `http-streams-through-curl`, `byj-2m9.2`), and
+from Bedrock, signed here and read as its binary event stream through curl
+(divergence `bedrock-via-cli`, `byj-2m9.4`). codex waits for the whole
+reply, because `codex exec` is read once it exits (a provider brainyard
+does not have).
 
 <!-- divergence: wire-headers-redacted -->
 **A recorded call keeps its headers, minus the credentials.** brainyard logs no
@@ -818,7 +825,8 @@ reads as it arrives: the key and headers on its stdin as its config, never
 its argv; the body in a file of a private folder, gone when the call
 settles; the status and headers read from `--include`, so an error and a
 Retry-After are what `post-json` makes of them. No curl on PATH: the reply
-is waited for, as before (byj-2m9.2).
+is waited for, as before (byj-2m9.2). Bedrock's streamed calls go the same
+way, their event stream read as bytes by `fx/streaming-bytes` (byj-2m9.4).
 
 <!-- divergence: evaluation-passes-params-explicitly -->
 **An evaluation hands each call its params, rather than binding them.**

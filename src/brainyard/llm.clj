@@ -5,8 +5,9 @@
   "Chat completion over jolt.http-client (and the `claude` CLI), ported from
   brainyard's `clj-llm.core.llm` / `providers`. Under `:stream?` the claude
   CLI streams, and Anthropic and the OpenAI format stream through curl
-  (`post-sse`, divergence `http-streams-through-curl`); Bedrock and codex
-  wait for the whole reply (divergence `no-streaming`).
+  (`post-sse`, divergence `http-streams-through-curl`), and Bedrock's event
+  stream too (`bedrock-stream`, byj-2m9.4); codex waits for the whole reply
+  (divergence `no-streaming`).
 
   An LM config is a map:
     {:provider :openai|:anthropic|:bedrock|:claude-code|:codex|:ollama|:freellm|:mock
@@ -16,6 +17,7 @@
   `chat` takes that config and [{:role \"system\"} {:role \"user\"}] messages and
   returns {:content string :usage {:input-tokens n :output-tokens n}}."
   (:require [clojure.edn :as edn]
+            [brainyard.aws :as aws]
             [brainyard.words :as words]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -64,8 +66,9 @@
    ;; is named — and, as `claude -p`, no sampling parameters
    :codex       {:format :codex :model nil
                  :unsupported-params #{:temperature :max-tokens}}
-   ;; Bedrock speaks through the aws CLI (divergence `bedrock-via-cli`): jolt has
-   ;; no SigV4, and the CLI already resolves profiles, SSO and regions.
+   ;; Bedrock speaks through the aws CLI (divergence `bedrock-via-cli`), which
+   ;; already resolves profiles, SSO and regions; a streamed call is signed
+   ;; here and sent through curl, the CLI exporting its credentials (byj-2m9.4).
    :bedrock     {:format :bedrock :model "us.anthropic.claude-haiku-4-5-20251001-v1:0"
                  :region-env "AWS_REGION" :region "us-east-1" :prompt-cache? true}
    :mock        {:format :mock :model "mock"}})
@@ -326,7 +329,7 @@
 
 (def ^:private credential-headers
   "Header names whose value never reaches a log."
-  #{"authorization" "x-api-key" "api-key" "cookie" "proxy-authorization"})
+  #{"authorization" "x-api-key" "api-key" "cookie" "proxy-authorization" "x-amz-security-token"})
 
 (defn- redact
   "Headers with credentials replaced, the rest kept.
@@ -913,7 +916,9 @@
     {:content text
      :usage (bedrock-converse-usage (:usage resp))}))
 
-(defmethod chat* :bedrock [{:keys [model timeout-ms] :as lm} messages _opts]
+(defn- bedrock-cli
+  "A Bedrock call through the aws CLI, the reply waited for whole."
+  [{:keys [model timeout-ms] :as lm} messages]
   (let [anthropic? (bedrock-anthropic? model)
         native? (bedrock-native? model)
         dir (io/file (System/getProperty "java.io.tmpdir") (str "by-bedrock-" (random-uuid)))
@@ -944,6 +949,212 @@
             (bedrock-converse-reply resp))))
       (finally
         (doseq [f (reverse (file-seq dir))] (.delete ^java.io.File f))))))
+
+;; --- Bedrock, streamed (byj-2m9.4) -----------------------------------------------------
+;; The aws CLI has no streaming command, so a streamed Bedrock call is made
+;; with curl, signed here (brainyard.aws), its credentials exported by the CLI
+;; and handed to curl on its stdin with the rest of its config, as an API key
+;; is; the reply is AWS's binary event stream, read as bytes as it arrives.
+
+(defn bedrock-endpoint
+  "Where Bedrock's runtime answers for `lm`: its `:base-url`, else
+  AWS_ENDPOINT_URL_BEDROCK_RUNTIME or AWS_ENDPOINT_URL when set, as the CLI
+  honours them, else its region's own (China's under amazonaws.com.cn)."
+  [{:keys [base-url region]}]
+  (or base-url
+      (System/getenv "AWS_ENDPOINT_URL_BEDROCK_RUNTIME")
+      (System/getenv "AWS_ENDPOINT_URL")
+      (let [region (or region "us-east-1")]
+        (str "https://bedrock-runtime." region ".amazonaws.com" (when (str/starts-with? region "cn-") ".cn")))))
+
+(defn http-bytes
+  "A stateful reader of `curl --include`'s output as bytes: the head — the
+  status and the headers, a 1xx's or a proxy's skipped — then the body, each
+  piece to `on-body` on a 2xx, else kept for the error. Returns
+  `{:on-bytes :finish :state}`; `(deref state)` is `{:status :headers
+  :error-body}` once `finish` is called at the end of the output."
+  [on-body]
+  (let [state (atom {:phase :head :headers {}})
+        pending (java.io.ByteArrayOutputStream.)
+        err (java.io.ByteArrayOutputStream.)
+        body! (fn [^bytes bs]
+                (when (pos? (alength bs))
+                  (if (<= 200 (or (:status @state) 0) 299)
+                    (on-body bs)
+                    (.write err bs 0 (alength bs)))))
+        head-end (fn [^bytes h]
+                   (loop [i 0]
+                     (cond (> (+ i 4) (alength h)) nil
+                           (and (== 13 (aget h i)) (== 10 (aget h (+ i 1))) (== 13 (aget h (+ i 2))) (== 10 (aget h (+ i 3)))) i
+                           :else (recur (inc i)))))
+        rest-of (fn [^bytes h from]
+                  (let [out (byte-array (- (alength h) from))]
+                    (System/arraycopy h from out 0 (alength out))
+                    out))]
+    {:state state
+     :on-bytes
+     (fn on-bytes [^bytes bs]
+       (case (:phase @state)
+         :body (body! bs)
+         :head (do (.write pending bs 0 (alength bs))
+                   (let [h (.toByteArray pending)]
+                     (when-let [i (head-end h)]
+                       (let [[status-line & lines] (str/split-lines (String. h 0 (int i) "UTF-8"))]
+                         (.reset pending)
+                         (swap! state assoc :phase :peek
+                                :status (some-> (re-find #"^HTTP/\S+ (\d{3})" (str status-line)) second parse-long)
+                                :headers (into {} (keep (fn [l] (when-let [j (str/index-of l ":")]
+                                                                  [(str/lower-case (str/trim (subs l 0 j))) (str/trim (subs l (inc j)))])))
+                                               lines))
+                         (on-bytes (rest-of h (+ i 4)))))))
+         ;; a head is followed by the real one after a 100 Continue or a
+         ;; proxy's CONNECT: `HTTP/` where a body would begin
+         :peek (do (.write pending bs 0 (alength bs))
+                   (let [h (.toByteArray pending)]
+                     (when (>= (alength h) 5)
+                       (.reset pending)
+                       (swap! state assoc :phase (if (= "HTTP/" (String. h 0 5 "UTF-8")) :head :body))
+                       (on-bytes h))))))
+     :finish (fn []
+               (let [h (.toByteArray pending)]
+                 (.reset pending)
+                 (when (= :peek (:phase @state)) (body! h)))
+               (swap! state assoc :error-body (String. (.toByteArray err) "UTF-8")))}))
+
+(defn- bedrock-api-error
+  "An error status of a streamed Bedrock call as the error the CLI's would
+  be, its hint added: retryable on 429 and 5xx, and on an expired token,
+  whose credentials are then exported anew."
+  [lm status body headers]
+  (let [e (api-error :bedrock status body headers)
+        expired? (re-find #"ExpiredToken" (str (get headers "x-amzn-errortype") body))]
+    (when expired? (aws/forget-credentials! (:profile lm)))
+    (ex-info (str (ex-message e) (some->> (bedrock-hint (str (ex-message e) " " body)) (str "\n")))
+             (cond-> (ex-data e) expired? (assoc :retryable? true)))))
+
+(defn- post-event-stream
+  "POST `body` (bytes) to Bedrock's `url`, signed with `creds`, and read the
+  reply's event stream as it arrives: each message to `on-message`. Returns
+  `{:status :duration-ms}`; throws as `post-sse` does."
+  [lm url creds ^bytes body wire-body on-wire on-message]
+  (let [t0 (System/currentTimeMillis)
+        region (or (:region lm) "us-east-1")
+        host (second (re-find #"^https?://([^/]+)" url))
+        path (str/replace url #"^https?://[^/]+" "")
+        base {"content-type" "application/json" "accept" "application/vnd.amazon.eventstream"}
+        headers (merge base (aws/sign creds {:method "POST" :host host :path path :region region :service "bedrock"
+                                             :headers base :body body :now t0}))
+        dir (io/file (System/getProperty "java.io.tmpdir") (str "byj-bedrock-" (random-uuid)))
+        body-file (io/file dir "body.json")]
+    (events/emit! on-wire :llm.wire/request
+                  {:provider (:provider lm) :model (:model lm) :url url :stream true
+                   :body (without-image-data wire-body) :headers (redact headers)})
+    (try
+      (.mkdirs dir)
+      (.setReadable dir false false) (.setReadable dir true true)
+      (.setWritable dir false false) (.setWritable dir true true)
+      (.setExecutable dir false false) (.setExecutable dir true true)
+      (with-open [o (io/output-stream body-file)] (.write o body))
+      (let [{:keys [state on-bytes finish]} (http-bytes (aws/event-stream-decoder on-message))
+            ;; the secret is the signature's, never curl's: what goes on its
+            ;; stdin is the URL, the signed headers and the body file
+            r (try
+                (fx/run-value!! (fx/timeout (apply fx/streaming-bytes {:in (curl-config url headers (.getPath body-file))
+                                                                       :err :string}
+                                                   on-bytes curl-sse-args)
+                                            (or (:timeout-ms lm) 300000) ::timeout))
+                (catch Throwable e
+                  (if (fx/cancelled? e) (throw e)
+                      (throw (ex-info (str "network error: " (ex-message e)) {:retryable? true})))))
+            _ (finish)
+            {:keys [status headers error-body]} @state
+            fail! (fn [ex]
+                    (events/emit! on-wire :llm.wire/failed {:status status :duration-ms (- (System/currentTimeMillis) t0)
+                                                            :error (ex-message ex) :retryable? (boolean (:retryable? (ex-data ex)))})
+                    (throw ex))]
+        (cond
+          (= ::timeout r) (fail! (ex-info "bedrock stream timed out" {:retryable? true}))
+          (nil? status) (fail! (ex-info (str "network error: curl exit " (:exit r) ": " (str/trim (str (:err r)))) {:retryable? true}))
+          (not (<= 200 status 299)) (fail! (bedrock-api-error lm status error-body headers))
+          :else {:status status :duration-ms (- (System/currentTimeMillis) t0)}))
+      (finally
+        (doseq [f (reverse (file-seq dir))] (.delete ^java.io.File f))))))
+
+(defn bedrock-stream-fold
+  "Bedrock's event-stream messages folded into the reply, each text delta to
+  `on-chunk` as it comes. invoke-with-response-stream's `chunk` events carry
+  the model's own events base64-encoded — an Anthropic model's are
+  Anthropic's (`anthropic-stream-fold`), Nova's are Converse-shaped;
+  converse-stream's events are Converse's, named by `:event-type`. An
+  exception message is kept as the error. `(result)` is `{:text :usage
+  :error :reasoning?}`, the usage in the model's own keys."
+  [model on-chunk]
+  (let [anthropic? (bedrock-anthropic? model)
+        acc (atom {:text (StringBuilder.) :usage {}})
+        text! (fn [t] (when (seq (str t))
+                        (.append ^StringBuilder (:text @acc) (str t))
+                        (when on-chunk (on-chunk (str t)))))
+        {anthropic-acc :acc anthropic-data :on-data} (anthropic-stream-fold text!)
+        converse! (fn [kind e]
+                    (case kind
+                      "contentBlockDelta" (do (some-> (get-in e [:delta :text]) text!)
+                                              (when (get-in e [:delta :reasoningContent]) (swap! acc assoc :reasoning? true)))
+                      "metadata" (swap! acc update :usage merge (:usage e))
+                      nil))]
+    {:result (fn [] (if anthropic?
+                      (let [{:keys [usage error]} @anthropic-acc]
+                        (assoc @acc :usage usage :error (or (:error @acc) error)))
+                      @acc))
+     :on-message
+     (fn [{:keys [headers payload]}]
+       (let [e (try (json/read-str (String. ^bytes payload "UTF-8")) (catch Throwable _ nil))]
+         (case (get headers ":message-type")
+           "exception" (swap! acc assoc :error {:type (get headers ":exception-type") :message (or (:message e) (:Message e))})
+           "error" (swap! acc assoc :error {:type (get headers ":error-code") :message (get headers ":error-message")})
+           (if (= "chunk" (get headers ":event-type"))
+             (let [inner (try (json/read-str (String. (.decode (java.util.Base64/getDecoder) (str (:bytes e))) "UTF-8"))
+                              (catch Throwable _ nil))]
+               (if anthropic?
+                 (anthropic-data inner)
+                 ;; Nova's: one Converse event per chunk, under its name
+                 (doseq [[k v] inner] (converse! (name k) v))))
+             (converse! (get headers ":event-type") e)))))}))
+
+(defn- bedrock-stream-error
+  "An exception a stream ended with, as an error: retryable when Bedrock
+  was throttled or failed in itself."
+  [{:keys [type message]}]
+  (ex-info (str "bedrock error in stream: " (or type "error") ": " message
+                (some->> (bedrock-hint (str type " " message)) (str "\n")))
+           {:retryable? (boolean (re-find #"(?i)throttling|serviceUnavailable|internalServer|modelStreamError|overloaded|api_error|rate_limit"
+                                          (str type)))}))
+
+(defn- bedrock-stream
+  "A Bedrock call streamed: invoke-with-response-stream for the models whose
+  own body carries their cache markers, converse-stream for the rest."
+  [{:keys [model] :as lm} messages {:keys [on-event on-chunk]} creds]
+  (let [native? (bedrock-native? model)
+        body (cond-> (bedrock-body lm messages) (not native?) (dissoc :modelId))
+        url (str (bedrock-endpoint lm) "/model/" (aws/uri-encode model)
+                 (if native? "/invoke-with-response-stream" "/converse-stream"))
+        {:keys [result on-message]} (bedrock-stream-fold model on-chunk)
+        {:keys [status duration-ms]} (post-event-stream lm url creds (.getBytes (json/write-str body) "UTF-8")
+                                                        body on-event on-message)
+        {:keys [text usage error reasoning?]} (result)]
+    (when error (throw (bedrock-stream-error error)))
+    (when (and (zero? (.length ^StringBuilder text)) reasoning?)
+      (throw (ex-info "bedrock reply had reasoning but no text" {:retryable? true})))
+    (events/emit! on-event :llm.wire/response {:status status :duration-ms duration-ms
+                                               :body {:stream true :content (str text) :usage usage}})
+    {:content (str text)
+     :usage (if (bedrock-anthropic? model) (anthropic-usage usage) (bedrock-converse-usage usage))}))
+
+(defmethod chat* :bedrock [lm messages opts]
+  ;; streamed when asked and curl and the credentials are there; otherwise —
+  ;; no curl, a CLI that cannot export them — the CLI's way, whole
+  (if-let [creds (and (stream? lm) (aws/export-credentials (:profile lm)))]
+    (bedrock-stream lm messages opts creds)
+    (bedrock-cli lm messages)))
 
 ;; --- claude-code: brainyard's clj-llm.core.claude-code, invocation for invocation --
 

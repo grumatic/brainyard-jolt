@@ -54,7 +54,7 @@ Every subsystem port, in this order:
 | sqlite-jdbc | `jolt-lang/db` (jdbc.core over the system's libsqlite3) |
 | SCI | not ported: agent-written code is Tool Lisp, interpreted (RFC-010); the code channel is replaced by `tool$run` |
 | mulog | `:on-event`, declared and levelled, written to the project's `logs/events.log` (RFC-026), plus a record per turn (RFC-025) |
-| aws-api | the aws CLI as a subprocess — jolt has no SigV4 (divergence `bedrock-via-cli`) |
+| aws-api | the aws CLI as a subprocess (divergence `bedrock-via-cli`); a streamed call SigV4-signed in `brainyard.aws` and sent through curl, the credentials the CLI's (byj-2m9.4) |
 | GraalVM native image | `jolt build` (`jolt build:byj`, built `--no-direct-link`, provenance P-24) |
 
 ## Inventory

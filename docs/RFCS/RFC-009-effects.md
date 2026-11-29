@@ -107,6 +107,10 @@ through **`end-tree!`**: the tree's descendants taken first, the SIGTERM, and
 whatever is still alive after `*kill-grace-ms*` (5 s) SIGKILLed from a daemon
 thread, the canceller not waiting. A team member cancelled with its leader's
 tasks was still live a minute later on ci without it (byj-69w).
+`streaming-process` reads a child's stdout line by line as it arrives, and
+`streaming-bytes` hands over each read's bytes, for output that is not text
+— Bedrock's event stream through curl (byj-2m9.4); both cancel as
+`process-task` does.
 
 And **`start` / `sh`** (`byj-gly.259`, provenance P-21): jolt's `process`
 used to leave a child's three pipes open after it exited — every subprocess cost
