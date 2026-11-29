@@ -19,7 +19,7 @@ A number missing from the table is an RFC that is not byj's.
 | [005](RFC-005-signatures-and-predictors.md) | Signatures and predictors | What the model is asked, as data, and how params tune it |
 | [006](RFC-006-provider-layer.md) | Provider | Making a call and surviving its failures |
 | [007](RFC-007-tools.md) | Tools | The agent's capability surface on the machine |
-| [008](RFC-008-brainyard-migration.md) | Migration | What of brainyard is not here yet, in what order, and how to port it |
+| [008](RFC-008-brainyard-migration.md) | Migration | Every part of brainyard: here, here differently, not here and why — and how a port is done |
 | [009](RFC-009-effects.md) | Effects | ebb as the substrate, the `brainyard.effect` brick (`src/brainyard/effect.clj`), and the rules for code that parks |
 | [010](RFC-010-declarative-tools.md) | Declarative tools | Primitive tool specs, user tools with Tool Lisp bodies, the live registry and `tool$*` |
 | [011](RFC-011-hooks.md) | Hooks | The hook bus, the tool-call gate, built-in hooks as specs, user hooks with Tool Lisp bodies |

@@ -23,8 +23,9 @@
 # Any other id not here is the earlier tracker's history and is not checked.
 #
 # Not a test: `jolt test:byj` is hermetic and CI has no beads database, so
-# this is run by hand, as dev/roadmap-drift.sh is — after closing beads, and
-# before believing what an RFC's known gaps say.
+# this is run by hand — after closing beads, and before believing what an
+# RFC's known gaps say. RFC-008's known gaps are what of brainyard is still to
+# port, so it also answers whether the roadmap is current.
 #
 #   dev/spec-beads.sh
 #

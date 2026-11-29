@@ -1,20 +1,22 @@
 # RFC-008 — Migrating the rest of brainyard
 
-**Status:** draft. Tracked by epic `byj-gly`.
+**Status:** living. The inventory was redone from the code on 2026-11-29
+(`byj-l4x.3`), against brainyard at `b9a74b3` (2026-09-23, its latest
+commit). Tracked by epic `byj-gly`.
 
 ## Purpose
 
-Specifies what of brainyard (`../brainyard`) is not in this repository yet, the
-order to port it in, and the procedure every port follows. The inventory is a
-snapshot (2026-09-17) of brainyard's `components/`, `bases/` and `docs/`; beads
-is the live state.
+Says what of brainyard (`../brainyard`) is here, what is here differently,
+what is not here and why, and the procedure every port follows. Beads are
+the live state of the work; this RFC is where a session finds which RFC,
+divergence or bead to read for a part of brainyard.
 
 ## Scope
 
-**This RFC decides** order and method.
+**This RFC decides** method, and keeps the inventory.
 
-**It must not** restate each subsystem's design — that is brainyard's
-`docs/` until the port writes its own RFC.
+**It must not** restate each subsystem's design: that is the RFC the port
+wrote, or brainyard's `docs/` until one exists.
 
 ## The porting procedure
 
@@ -35,96 +37,141 @@ Every subsystem port, in this order:
    compare the request (`dev/brainyard/dev/replay.clj`); for behaviour, run
    `by ask` and `byj ask` on the same input.
 7. **Tests pin the invariants** the RFC names; `dev/cold-load.sh` passes.
-8. **Close the bead with `--reason`**, and file beads for what was deferred.
+8. **Close the bead with `--reason`**, file beads for what was deferred, and
+   update the row below.
 
 ## Substitutions
 
 | brainyard (JVM) | jolt |
 |---|---|
-| `java.net.http` / clj-http-native | `jolt-lang/http-client` (already used) |
+| `java.net.http` / clj-http-native | `jolt-lang/http-client`, which buffers a response: no SSE (divergence `no-streaming`; the claude CLI streams `stream-json` over its pipe) |
 | `ProcessBuilder`, `clojure.java.shell` | `jolt.process` — spread command vectors (provenance P-1) |
 | cheshire / data.json | `clojure.data.json` after `jolt.time` (`brainyard.json`) |
-| malli | plain field specs checked by hand (as `brainyard.predictor`, `brainyard.tools`); revisit if malli loads under jolt — samizdat runs malli 0.17 |
-| selmer | pre-rendered resources; samizdat runs selmer on jolt if templating is needed |
-| missionary | ebb, behind `brainyard.effect` — decided in RFC-009 (`byj-gly.1`), brick `byj-gly.26` |
-| core.async | not on the runtime path (no cancellation); only memory capture's fan-in may use jolt's core.async (RFC-009) |
-| sqlite-jdbc | `jolt-lang/db` (jdbc.core over system libsqlite3) |
-| SCI | not ported: agent-written code is Tool Lisp, interpreted (RFC-010); the code channel is replaced by `tool$run` — `byj-gly.11` |
-| mulog | `:on-event`, declared and levelled, written to the project's `logs/events.log` in its folder of the home with `log$events` / `log$search` to read it back (RFC-026), plus an append-only record per TURN (RFC-025) |
+| malli | malli itself, loaded from source: tool arguments and results are brainyard's `:input-schema` / `:output-schema` (RFC-030, `brainyard.schema`) |
+| selmer | pre-rendered prompt resources with `{name}` fills (`brainyard.words`) |
+| missionary | ebb, behind `brainyard.effect` (RFC-009) |
+| core.async | not on the runtime path (no cancellation; RFC-009) |
+| sqlite-jdbc | `jolt-lang/db` (jdbc.core over the system's libsqlite3) |
+| SCI | not ported: agent-written code is Tool Lisp, interpreted (RFC-010); the code channel is replaced by `tool$run` |
+| mulog | `:on-event`, declared and levelled, written to the project's `logs/events.log` (RFC-026), plus a record per turn (RFC-025) |
 | aws-api | the aws CLI as a subprocess — jolt has no SigV4 (divergence `bedrock-via-cli`) |
-| GraalVM native image | `jolt build` (`jolt build:byj`) |
+| GraalVM native image | `jolt build` (`jolt build:byj`, built `--no-direct-link`, provenance P-24) |
 
-## Inventory and order
+## Inventory
 
-Order is by dependency first, then by how much each unblocks. S/M/L is porting
-size on jolt.
+Every part of brainyard's `components/` and `bases/`, and of
+`components/agent`'s `core`, `common`, `task` and `mcp`, is named in a row
+(one split between two uses is named in both) or under the tables.
+**Here** is the RFC that specifies the port, or the namespace when the
+port has none of its own. **How**:
 
-### Wave 0 — decide
+- **ported** — the same behaviour, with brainyard's names; the RFC lists
+  what differs, each a divergence;
+- **differently** — what it is for is met another way, decided and
+  recorded (the RFC, and the divergence named);
+- **not ported** — a bead names it (Known gaps), or it is not scheduled
+  (below the tables);
+- **not byj's** — it belongs to a program built on byj, which reaches byj
+  only through its protocols (RFC-070).
 
-| bead | subsystem | brainyard | design docs | size |
-|---|---|---|---|---|
-| `byj-gly.1` | Effect / concurrency substrate — **decided: ebb** (RFC-009) | `components/effect` (missionary) | `design/functional-effect-system.md` | done |
-| `byj-gly.26` | `brainyard.effect` brick on ebb — **done** | `components/effect` | RFC-009 | done |
-| `byj-gly.27` | ~~Adopt effects in the loop; turn cancellation~~ **done** — the tree ticks as a Task, tool dispatch is bounded, and a cancelled turn kills its subprocesses (RFC-009) | `agent/core/{agent,runtime}.clj`, `clj-llm/core/llm.clj` | RFC-009 "Migration" | done |
+### The loop and the model
 
-### Wave 1 — small and independent
+| brainyard | design docs | here | how |
+|---|---|---|---|
+| `components/behavior-tree`, `core/{bt,bt_context}.clj` | `core/bt.md`, `specs/behavior-tree.md`, `design/bt-context-schema-design.md` | RFC-002 | ported |
+| `core/{agent,runtime,protocol}.clj`, `common/{react_agent,coact_agent,context_actions}.clj` | `core/agent.md`, `specs/agent-runtime.md`, `design/react-coact-unification-plan.md` | RFC-003 | differently: one meta-harness loop, as data; no code channel (divergence `tool-only-signature`) |
+| `common/{evaluation,eval}.clj` | `design/eval-agent-design.md` | RFC-003 (the answer gate) | ported, shipped off |
+| `common/{eval_agent,research,research_agent,router,router_agent,router_agent_hooks}.clj` | `design/{eval,research,router}-agent-design.md`, `design/router-agent-model-routing-plan.md` | — | not ported (`byj-05c5`) |
+| `components/clj-llm` `{predict,predictor,signature,prompt,schema,chain_of_thought}.clj` | `design/dspy-programming-model-proposal.md` | RFC-005 | ported |
+| `components/clj-llm` `{llm,providers,bedrock,claude_code}.clj` | `design/login-auth-methods.md` | RFC-006 | ported; Bedrock through the aws CLI (divergence `bedrock-via-cli`) |
+| `components/clj-llm` `{sse,sse_flow,sse_publisher,http_flow}.clj` | `session-channel.md` | RFC-006 | differently: only the claude CLI streams (divergence `no-streaming`) |
+| `components/clj-llm` `{usage,catalog,catalog_store,catalog_fetch}.clj` | `core/usage.md` | RFC-025 (`brainyard.cost`) | ported: cost from what the provider reports, else the price table |
+| `components/clj-llm` `{evaluate,optimize}.clj`, `common/{programs,predictions,predictor_agent,user_predictors}.clj` | `design/predictor-agent-design.md` | RFC-021 | ported: datasets, measurement, two optimizers; predictor agent `byj-05c5`, more optimizers `byj-gly.121` |
+| `components/clj-llm` `oauth.clj`, `components/clj-oauth`, `common/{auth,auth_agent,auth_commands}.clj` | `design/oauth.md`, `design/login-auth-methods.md` | — | not ported: providers read keys from the environment, the CLIs keep their own logins (below) |
+| `components/effect` | `design/functional-effect-system.md` | RFC-009 | differently: ebb, not missionary |
+| `core/{context,context_budget}.clj`, `common/context_compaction.clj` | `design/compaction.md`, `design/context-management.md`, `reference/CONTEXT-MANAGEMENT.md` | RFC-014 | ported |
+| `common/cache.clj`, `core/system_info.clj` | `design/prompt-cache-arrangement.md` | RFC-015 | ported; the zones are RFC-015's, the clock in user-context; behind `claude -p` the turn's zones go on stdin (divergence `claude-cli-turn-zones-on-stdin`) |
+| `common/previous_turns.clj` | — | RFC-004 (`brainyard.history`) | ported |
+| `common/{workflow,workflow_agent,plan,plan_agent,exec,exec_agent,todo,todo_agent,doc}.clj` | `design/{workflow,plan,exec,todo}-agent-design.md` | RFC-022, RFC-023, RFC-076 | differently: the chain is a workflow tree with a checklist on disk; brainyard's workflow substrate is `byj-05c5` |
+| `common/{fsm,state_machine_agent}.clj` | `design/state-machine-design.md`, `design/state-machine-agent-design.md` | — | not ported: a session is a behaviour tree (RFC-002); `byj-05c5` |
+| `common/{evoharness_agent,evoharness_commands}.clj` | `design/evoharness-agent-design.md` | RFC-071 | differently: a better loop is a proposal a clone of the agent measures |
 
-| bead | subsystem | brainyard | design docs | size |
-|---|---|---|---|---|
-| `byj-gly.2`, `byj-gly.32` | Permission gate (tool, effect and path) + seatbelt sandbox — **done** (RFC-012) | `agent/common/tool_permission.clj`, `components/os-sandbox` | `sandboxing.md`, `specs/permission.md` | done |
-| `byj-gly.3` | Hooks — **done** (RFC-011) | `agent/core/hooks.clj`, `common/user_hooks.clj` | `design/event-bus-and-reactor.md` | done |
-| `byj-gly.4` | Tool discovery — **done** (RFC-007) | `agent/core/tool.clj`, `common/{tools,tool_agent}.clj` | `core/tool.md`, `specs/tool-system.md` | done |
-| `byj-gly.5` | Prompt caching — **done** (RFC-015) | `clj-llm/core/llm.clj`, `common/cache.clj` | `design/prompt-cache-arrangement.md` | done | S |
-| `byj-gly.6` | Layered config — **done** (RFC-013) | `agent/core/{config,feature,env_files}.clj` | `core/config.md`, `specs/configuration.md` | done |
-| `byj-gly.25` | Git-root project dir — **done** (RFC-013) | `agent/core/config.clj` project-dir | `core/config.md` | done |
-| `byj-gly.24` | ~~OpenAI json_schema~~ **done** — `response_format json_schema`, `strict` auto-detected from the schema (RFC-006) | `clj-llm/core/llm.clj` build-openai-body | — | done |
+### Tools, permission and hooks
 
-### Wave 2 — the loop grows
+| brainyard | design docs | here | how |
+|---|---|---|---|
+| `core/{tool,proc}.clj`, `common/{tools,tool_agent,user_tools,def_store}.clj` | `core/tool.md`, `specs/tool-system.md`, `design/tool-agent-design.md` | RFC-007, RFC-010 | ported; user tools have Tool Lisp bodies |
+| `components/clj-sandbox`, `common/{code_eval,sandbox_bindings,sandbox_meta,nrepl_bindings}.clj` | `reference/SANDBOX.md`, `reference/SANDBOX-BINDINGS.md`, `design/dual-action-channel-discussion.md`, `design/sandbox-surface-and-macros-design.md` | RFC-010 | differently: no code channel; `tool$run` composes tools (divergence `tool-only-signature`) |
+| `common/tool_permission.clj`, `components/os-sandbox` | `sandboxing.md`, `specs/permission.md`, `design/tool-permission-gate-design.md` | RFC-012 | ported; gates on effects too (divergence `permission-by-effects`); macOS only, as brainyard's |
+| `core/hooks.clj`, `common/{user_hooks,hook_agent,loop_guard_hook}.clj` | `design/event-bus-and-reactor.md` | RFC-011 | ported; hooks are written with `hook$*` commands, not a hook agent; the tool-cache gate is `byj-dwx` |
+| `common/{events,reactor,event_agent,trace}.clj` | `design/event-agent-design.md`, `design/event-bus-and-reactor.md` | RFC-026 | events ported; user-defined events and reactions are `byj-gly.329` |
+| `agent/mcp/{client,commands,integration,permission}.clj`, `common/mcp_agent.clj` | `design/mcp-agent-design.md` | RFC-024 | ported for stdio; HTTP and OAuth servers through `mcp-remote`; the MCP gate is the effects gate (divergence `mcp-asks-through-the-effects-gate`); no call proxy (divergence `mcp-has-no-call-proxy`) |
+| `common/{schedule,schedule_agent}.clj` | `design/schedule-agent-design.md` | `brainyard.schedule` | ported, as commands, not an agent; a due job is a turn of the session that made it (divergence `schedule-fires-into-the-session`) |
 
-| bead | subsystem | brainyard | design docs | size |
-|---|---|---|---|---|
-| `byj-gly.7` | ~~Context compaction / rebudget~~ **done for tiers 0 and 1** — a cap and deterministic elision to spill files, measured at -57% of raw at a 32K window (RFC-014); tier 2 summarisation deferred with its A/B (`byj-gly.34`) | `common/context_compaction.clj`, `core/context_budget.clj` | `design/compaction.md`, `reference/CONTEXT-MANAGEMENT.md` | done |
-| `byj-gly.9` | Session persistence / resume — **done** (RFC-016) | `components/agent-tui-persist`, `core/session.clj` | `tui/persistence.md`, `tui/pause-resume.md` | M |
-| `byj-gly.10` | ~~Programs: eval + compile~~ **done** — datasets, measurement with its spread, two optimizers, proposals a person accepts (RFC-021); search deferred with brainyard's null result (`byj-gly.57`) | `common/{programs,predictions,predictor_agent}.clj`, `clj-llm/core/{evaluate,optimize}.clj` | `design/dspy-programming-model-proposal.md`, `design/predictor-agent-design.md` | M |
-| `byj-gly.23` | ~~Predictor `:lm` / `:tier`~~ **done** — the resolver and the tier table (RFC-005) | `clj-llm/core/predictor.clj` resolve-lm, `core/config.clj` resolve-tier-lm | — | S |
-| `byj-gly.12` | ~~Answer eval / refine gate~~ **done, and shipped off** — brainyard never measured its own gate, so the default is a decision here rather than an inheritance (RFC-003) | `common/{evaluation,eval_agent}.clj` | `design/eval-agent-design.md` | done |
-| `byj-gly.18` | ~~Trajectory / telemetry log~~ **done** — one record per turn (RFC-025); export `byj-gly.77`, analytics `byj-gly.78`, cost `byj-gly.79` | `components/{mulog,analytics}`, `common/trajectory.clj` | `design/observability.md` | M |
+### Sessions, agents and memory
 
-### Wave 3 — needs the effect brick (`byj-gly.26`)
+| brainyard | design docs | here | how |
+|---|---|---|---|
+| `core/session.clj`, `components/agent-tui-persist` | `tui/persistence.md`, `tui/pause-resume.md` | RFC-016 | ported; sessions kept in the home |
+| `core/{config,feature,env_files}.clj`, `common/{config,config_agent}.clj` | `core/config.md`, `specs/configuration.md`, `design/{env-files,feature-flags,environment-scoping}-design.md` | RFC-013 | ported; the config agent is `config$*` commands; no per-agent `.env` and no session layer (`byj-xhyx`) |
+| `common/{agent_roster,user_agents,delegation_use,meta_agent,edit_agent,explore_agent}.clj` | `design/agent-lifecycle-management.md`, `design/meta-agent-design.md`, `design/edit-agent-design.md`, `design/explore-agent-design.md` | RFC-018 | ported: agents as data (`resources/brainyard/agents/`); the specialists below are `byj-05c5` |
+| `agent/task/{commands,executor,format,manager,persist,protocol}.clj`, `common/{background,auto_notify}.clj` | `core/task.md`, `specs/task-manager.md`, `reference/TASK-MGMT.md` | RFC-019 | ported; five of brainyard's job types are not offered, as brainyard's own commands do not offer them; no deflect step (`byj-xhyx`) |
+| `core/memory.clj`, `components/memory`, `common/{memory_agent,project_memory}.clj` | `core/memory.md`, `design/memory-agent-design.md`, `design/context-graph-memory-design.md`, `design/project-memory.md` | RFC-020, RFC-042 | differently: an external store behind commands; a turn is told only which memories may bear on it |
+| `common/{skills,skill_agent,skill_distill,skill_refine,skill_watch,self_improve_nudge}.clj` | `design/skills.md`, `design/self-improve-design.md`, `design/skill-agent-design.md` | RFC-017 | ported |
+| `core/projects.clj` | `design/project-registry.md` | RFC-074 | ported |
+| `common/{trajectory,trajectory_export,trace}.clj`, `components/{mulog,analytics}`, `common/analytics_commands.clj` | `design/observability.md`, `design/analytics.md` | RFC-025, RFC-026 | ported |
+| `common/{init,init_agent,boot}.clj`, `components/env-detect` | `design/init-agent-design.md`, `design/bootstrapping-design.md` | RFC-040 | differently: AGENTS.md and beads, not BRAINYARD.md |
+| `common/acp_agent.clj` (`:claude-code`) | `design/acp-agent-management.md` | RFC-039 | differently: Claude Code driven in tmux (divergence `claude-agent-in-tmux`) |
+| `components/{acp,acp-client}`, `common/{acp_agent,acp_commands}.clj` (other agents), `bases/acp-stub-agent` | `design/acp-design.md`, `design/acp-client-adapter-notes.md`, `design/acp-agent-redesign-boundary.md` | RFC-053 | differently: byj is an ACP *agent* (`byj acp`, divergence `an-agent-sdk`); byj driving other agents over ACP is not scheduled |
+| `components/{a2a,a2a-client,a2a-server}`, `common/{a2a,a2a_agent,a2a_serve}.clj`, `core/remote_agent.clj` | `design/a2a-design.md` | RFC-031, RFC-070 | not byj's |
 
-| bead | subsystem | brainyard | design docs | size |
-|---|---|---|---|---|
-| `byj-gly.8` | ~~Streaming (SSE)~~ **done for the CLI provider** — jolt's http client buffers a response, so SSE is out; `stream-json` over a subprocess is in (RFC-006) | `clj-llm/core/{sse,sse_flow,http_flow}.clj` | `session-channel.md` | M |
-| `byj-gly.11` | ~~CoAct code channel~~ **done, differently** — the channel is not ported; `tool$run` composes tools in one-off Tool Lisp instead, measured against multi-step tasks (RFC-010) | `components/clj-sandbox`, `common/code_eval.clj` | `reference/SANDBOX.md`, `design/dual-action-channel-discussion.md` | done |
-| `byj-gly.13` | ~~Background tasks~~ **done** — `task$run` and auto-detach (RFC-019) | `agent/task/*`, `core/tool.clj` fast-eval | `core/task.md`, `specs/task-manager.md` | M–L |
-| `byj-gly.14` | ~~MCP client~~ **done for stdio** — a server's tools become `mcp$<server>$<tool>` (RFC-024); HTTP/OAuth not ported, reachable through `mcp-remote` | `agent/mcp/*` | `design/mcp-agent-design.md` | M |
-| `byj-gly.16` | ~~Subagents / roster~~ **done** — agents as data, one-shot delegation, three guards (RFC-018) | `common/{agent_roster,user_agents}.clj`, `core/tool.clj` | `design/agent-lifecycle-management.md` | M |
+### The interface
 
-### Wave 4 — larger surfaces
+| brainyard | design docs | here | how |
+|---|---|---|---|
+| `bases/agent-tui`, `components/display-block`, `agent/tui/{ansi,format,terminal_caps}.clj`, `core/queue.clj` | `tui/architecture.md`, `tui/renderer.md`, `specs/tui.md`, `reference/INPUT-QUEUE.md`, `design/scrollback-search-design.md`, `design/tui-menu-design.md` | RFC-027, RFC-028 | ported for Mode A, with glimmer |
+| `components/agent-tui-tmux` (Mode B side panes, popup) | `tui/architecture.md` | RFC-028 | not ported (`byj-xhyx`) |
+| `components/ask-channel` | `design/ask-attach-channel.md`, `design/session-channel-extensions.md` | RFC-031 | ported, through libc |
+| `components/web-share` | `web-sharing.md` | RFC-027 (`brainyard.web-share`) | ported |
+| `common/commands.clj` | — | RFC-004 | ported |
+| `common/artifacts.clj` (Live Artifacts) | `design/artifacts.md` | RFC-017 | not ported: a loaded skill does not stay into later turns (`byj-2qb`) |
+| `common/artifact.clj` (charts, UI layouts) | `design/artifacts.md` | — | not ported, not scheduled |
+| `bases/playground-server` | `design/playground-design.md` | RFC-070 | not byj's |
+| `components/{aws-client,clj-http-native,util}` | — | Substitutions | replaced |
+| `components/clj-nrepl` | `design/clj-nrepl-eval.md` | — | not ported: the dev image uses jolt's nREPL (AGENTS.md); no agent-facing nREPL |
 
-| bead | subsystem | brainyard | design docs | size |
-|---|---|---|---|---|
-| `byj-gly.15` | ~~Skills~~ **done for loading** (RFC-017) — four roots, most local first; listed one line each, because rendering 48 as tool specs cost 14.5k tokens of every session. Writing (`skills$write`) and self-improvement — distillation, refinement, staged proposals — ported by `byj-gly.246` | `common/{skills,skill_agent,skill_distill,skill_refine}.clj` | `design/skills.md`, `design/self-improve-design.md` | done |
-| `byj-gly.17` | ~~Todo / plan / exec~~ **done as RFC-023** — the chain is a workflow tree, so no exec-agent and no todo-agent; the only new mechanism is a checklist that outlives its turn | `common/{todo,plan,exec,workflow}.clj` | `design/{todo,plan,exec}-agent-design.md` | done |
-| `byj-gly.19` | ~~Memory L1/L2/L3~~ **done, differently** — an external store behind three commands (RFC-020); the subsystem is not ported | `components/memory` | `core/memory.md`, `design/memory-agent-design.md` | L |
-| `byj-gly.20` | ~~TUI~~ **done for Mode A** — a glimmer component tree supplying RFC-027's seams, and what `jolt run:byj` runs wherever a terminal allows (`--inline` opts out). Live blocks, an input queue, command completion and markdown are in (`byj-gly.100`); no tmux Mode B (`byj-gly.98`) | `bases/agent-tui` | `tui/architecture.md`, `specs/tui.md` | L |
-| `byj-gly.21` | Bedrock — **done** (RFC-006); no `cachePoint` on the Converse path (`byj-gly.37`) | `clj-llm/core/bedrock.clj` | `design/login-auth-methods.md` | done |
-| `byj-gly.22` | ~~Web share~~ **done** — `run --web` and `--web-tmux` through ttyd, brainyard's flags, auth always on (RFC-027) | `components/web-share` | `web-sharing.md` | done |
-| `byj-gly.290` | ~~Delegating to Claude Code~~ **done, differently** — `agent$claude` drives an interactive Claude Code in tmux, in auto mode, on the agent page, its work handed back with what to publish, or published by the session when the task says so (RFC-039; divergence `claude-agent-in-tmux`) | `common/acp_agent.clj` (`:claude-code`) | `design/acp-agent-management.md` | done |
-| `byj-gly.309` | ~~`/init`~~ **done, differently** — the project made ready for brainyard: tools checked with install hints, AGENTS.md and CLAUDE.md, beads by bd, AGENTS.md in the prompt (`:reference-artifact-paths`); differs from brainyard's BRAINYARD.md `/init` (RFC-040) | `common/init_agent.clj`, `common/init.clj`, `agent-tui/bootstrap.clj`, `components/env-detect`, `core/config.clj` (`reference-artifact-descriptors`) | `design/init-agent-design.md`, `design/bootstrapping-design.md` | done |
-
-| `byj-gly.348` | ~~A2A~~ **not byj's** — A2A is spoken by a program outside byj, which serves byj's agents by asking a headless session over its channel (RFC-031) for each A2A context and hands remote agents' skills to byj as an MCP server's tools (RFC-024); nothing in the kernel (RFC-070) | `components/a2a`, `a2a-server`, `a2a-client`, `common/a2a_serve.clj`, `common/a2a.clj` | `design/a2a-design.md` | done |
-
-Not scheduled: ACP remote agents (brainyard's `acp-agent`, byj driving
-another agent over ACP), RAG/research/explore agents, chat gateways (Slack,
-Telegram), OAuth login. File a bead before starting any. The other direction
-of ACP — byj as an ACP agent, for an application's SDK or an editor — is not
-brainyard's and is the port's own: RFC-053, epic `byj-g5n` (divergence
-`an-agent-sdk`).
+**Not ported, not scheduled** — file a bead before starting any: the RLM
+agent (`common/{rlm,rlm_agent}.clj`), TSF (`common/{tsf_agent,tsf_commands}.clj`),
+scripts (`common/{script_agent,script_bridge,scripts}.clj`), RAG
+(`common/{rag_agent,rag_commands}.clj`), debug (`common/debug_agent.clj`),
+usage guides and the nudges (`core/usage.clj`,
+`common/{usage_guides,usage_nudge,procedure_nudge,procedure_seed}.clj`),
+the `feature$*` commands (`common/feature_commands.clj`; the features
+themselves are RFC-013's), the `time$*` tools (`core/timeutil.clj`), the
+execution-backend seam (`core/exec_backend.clj`), the dossier write guard
+(`common/guard.clj`), the query, chart, email, Slack and AWS commands
+(`common/query_commands.clj`, `common/chart_commands.clj`,
+`common/email_commands.clj`, `common/slack_commands.clj`,
+`common/aws_commands.clj`), chat gateways (`common/gateway.clj`), login and
+OAuth, and byj driving other agents over ACP.
 
 ## Invariants
 
 | invariant | enforced by |
 |---|---|
-| Every row above has a bead, and every bead under `byj-gly` has a row. | Not enforced. Check with `bd children byj-gly` when editing this RFC. |
-| An intentional difference from brainyard is recorded. | `divergences-test` checks the record is consistent; nothing detects an unrecorded one. |
+| Every part of brainyard's `components/` and `bases/`, and of `components/agent`'s `core`, `common`, `task` and `mcp`, is named in a row or in "Not ported, not scheduled". | Not enforced. Redo with `ls` of those folders against this RFC when brainyard moves past `b9a74b3`. |
+| A part ported or ported differently names the RFC that specifies it; a difference is a divergence. | `divergences-test` checks the record is consistent; nothing detects an unrecorded one. |
+| A part not ported that is to be ported names an open bead, in Known gaps. | `dev/spec-beads.sh`, by hand |
+
+## Known gaps
+
+- brainyard's specialist agents — eval, research, router, predictor agent —
+  and its workflow and state-machine substrate are not ported, nor is it
+  recorded why not (`byj-05c5`).
+- No per-agent `.env`, no session config layer, no deflect step before a
+  task parks, and no tmux Mode B: differences still to be recorded as
+  divergences, or ported (`byj-xhyx`).
+- User-defined events, reactions and watches (`byj-gly.329`, deferred).
+- The tool-result cache gate and its cache (`byj-dwx`).
+- Live Artifacts: a loaded skill pinned into later turns (`byj-2qb`).
+- Ensemble, knn few-shot and instruction-proposal optimizers (`byj-gly.121`).

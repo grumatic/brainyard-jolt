@@ -206,8 +206,8 @@ their source.
 | `dev/` | The live image's namespaces, spikes and the scripts behind the suite and the release |
 
 Some of brainyard's JVM dependencies were replaced for jolt: `java.net.http`
-by `jolt-lang/http-client`, `ProcessBuilder` by `jolt.process`, malli by
-plain field specs, missionary by ebb, selmer by pre-rendered prompts. Not
+by `jolt-lang/http-client`, `ProcessBuilder` by `jolt.process`, missionary
+by ebb, selmer by pre-rendered prompts; malli runs on jolt as it is. Not
 ported, by decision: the code channel (SCI) — agent-written code is Tool
 Lisp over the tool channel, composed with `tool$run` (RFC-010). RFC-008 says
 what else is ported and how, row by row.
