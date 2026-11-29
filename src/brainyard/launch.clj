@@ -79,7 +79,8 @@
 
   With `model` `script:FILE`, it answers with FILE's replies in turn — an EDN
   vector of reply maps (`{:reasoning :tool-calls :answer …}`, written as
-  JSON) — and echoes once they run out: how a test of a process that is not
+  JSON; a reply's `:usage`, if it has one, is the call's tokens) — and
+  echoes once they run out: how a test of a process that is not
   this one (`byj acp` driven by an SDK, RFC-053) scripts tool calls and
   permission prompts without a model."
   ([] (mock-lm nil))
@@ -89,7 +90,13 @@
        {:provider :mock :format :mock :model model
         :responses (fn [msgs]
                      (let [[r] (first (swap-vals! left #(vec (rest %))))]
-                       (if r (json/write-str r) (llm/mock-echo msgs))))})
+                       (cond
+                         ;; a reply's :usage is the call's, as a provider says it
+                         ;; (`{:input-tokens :output-tokens :cache {:read-tokens}}`):
+                         ;; how a test sees what a turn counted (byj-ahz.2)
+                         (:usage r) {:content (json/write-str (dissoc r :usage)) :usage (:usage r)}
+                         r (json/write-str r)
+                         :else (llm/mock-echo msgs))))})
      {:provider :mock :format :mock :model "mock" :responses llm/mock-echo})))
 
 (defn make-lm

@@ -70,6 +70,12 @@ const ok = (what) => { checks++; console.log(`ok ${checks} — ${what}`); };
   ok(`tool_call ${call.title} → tool_call_update ${done.status}`);
   assert.ok(updates.some((u) => u.sessionUpdate === "agent_message_chunk" && u.content.text === "the notes say: the notes"));
   ok("agent_message_chunk: the answer");
+  // ACP's own usage fields, which a client that is not byj's reads (byj-ahz.2)
+  assert.equal(typeof r.usage?.inputTokens, "number");
+  assert.equal(r.usage.totalTokens, r.usage.inputTokens + r.usage.outputTokens);
+  const usage = updates.find((u) => u.sessionUpdate === "usage_update");
+  assert.ok(usage && usage.size > 0 && usage.cost?.currency === "USD");
+  ok(`usage: ${r.usage.totalTokens} tokens; usage_update ${usage.used}/${usage.size}, $${usage.cost.amount}`);
 
   await conn.setSessionMode({ sessionId: s.sessionId, modeId: "auto-approve" });
   ok("session/set_mode: auto-approve");

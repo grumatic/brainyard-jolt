@@ -337,6 +337,32 @@
         (= "allow-once" (when (= "selected" (:outcome outcome)) (:optionId outcome))) :approved
         :else :rejected))))
 
+(defn- acp-usage
+  "A turn's tokens as ACP's own `Usage`, which `session/prompt` answers with
+  to every client — where one that does not ask for byj's extensions, such as
+  Harbor's ACP agent, reads them (RFC-077, byj-ahz.2). byj's `:input-tokens`
+  is the whole input, read from the cache or not (`cost/of`)."
+  [{:keys [input-tokens output-tokens cache-read-tokens cache-write-tokens]}]
+  (let [in (or input-tokens 0) out (or output-tokens 0)]
+    {:inputTokens in :outputTokens out :totalTokens (+ in out)
+     :cachedReadTokens (or cache-read-tokens 0) :cachedWriteTokens (or cache-write-tokens 0)}))
+
+(defn- usage-update
+  "ACP's `usage_update` for session `sid` as a turn ends: `used` the tokens
+  the session's last call sent (its context now), `size` the window byj
+  budgets for (`:max-context-tokens`, RFC-014), and `cost` the dollars its
+  turns on this connection have cost — absent while no call was priced, as
+  an absent cost says unknown where 0 would say free (`cost/summary`), and
+  `_meta.brainyard.unpriced` counting the calls it leaves out (RFC-077,
+  byj-ahz.2)."
+  [st sid]
+  (let [{:keys [cost unpriced]} (get-in st [:spent sid])]
+    (cond-> {:sessionUpdate "usage_update"
+             :used (or (get-in st [:context sid]) 0)
+             :size (or (get-in st [:sessions sid :config :max-context-tokens]) 200000)}
+      cost (assoc :cost {:amount cost :currency "USD"})
+      (pos? (or unpriced 0)) (assoc-in [:_meta :brainyard :unpriced] unpriced))))
+
 (def ^:private child-ignored
   "A subagent's events that are not the session's to send: its turn's start
   and end (the session's turn goes on), and what it streams — its answer is
@@ -416,9 +442,16 @@
           :session.turn/end
           ;; what session/prompt answers with: the turn, and what it changed
           ;; and no turn is running: what comes next is no turn's
-          (let [turn (get-in @st [:turn sid])]
+          (let [turn (get-in @st [:turn sid])
+                {:keys [cost unpriced]} (:usage data)]
             (swap! st #(-> % (assoc-in [:ended sid] {:turn (get-in % [:turn sid]) :files-changed (:files-changed data)})
-                           (update :turn dissoc sid)))
+                           (update :turn dissoc sid)
+                           ;; what the session's turns have cost, for its usage_update
+                           (cond-> cost (update-in [:spent sid :cost] (fnil + 0.0) cost))
+                           (cond-> (pos? (or unpriced 0)) (update-in [:spent sid :unpriced] (fnil + 0) unpriced))))
+            ;; before session/prompt answers, so a client has it with the answer
+            (update! conn sid (cond-> (usage-update @st sid)
+                                turn (assoc-in [:_meta :brainyard :turn] turn)))
             ;; its answer, when it was not streamed as it was written: no
             ;; session/prompt answers this turn to carry it
             (when (and (injected? @st sid) (seq (str (:answer data))) (not (get-in @st [:streamed sid])))
@@ -428,6 +461,11 @@
               (notify! conn "_byj/turn" (cond-> {:sessionId sid :turn turn :state "ended"
                                                  :terminatedBy (some-> (:terminated-by data) name)}
                                           (some? (:files-changed data)) (assoc :filesChanged (:files-changed data))))))
+          :agent.llm/response
+          ;; the session's own call, not a subagent's: what it sent is the
+          ;; context the session now holds (usage-update's `used`)
+          (when-let [n (and (not who) (get-in data [:usage :input-tokens]))]
+            (swap! st assoc-in [:context sid] n))
           :agent.llm/chunk
           (case (some-> (:field data) name)
             "answer" (do (swap! st #(-> % (assoc-in [:streamed sid] true) (assoc-in [:streaming sid] "answer")))
@@ -986,6 +1024,8 @@
                            (some-> (try (changes/row (:config s) sessionId turn) (catch Throwable _ nil))
                                    session-history/checkpoint checkpoint-meta))]
           (cond-> {:stopReason (stop-reason result)}
+            ;; ACP's own, to every client (byj-ahz.2); _meta.brainyard keeps byj's
+            usage (assoc :usage (acp-usage usage))
             (ext? conn)
             (assoc :_meta {:brainyard (cond-> {:answer answer
                                                :lm (lm-json (sdk/current-lm s))

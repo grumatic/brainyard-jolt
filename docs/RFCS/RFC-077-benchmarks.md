@@ -3,10 +3,10 @@
 **Status:** partial (`byj-ahz`). Decided (`byj-ahz.1`, 2026-11-29): the
 harness is `dev/bench`, on Harbor, reaching byj only by `byj acp`; it runs
 here or by hand in GitHub Actions (`bench.yml`). Its pipeline was run end to
-end on the mock provider. Not yet: a turn's usage and cost in ACP's own
-fields (`byj-ahz.2`), and benchmark tasks as loop-proposal cases
-(`byj-ahz.4`). byj's own; brainyard measures its agent in Share's
-`eval bench` instead (Share's RFC-034), which this does not use.
+end on the mock provider. byj reports a turn's tokens and cost in ACP's
+own fields, where Harbor reads them (`byj-ahz.2`). Not yet: benchmark
+tasks as loop-proposal cases (`byj-ahz.4`). byj's own; brainyard's agent is measured by Share's own evaluation
+runner, which this does not use.
 
 ## Purpose
 
@@ -56,11 +56,11 @@ a subclass of its generic ACP agent (`dev/bench/byj_agent.py`).
   output, and what an editor relies on is what the harness relies on.
 
 **Rejected:**
-- *Share's runner* (`byj-share eval bench`, Share's RFC-034). It imported
+- *Share's evaluation runner*. It imported
   Terminal-Bench 2.1 from Harbor's format into its own task EDN and runs
   each task in its container; it is a separate, private program. Its work
   is used here for which tasks are valid (below), not as the runner. It
-  has not imported SWE-bench (`byj-gly.288.37` there).
+  has not imported SWE-bench.
 - *A runner of byj's own in jolt*: SWE-bench's grading would be written
   again, and its scores would not be Harbor's.
 - *A repository of its own*: the person's choice above.
@@ -89,11 +89,11 @@ job's `lock.json`, by digest.
 - Its Linux x86_64 build runs on a glibc image that has ncurses, libcrypto
   and git, which the adapter installs (`BYJ_LIBS`): without the first two
   it stops at start ("required native library not found").
-- **Not yet:** the turn's tokens and cost in ACP's own fields —
-  `PromptResponse.usage` and a `usage_update` with `cost` — which is where
-  Harbor reads them. byj sends them only under `_meta.brainyard`, to a
-  client that asked for its extensions, so a Harbor job records neither
-  (`byj-ahz.2`).
+- The turn's tokens in `session/prompt`'s answer as ACP's own `usage`,
+  and before it a `usage_update` whose `cost` is the session's in USD —
+  where Harbor's ACP agent reads a trial's tokens and cost (RFC-053,
+  `byj-ahz.2`). A Harbor job sees one prompt a session, so the session's
+  cost is the trial's.
 - **Not yet:** a session's model chosen over ACP (`session/set_model`,
   `byj-79m`). The adapter gives byj its model at launch (`-m`) and keeps
   Harbor's runner from asking for it.
@@ -131,8 +131,9 @@ The estimate for step 2, from `prices.edn` (Sonnet 5.5: $2 in, $10 out,
 $0.10 cache read per million) and an assumed turn of 30–60 calls with
 context growing to ~40k tokens (~1–2M input, ~30k output a task): about
 $0.8 a task if the prompt cache holds (RFC-015), about $4 if it does not —
-**$8–40 for the ten tasks**. It is an estimate: until `byj-ahz.2` a Harbor
-job records no cost, and the provider's console is what says what was spent.
+**$8–40 for the ten tasks**. It is an estimate; the starter run's job
+records what each trial cost (`summary.py`'s cost column), which sets the
+budget for step 3.
 
 ## Measurements
 
@@ -156,7 +157,8 @@ images emulated), byj `v0.3.22` from its release:
   and was not counted; alone, with byj uploaded from a local build
   (`byj_bin`) and its libraries installed, it ran and was graded. On an
   arm64 host `dev/bench.sh` gives setup three times as long.
-- No cost or token count reached the job (`byj-ahz.2`).
+- No cost or token count reached the job: byj sent them only under
+  `_meta.brainyard`. Since `byj-ahz.2` they are in ACP's own fields.
 - On `debian:11-slim` byj stopped at start without ncurses, and on
   `ubuntu:20.04` without libcrypto; with `libncursesw6` and `libssl3` (or
   `libssl1.1`) installed it ran on both, on `ubuntu:22.04` and on
@@ -195,8 +197,6 @@ byj_args=…` are byj's.
 
 ## Known gaps
 
-- A turn's tokens and cost are not in ACP's own fields, so a Harbor job
-  records neither — `byj-ahz.2`.
 - Benchmark tasks are not loop-proposal cases, so a candidate loop cannot
   yet be scored on them — `byj-ahz.4`.
 - The task lists' validity is not checked under Harbor here (its `oracle`

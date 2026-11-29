@@ -117,6 +117,43 @@
                     us))))
       (finally (acp/end! (:conn c))))))
 
+(deftest a-turns-usage-and-cost-are-in-acps-own-fields
+  ;; byj-ahz.2: a client that asks for none of byj's extensions — Harbor's
+  ;; ACP agent (RFC-077) — reads a turn's tokens from PromptResponse.usage
+  ;; and its cost from usage_update, which comes before the answer
+  (let [dir (fresh-dir "usage")
+        _ (spit (io/file dir "notes.md") "the notes")
+        c (client)
+        _ (call c "initialize" {:protocolVersion 1})
+        {:keys [sessionId]} (new-session c dir (script! dir [{:tool-calls [{:tool-name "read-file" :tool-args {:path "notes.md"}}]
+                                                              :usage {:input-tokens 1200 :output-tokens 30 :cache {:read-tokens 1000 :write-tokens 150}}}
+                                                             {:answer "done" :goal-achieved true
+                                                              :usage {:input-tokens 1500 :output-tokens 40 :cache {:read-tokens 1300}}}
+                                                             {:answer "again" :goal-achieved true
+                                                              :usage {:input-tokens 1700 :output-tokens 5}}])
+                                         {:config {:builtin-agents? false :max-context-tokens 64000}})]
+    (try
+      (let [r (:result (call c "session/prompt" {:sessionId sessionId :prompt [{:type "text" :text "read the notes"}]}))
+            msgs @(:seen c)
+            at-update (first (keep-indexed #(when (= "usage_update" (get-in %2 [:params :update :sessionUpdate])) %1) msgs))
+            at-answer (first (keep-indexed #(when (and (contains? %2 :result) (= "end_turn" (get-in %2 [:result :stopReason]))) %1) msgs))
+            u (get-in (nth msgs at-update) [:params :update])]
+        (testing "the answer carries the turn's tokens, the whole input with what the cache read and wrote"
+          (is (= {:inputTokens 2700 :outputTokens 70 :totalTokens 2770 :cachedReadTokens 2300 :cachedWriteTokens 150}
+                 (:usage r)))
+          (is (nil? (:_meta r)) "no extension asked for"))
+        (testing "usage_update: the last call's input as the context in use, the window byj budgets, the cost in USD"
+          (is (= 1500 (:used u)))
+          (is (= 64000 (:size u)))
+          (is (= {:amount 0.0 :currency "USD"} (:cost u)) "the mock is priced, at nothing")
+          (is (< at-update at-answer) "before the answer")))
+      (let [r (:result (call c "session/prompt" {:sessionId sessionId :prompt [{:type "text" :text "again"}]}))
+            u (last (filter #(= "usage_update" (:sessionUpdate %)) (updates c sessionId)))]
+        (testing "a turn's usage is its own; the context is the last call's"
+          (is (= 1700 (get-in r [:usage :inputTokens])))
+          (is (= 1700 (:used u)))))
+      (finally (acp/end! (:conn c))))))
+
 (deftest an-editors-fs-is-what-the-file-tools-read-and-write
   ;; byj-gly.464: a client that advertises fs.readTextFile/writeTextFile (an
   ;; editor: agent-shell, Zed) answers reads from its buffers, unsaved edits

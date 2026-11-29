@@ -45,6 +45,12 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   set — brainyard's two tools, with its arguments and results. explore has
   them too. Under `--sandbox-no-network` they are refused with the rest, and
   `--deny-effects network` turns them off.
+- **`byj acp` reports tokens and cost the standard way.** Each prompt's
+  answer now carries the turn's tokens in ACP's own `usage` field, and as
+  the turn ends a `usage_update` gives the context in use, the window and
+  the session's cost in USD. Any ACP client can read them, not only one
+  that asks for byj's extensions; Harbor, which runs byj on Terminal-Bench
+  and SWE-bench (`dev/bench.sh`), records them for each trial.
 - **An MCP tool that may change something asks first.** A tool whose server
   does not mark it read-only is now asked about before it runs, as in
   brainyard: in the default `:auto` mode the auto-mode classifier judges the
