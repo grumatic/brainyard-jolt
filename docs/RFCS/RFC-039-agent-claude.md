@@ -115,6 +115,15 @@ Mechanism only: what to say to a session, and when, is the agent's loop (`.3`).
 - **Ready** (`ready`, a Task): up once Claude Code has written its live record;
   on the trust dialog, Down until the screen shows the cursor on "Yes"
   (`cursor-on-yes?`), and only then Enter; an exit or 20 s is `{:error}`.
+  Claude Code's question whether to allow a CLAUDE.md's imports from
+  outside the project (`imports-dialog?`) is the person's, not answered:
+  it is `{:error}` at once, saying so (`claude-host/ready`, byj-ixa9).
+  Nothing is given with `--add-dir`: Claude Code 2.1.332 asks of such a
+  directory, on every new session, whether it is trusted ("This session
+  hasn't worked here before"), and every new delegation waited at that
+  question until `ready` gave up (byj-ixa9). The dialog resists automation
+  — Enter alone moves the cursor back to "No" — and is a security question,
+  so byj stopped needing it rather than answer it.
 - **Type** (`type-line`, a Task): one line, typed with `send-keys -l --` (a
   line may start with `-`), then Enter — again while the record does not say
   busy within 2 s and the transcript does not hold the line, up to three
@@ -212,8 +221,12 @@ sets `:claude-tools?`, which is what registers the `claude$*` commands
 - **Guidance** is typed into the session's tmux pane, as the person's own
   words, when it has one — every session agent$claude starts does: one line
   of at most 300 characters as it is; otherwise a file under
-  `claude-agents/<id>/` in the project's folder of the home (RFC-016), which
-  the session may read (`--add-dir`), and the typed line points at it. Only
+  `.brainyard/claude-guidance/<id>/` in the directory the session works in
+  — its worktree, or the project — which it reads without a dialog, kept out
+  of git by a `.gitignore` of its own (`guidance-dir`), and the typed line
+  points at it. It was under `claude-agents/<id>/` in the project's folder of
+  the home, given with `--add-dir`, until Claude Code 2.1.332 asked of that
+  directory on every new session (byj-ixa9). Only
   a session with no pane is given it through its inbox (Claude Code
   2.1.224+, `byj-bzo`, RFC-031): the whole of it, under a line saying it is
   from the person who gave the task, no file (`claude-agent/say`,
@@ -562,7 +575,7 @@ Checked live (haiku, so accept edits):
 ## API
 
 `brainyard.claude-host`: `inherited`, `start-argv`, `start!`, `ready`, `pane`,
-`trust-dialog?`, `cursor-on-yes?`, `record`, `transcript`, `observe`,
+`trust-dialog?`, `cursor-on-yes?`, `imports-dialog?`, `record`, `transcript`, `observe`,
 `settled?`, `await-settled`, `type-line`, `choose`, `mode-of`, `mode-lines`,
 `ensure-mode`, `stop!`. `brainyard.claude-sessions`:
 `last-turn` (with `:usage`), `first-read-bytes`, `ended-reasons`,
@@ -576,7 +589,7 @@ Checked live (haiku, so accept edits):
 `default-allow`, `allowed-in-session`,
 `publish-guard`, `delegation`, `with-delegations`,
 `records`, `read-record`,
-`records-dir`, `usage-cost`, `typed-chars`, `reopen`. `brainyard.delegates`:
+`records-dir`, `guidance-dir`, `usage-cost`, `typed-chars`, `reopen`. `brainyard.delegates`:
 `rows`, `attach`, `attach-argv`, `fields` (`byj session delegates`, `byj session
 attach`, `byj-oer`), `forget!`, `forget-session!` (`byj-wb6`); `delete-record!` in
 `brainyard.claude-agent` and `brainyard.codex-agent`. `brainyard.agent`: the leaf
@@ -598,6 +611,8 @@ attach`, `byj-oer`), `forget!`, `forget-session!` (`byj-wb6`); `delete-record!` 
 | Guidance to a session with a tmux pane is typed there, though it has an inbox; to one with no pane and an inbox it goes through the inbox, whole, under a line saying whose it is, and no guidance file is written. | `claude-reach-test/a-delegations-guidance-goes-through-its-inbox-only-with-no-pane` |
 | A session is started with its brief whole as the last argument, the parent's Claude Code variables unset, its model, mode, settings and extra arguments in place; resumed, with no brief. | `claude-host-test/a-session-is-started-with-its-brief-last-and-the-parents-variables-unset` |
 | The trust dialog, and where its cursor is, are read from the screen. | `claude-host-test/the-trust-dialog-is-read-from-the-screen` |
+| Claude Code asking whether to allow a CLAUDE.md's imports from outside the project is an error at once, saying it is the person's to answer, not a wait to the timeout. | `claude-host-test/a-question-that-is-the-persons-is-said-not-waited-out` |
+| A session is given no directory with `--add-dir`, whose trust Claude Code 2.1.332 asks of every new session; guidance too long to type is a file in the session's own directory, out of git. The stand-in asks of `--add-dir` as 2.1.332 does, and answers nothing. | `claude-agent-test/the-commands-start-a-session-in-a-worktree-and-guide-it` |
 | The permission mode is read from the footer; auto asked for and not offered gives accept edits, never manual; another mode asked for is left as it is. | `claude-host-test/the-mode-asked-for-is-the-mode-it-gets-or-the-nearest` |
 | A typed line whose turn the record never showed busy has started when the transcript holds it since the line was typed; a line typed twice is told apart by the transcript growing. | `claude-host-test/a-turn-too-short-to-see-busy-has-still-started` |
 | A turn is settled only when the record says idle and the transcript has the reply. | `claude-host-test/a-turn-is-settled-only-when-idle-and-the-transcript-has-the-reply` |

@@ -198,6 +198,28 @@
           (finally
             (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server")))))))
 
+(deftest a-question-that-is-the-persons-is-said-not-waited-out
+  ;; Claude Code asking whether to allow a CLAUDE.md's imports from outside
+  ;; the project: byj does not answer it, and says so at once (byj-ixa9)
+  (is (host/imports-dialog? " Allow external CLAUDE.md file imports?\n ❯ 1. Yes, allow external imports"))
+  (is (not (host/imports-dialog? " Accessing workspace:\n ❯ No, exit\n   Yes, I trust this folder")))
+  (when (host/tmux?)
+    (let [label (str "byj-test-" (random-uuid))
+          base (doto (io/file "target/claude-host-test" label) .mkdirs)
+          home (.getCanonicalPath (doto (io/file base "home") .mkdirs))
+          dir (.getCanonicalPath (doto (io/file base "project") .mkdirs))
+          fake (.getCanonicalPath (io/file "test/fixtures/fake-claude"))]
+      (binding [ah/*tmux* ["tmux" "-L" label]]
+        (try
+          (is (= {:id "imports-1"} (host/start! {:id "imports-1" :dir dir :claude (str fake " --fake-home " home " --fake-imports")
+                                                 :prompt "a brief"})))
+          (let [t0 (System/currentTimeMillis)
+                r (run (host/ready "imports-1" {:home home :timeout-ms 10000}))]
+            (is (str/includes? (str (:error r)) "imports from outside the project"))
+            (is (< (- (System/currentTimeMillis) t0) 5000) "at once, not at the timeout"))
+          (finally
+            (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server")))))))
+
 (deftest a-turn-too-short-to-see-busy-has-still-started
   ;; byj-gly.419: a turn whose record says busy for less than type-line's poll
   ;; read as never started — on six loaded shards, the stand-in's 0.3 s busy

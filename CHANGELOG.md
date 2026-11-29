@@ -6,6 +6,14 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **agent$claude works with Claude Code 2.1.332.** Claude Code began asking,
+  on every new session, whether a directory byj gave it with `--add-dir` was
+  trusted, and every new delegation waited at that question for 30 s and
+  failed ("Claude Code was not up"). byj no longer gives it one: long
+  guidance is written in the session's own worktree, under
+  `.brainyard/claude-guidance/`, which git ignores. A project whose
+  CLAUDE.md imports files from outside it now gets an error saying that
+  Claude Code is asking you to allow them, instead of the timeout.
 - **Anthropic and OpenAI-compatible replies stream.** With `:stream?` (or
   `-v`), the Anthropic API and OpenAI-format providers — OpenAI,
   OpenRouter, Ollama, freellm — show a reply as it is written, as the claude

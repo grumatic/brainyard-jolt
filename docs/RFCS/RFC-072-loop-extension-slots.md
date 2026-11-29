@@ -320,8 +320,8 @@ is a real delegation: a parent turn on the mock model calls
   its driver's model: the Codex session ran on a ChatGPT plan, which no
   price table can price, so a table that ranks by cost ranks it too well.
 - `claude` was not measured. Every new session stopped at Claude Code
-  2.1.332's trust dialog for the directory byj gives it with `--add-dir`
-  (`byj-ixa9`).
+  2.1.332's trust dialog for the directory byj gave it with `--add-dir`
+  (`byj-ixa9`, since fixed: no directory is given).
 
 The bead proposed a predictor compiled on the delegations (RFC-021) to make
 the choice. That waits for data. A project's record held 18 delegations,

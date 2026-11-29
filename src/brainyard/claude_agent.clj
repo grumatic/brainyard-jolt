@@ -16,8 +16,8 @@
   — the task, the worktree and branch, the round, the state and the last
   report — which the agent page reads (`.5`) and which lets the same agent
   instance find its session again when it is asked to continue. Guidance too
-  long for one typed line is a file beside it, which Claude Code is given
-  access to with `--add-dir`."
+  long for one typed line is a file in the session's own directory
+  (`guidance-file`), where it may read without asking."
   (:require [brainyard.tool-words :as tool-words]
             [brainyard.projects :as projects]
             [clojure.edn :as edn]
@@ -168,8 +168,26 @@
       (and old (worktree/common-dir old)) {:dir (.getCanonicalPath old) :branch branch :existing true}
       :else (worktree/add! (project config) dir branch))))
 
-(defn- guidance-file [config sid text]
-  (let [d (io/file (records-dir config) sid)
+(def guidance-dir
+  "Where in a session's directory the guidance too long to type is written,
+  ignored by git through a `.gitignore` of its own."
+  [".brainyard" "claude-guidance"])
+
+(defn- guidance-file
+  "`text` in a file the session can read, its path: in the directory it works
+  in — its worktree, or the project — so it is read without a dialog. It was
+  under `records-dir`, given with `--add-dir`, and Claude Code 2.1.332 asks of
+  such a directory on every new session whether it is trusted, a question
+  byj would have to answer for the person: every new delegation waited at it
+  until it gave up (byj-ixa9). Under `records-dir` only for a session whose
+  directory is not known."
+  [config sid text]
+  (let [dir (:dir (read-record config sid))
+        root (when (and dir (.isDirectory (io/file dir))) (apply io/file dir guidance-dir))
+        _ (when root
+            (let [ignore (io/file root ".gitignore")]
+              (when-not (.isFile ignore) (io/make-parents ignore) (spit ignore "*\n"))))
+        d (if root (io/file root sid) (io/file (records-dir config) sid))
         n (inc (count (filter #(str/starts-with? (.getName ^java.io.File %) "guidance-") (or (.listFiles d) []))))
         f (io/file d (str "guidance-" n ".md"))]
     (io/make-parents f)
@@ -349,8 +367,10 @@
    :model (or (not-empty (str/trim (str model))) (not-empty (str/trim (str (:claude-model config)))))
    :permission-mode (:claude-permission-mode config "auto")
    :settings (session-settings config (flag? publish))
-   ;; the guidance files are outside the worktree
-   :args (into ["--add-dir" (.getCanonicalPath (doto (records-dir config) .mkdirs))] (arg-list args))})
+   ;; no --add-dir: Claude Code 2.1.332 asks of it on every new session
+   ;; whether it is trusted (byj-ixa9); the guidance is in the session's own
+   ;; directory (guidance-file)
+   :args (arg-list args)})
 
 (defn open
   "Hand `brief` to a session: `session` \"new\" starts one in `dir` (the project

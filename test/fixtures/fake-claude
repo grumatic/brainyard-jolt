@@ -18,8 +18,12 @@
 #   later the reply — the transcript lags the record, as Claude Code's does.
 # --fake-busy S: busy for S seconds instead of 0.3 — 0 is a turn whose busy
 #   no poll catches, as a short one on a loaded machine (byj-gly.419).
+# --add-dir D: Claude Code 2.1.332's question whether D is trusted, asked of
+#   every new session, which nothing here answers (byj-ixa9).
+# --fake-imports: the question whether to allow a CLAUDE.md's imports from
+#   outside the project, which nothing here answers.
 
-HOME_DIR=""; ID=""; PROMPT=""; TRUST=""; BUSY=0.3
+HOME_DIR=""; ID=""; PROMPT=""; TRUST=""; BUSY=0.3; ADD_DIR=""; IMPORTS=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --fake-home) HOME_DIR=$2; shift 2;;
@@ -28,7 +32,8 @@ while [ $# -gt 0 ]; do
     --resume) ID=$2; RESUMED=1; shift 2;;
     --permission-mode) MODE=$2; shift 2;;
     --session-id|--model|--settings) [ "$1" = --session-id ] && ID=$2; shift 2;;
-    --add-dir) shift 2;;
+    --add-dir) ADD_DIR=$2; shift 2;;
+    --fake-imports) IMPORTS=1; shift;;
     -*) shift;;
     *) PROMPT=$1; shift;;
   esac
@@ -66,6 +71,14 @@ if [ -n "$TRUST" ]; then
     elif [ -z "$k" ]; then [ $cursor = 0 ] && exit 1; break; fi
   done
   clear
+fi
+
+if [ -n "$ADD_DIR" ]; then
+  clear; echo " $ADD_DIR"; echo " This session hasn't worked here before. Is this a directory you created or one you trust?"
+  echo " ❯ 1. No, exit"; echo "   2. Yes, add it"; sleep 3600
+fi
+if [ -n "$IMPORTS" ]; then
+  clear; echo " Allow external CLAUDE.md file imports?"; echo " ❯ 1. Yes, allow external imports"; echo "   2. No, disable external imports"; sleep 3600
 fi
 
 turn() {

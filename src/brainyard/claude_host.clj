@@ -204,6 +204,12 @@
   [screen]
   (boolean (re-find #"❯\s*(\d\.\s*)?Yes, I trust" (str screen))))
 
+(defn imports-dialog?
+  "Does `screen` show Claude Code's question whether to allow a CLAUDE.md's
+  imports of files outside the project — which byj does not answer (byj-ixa9)?"
+  [screen]
+  (str/includes? (str screen) "external CLAUDE.md file imports"))
+
 (declare current-turn)
 
 (defn- record-of
@@ -237,7 +243,9 @@
   `{:error}` when it exits or `timeout-ms` (20 s) passes. On the trust dialog
   it presses Down until the screen shows the cursor on \"Yes\", and only then
   Enter: a key sent as the dialog is drawn is lost, and Enter on \"No\" ends
-  Claude Code (RFC-039)."
+  Claude Code (RFC-039). The question whether to allow a CLAUDE.md's imports
+  from outside the project is the person's: it is an error at once, saying
+  so, rather than a wait that times out (byj-ixa9)."
   [id & [{:keys [home timeout-ms]}]]
   (let [deadline (+ (System/currentTimeMillis) (or timeout-ms 20000))
         late? #(> (System/currentTimeMillis) deadline)]
@@ -247,6 +255,7 @@
          (cond
            (nil? screen) {:error (str "Claude Code exited before it was up (session " id ")")}
            (m/? (fx/task-of #(record id home))) {:id id :trust-dialog? dialog?}
+           (imports-dialog? screen) {:error (tool-words/says "claude-host/ready")}
            (late?) {:error (str "Claude Code was not up within " (or timeout-ms 20000) " ms")}
            (and (trust-dialog? screen) (cursor-on-yes? screen))
            (do (m/? (fx/task-of #(keys! [id home] "Enter"))) (m/? (sleep 300)) (recur true))

@@ -80,6 +80,8 @@
              sid (:session-id o)
              ;; in the project's folder of the home (byj-84c.5)
              wt (.getCanonicalPath (projects/runtime-path project "worktrees" "bd-t-1"))]
+         ;; the stand-in stops at --add-dir as Claude Code 2.1.332 does, so
+         ;; this session being up says it was not given one (byj-ixa9)
          (testing "a new session, in a worktree of its own on the branch, briefed by its argument"
            (is (= ["new" wt] ((juxt :how :dir) o)))
            (is (= "auto" (:permission-mode (ca/read-record config sid))) "in the mode asked for, auto by default")
@@ -105,7 +107,9 @@
                  path (second (re-find #"^Read (\S+) and follow it" pointer))]
              (is (= "now the tests" typed))
              (is (= "step one\nstep two" (slurp path)) "the file holds the whole message")
-             (is (str/starts-with? path (.getCanonicalPath (ca/records-dir config))))))
+             (testing "in the session's own worktree, which it reads without a dialog, and out of git (byj-ixa9)"
+               (is (str/starts-with? path (str (.getCanonicalPath (apply io/file wt ca/guidance-dir)) "/")))
+               (is (= "" (str/trim (:out (git! wt "status" "--porcelain"))))))))
          (testing "a delegation's cost is past its cap when it is"
            (is (str/starts-with? (:over-budget (ca/await-turn (assoc config :claude-max-cost-usd -1.0) {:session-id sid})) "yes")))
          (testing "the same branch again finds its worktree rather than failing"
