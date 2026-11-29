@@ -112,7 +112,9 @@ protocol, invariants with what enforces each, known gaps. See
   plainly that nothing enforces it. `divergences-test` checks that every
   test a document cites is there.
 - A known gap names its bead (`byj-…`), or its GitHub issue (`#n`) when
-  the gap came in as one. Closing it removes the line.
+  the gap came in as one. Closing it removes the line. `dev/spec-beads.sh`
+  (by hand; it needs `bd`) names a gap none of whose beads is open, and an
+  id that cannot exist.
 - A decision (a bead of `-t decision`) closes with an RFC that records the
   measurements behind it, and a spike under `dev/` that reproduces them
   (e.g. RFC-009, `dev/brainyard/dev/effect_spike.clj`).

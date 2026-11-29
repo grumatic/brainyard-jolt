@@ -23,7 +23,7 @@
   "dev/brainyard"
   ;; dev: the suite's and the build's
   "dev/cold-load.sh" "dev/flake-hunt.sh" "dev/test-times.edn" "dev/jolt-verified.edn"
-  "dev/ci-jolt.sh" "dev/stamp-version.sh" "dev/install.sh" "dev/roadmap-drift.sh"
+  "dev/ci-jolt.sh" "dev/stamp-version.sh" "dev/install.sh" "dev/roadmap-drift.sh" "dev/spec-beads.sh"
   "dev/byj-tree.edn"
   ;; dev: releasing
   "dev/release-stage.sh" "dev/release-verify.sh" "dev/release-mirror.sh" "dev/brew-formula.sh"
