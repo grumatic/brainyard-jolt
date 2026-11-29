@@ -368,9 +368,10 @@
 (defn delegations
   "The project's delegated turns, as `delegation-row`s, oldest first within
   each session, the sessions newest-written first — the dataset a routing
-  choice is measured on (RFC-021, byj-kjs)."
-  [config]
-  (vec (for [sid (sessions config)
+  choice is measured on (RFC-021, byj-kjs). `:max-sessions` reads only the
+  newest that many."
+  [config & [{:keys [max-sessions]}]]
+  (vec (for [sid (cond->> (sessions config) max-sessions (take max-sessions))
              rec (read-trajectories config sid)
              :let [row (delegation-row rec)]
              :when row]

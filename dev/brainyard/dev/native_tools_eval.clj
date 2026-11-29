@@ -38,6 +38,7 @@
             [brainyard.effect :as fx]
             [brainyard.json :as json]
             [brainyard.llm :as llm]
+            [brainyard.projects :as projects]
             [brainyard.tools :as tools]
             [jolt.process :as p]))
 
@@ -279,9 +280,12 @@
                                              :agent.tools/results (doseq [x (:results d)]
                                                                     (when (or (:error x) (get-in x [:result :error])) (bump :tool-errors)))
                                              nil))})
-            (catch Throwable e {:error (ex-message e)}))]
+            (catch Throwable e {:error (ex-message e)}))
+        ok (boolean (and (not (:error r)) (try (check dir (:answer r)) (catch Throwable _ false))))]
+    ;; the run's project leaves the person's registry once graded
+    (projects/remove-project! (projects/projects-root) (projects/project-slug dir))
     (merge {:arm arm :task id
-            :ok (boolean (and (not (:error r)) (try (check dir (:answer r)) (catch Throwable _ false))))
+            :ok ok
             :iterations (:iterations r) :llm-calls (get-in r [:usage :llm-calls])
             :input-tokens (get-in r [:usage :input-tokens]) :output-tokens (get-in r [:usage :output-tokens])
             :cost (get-in r [:usage :cost]) :terminated-by (:terminated-by r) :error (:error r)

@@ -8,6 +8,7 @@
             [clojure.walk :as walk]
             [brainyard.agent :as agent]
             [brainyard.trajectory :as trajectory]
+            [brainyard.delegation :as delegation]
             [brainyard.bt :as bt]
             [brainyard.flow :as flow]
             [brainyard.instructions :as instructions]
@@ -839,6 +840,35 @@
     (is (= "done" (:answer r)))
     (is (seq prompts))
     (is (every? #(str/includes? % "## Context this project found for the question\n\nnotes.txt: three lines of notes") prompts))))
+
+(deftest the-delegation-table-is-in-the-turns-context-once-there-is-something-to-say
+  ;; byj-kjs.2: a project's delegations, counted, put beside the question by
+  ;; an attachment to the question-check slot; the choice stays the model's
+  (let [dir (.getCanonicalPath (doto (io/file "target/agent-test/delegation-table" (str (System/nanoTime))) .mkdirs))
+        record! (fn [sid worker tier ok? cost ms]
+                  (agent/store-trajectory-action
+                   {:config {:project-dir dir :session-id sid :agent-instance-id (str worker "/x-1") :agent-owner "root"
+                             :agent-delegation (cond-> {:worker worker} tier (assoc :work-tier tier))}
+                    :st-memory (atom {:question "q" :answer (if ok? "done" "") :terminated-by (if ok? :answer-channel :max-iterations-exhausted)
+                                      :trajectory-iterations [] :usage {:cost cost} :started-at (- (System/currentTimeMillis) ms)})}))
+        attach {:react/ext-question-check [{:name "delegations" :tree [:action {:id :x/delegations :fn :delegation/table}]}]}
+        run #(second (question-run attach nil {:config {:working-dir dir :project-dir dir :max-iterations 4 :persist-session? false}}))]
+    (testing "too few runs to say anything: nothing said"
+      (record! "s1" "explore" "light" true 0.01 4000)
+      (is (not-any? #(str/includes? % "| worker | work-tier |") (run))))
+    (testing "three runs of a worker at a tier: listed, with what they cost and took"
+      (record! "s1" "explore" "light" true 0.03 8000)
+      (record! "s2" "explore" "light" false 0.02 6000)
+      (record! "s2" "codex" nil true 0.10 60000)
+      (let [p (first (run))]
+        (is (str/includes? p "## Context this project found for the question"))
+        (is (str/includes? p "| agent$explore | light | 3 | 67% | $0.020 | 6 s |"))
+        (is (not (str/includes? p "| agent$codex |")) "one run is not enough")))
+    (testing "the table itself"
+      (let [rows (brainyard.trajectory/delegations {:project-dir dir})]
+        (is (= [{:worker "explore" :work-tier "light" :runs 3 :answered (/ 2 3.0) :cost 0.02 :seconds 6.0}]
+               (mapv #(update % :seconds (fn [s] (/ (Math/round (* 10 s)) 10.0))) (delegation/table rows))))
+        (is (= 2 (count (delegation/table rows {:min-runs 1}))))))))
 
 (deftest a-question-asked-differently-is-the-turns-only-when-the-person-says-yes
   (testing "yes: the turn works on the proposal, and keeps what was asked"

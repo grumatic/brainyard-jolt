@@ -26,6 +26,7 @@
             [brainyard.bt :as bt]
             [brainyard.config :as config]
             [brainyard.configbox :as configbox]
+            [brainyard.delegation :as delegation]
             [brainyard.context :as context]
             [brainyard.cost :as cost]
             [brainyard.discovery :as discovery]
@@ -1231,6 +1232,8 @@
    :react/fold-ext-notices #'fold-ext-notices-action
    :react/fold-ext-question #'fold-ext-question-action
    :hooks/fire #'hooks/fire-action
+   ;; the project's delegations, counted, for the question-check slot (byj-kjs.2)
+   :delegation/table #'delegation/table-action
    :context/enforce #'context/enforce-action})
 
 ;; --- entry point -------------------------------------------------------------

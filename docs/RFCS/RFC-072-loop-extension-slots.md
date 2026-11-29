@@ -280,6 +280,55 @@ search that needs the question as an argument passes it through a tool's
 arguments (`:tool/run`'s `:in`), never spliced into a shell line: the
 question is the person's text.
 
+**A project's delegations, counted** (`byj-kjs.2`). Which agent takes
+which work is the model's choice, made by its guess. `:delegation/table`
+(`brainyard.delegation`), a leaf for this slot, puts in the turn's context how
+the project's own delegations have gone: by worker and the work-tier its caller
+gave, the runs, the share that ended in an answer, the median cost and time,
+read from the newest 50 sessions' trajectory (`trajectory/delegations`,
+RFC-025). A worker is listed for a tier only after 3 runs of it (`:min-runs`,
+`:max-sessions` node opts), and with none listed nothing is said. It asks no
+model, so it costs a turn no call, only the table's tokens. The choice stays
+the model's, now with the measurements beside it. The words are
+`prompts/delegation-table.md`'s. "Answered" is not a checked result, and a
+Codex worker's spend on a ChatGPT plan is not priced, so its cost reads low.
+A project attaches it as any attachment, evaluated and accepted:
+
+```
+.brainyard/loops/ext/attach.edn          {:react/ext-question-check ["delegations"]}
+.brainyard/loops/ext/delegations.edn     [:action {:id :x/delegations :fn :delegation/table}]
+```
+
+The first rows came from `dev/brainyard/dev/delegation_eval.clj`. Each run
+is a real delegation: a parent turn on the mock model calls
+`agent$<worker>` once with the task, so the child's record carries its
+`:delegation`. The ten script-graded tasks and the fixture project are
+`native_tools_eval`'s. Every worker's own model is Bedrock's Claude Haiku
+4.5, through `:agent-lm-tiers`. Two runs each, 2026-11-29:
+
+| worker | solved | questions | changes | recorded cost | time |
+|---|---|---|---|---|---|
+| `explore` | 10/20 | 9/10 | 1/10 | $0.312 | 222 s |
+| `general-purpose` | 18/20 | 8/10 | 10/10 | $0.526 | 346 s |
+| `codex` | 19/20 | 9/10 | 10/10 | $0.140 | 744 s |
+
+- `explore` reads well and cheaply but changes nothing. It is read-only,
+  and the one change it made was a file it wrote through bash.
+- `general-purpose` made every change. Both of its question misses
+  answered where a value came from rather than the value.
+- `codex` solved the most and took twice as long. Its recorded cost is only
+  its driver's model: the Codex session ran on a ChatGPT plan, which no
+  price table can price, so a table that ranks by cost ranks it too well.
+- `claude` was not measured. Every new session stopped at Claude Code
+  2.1.332's trust dialog for the directory byj gives it with `--add-dir`
+  (`byj-ixa9`).
+
+The bead proposed a predictor compiled on the delegations (RFC-021) to make
+the choice. That waits for data. A project's record held 18 delegations,
+15 of them to one worker, and a predictor compiled on that would be
+measured on almost nothing. The table is useful from the third run of a
+worker at a tier, and it makes the same dataset grow.
+
 After the tools, `:react/fold-ext-notices` queues what the attachment left in
 `:ext/notices` for the next iteration's prompt, beside the other notices.
 
@@ -615,6 +664,7 @@ A row not marked built is proposed.
 | `(loop-proposals/stage-attachment! config {:slot :name :tree :report :why})` | built: an attach (a `:tree`) or a detach (none) staged; meta `{:kind :attach :action :attach\|:detach :slot :name :base}`; `accept!` and `stage-revert!` take it as a loop proposal |
 | `(loop-eval/propose-attachment! config {:slot :candidate :name …})` | built: the loop with it attached evaluated, staged when it wins; `byj loops attach` |
 | `contract/loops/slots.edn` | built: every slot the bundled loops offer, with its keys and its place |
+| `:delegation/table` | built: the project's delegations by worker and work-tier, runs, answered, median cost and time, into `:ext/context` once a group has `:min-runs` (3) runs; `brainyard.delegation/table`, `render` |
 | `:react/fold-ext-question` | built: `:ext/context` into the turn's user-context zone; `:ext/question` the turn's `:question` on the person's yes, the asked one kept as `:question-asked` and recorded as `:asked` |
 
 ## Invariants
@@ -623,6 +673,7 @@ The rows naming a bead are proposed and enforced by nothing yet.
 
 | invariant | enforced by |
 |---|---|
+| The delegation table is said once a worker has run `:min-runs` times at a work-tier, and not before. | `agent-test/the-delegation-table-is-in-the-turns-context-once-there-is-something-to-say` |
 | A loop with no attachments behaves exactly as without its slots. | `extension-test/a-slot-with-nothing-attached-is-a-node-that-does-nothing` |
 | An attachment reads only its slot's `:reads` and changes no key of the loop outside its `:writes`; a slot's `:writes` are under `:ext/`. | `extension-test/an-attachment-sees-the-slots-reads-and-changes-only-its-writes`, `extension-test/flow-check-reads-an-attachment-where-it-sits`, `extension-test/a-malformed-slot-is-refused-at-expansion` |
 | An attachment's tool calls are in the turn's record and its spending in the turn's usage. | `extension-test/what-an-attachment-spends-and-calls-is-the-turns` |
