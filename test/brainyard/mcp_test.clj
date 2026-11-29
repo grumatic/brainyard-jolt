@@ -546,7 +546,7 @@
       (is (= "${WORKSPACE_ROOT}" (get-in (by "io.github.Digital-Defiance/mcp-filesystem") [:env "WORKSPACE_ROOT"]))))
     (testing "a PyPI package through uvx, a hosted one through mcp-remote"
       (is (= ["vs-filesystem-mcp-server==0.1.3"] (:args (by "io.github.Oncorporation/filesystem-server"))))
-      (is (= "mcp-remote" (second (:args (by "io.github.Evozim/chroot-filesystem-jail-mcp"))))))
+      (is (= mcp-registry/mcp-remote (second (:args (by "io.github.Evozim/chroot-filesystem-jail-mcp"))))))
     (testing "one it cannot start says why"
       (is (str/includes? (:unsupported (by "io.github.fieldcure/filesystem")) "nuget")))
     (testing "the name it is added under is a usable server name"
@@ -873,3 +873,12 @@
         (is (= {:result "heard decline; pinged"} (call "fill" {} (fn [req] (swap! asked conj req) {:allowed true}))))
         (is (empty? @asked) "and the person is not asked"))
       (finally (mcp/disconnect-all! (:clients r))))))
+
+(deftest mcp-remote-is-one-pinned-version
+  ;; unpinned, every start of a hosted server fetched whatever mcp-remote was
+  ;; published last (byj-6xl.7)
+  (is (re-matches #"mcp-remote@\d+\.\d+\.\d+" mcp-registry/mcp-remote))
+  (let [bridged (filter #(some (fn [a] (str/starts-with? (str a) "mcp-remote")) (:args %)) (mcp/catalog nil))]
+    (is (seq bridged) "the catalogue has hosted servers")
+    (doseq [e bridged]
+      (is (some #{mcp-registry/mcp-remote} (:args e)) (str (:name e) " names the pinned version")))))

@@ -216,7 +216,9 @@ started with.
 `resources/brainyard/mcp/catalog.edn`, with a project's
 `.brainyard/mcp/catalog.edn` over it by name (`mcp/catalog`). It is brainyard's
 seed set (`create-seed-mcp-config`), adapted to a stdio-only port: a hosted
-server goes through the `mcp-remote` bridge, a machine's own path is the bare
+server goes through the `mcp-remote` bridge — pinned, as a registry package
+is, to the version `mcp-registry/mcp-remote` names (0.16.6, byj-6xl.7):
+unpinned, each start fetched the latest published — a machine's own path is the bare
 command, and the entries that need the HTTP transport are left out; the
 reference servers of modelcontextprotocol/servers are added. Each hit says
 whether it is already configured, ready, or which variable it still needs.
@@ -297,6 +299,7 @@ Command: `mcp$servers` — what is connected and what it offers.
 
 | invariant | enforced by |
 |---|---|
+| Every hosted server — the catalogue's and the registry's — runs the one pinned `mcp-remote` version. | `mcp-test/mcp-remote-is-one-pinned-version` |
 | A server's elicitation is answered by the person's prompt — yes accept, no decline, no one there cancel, fields declined unasked — and its ping meanwhile | `mcp-test/a-server-may-ask-the-person-mid-call` |
 | A session's servers start in the background: it returns at once, the server `:starting`, and its tools arrive in the box. | `mcp-test/a-session-does-not-wait-for-its-servers` |
 | A server's spec saying `:only-named? true` reaches only the agents whose `:tools` name its tools; hiding still wins. | `agents-test/an-only-named-servers-tools-are-for-the-agents-that-name-them`, `mcp-test/an-only-named-server-is-in-no-registry-but-the-agents-that-name-it` |

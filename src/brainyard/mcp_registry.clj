@@ -71,13 +71,21 @@
                :env env :needs needs :kind "oci"}
         nil))))
 
+(def mcp-remote
+  "The `mcp-remote` bridge every hosted endpoint runs through, pinned as a
+  registry package is: `npx -y mcp-remote` fetched whatever was published
+  last at each start (0.17.0–0.17.2 came out in three days). A version at
+  least two weeks old when chosen; the catalogue's entries name the same one
+  (`mcp-test/mcp-remote-is-one-pinned-version`, byj-6xl.7)."
+  "mcp-remote@0.16.6")
+
 (defn- remote-spec
   "A hosted endpoint through the `mcp-remote` bridge — unless it wants headers
   of its own, which the bridge would need a secret written into its arguments
   for."
   [{:keys [type url headers]}]
   (when (and url (#{"streamable-http" "sse"} type) (empty? (filter :isRequired headers)))
-    {:command "npx" :args ["-y" "mcp-remote" url] :kind "remote"}))
+    {:command "npx" :args ["-y" mcp-remote url] :kind "remote"}))
 
 (defn ->entry
   "A registry server as a catalogue entry — `{:name :registry-name :version

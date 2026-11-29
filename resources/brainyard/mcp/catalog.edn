@@ -13,6 +13,9 @@
 ;; `mcp-is-stdio-only`). Added: the reference servers of
 ;; modelcontextprotocol/servers that need nothing but a runtime.
 ;;
+;; mcp-remote is pinned, to the version `brainyard.mcp-registry/mcp-remote`
+;; names (byj-6xl.7): unpinned, each start fetched the latest published.
+;;
 ;; `${VAR}` in :args and :env is expanded from the run's environment (.env
 ;; included) when the server starts, and `${VAR:-default}` falls back — so an
 ;; entry names a token without the token ever being written to config.edn.
@@ -61,11 +64,11 @@
   :command "uvx" :args ["mcp-proxy-for-aws@latest" "https://aws-mcp.us-east-1.api.aws/mcp"]}
  {:name "notion" :tags ["docs" "hosted"]
   :description "Notion pages and databases, through the mcp-remote bridge (a browser sign-in on first use)"
-  :command "npx" :args ["-y" "mcp-remote" "https://mcp.notion.com/mcp"]
+  :command "npx" :args ["-y" "mcp-remote@0.16.6" "https://mcp.notion.com/mcp"]
   :connect-timeout-ms 180000}
  {:name "linear" :tags ["issues" "hosted"]
   :description "Linear issues and projects, through the mcp-remote bridge (a browser sign-in on first use)"
-  :command "npx" :args ["-y" "mcp-remote" "https://mcp.linear.app/mcp"]
+  :command "npx" :args ["-y" "mcp-remote@0.16.6" "https://mcp.linear.app/mcp"]
   :connect-timeout-ms 180000}
  {:name "google-workspace" :tags ["mail" "calendar" "google"]
   :description "Gmail and Google Calendar (a Google OAuth client, and a browser consent once)"
