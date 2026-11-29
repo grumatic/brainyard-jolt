@@ -328,6 +328,21 @@ it cannot be used: `SSLSocketFactory` is unimplemented, so it reaches no
   event.
 - No curl on PATH (`curl-available?`): the reply is waited for, as before.
 
+**A retry after streaming begins again** (byj-ti2y). `llm/chat` retries a
+transient failure with the same `:on-chunk`, so an attempt that streamed half
+a reply and failed — a dropped connection, an overloaded event — left its
+fragments where the next attempt's were appended: the agent's
+`field-streamer` read the first attempt's JSON on, labelled the second's text
+as the first's fields, and every viewer grew the new reply onto the old.
+Now `llm/chat` calls `:on-stream-restart` before an attempt that follows one
+which streamed (`predictor/run` passes it through). The agent replaces the
+call's streamer and emits `:agent.llm/stream-restarted {:predictor-id}`; the
+full-screen view drops what it showed of the call, `-v` closes the line and
+says it is trying again, and ACP, which cannot take a chunk back, starts the
+retry's text on a paragraph of its own. The parsed reply was always the
+retry's alone; only the live view was wrong. Every provider that streams is
+covered, the claude CLI's too.
+
 Measured live on ollama (qwen2.5-coder 1.5B, OpenAI format): 80 fragments
 from 2,260 to 2,689 ms, the usage 28 in / 81 out. Anthropic's path is
 tested against a provider of the test's own; there is no key here to run
@@ -554,6 +569,7 @@ brainyard-playground-apps' Desktop (`claude-usage.ts`).
 | invariant | enforced by |
 |---|---|
 | Under `:stream?`, Anthropic's and the OpenAI format's replies arrive as written through curl, their usage folded, the key never on curl's argv; an error status or event is the same error a whole reply gives; without `:stream?` or a curl, the reply is waited for. | `http-stream-test/anthropics-reply-arrives-as-it-is-written`, `http-stream-test/the-openai-format-streams-and-asks-for-its-usage-where-it-may`, `http-stream-test/a-refusal-is-the-same-error-streamed-or-not`, `http-stream-test/without-stream-or-curl-the-reply-is-waited-for`, `http-stream-test/the-key-never-reaches-curls-argv` |
+| A retry after an attempt that streamed begins the live view again: a fresh field-streamer, `:agent.llm/stream-restarted`, and no viewer grows the retry's text onto the failed attempt's. | `http-stream-test/a-retried-stream-begins-again`, `tui-test/a-retried-calls-stream-starts-again` |
 | A message's `:images` reach Anthropic, Bedrock (Anthropic, Converse, Nova), OpenAI-format and `claude -p` requests each its way, the text unchanged without them; another provider is sent the text and told so; no event records an image's bytes. | `images-test/each-provider-carries-the-images-its-way`, `images-test/claude-p-is-sent-an-image-as-a-stream-json-message`, `images-test/a-provider-that-takes-no-images-is-sent-the-text-and-says-so`, `images-test/an-event-never-holds-an-images-bytes` |
 | `claude -p` runs in the session's project directory, not this process's cwd. | `agent-test/a-cli-model-runs-in-the-sessions-project` |
 | A mock named by label (`mock/m`) answers as `-p mock` does, never failing for want of scripted replies. | `predictor-test/a-mock-named-by-label-answers` |
@@ -602,8 +618,6 @@ brainyard-playground-apps' Desktop (`claude-usage.ts`).
   offers neither `converse-stream` nor `invoke-model-with-response-stream`),
   and curl's `--aws-sigv4` would need the binary event-stream framing read —
   `byj-2m9.4`.
-- A retried call that had already streamed shows its new fragments after the
-  old: the field-streamer is not told a new attempt began — `byj-ti2y`.
 - The `:lev` decision format is specified and not built — `byj-gly.115`, gated
   on `byj-gly.113`. It is reached over HTTP rather than as a `deps.edn` entry so
   that `jolt build:byj` stays self-contained and `dev/cold-load.sh` keeps loading

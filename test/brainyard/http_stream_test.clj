@@ -9,6 +9,7 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
+            [brainyard.agent :as agent]
             [brainyard.effect :as fx]
             [brainyard.json :as json]
             [brainyard.llm :as llm]
@@ -112,3 +113,40 @@
   (let [c (llm/curl-config "https://x/v1/messages" {"x-api-key" "a\"b\\c"} "/tmp/b.json")]
     (is (str/includes? c "header = \"x-api-key: a\\\"b\\\\c\""))
     (is (str/includes? c "data-binary = \"@/tmp/b.json\""))))
+
+;; --- a retry after streaming (byj-ti2y) -------------------------------------------
+
+(defmethod llm/chat* ::flaky [{:keys [calls]} _ {:keys [on-chunk]}]
+  (case (swap! calls inc)
+    ;; the first attempt streams half a reply, then fails as a dropped connection does
+    1 (do (on-chunk "{\"reasoning\": \"First tho")
+          (throw (ex-info "network error: reset" {:retryable? true})))
+    (let [whole "{\"reasoning\": \"Second\", \"tool-calls\": [], \"answer\": \"done\"}"]
+      (on-chunk whole)
+      {:content whole :usage {:input-tokens 1 :output-tokens 1}})))
+
+(deftest a-retried-stream-begins-again
+  (testing "llm/chat says so before the attempt after one that streamed, and only then"
+    (let [restarts (atom 0)
+          r (llm/chat {:format ::flaky :calls (atom 0) :base-delay-ms 1} msgs
+                      {:on-chunk (fn [_]) :on-stream-restart #(swap! restarts inc)})]
+      (is (= "done" (:answer (json/read-str (:content r)))))
+      (is (= 1 @restarts)))
+    (let [restarts (atom 0)]
+      (is (thrown? clojure.lang.ExceptionInfo
+                   (llm/chat {:format ::flaky :calls (atom 0) :base-delay-ms 1 :max-retries 0} msgs
+                             {:on-chunk (fn [_]) :on-stream-restart #(swap! restarts inc)})))
+      (is (zero? @restarts) "no attempt follows: nothing to begin again")))
+  (testing "a turn's live view drops the first attempt's fragments and labels the retry's as its own"
+    (let [dir (.getCanonicalPath (doto (io/file "target/http-stream-test/turn") .mkdirs))
+          events (atom [])
+          r (agent/ask "hi" {:lm {:provider :flaky :format ::flaky :model "m" :calls (atom 0) :base-delay-ms 1}
+                             :config {:working-dir dir :project-dir dir :max-iterations 2}
+                             :on-event (fn [e d] (when (#{:agent.llm/chunk :agent.llm/stream-restarted} e)
+                                                   (swap! events conj [e (select-keys d [:field :text])])))})]
+      (is (= "done" (:answer r)))
+      (is (= [[:agent.llm/chunk {:field :reasoning :text "First tho"}]
+              [:agent.llm/stream-restarted {}]
+              [:agent.llm/chunk {:field :reasoning :text "Second"}]
+              [:agent.llm/chunk {:field :answer :text "done"}]]
+             @events)))))

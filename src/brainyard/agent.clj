@@ -317,7 +317,9 @@
                                   (update :cache-write-tokens + (or (get-in usage [:cache :write-tokens]) 0))
                                   (cost/add c)))))]
     (swap! st-memory update-in [:usage :llm-calls] (fnil inc 0))
-    (let [pre {:node-id (get-in ctx [:node :id]) :predictor-id (:predictor/id p) :inputs inputs}]
+    (let [pre {:node-id (get-in ctx [:node :id]) :predictor-id (:predictor/id p) :inputs inputs}
+          ;; this call's streamer, replaced when a retry begins again
+          fields (atom (llm/field-streamer [:reasoning :answer]))]
       (hooks/fire! ctx :agent.dspy-action/pre pre)
       (try
         (let [t0 (System/currentTimeMillis)
@@ -332,11 +334,21 @@
                                      ;; is worth showing, and when, is the
                                      ;; viewer's call (byj-gly.56).
                                      :on-chunk (when on-event
-                                                 (let [fields (llm/field-streamer [:reasoning :answer])]
-                                                   (fn [text]
-                                                     (doseq [part (fields text)]
-                                                       (events/emit! on-event :agent.llm/chunk
-                                                                 (assoc part :predictor-id (:predictor/id p)))))))
+                                                 (fn [text]
+                                                   (doseq [part (@fields text)]
+                                                     (events/emit! on-event :agent.llm/chunk
+                                                                   (assoc part :predictor-id (:predictor/id p))))))
+                                     ;; a retry after an attempt that streamed:
+                                     ;; that attempt's JSON is read no further —
+                                     ;; appended to, it labelled the next
+                                     ;; attempt's fragments as the first's —
+                                     ;; and a viewer drops what it showed of it
+                                     ;; (byj-ti2y)
+                                     :on-stream-restart (when on-event
+                                                          (fn []
+                                                            (reset! fields (llm/field-streamer [:reasoning :answer]))
+                                                            (events/emit! on-event :agent.llm/stream-restarted
+                                                                          {:predictor-id (:predictor/id p)})))
                                      ;; a node may pin a model for its own step —
                                      ;; the explicit call site of RFC-005's order
                                      :lm-override (:lm (:node ctx))

@@ -383,6 +383,8 @@
     :params-roots  directories holding <id>.edn params files
     :on-chunk      (fn [text]) — called with each fragment as the provider
                    produces it, when the provider can stream
+    :on-stream-restart (fn []) — a retry is about to begin after an attempt
+                   that streamed: what it streamed is void (llm/chat)
     :on-event      (fn [event data]); receives :predictor/call
     :dir           the directory a model that runs as a process (claude -p)
                    is started in; this process's cwd when absent
@@ -393,7 +395,7 @@
   (llm/rejected-tool-calls) — what to do with them is the caller's. Throws
   ex-info with :kind :empty or :malformed for an unusable reply, or the LLM
   layer's error for a failed call."
-  [{id :predictor/id :as p} inputs {:keys [zones on-event on-chunk images] :as opts}]
+  [{id :predictor/id :as p} inputs {:keys [zones on-event on-chunk on-stream-restart images] :as opts}]
   (let [{:keys [params source skipped]} (resolve-params p opts)
         lm (cond-> (resolve-lm p params opts)
              ;; the directory a process-run model starts in (byj-gly.338),
@@ -425,7 +427,8 @@
                        :on-event on-event
                        ;; text as the provider produces it, for a caller that
                        ;; wants to show it (RFC-006); the parsed reply is the same
-                       :on-chunk on-chunk})
+                       :on-chunk on-chunk
+                       :on-stream-restart on-stream-restart})
             _ (emit :agent.llm/response {:content content :usage usage :predictor-id id})
             _ (when (str/blank? content)
                 (throw (ex-info "LLM returned an empty response" {:kind :empty :usage usage})))

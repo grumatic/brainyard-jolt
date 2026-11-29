@@ -12,6 +12,10 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   CLI already did. byj asks them through `curl`, the key passed on its
   standard input, never on its command line; without curl the reply is
   waited for as before. Bedrock still waits.
+- **A retried reply no longer runs on from the failed one.** When a call
+  that had started streaming failed and was tried again, the new reply was
+  shown glued to the end of the old one, garbled; the screen now drops the
+  failed attempt's text (with `-v`, it says it is trying again).
 - **A remote MCP server's sign-in link is shown.** Where mcp-remote cannot
   open a browser — over SSH, in a container — the URL it prints used to go
   unseen until the server timed out. byj now shows it while the server

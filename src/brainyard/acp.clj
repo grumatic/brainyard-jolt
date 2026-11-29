@@ -342,7 +342,8 @@
   and end (the session's turn goes on), and what it streams — its answer is
   its agent$ call's result, and its thoughts, streamed beside the session's,
   would read as the session's own in a client that shows one thought (byj-wmm)."
-  #{:session.turn/start :session.turn/end :session/rewind :session/resumed :agent.llm/chunk})
+  #{:session.turn/start :session.turn/end :session/rewind :session/resumed :agent.llm/chunk
+    :agent.llm/stream-restarted})
 
 (defn- as-child
   "Update `u`, one of subagent `data`'s calls, marked as its own:
@@ -429,10 +430,22 @@
                                           (some? (:files-changed data)) (assoc :filesChanged (:files-changed data))))))
           :agent.llm/chunk
           (case (some-> (:field data) name)
-            "answer" (do (swap! st assoc-in [:streamed sid] true)
+            "answer" (do (swap! st #(-> % (assoc-in [:streamed sid] true) (assoc-in [:streaming sid] "answer")))
                          (live! {:sessionUpdate "agent_message_chunk" :content (text-block (:text data))}))
-            "reasoning" (live! {:sessionUpdate "agent_thought_chunk" :content (text-block (:text data))})
+            "reasoning" (do (swap! st assoc-in [:streaming sid] "reasoning")
+                            (live! {:sessionUpdate "agent_thought_chunk" :content (text-block (:text data))}))
             nil)
+          ;; a call that streamed is tried again (byj-ti2y). ACP has no way to
+          ;; take a chunk back, so what was sent stays and the retry's text
+          ;; starts a paragraph of its own rather than running on from the
+          ;; middle of a word
+          :agent.llm/stream-restarted
+          (let [field (get-in @st [:streaming sid])]
+            (swap! st update :streaming dissoc sid)
+            (case field
+              "answer" (live! {:sessionUpdate "agent_message_chunk" :content (text-block "\n\n")})
+              "reasoning" (live! {:sessionUpdate "agent_thought_chunk" :content (text-block "\n\n")})
+              nil))
           :agent.tools/calls
           (let [n (get-in (swap! st update-in [:batches sid] (fnil inc 0)) [:batches sid])
                 prefix (if who (str "call-" who "-") "call-")

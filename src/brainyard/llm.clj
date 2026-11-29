@@ -1438,12 +1438,20 @@
 
 (defn chat
   "Run one chat completion with retry on transient failures.
-  opts: :json-schema — the reply schema, for structured-output providers."
+  opts: :json-schema — the reply schema, for structured-output providers;
+  :on-chunk (fn [text]), each fragment as the provider streams it; and
+  :on-stream-restart (fn []), called before an attempt that follows one which
+  had streamed — its fragments were the start of a reply that will not come,
+  and the next attempt's begin again from nothing (byj-ti2y)."
   ([lm messages] (chat lm messages {}))
-  ([lm messages opts]
+  ([lm messages {:keys [on-chunk on-stream-restart] :as opts}]
    ;; a provider whose requests carry no images is sent the text, and the
    ;; bus is told, rather than the call failing (byj-6xl.3)
    (when-let [imgs (and (not (image-formats (:format lm))) (seq (message-images messages)))]
      (events/emit! (:on-event opts) :llm/images-not-sent {:provider (:provider lm) :count (count imgs)}))
-   (with-retry (select-keys lm [:max-retries :base-delay-ms])
-     #(chat* lm messages opts))))
+   (let [streamed? (atom false)
+         opts (cond-> opts on-chunk (assoc :on-chunk (fn [t] (reset! streamed? true) (on-chunk t))))]
+     (with-retry (assoc (select-keys lm [:max-retries :base-delay-ms])
+                        :on-retry (fn [_] (when (and (compare-and-set! streamed? true false) on-stream-restart)
+                                            (on-stream-restart))))
+       #(chat* lm messages opts)))))

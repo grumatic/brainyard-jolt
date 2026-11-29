@@ -413,6 +413,24 @@
       (g/frame!)
       (is (not (str/includes? (screen-text r) "iteration 3"))))))
 
+(deftest a-retried-calls-stream-starts-again
+  ;; byj-ti2y: a call that failed after streaming is tried again; what it
+  ;; streamed is the start of no reply, and the retry's does not grow onto it
+  (let [r (mounted {:cols 70 :rows 16})]
+    ((:on-event r) :agent.iteration/start {:iteration 1})
+    ((:on-event r) :agent.llm/chunk {:field :reasoning :text "Half a tho"})
+    (g/frame!)
+    (is (str/includes? (screen-text r) "Half a tho"))
+    ((:on-event r) :agent.llm/stream-restarted {:predictor-id :x})
+    ((:on-event r) :agent.llm/chunk {:field :reasoning :text "A whole thought"})
+    (g/frame!)
+    (is (not (str/includes? (screen-text r) "Half a tho")))
+    (is (str/includes? (screen-text r) "A whole thought"))
+    (testing "a subagent's too"
+      ((:on-event r) :agent.llm/chunk {:field :reasoning :text "child half" :subagent-id "sa-1"})
+      ((:on-event r) :agent.llm/stream-restarted {:subagent-id "sa-1"})
+      (is (nil? (get-in @(:subs (:cells r)) ["sa-1" :live]))))))
+
 (deftest an-iterations-thought-stays-above-its-calls
   ;; byj-gly.280.3: streamed, the thought vanished once the reply landed; it is
   ;; what the model says the last result told it and why these calls

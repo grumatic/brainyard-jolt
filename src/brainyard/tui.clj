@@ -1065,7 +1065,7 @@
 (def ^:private child-events
   "What a child turn says that belongs in ITS transcript rather than the
   root's. The rest — the spinner, the counts, a problem — is the session's."
-  #{:agent.llm/chunk :agent.iteration/start :agent.tools/calls :agent.tools/results
+  #{:agent.llm/chunk :agent.llm/stream-restarted :agent.iteration/start :agent.tools/calls :agent.tools/results
     :agent.context/budgeted :agent.think/reasoning :agent.tools/recovered :permission/classified
     ;; a workflow's steps, as agent$claude's are (byj-gly.299)
     :agent.tree/step-start :agent.tree/step-progress :agent.tree/step-end
@@ -1146,6 +1146,8 @@
   [{:keys [subs] :as c} id event data]
   (case event
     :agent.llm/chunk (swap! subs update-in [id :live] grow-live data)
+    ;; a retried call: what streamed was the start of no reply (byj-ti2y)
+    :agent.llm/stream-restarted (swap! subs update id #(when % (dissoc % :live)))
     ;; the reply is in: the model call is over, and the streamed reasoning
     ;; becomes the block's thought
     :agent.think/reasoning (do (swap! (:busy c) dissoc :think)
@@ -4525,6 +4527,11 @@
          ;; worth showing is the viewer's call (byj-gly.56).
          :agent.llm/chunk
          (swap! (:live c) grow-live data)
+         ;; the call failed after streaming and is tried again: what it
+         ;; streamed is the start of no reply, and the retry's begins afresh
+         ;; rather than growing onto it (byj-ti2y)
+         :agent.llm/stream-restarted
+         (reset! (:live c) nil)
 
          ;; the iteration, as a block that grows while it runs and is frozen
          ;; into the transcript when the next one starts (brainyard's sticky
