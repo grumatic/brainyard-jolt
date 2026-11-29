@@ -142,6 +142,4 @@ today.
 
 ## Known gaps
 
-- A word read inside a tool's own `via blk` — not on the thread `call-tool`
-  runs the tool on — is the bundled one: dynamic bindings are not conveyed
-  there (RFC-009 rule 5). None is read so today; nothing enforces it.
+None known.

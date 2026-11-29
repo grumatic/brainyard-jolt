@@ -178,7 +178,8 @@ title cannot be read is listed by its id, one whose record cannot be read is
 not listed live, and nothing throws — a visible, harmless degradation, which is
 the signal. A check that the format is still the one known would itself be a
 guess at an undocumented format, and wrong in its own way the day it changes.
-What this was written against is recorded above (2.1.282, 2.1.283).
+What this was written against is recorded above (2.1.282, 2.1.283). Until
+this reader follows a change, sessions are listed by id, or not listed live.
 
 ## API
 
@@ -215,6 +216,4 @@ What this was written against is recorded above (2.1.282, 2.1.283).
 
 ## Known gaps
 
-- Claude Code's format is not a contract: a change to it leaves sessions
-  listed by id, or not listed live, until this reader follows (decided above:
-  that is the signal; no detector).
+None known.

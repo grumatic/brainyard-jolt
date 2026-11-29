@@ -344,9 +344,9 @@ in a keg is one `brew upgrade` and `brew uninstall` no longer account for.
   and tested: its suite runs nightly on that jolt (`nightly.yml`
   `test-linux-arm64`), where every other platform's jolt is jolt's own
   release. It ends when jolt publishes an aarch64-linux build, and the row
-  downloads it as the others do.
+  downloads it as the others do (`byj-idr1`).
 - **macos-amd64 is built on GitHub's last Intel runner image**,
   `macos-15-intel`; when it is retired, an Intel build is cross-compiled
   instead (`byj-gly.181.9`).
 - **A binary built from a dirty tree says only `-dirty`**: which changes were
-  in it is not recorded.
+  in it is not recorded (`byj-vrw4`).

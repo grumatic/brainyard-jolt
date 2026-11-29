@@ -71,6 +71,10 @@ one at a time; tool dispatch already has. Cancelling the Task stops the tree
 structurally: the in-flight leaf's thread is interrupted, nothing after it
 runs. `tick` is the synchronous edge (`run!!`) over `tick-task`.
 
+Cancellation is structural only: brainyard's pause/resume (a per-pause
+`m/dfv` beside a `Condition`, `check-interrupt-cancel-pause!`) is not ported,
+and no node checks a cancel flag (divergence `turn-cancel-is-structural`).
+
 ### `:scope` — nesting without collisions
 
 ```
@@ -168,6 +172,4 @@ emits: `:bt.node/error`, `:bt.repeat/exhausted`, `:bt.scope/cancelled`.
 
 ## Known gaps
 
-- Pause/resume (brainyard's per-pause `m/dfv` beside a `Condition`,
-  `check-interrupt-cancel-pause!`) is not ported; cancellation is structural
-  only (divergence `turn-cancel-is-structural`).
+None known.

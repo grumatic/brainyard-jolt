@@ -1,8 +1,8 @@
 # RFC-018 — Subagents
 
 **Status:** implemented — delegation (`byj-gly.16`), live instances
-(`byj-gly.38`) and the parent trail (`byj-gly.39`). Work tiers and background
-dispatch are not ported (gaps below).
+(`byj-gly.38`), the parent trail (`byj-gly.39`) and work tiers. A root's
+dispatch that runs long detaches into a background task (RFC-019).
 
 ## Purpose
 
@@ -136,6 +136,52 @@ and it is the half a given session is least likely to use, so it is **off by
 default** (divergence `authoring-off-by-default`). Delegation, the roster and
 the instance commands are on: those are what the layer is for.
 
+### The shipped roster
+
+The binary ships nine agents (`resources/brainyard/agents/index.edn`,
+`agents-test/the-shipped-roster`): `explore`, `plan`, `edit`,
+`general-purpose`, `claude`, `codex`, `init`, `drive` and `workflow`, each
+costing the prompt one line.
+`claude` (RFC-039) and `init` (RFC-040) are loops of their own, whose
+`claude$*` and `init$*` commands are registered only for their turns.
+`codex` (RFC-049) is one too, and so is `drive` (RFC-073), whose loop
+runs each bead as a ReAct turn with every tool but itself, and whose
+`drive$*` commands are its own. `workflow` (RFC-076) keeps the project's
+workflows with every tool but itself, and its `workflow$*` commands are
+its own.
+`general-purpose` is brainyard's `react-agent`: no loop of its own, the
+bundled ReAct loop with every tool its caller has but itself, at the
+`:subagent-max-iterations` cap, and an instruction that opens with
+`react-agent`'s overlay and adds a discipline — plan the goal into checked
+steps, pick a tool per step, and on an error or a surprise find the cause
+and revise the plan — for a whole task no specialist fits (`byj-63b`,
+divergence `general-purpose-is-brainyards-react-agent`).
+
+What made `plan` and `edit` portable is that each one's VALUE is its
+discipline, and the discipline needs no new mechanism: `plan`'s three phases
+(can I plan, write it, grade it) and `edit`'s probe → apply once → verify →
+roll back. brainyard runs the latter through `edit$apply`, a single atomic
+command, but its instruction already carries the inline pipeline for when that
+is unbound, and `update-file`'s `:expect-count` preserves the match-count
+guard the pipeline rests on. Both drop their dossier machinery, which exists
+to feed agents this port does not have (divergences
+`edit-agent-has-no-transaction`, `plan-agent-has-no-dossier`).
+
+**`beads` is not shipped** (`byj-gly.316`). The bead-keeper was a
+port-only addition — brainyard has no such agent — and served this
+repository's workflow: every project's prompt carried its line, and its
+"delegate the bookkeeping" invited a call even where there is no Beads
+workspace. It is this repository's project agent now,
+`.brainyard/agents/beads/` (`agent.edn`, `instruction.md`), kept in git by a
+`.gitignore` exception for `.brainyard/agents/`. Any project can keep one
+the same way.
+
+**The person's line reaches the agent their command stands for.** In a
+turn a typed command became (`/init`, `/drive`), the dispatch of the
+agent named for it seeds the child's memory with the line as typed,
+`:person-words` (`agents/person-words-for`): the caller's paraphrase of it
+had lost what the person listed (RFC-073). Any other dispatch gets nothing.
+
 ### A dispatch leaves the agent alive
 
 brainyard dispatches every subagent with `:auto-close? false`, and the reason is
@@ -177,8 +223,9 @@ is rebuilt per ask from the same config, which costs a roster and tool-registry
 re-read — what every turn pays anyway. brainyard retains the live agent object,
 with its sandbox, memory manager and BT, which is why its close path has so much
 more to do and why its snapshots can embed an unprintable `#object[…]`
-(divergence `subagent-instances-are-data`). It also means an instance's turns
-could be persisted with the session (RFC-016); they are not yet.
+(divergence `subagent-instances-are-data`). It also means an instance could be
+rebuilt from the session's records, which keep each subagent turn
+(`byj-cux`, RFC-016); it is not (see the gaps).
 
 **The cap is on live instances.** At `:max-subagents-per-session` (8), a new
 dispatch evicts the least recently asked **idle** instance and names it in
@@ -275,6 +322,14 @@ You cannot ask yourself.
 Instance explore/amber-otter-42 is running; cannot ask until idle. Poll agent-registry$detail.
 ```
 
+There are no cross-root or cross-session asks. brainyard's host holds several
+roots and sessions that share an agent, with a fence for each
+(`agent-registry$ask` root to root, `:session-id` filtering, A2A peers as
+instances). Here a session is its own process with one root (divergence
+`one-session-per-process`), and sessions that work together are a team, whose
+leader hands its members work with `team$assign` over the session channel
+rather than through the registry (divergence `agent-teams`).
+
 ### A child inherits nothing it was not handed
 
 This is the whole point of delegating: the parent spends a few hundred tokens
@@ -292,7 +347,25 @@ on the answer instead of tens of thousands on the search that produced it.
 | usage | rolled **up**: the child's tokens are added to the parent's `:usage` and counted in `:subagent-calls` |
 
 brainyard additionally hands down the caller's last `:parent-trail-k` (3) turns.
-That is not ported — see the gaps.
+That is ported, off by default — "The parent trail" below.
+
+**An agent's `:config` can hold its shell to a set of programs** —
+this repository's `beads` carries `:bash-allow-commands ["bd"]` and the
+shipped `edit` its own list. The shipped `explore` carries none — a list of
+the programs that read (cd, git, rg, fd, find, tree, ls, wc, curl, bd) was
+never complete and refused lines that only read — only
+`:bash-deny-commands` refusing curl's sending and writing flags and
+`bd create`/`update`/`close` (byj-gly.355, byj-gly.356, divergence
+`explore-shell-is-held-to-reading`). An agent's
+`:bash-deny-commands` is added to the session's, never in its place, and
+its `:bash-allow-commands` narrows the session's, never widens it: with a
+session list, only what both allow (`agents/allowed-commands`, a glob on
+either side matching the other's entry), and when they have nothing in
+common the agent has no shell — `bash` hidden, since an empty list would be
+no limit (byj-gly.357; `agents/persona-config`,
+`agents-test/the-shipped-roster`); enforced by the command gate
+(RFC-012) rather than by its instruction alone. What that cannot do is stop a
+listed program's own escapes; the sandbox is the boundary.
 
 ### A credential belongs to a provider, not to a conversation
 
@@ -416,8 +489,16 @@ The tool's `:fn` runs on `blk` and waits on the child's `ask-task` with
 interrupted (RFC-009). So a cancelled parent turn stops the child structurally —
 its in-flight LLM call and any subprocess tree it started — and the
 `InterruptedException` propagates as a cancellation rather than a tool failure.
-Nothing survives the parent: there are no detached children to orphan, which is
-the one simplification the missing instance registry buys.
+
+**A root's dispatch can detach; a subagent's calls never do.** A root's
+dispatch is an ordinary tool call, so past `:fast-eval-timeout-ms` it becomes a
+background task and the caller gets the marker (RFC-019); from then on the
+task is the session's, and `task$cancel` or the session's close ends it, not
+the turn. Inside a subagent nothing detaches, because its turn would end
+before it could collect the result — brainyard's rule and ours
+(`tasks/detachable?`, `tasks-test/what-never-detaches`). An agent marked
+`:attended?` — it asks the person as it works — is waited on and never
+detached either.
 
 ## Protocol
 
@@ -524,13 +605,11 @@ session's trajectory, so the agent page can rebuild the tree, byj-gly.298.1),
 
 ## Known gaps
 
-- **Instances do not survive the process.** They live in an atom for the life of
-  the session; a resumed session (RFC-016) comes back with none. brainyard's do
-  not survive either, but its snapshot at least records that they existed.
-- **No cross-root or cross-session asks.** brainyard has several roots and
-  sessions that share an agent, with fences for each (`agent-registry$ask`
-  root-to-root, `:session-id` filtering, A2A peers as instances). Here there is
-  one root, so the fences reduce to ownership.
+- **Instances do not survive the process.** They live in an atom for the life
+  of the session; a resumed session (RFC-016) comes back with none, so a handle
+  from before the resume no longer resolves. The session's records keep each
+  subagent turn (`byj-cux`), but no instance is rebuilt from them
+  (`byj-m1i`). brainyard's instances do not survive either.
 - **The trail is bounded by construction, not by budget pressure.** brainyard
   drops it first when the prompt is over budget — a named `:bump-parent-trail`
   at priority 55, shedding the oldest turn per pass and re-rendering the header
@@ -540,77 +619,9 @@ session's trajectory, so the agent page can rebuild the tree, byj-gly.298.1),
   it is made — `k` turns, each clipped by `:max-question-chars` and
   `:max-answer-chars` — and never shrinks after that. Under real pressure that
   is a weaker guarantee than brainyard's, and it costs less here than it would
-  there: the trail is off unless an agent asked for it.
-- **A subagent's own calls never detach.** A root's dispatch of an agent does:
-  it is an ordinary tool call, so past `:fast-eval-timeout-ms` it becomes a
-  background task and the caller gets the marker (RFC-019). Inside a subagent
-  nothing detaches, because its turn would end before it could collect the
-  result — brainyard's rule and ours.
-- **The shipped roster is nine agents**: `explore`, `plan`, `edit`,
-  `general-purpose`, `claude`, `codex`, `init`, `drive` and `workflow`, each costing the
-  prompt one line (575 characters for the two added in `byj-gly.41`, which is
-  the roster block working as designed).
-  `claude` (RFC-039) and `init` (RFC-040) are loops of their own, whose
-  `claude$*` and `init$*` commands are registered only for their turns.
-  `codex` (RFC-049) is one too, and so is `drive` (RFC-073), whose loop
-  runs each bead as a ReAct turn with every tool but itself, and whose
-  `drive$*` commands are its own. `workflow` (RFC-076) keeps the project's
-  workflows with every tool but itself, and its `workflow$*` commands are
-  its own.
-  `general-purpose` is brainyard's `react-agent`: no loop of its own, the
-  bundled ReAct loop with every tool its caller has but itself, at the
-  `:subagent-max-iterations` cap, and an instruction that opens with
-  `react-agent`'s overlay and adds a discipline — plan the goal into checked
-  steps, pick a tool per step, and on an error or a surprise find the cause
-  and revise the plan — for a whole task no specialist fits (`byj-63b`,
-  divergence `general-purpose-is-brainyards-react-agent`).
-- **The person's line reaches the agent their command stands for.** In a
-  turn a typed command became (`/init`, `/drive`), the dispatch of the
-  agent named for it seeds the child's memory with the line as typed,
-  `:person-words` (`agents/person-words-for`): the caller's paraphrase of it
-  had lost what the person listed (RFC-073). Any other dispatch gets nothing.
-  An agent marked `:attended?` — it asks the person as it works — is waited
-  on and never detached into a task (RFC-019).
-  **`beads` is not shipped** (`byj-gly.316`). The bead-keeper was a
-  port-only addition — brainyard has no such agent — and served this
-  repository's workflow: every project's prompt carried its line, and its
-  "delegate the bookkeeping" invited a call even where there is no Beads
-  workspace. It is this repository's project agent now,
-  `.brainyard/agents/beads/` (`agent.edn`, `instruction.md`), kept in git by a
-  `.gitignore` exception for `.brainyard/agents/`. Any project can keep one
-  the same way.
-
-  What made `plan` and `edit` portable is that each one's VALUE is its
-  discipline, and the discipline needs no new mechanism: `plan`'s three phases
-  (can I plan, write it, grade it) and `edit`'s probe → apply once → verify →
-  roll back. brainyard runs the latter through `edit$apply`, a single atomic
-  command, but its instruction already carries the inline pipeline for when that
-  is unbound, and `update-file`'s `:expect-count` preserves the match-count
-  guard the pipeline rests on. Both drop their dossier machinery, which exists
-  to feed agents this port does not have (divergences
-  `edit-agent-has-no-transaction`, `plan-agent-has-no-dossier`).
-
-  **`exec` is deliberately not ported.** It drives a todo list item by item, and
-  its pre-flight refuses unless it is handed a todo-agent dossier whose
-  post-flight passed. With no `todo-agent` (`byj-gly.17`) every turn would
-  GATHER: it would be an agent that structurally cannot work, which is worse
-  than an absent one. `eval` needs the refine gate (`byj-gly.12`), `research`
-  needs web search, and `router` needs its decision table. Those remain
-  `byj-gly.41`.
-- An agent's `:config` can hold its shell to a set of programs —
-  this repository's `beads` carries `:bash-allow-commands ["bd"]` and the
-  shipped `edit` its own list. The shipped `explore` carries none — a list of
-  the programs that read (cd, git, rg, fd, find, tree, ls, wc, curl, bd) was
-  never complete and refused lines that only read — only
-  `:bash-deny-commands` refusing curl's sending and writing flags and
-  `bd create`/`update`/`close` (byj-gly.355, byj-gly.356, divergence
-  `explore-shell-is-held-to-reading`). An agent's
-  `:bash-deny-commands` is added to the session's, never in its place, and
-  its `:bash-allow-commands` narrows the session's, never widens it: with a
-  session list, only what both allow (`agents/allowed-commands`, a glob on
-  either side matching the other's entry), and when they have nothing in
-  common the agent has no shell — `bash` hidden, since an empty list would be
-  no limit (byj-gly.357; `agents/persona-config`,
-  `agents-test/the-shipped-roster`); enforced by the command gate
-  (RFC-012) rather than by its instruction alone. What that cannot do is stop a
-  listed program's own escapes; the sandbox is the boundary.
+  there: the trail is off unless an agent asked for it. A difference to record
+  as a divergence — `byj-xhyx`.
+- **`eval`, `research` and `router` are not ported** (`byj-05c5`): of
+  brainyard's specialists, these three have neither a port nor a divergence.
+  `exec` and `todo` have nothing left to be, since the chain they served is a
+  workflow tree (RFC-023).

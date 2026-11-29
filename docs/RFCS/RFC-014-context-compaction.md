@@ -157,7 +157,8 @@ Reading it:
 
 `estimate-tokens` is `ceil(chars / 4)`, brainyard's estimator, with its stated
 ±10–20% error. No tokenizer ships with jolt; a wrong-by-15% estimate with a
-safety margin is cheaper than a dependency (known gap below).
+safety margin is cheaper than a dependency, though a real count would let the
+budget run closer to the window.
 
 ```
 usable = :max-context-tokens − :max-output-tokens
@@ -281,17 +282,20 @@ surface and the thing whose loss is hardest to notice.
 
 ### Spill and recovery
 
-Elided text is written to
-`<project-dir>/.brainyard/transcripts/<session-id>/turn-<n>/`, and the stub
-names the path, so the model can `read-file` it back. Two brainyard lessons
+Elided text is written to the project's transcripts folder in the home,
+`<home>/.brainyard/projects/<project-slug>/transcripts/<session-id>/turn-<n>/`
+(`persist/transcripts-dir`, RFC-016), and the stub names the path, so the model
+can `read-file` it back. The folders are pruned at startup with the sessions
+(RFC-016): the most recent `:keep-sessions` (20) survive, and older ones go
+once past `:session-ttl-days` (14). Two brainyard lessons
 apply: its spill files could be evicted while the marker still promised them
 ("Recoverability is lost with no error and nothing downstream can detect it"),
 so **nothing evicts these within a session**; and a bare re-read of a truncated
 file re-truncates and loops, so the stub states the size and suggests `grep` or
 a line range rather than a whole-file read.
 
-**The session id is not decoration.** `.brainyard/` belongs to the project
-(RFC-013), so every run in that project shares it, and a path keyed only by turn
+**The session id is not decoration.** The transcripts folder belongs to the
+project (RFC-016), so every run in that project shares it, and a path keyed only by turn
 and iteration collides: two runs both on turn 1 write
 `turn-1/it3-read-file.txt`, and the first run's stub then resolves to the second
 run's text — a wrong file that reads exactly like the right one. `make-ctx`
@@ -301,8 +305,8 @@ it.
 
 The rest of `.brainyard/` is shared on purpose: user tools and hooks are project
 state, so a tool one run defines is a tool the next run loads, and two runs
-defining the same name is last-write-wins, as in brainyard. Spills are the
-exception because they are private to one run's transcript.
+defining the same name is last-write-wins, as in brainyard. Spills are kept
+apart by session because they are private to one run's transcript.
 
 ### Where it runs
 
@@ -318,6 +322,18 @@ So a loop can drop compaction entirely, or budget on a different cadence,
 without a rebuild. brainyard rebudgets every `:rebudget-every-n-iter` (10)
 iterations; ours defaults to 4, because our results are larger relative to the
 window.
+
+### What else relieves the window
+
+Anthropic names two alternatives to compaction. **Note-taking memory is a
+pull, not a note** here (RFC-020): nothing is captured into the curated store
+on its own, deliberately — a store shared with a person is not a transcript —
+so it does not relieve the window the way Anthropic's note-taking does; the
+model writes a note only by calling `memory$remember`. The other, sub-agent
+isolation, is RFC-018: a dispatched agent gets a clean window and returns only
+its answer, so the work it does never enters its caller's history to be
+compacted. What that saves the caller is not measured here: the compaction
+eval has no delegating variant.
 
 ### Events
 
@@ -387,31 +403,25 @@ Before turning tier 2 on, and before changing any default:
 
 ## Known gaps
 
-- **No tokenizer.** chars/4 with a 10% margin; a real count would let the
-  budget run closer to the window.
 - **Tier 2's default rests on constructed tasks only** (table above): five
   scored pairs (ten runs) on two tasks, one plan loss in the dropping arm and
   none with a summary. Real recorded turns at a tight window have not been
   replayed live; a plan loss WITH a summary, or summaries costing more than the
   re-reads they save, would be the reason to turn it back off
-  (`brainyard.dev.compaction-ab` re-runs the comparison).
-- **The synthetic turns are shapes, not traffic.** Replaying real recorded
-  transcripts is one flag away and has not been done.
-- Spill directories are pruned at startup with the sessions (RFC-016): the 20
-  most recent survive, older ones go once past the TTL. No size budget yet.
-- **Note-taking memory is a pull, not a note** (RFC-020): nothing is captured
-  automatically (`byj-gly.53`), so it does not yet relieve the window the way
-  Anthropic's note-taking does. It was one of the two alternatives to
-  compaction Anthropic names. The other, sub-agent isolation, is RFC-018: a
-  dispatched agent gets a clean window and returns only its answer, so the
-  work it does never enters its caller's history to be compacted. What that
-  costs the caller is not measured here — the compaction eval has no
-  delegating variant.
+  (`brainyard.dev.compaction-ab` re-runs the comparison; `byj-51q`).
+- **The synthetic turns are shapes, not traffic.** `brainyard.dev.compaction-eval`
+  takes a trace file of recorded turns, and none has been dumped and replayed
+  (`byj-51q`).
+- **Spills have no size budget.** Pruning counts and ages the transcript
+  folders; one session's spills, which hold whole tool results, can still be
+  large (RFC-016, `byj-q76`).
 - **Cross-turn compaction is a command, not a tier.** A session's previous
   turns are capped by count (`:max-previous-turns`) and demoted by
   `:full-depth`, and `/compact` summarizes the older ones on request (RFC-004).
   Nothing does it when the history alone would bust the budget; brainyard's
-  `context_compaction.clj` does, deterministically, by depth.
+  `context_compaction.clj` does, deterministically, after a turn
+  (`byj-6m9`).
 - **Nothing measures compaction harm on an agent benchmark here.** Our eval is
   four synthetic tasks; the literature has no controlled agent-benchmark
-  ablation either, which is a reason for caution, not comfort.
+  ablation either, which is a reason for caution, not comfort
+  (`byj-51q`).

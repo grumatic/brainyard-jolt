@@ -3,7 +3,9 @@
 
 (ns brainyard.llm
   "Chat completion over jolt.http-client (and the `claude` CLI), ported from
-  brainyard's `clj-llm.core.llm` / `providers` — non-streaming only.
+  brainyard's `clj-llm.core.llm` / `providers`. Only the claude CLI streams,
+  under `:stream?`; every other provider waits for the whole reply (divergence
+  `no-streaming`).
 
   An LM config is a map:
     {:provider :openai|:anthropic|:bedrock|:claude-code|:codex|:ollama|:freellm|:mock

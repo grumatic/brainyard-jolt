@@ -140,8 +140,14 @@ re-reads a schema without the whole listing. On by default
 | `get-tool-info` | `tool-id` | `{:id :type :description :input-schema :output-schema :effects}`, plus `:calls` for a user tool; `{:error-message "tool(ID:x) is not defined in system"}` |
 | `search` | `query` | whitespace-split, tokens under 3 chars dropped, every token a case-insensitive substring. `{:project-files [path] :config-files [path] :tools [{:id :type :description}]}`: the first 500 files under the working directory (sorted walk, `.git` skipped; divergence `search-walks-all-files`), 50 kept; tools by id or description. An empty section is absent; no usable token → `{}`. |
 
-`:type` is brainyard's: `"command"` for the `tool$*` commands, `"tool"` for
-primitives and user tools.
+`:type` is brainyard's (`discovery/tool-type`): `"command"` for the `tool$*`
+commands, `"skill"` for a loaded SKILL.md (RFC-017), `"agent"` for a
+dispatchable agent (RFC-018), `"tool"` for primitives, user tools and an MCP
+server's tools (RFC-024).
+
+`search` has no memory section, as brainyard's has, and will not: an external
+store (RFC-020) returns text, and text cannot be told apart from a polite miss
+(divergence `search-has-no-memory-section`).
 
 The prompt carries brainyard's text for them: the react overlay's "To reach a
 tool beyond the bound set, discover it with `list-tools` / `get-tool-info`…", the
@@ -150,7 +156,8 @@ agent-core, the instructions' "discover real ones with `list-tools` and
 `get-tool-info`" (brainyard's say `(search \"keyword\")`, code-channel syntax
 this port has no channel for — `byj-gly.242`), and `### Discovery (other registered tools)` (`prompts/tool-discovery.md`) —
 the latter without the MCP pattern example and the skill and agent types, which
-do not exist here yet.
+were left out while those did not exist here and have not been put back since
+they arrived (`byj-a1a`).
 
 | tool | args | result |
 |---|---|---|
@@ -160,6 +167,15 @@ do not exist here yet.
 | `update-file` | `path`, `pattern`, `replacement`, `all?`, `expect-count?` | `{:path :replaced}`; literal match; refuses missing or ambiguous patterns |
 | `grep` | `pattern`, `path?`, `max-results?` (50), `include-exts?` | `{:matches ["path:line:text"] :total :truncated}` (`grep -rnHIE`, skipping `.git` and `.brainyard` unless `path` aims inside it) |
 | `list-dir` | `path?` | `{:path :entries}`, directories suffixed `/` |
+
+`bash` commands are read by the command gate (RFC-012): its program must be in
+`:bash-allow-commands` when one is set, and the paths it names are checked.
+brainyard checks only a command's absolute paths, and only for `task$run`'s
+bash job (divergence `bash-command-gate`).
+
+A call that outruns `:fast-eval-timeout-ms` (30 s) is adopted into a background
+task, and one that outruns `:auto-background-timeout-ms` (180 s) returns a
+marker in its place (RFC-019, `tasks/detachable`).
 
 ## Invariants
 
@@ -181,12 +197,11 @@ do not exist here yet.
 
 ## Known gaps
 
-- `bash` commands are read by the command gate (RFC-012): its program must be in
-  `:bash-allow-commands` when one is set, and the paths it names are checked.
-- `search` has no memory section, and will not: an external store (RFC-020)
-  returns text, and text cannot be told apart from a polite miss.
-- MCP tools do not exist yet — `byj-gly.14`. Type `skill` is RFC-017, type
-  `agent` is RFC-018.
-- No MCP tools — `byj-gly.14`. Background tasks are RFC-019: a call that outruns
-  `:fast-eval-timeout-ms` detaches into one on its own.
-- brainyard's `fetch-url`, `web-search`, `time$*`, `get-user-feedback` are not ported.
+- The `### Discovery` prompt (`prompts/tool-discovery.md`) says commands and
+  user tools share the registry, and offers `type` as `"tool"` or `"command"`:
+  it does not name skills, agents or MCP tools, nor brainyard's pattern for one
+  server's tools, though all three are registered (`byj-a1a`).
+- brainyard's `fetch-url` (`byj-6xl.1`) and `web-search` (`byj-6xl.2`) are not
+  ported; explore reaches the web through `curl`. Its `time$*` tools
+  (`byj-h0x`) and `get-user-feedback` (`byj-bju`) are not ported
+  either.

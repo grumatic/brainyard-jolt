@@ -84,6 +84,10 @@ session atom, since a user hook's body takes data; there is no `:user-id`
 (divergence `session-hook-payload-is-a-value`). The session events are fired
 in code, not by tree nodes: a loop given with `--loop` still opens and closes.
 
+brainyard's `code-eval` events are not fired and will not be: the code channel
+is not ported (divergence `tool-only-signature`); `tool$run`'s nested calls
+fire the tool events.
+
 **Hook points in the tree are nodes.** The leaf `:hooks/fire` fires the node's
 `:event` with a payload built from its `:payload` template — a keyword reads
 st-memory, `:config/x` reads config, a map is built recursively:
@@ -136,7 +140,8 @@ brainyard's idempotent set names tools this port does not have, so it is empty.
 
 ### User hooks
 
-brainyard's layout, under `<working-dir>/.brainyard/hooks/`:
+brainyard's layout, under `<working-dir>/.brainyard/hooks/` — the project's
+alone, as brainyard's: `~/.brainyard/hooks` is not read (`hookbox/hooks-dir`):
 
 ```clojure
 ;; bash-command-log.edn
@@ -232,18 +237,19 @@ built-ins. Config: `:builtin-hooks?`, `:hook-authoring?`, `:enable-user-hooks`
 
 ## Known gaps
 
-- Events brainyard has and this port does not fire yet: `agent.ask/finalize` (gated), `recovery/retrying`,
-  `iteration/exhausted`, `dspy-action/chunk` (`byj-gly.8`), `context/budgeted`
-  and compaction (`byj-gly.7`), evaluation
-  (`byj-gly.12`), todo/scheduler/fsm (`byj-gly.17`). Tasks emit `:task/*` as trace
-  events (RFC-019) but not as hook events, which is what auto-notify would need
-  (`byj-gly.47`).
-- `code-eval` events are not fired and will not be: the code channel is not
-  ported (divergence `tool-only-signature`); `tool$run`'s nested calls fire the
-  tool events.
-- brainyard's permission and deny gates are ported as built-in hooks
-  (RFC-012); its tool-cache gate (90) and MCP gate (80) are not
-  (`byj-gly.14`).
-- User-scope hooks (`~/.brainyard/hooks`) and dynamic events
-  (`.brainyard/events/`) are not loaded — as brainyard, project scope only for
-  the first.
+- Hook events brainyard fires and this port does not (`byj-var`):
+  `agent.ask/finalize` (gated), `agent.recovery/retrying`,
+  `agent.iteration/exhausted`, `agent.dspy-action/chunk`,
+  `agent.context/budgeted`, `agent.compaction/*` (RFC-014),
+  `agent.evaluation/*`, `todo/updated`, `scheduler/tick`, and `task/created`
+  and `task/completed`. The subsystems behind them are built; tasks emit
+  `:task/*` as trace events (RFC-019), not on the hook bus. brainyard's
+  `fsm/*` have nothing to fire here: this port has no finite-state machines.
+- brainyard's tool-cache gate (90) is not ported, nor the `:tool-cache-ttl`
+  cache it guards (`byj-dwx`, RFC-012).
+- brainyard's MCP gate (80) is not ported. An MCP tool that writes carries
+  `:mcp/write` (RFC-024), which `:tool-ask-effects` does not hold by default,
+  so it runs unasked where brainyard's gate asks; whether it should ask by
+  default is `byj-n3nj`.
+- brainyard's user-defined events — `event$define`, `event$emit` and the rest,
+  kept under `.brainyard/events/` — are not ported (`byj-j02`).

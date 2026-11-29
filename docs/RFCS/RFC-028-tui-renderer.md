@@ -540,7 +540,8 @@ Four things follow brainyard's renderer rather than the line one:
         - A fault in recording an event costs that row, never the event.
           The feed is the screen's: a resumed session starts it empty.
         - brainyard's Mode B activity pane, in the rail; what needs tmux
-          itself (panes that outlive the process) is byj-gly.98.
+          itself (panes that outlive the process) is not ported (Known
+          gaps).
       - Terminal (byj-gly.412) lists programs beside the session — a shell,
         emacs, vim, lazygit, tig, htop, the event log — each run in a
         detached tmux session of its own, in the project directory, that
@@ -1453,7 +1454,7 @@ not repeat them (`byj-gly.252`).
 | Only what fits on the screen is mounted. | `tui-test/the-transcript-shows-its-tail-and-scrolls-back` (asserts the widget count, not just the text) |
 | A `:problem` is shown whether or not anyone asked; the turn narrating itself needs `-v`. | `tui-test/a-problem-is-shown-whether-or-not-anyone-asked-and-a-trace-is-not` |
 | Wrapping is the renderer's, and it breaks on grapheme clusters. | `tui-test/wrapping-is-ours-because-a-label-breaks-only-on-newlines` |
-| An iteration's tool calls are shown as it makes them, without `-v`, and frozen into the transcript when the next starts or the answer lands — above the answer, never below it. | `tui-test/an-iteration-says-what-it-is-doing-without--v`, `tui-test/a-long-result-is-counted-and-the-answer-lands-below-it` |
+| An iteration's tool calls are shown as it makes them, without `-v`, each redrawn in place when its result lands (a dim bullet turning green, or red on a failure), and frozen into the transcript when the next starts or the answer lands — above the answer, never below it. | `tui-test/an-iteration-says-what-it-is-doing-without--v`, `tui-test/a-long-result-is-counted-and-the-answer-lands-below-it` |
 | An iteration's thought is said once, dim, behind a bullet, above its calls, and stays when the block freezes; an answering iteration's is not shown; a subagent's goes to its own view; the next iteration's reasoning streams afresh. | `tui-test/an-iterations-thought-stays-above-its-calls` |
 | A model call, a task and a subagent each say they are in flight, with an elapsed, and stop saying so when they end. | `tui-test/what-is-in-flight-says-so-while-it-is` |
 | A line typed while a turn runs is queued, and the next prompt takes it without waiting for a person. | `tui-test/a-line-typed-while-a-turn-runs-is-queued-not-swallowed` |
@@ -1594,23 +1595,20 @@ comes back while the task lacks the flag.
 
 ## Known gaps
 
-
-
-- The live block does not redraw in place: it grows, and freezes into the
-  transcript as lines. brainyard updates a sticky block and freezes it
-  (`update-live-block!` / `freeze-live-block!`). What is in flight IS redrawn
-  in place (it is a component over a cell, repainted on the tick), so the gap
-  left is the iteration block's history rather than the ticking.
-- No todo state in a block: brainyard surfaces the checklist as an iteration
-  renders; here `/todo` is how you look.
-- Completion covers the session's commands, not tool or agent names, which
-  brainyard's `autocomplete.clj` also offers.
-- Cost appears only where the provider is priced: `cost/of` returns nothing for
-  a model no table names, and the mock provider is one.
-- A repaint is ~0.5 ms per visible widget — `byj-3dw` (upstream).
-- `clojure.core/deref`'s blocking arity is restored locally — `byj-mal`
-  (upstream).
-- No tmux Mode B — `byj-gly.98`.
+- No todo state in a block: brainyard draws the checklist under the
+  iteration (`render.clj` `todo-block`, redrawn on `:todo/updated`, ctrl-o
+  toggling it); here `/todo` is how you look, and no event says the list
+  changed — `byj-f8ns`.
+- Completion offers no `/config` key and no `/mcp` server or action, which
+  brainyard's `autocomplete.clj` submenus (`register-submenu!`) do; commands,
+  tools and their arguments, a model after `/model` and a path after `@` are
+  completed — `byj-l1ih`.
+- No tmux Mode B: brainyard's tmux side panes for the activity and log
+  streams, and its `display-popup` gate. Most of what it gave is here another
+  way — the activity pane as the activity rail, the side panes as Terminal
+  programs, opened in a pane beside byj's when byj runs inside tmux, and the
+  gate as the modal permission ask. What is left, panes tmux draws that
+  outlive byj, is a difference to record as a divergence — `byj-xhyx`.
 - Outside tmux, Enter on a Terminal program still hands it the whole
   terminal; only a byj run inside tmux keeps the session beside it
   (byj-gly.452). Drawing the program's screen inside the TUI itself is

@@ -37,8 +37,9 @@ and a refusal to `tools/call-tool` as a tool result.
 
 brainyard's order (its cache gate sat at 90) and its `:on-error :throw`: a gate that cannot decide must
 not quietly let the call through, so its failure surfaces instead of being
-logged and skipped. brainyard's cache (90) and MCP (80) gates are not ported
-(`byj-gly.14`).
+logged and skipped. brainyard's cache gate (90) is not ported
+(`byj-dwx`), nor its MCP gate (80): an MCP tool passes these gates by
+its effects (RFC-024).
 
 **The name and effect gates ship inert.** With no patterns and no effect rules —
 the defaults — each reads one config key and abstains
@@ -121,6 +122,11 @@ A `#` comment and a heredoc's body are split as though they ran, which can
 only refuse more. What actually contains a
 process is `sandbox-exec` and the permission mode; this makes an intended set of
 commands enforceable, and everything else visible.
+
+**An allow-list is not a capability boundary.** It refuses what it cannot
+segment, but a listed program's own escapes are still reached through it —
+`git` has `-c core.pager=…`, `bd` shells out for its editor. Where that
+matters, the sandbox is the boundary and the allow-list is the intent.
 
 ### Deciding
 
@@ -794,19 +800,13 @@ takes `:permission-mode-box`, and a subagent inherits both.
 
 ## Known gaps
 
-- **An allow-list is not a capability boundary.** It refuses what it cannot
-  segment, but a shell can still reach a listed program's own escapes — `git`
-  has `-c core.pager=…`, `bd` shells out for its editor. Where that matters,
-  the sandbox is the boundary and the allow-list is the intent.
-- A granted path lasts for the session unless the person answers `r`, which
-  writes it to `.brainyard/config.edn` (above). `--allow-path` and a
-  hand-edited config file remain the other durable routes.
-- No tool-result cache gate (brainyard's 90) — it belongs with `:tool-cache-ttl`,
-  which is not ported.
-- No MCP permission gate — `byj-gly.14`.
-- ~~Approvals are session-scoped only.~~ `r` persists one (above). brainyard's
-  are session-scoped; its config agent can write `[:permissions :mode]` with a
-  human confirming, so the posture here is the same judgement reached through
-  the prompt rather than through a tool.
-- The sandbox is macOS-only, as brainyard's is; Linux (bubblewrap/landlock) is
-  not attempted.
+- No tool-result cache gate (brainyard's 90): it belongs with brainyard's
+  cross-turn tool-result cache, `:tool-cache-ttl` and its eligible tools, which
+  is not ported either (`byj-dwx`).
+- No MCP permission gate (brainyard's 80). An MCP tool that writes carries
+  `:mcp/write` (RFC-024), which `:tool-ask-effects` does not hold by default,
+  so it runs unasked where brainyard's gate asks; whether it should ask by
+  default is `byj-n3nj`.
+- The sandbox is macOS-only, as brainyard's is: on Linux `--sandbox` says so
+  and runs unsandboxed. A Linux sandbox (bubblewrap or landlock) has not been
+  attempted (`byj-kkc`).

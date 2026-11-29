@@ -27,12 +27,11 @@ wins.
 ### The schema
 
 `brainyard.config/config-items` is a flat map, `key → {:type :default :doc :family?}`,
-covering every key the kernel reads (25 today). `config/defaults` is what
+covering every key the kernel reads (227 on 2026-11-29). `config/defaults` is what
 `agent/default-config` now *is*, so a key cannot be read without being
 declared. `:type` is one of `integer number boolean keyword string vector set
 object`; it drives coercion of strings and validation of file values, as
-brainyard's does. brainyard's schema is ~180 keys for a much larger runtime;
-the shape is the same.
+brainyard's does. brainyard's schema is ~190 keys; the shape is the same.
 
 ### The layers
 
@@ -378,10 +377,8 @@ view of those keys, not a second source. `agent/default-config` has always been
 
 ## Known gaps
 
-- **Nothing writes config.** brainyard has `config$apply` (snapshot, validate,
-  write, smoke-test, revert) and `agent-runtime$config` for the model, plus
-  `feature$set` — `byj-gly.33`.
-- **No per-agent `.env`, and deliberately so** (`byj-gly.44`, decided).
+- **No per-agent `.env`, and deliberately so**: decided, and to be recorded
+  as a divergence (`byj-xhyx`).
   brainyard's `core/env_files.clj` has two consumers and this port has neither:
   `env-policy`, which merges an agent's file into the environment of child
   PROCESSES it spawns — there is no `:env-vars`/`:env-allow`/`:env-deny` here,
@@ -394,10 +391,12 @@ view of those keys, not a second source. `agent/default-config` has always been
   it would let an agent's file outrank that same agent's config, inverting the
   precedence documented here. An agent overrides any config key and its `:lm`
   (RFC-018); carrying its own *credential* is answered by resolving one **by
-  provider, from this run's environment** (`byj-gly.90`, `byj-gly.91`) — an
+  provider, from this run's environment** — an
   agent needs no file of its own to use a provider its caller is not using, and
   cannot hold a key nobody else on the machine has.
 - No feature profiles (`:minimal`, `:full`), family master switches,
-  lifecycles or `requires`/`implies` closure; the port's features are flat.
-- No session layer: a session has one agent and one config, re-read at each
-  turn's start rather than swapped mid-turn.
+  lifecycles or `requires`/`implies` closure; the port's features are flat
+  (`byj-dqz`).
+- No session layer, as brainyard has: a session has one agent and one config,
+  re-read at each turn's start rather than swapped mid-turn. A difference to
+  record as a divergence — `byj-xhyx`.

@@ -48,6 +48,17 @@ follows: a project that keeps no memory has no memory tools, rather than tools
 that fail when reached for. Each verb can also be switched off on its own with
 an empty vector, and `:memory? false` removes the layer.
 
+**What a store does not do, the port does not do either** (divergence
+`memory-is-an-external-command`). There are no tiers, no consolidation and no
+graph: brainyard reduces batches of L2 episodes into L3 facts on a cadence, so
+old turns become summaries; here a turn stays a turn until its session is
+pruned (RFC-016: 20 sessions, 14 days), and what becomes durable is whatever
+someone writes down. Whatever structure a store has is the store's, and the
+port cannot promote, summarise or expire anything. Nor does it rank: how a
+query matches is the store's business — `bd memories` is a substring match, so
+one distinctive word finds more than a phrase, which the tool's description
+says.
+
 ### The record was already being kept
 
 brainyard captures a Q&A episode at the end of every turn into L2, and
@@ -73,6 +84,9 @@ separate in a way that is worth keeping straight:
 |---|---|---|
 | `memory$history` | what was **asked and answered** | the session, every turn, automatically |
 | `memory$recall` | what someone decided was **worth writing down** | a person, or the model calling `memory$remember` |
+
+Nothing is captured into the curated store: only `memory$remember` writes
+there, deliberately, since a store shared with a person is not a transcript.
 
 `memory$history` needs no store at all — the snapshots are ours — so it is
 there whenever `:memory?` is on, even where `bd` is not installed.
@@ -128,6 +142,11 @@ capped (`:memory-max-chars`, 4000) before the model sees it. A store that fails,
 times out or is missing yields `{:error …}` on an explicit call and nothing
 anywhere else: a memory lookup failing is not a turn failing.
 
+**Which project a store holds is the store's.** Its command runs in the
+session's project (`memory-test/a-store-runs-in-the-sessions-project`), and
+`bd` resolves its own workspace from that directory; another store might not,
+and the port, which never learns where a memory lives, does not check.
+
 ## API
 
 `brainyard.memory`: `default-cmds`, `cmd`, `available?`, `search-history`,
@@ -153,17 +172,4 @@ Config (RFC-013): `:memory?` (true), `:memory-recall-cmd`, `:memory-read-cmd`,
 
 ## Known gaps
 
-- **Nothing is consolidated.** brainyard reduces batches of L2 episodes into L3
-  facts on a cadence, so old turns become summaries. Here a turn stays a turn
-  until its session is pruned (RFC-016: 20 sessions, 14 days), and what becomes
-  durable is whatever someone writes down.
-- **No capture into the curated store.** Only `memory$remember` writes there,
-  deliberately: a store shared with a person is not a transcript.
-- **No tiers, no consolidation, no graph.** Whatever structure the store has is
-  the store's. The port cannot promote, summarise or expire anything, and does
-  not pretend to.
-- **No relevance ranking.** How a query matches is the store's business —
-  `bd memories` is a substring match, so one distinctive word finds more than a
-  phrase, which the tool's description says.
-- **The store is not scoped by project.** `bd` resolves its own workspace from
-  the working directory; another store might not, and nothing here enforces it.
+None known.

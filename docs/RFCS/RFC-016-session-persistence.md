@@ -121,6 +121,12 @@ close-time handler forgets to strip `:config`, so a snapshot can embed
 (RFC-004), so restoring it would create a second source of truth that could
 disagree with the turns it came from.
 
+Because it is re-rendered, and its turns demoted by a fixed depth rather than
+in brainyard's batches of 10, the zone changes every turn (divergence
+`history-fixed-depth`); what that costs the prompt cache, on Anthropic and
+Bedrock only — behind `claude -p` it is on stdin (divergence
+`claude-cli-turn-zones-on-stdin`) — is RFC-015's.
+
 ### When it is written
 
 After every turn, and again at close. The turn's answer is recorded BEFORE
@@ -158,7 +164,8 @@ another process has open is started fresh in its place, and says so. A session
 closed with `/quit` has left the set. At exit, a run that saved several
 sessions adds `all of them, as they were: byj run --resume-run` under its
 resume lines. The full-screen session list also offers saved sessions that are
-not open (RFC-028). brainyard resumes one session per `--resume`, so this is
+not open, and Enter on one resumes it (RFC-028) — where brainyard offers an
+interactive menu for `--resume`. brainyard resumes one session per `--resume`, so this is
 the port's (divergence `a-run-resumes-as-a-set`). The inline session is one
 session, and `--resume-run` there says so.
 
@@ -259,7 +266,9 @@ given, so a malformed id cannot reach into the project.
 Under `sessions/` there are two kinds of directory, and the rule above suits
 only one. A directory with a `session.edn` is a conversation `--resume` can
 continue. A directory without one is what a **one-shot `ask`** leaves: its
-trajectory (RFC-025), and nothing that could be resumed.
+trajectory (RFC-025), and nothing that could be resumed — a one-shot question
+has no session to continue, as brainyard's `ask` is a throwaway `ask-<millis>`
+session.
 
 The age rule lets the second kind pile up without limit. Nothing younger than
 the TTL is ever pruned, so `:keep-sessions` never bites and a busy day leaves a
@@ -377,16 +386,10 @@ someone with three and then shows them one (`byj-gly.75`).
 
 - **No size budget.** Pruning counts directories and ages them; a single
   session's transcripts can still be large, since a spill holds whole tool
-  results. brainyard caps a session at 50 MiB.
+  results. brainyard caps a session at 50 MiB (`byj-q76`).
 - **No rotation on `/clear`.** brainyard mints a new session id and links the
   pair; `/clear` here empties the history in place, so the cleared turns are
-  overwritten in the snapshot at the next turn.
-- **History demotion is not batched**, so `history-context` re-renders every
-  turn and the cached prefix after it is invalidated each time (RFC-015).
-  brainyard demotes in batches of 10 precisely to keep that prefix byte-stable.
-- **`ask` is not persisted** — a one-shot question has no session to continue.
-- **No `--resume` picker.** brainyard offers an interactive menu; here
-  `--sessions` lists and `-r <id>` chooses.
+  overwritten in the snapshot at the next turn (`byj-1ak`).
 
 ## Sessions in the person's home
 

@@ -6,8 +6,9 @@ rejected — §"When to reopen this" says on what evidence.
 
 ## Purpose
 
-Decides how a user interface reaches the agent kernel, before `byj-gly.20`
-(full-screen TUI) starts and commits the answer by accident. brainyard sources:
+Decides how a user interface reaches the agent kernel. It was decided before
+`byj-gly.20` built the full-screen TUI (RFC-028), so that the renderer would
+not commit the answer by accident. brainyard sources:
 `bases/agent-tui`, `components/ask-channel`, `components/web-share`; docs
 `tui/architecture.md`, `specs/tui.md` CR-TUI-20, `session-channel.md`,
 `web-sharing.md`.
@@ -49,8 +50,9 @@ breaks the call — the one in front of every `bash` call.
 ## Decision
 
 **A UI runs in the kernel's process and crosses the boundary by calling it.**
-No protocol, no serialization, no daemon. `byj-gly.20` builds a renderer that
-supplies the seams.
+No protocol, no serialization, no daemon. The full-screen renderer
+(`byj-gly.20`, RFC-028, `src/brainyard/tui.clj`) is one that supplies the
+seams.
 
 This is brainyard's answer, and brainyard reached it the expensive way. It
 *built* the two-process split — `by-host` daemon and `by-ui` orchestrator over
@@ -238,7 +240,4 @@ PTY and bridges it to the browser over its WebSocket.
 
 ## Known gaps
 
-- No full-screen renderer yet — `byj-gly.20`, unblocked by this RFC.
-- None open for a programmatic client: `byj acp` serves one on stdio
-  (RFC-053), and reaches a session it did not start over that session's
-  channel (RFC-031, the `live` extension).
+None known.

@@ -10,8 +10,8 @@
   :brainyard "analytics/core/trajectory.clj cache-metric (hit-rate = read/(read + in), where :in is fresh input)"
   :test "brainyard.analytics-test/a-cache-write-is-neither-fresh-nor-a-miss"}
  {:id "no-streaming"
-  :brainyard "clj-llm/core/{sse,sse_flow}.clj, claude_code.clj chat-completion-stream"
-  :why "An absence; tracked as byj-gly.8."}
+  :brainyard "clj-llm/core/llm.clj chat-completion (:stream? defaults to (some? on-chunk)), clj-llm/core/{sse,sse_flow}.clj, claude_code.clj chat-completion-stream"
+  :test "brainyard.agent-test/streaming-is-off-unless-asked-for"}
  {:id "project-root-git-walk"
   :brainyard "agent/core/config.clj find-git-root (.isDirectory check, so a worktree's .git file does not count)"
   :test "brainyard.config-test/the-project-root-is-the-git-root"}

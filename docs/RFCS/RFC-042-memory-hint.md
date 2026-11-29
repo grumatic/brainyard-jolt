@@ -53,7 +53,10 @@ when nothing matches.
    and first line clipped to `:line-chars` (120), and how to read one whole —
    `memory$read` with the name as `:key`. It goes in the turn's
    `user-context` zone, the volatile tail after every cache breakpoint
-   (RFC-015), so the cached prefix is untouched.
+   (RFC-015), so the cached prefix is untouched. A memory is as findable as
+   its words, so `memory$remember` asks for a key naming the topic and a
+   first line that says it, because the hint shows those two
+   (`tools/descriptions/memory.edn`).
 6. **Every turn, not once a session.** The zone is not carried into the next
    turn's history, so a hint given once is not there to be seen again.
 
@@ -139,10 +142,8 @@ Config: `:memory-hint?` (true).
 
 - **Synonyms.** A question in other words than the memory's is missed (4 of
   17 above). A model's keyword extraction, only when the lexical match is
-  empty, would cost a call a turn; not built, and not measured.
+  empty, would cost a call a turn; not built, and not measured
+  (`byj-tj23`).
 - **The thresholds are absolute**, tuned on 17 memories. The prior steadies a
   small store; a store of hundreds may want `min-score` raised. The spike is
-  how to tell.
-- **A memory is as findable as its words.** `memory$remember` asks for a key
-  naming the topic and a first line that says it, because the hint shows
-  those two.
+  how to tell (`byj-svr7`).

@@ -45,6 +45,16 @@ think-act node names (`react/think-act`, RFC-005): a system message and a user
 message, and a JSON reply `{reasoning, tool-calls, answer, goal-achieved,
 next-user-prompt}`. Native tool-use APIs are not used, as in brainyard.
 
+**The signature is tool-only.** brainyard's CoAct path B, the code channel,
+is not ported, by decision (divergence `tool-only-signature`): one-off
+composition goes over the tool channel, with `tool$run`. Two of the inputs of
+brainyard's ThinkActCode are not sent. `context-briefing` belonged to the code
+channel. `recalled-memory` pushed the contents of recalled memories; here they
+are pulled, with `memory$read` and `memory$recall` (RFC-020), and what a turn
+is pushed is only the key and first line of the few memories its question
+shares rare words with, when `:memory-hint?` is on, as it is by default
+(RFC-042, divergence `memory-is-never-injected`).
+
 **History is printed data.** The `iterations` input is `(pr-str iterations)` —
 the last `:max-history-iterations` records, each
 `{:iteration :thought :channel "tool"|"none" :tool-results [{:tool-name
@@ -247,6 +257,10 @@ ground truth, so a general-knowledge answer is never evaluated, and an
 unrecognised verdict or a failed call accepts too. A broken critic must not cost
 a turn its answer.
 
+The gate judges one answer against this turn's tool results. brainyard's
+`eval-agent` — a different thing sharing the word — judges finished work
+against a plan's acceptance criteria; that is RFC-023's `todo/eval`.
+
 A refusal clears `:answer` — the router is a fallback on a non-blank answer, so
 leaving it would stamp it next pass — and sends the reason through the notice
 channel a failed tool call already uses (divergence
@@ -385,15 +399,4 @@ that is the case in which this gate would earn its call.
 
 ## Known gaps
 
-- Code channel (CoAct path B): not ported, by decision — divergence
-  `tool-only-signature`. One-off composition over the tool channel is
-  `tool$run` — `byj-gly.11`.
-- LLM summarization of a compacted span (RFC-014 tier 2) — `byj-gly.34`. The
-  budget and rule-based elision are built (RFC-014).
-- **The gate is measured and off** (above): its evaluator discriminates, it
-  fires on about a fifth of the answers it sees, and on ordinary work it
-  corrected nothing while costing 55% more calls.
-- The gate judges one answer against this turn's tool results. brainyard's
-  `eval-agent` — a different thing sharing the word — judges finished work
-  against a plan's acceptance criteria; that is RFC-023's `todo/eval`.
-- `context-briefing` and `recalled-memory` inputs of brainyard's ThinkActCode are not sent: `context-briefing` belonged to the code channel, and `recalled-memory` is a push this port deliberately does not make — recall is a tool (RFC-020).
+None known.

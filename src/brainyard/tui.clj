@@ -1511,8 +1511,8 @@
   "The live block as transcript entries: what this iteration is doing, one
   bullet per call with the start of its output under it. It is shown while the
   iteration runs and FROZEN into the transcript when the next one starts, which
-  is brainyard's sticky-block behaviour (`tui/renderer.md`) minus the
-  redraw-in-place — a turn that has finished still says which tools it ran, and
+  is brainyard's sticky-block behaviour (`tui/renderer.md`), redrawn in place
+  each frame while it runs — a turn that has finished still says which tools it ran, and
   without this an unverbose session shows nothing at all while it works.
 
   No header per iteration: the calls say what the turn did, and a numbered rule

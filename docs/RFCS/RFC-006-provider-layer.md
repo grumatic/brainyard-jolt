@@ -347,11 +347,13 @@ the CLI already resolves profiles, SSO and regions (divergence
 | model | command | body | caching |
 |---|---|---|---|
 | `*anthropic.*` | `invoke-model` | the native Messages body — `anthropic-body` minus `model`, plus `anthropic_version` | `cache_control`, measured working (RFC-015) |
-| everything else | `converse` | `{:modelId :system :messages :inferenceConfig}` | none yet (`byj-gly.37`) |
+| `*amazon.nova-*` | `invoke-model` | Nova's messages-v1 body | a `cachePoint` on each block an Anthropic mark would close, measured working (RFC-015) |
+| everything else | `converse` | `{:modelId :system :messages :inferenceConfig}` | none: the models left on Converse take no explicit cache marks there (RFC-015) |
 
 `invoke-model` passes its body through unvalidated, which is what lets the cache
 markers reach the model; Converse is schema-checked by the CLI, and the
-installed version rejects its `cachePoint` block. Both run as `fx/process-task`
+installed version rejects its `cachePoint` block, so no Converse call carries
+one (divergence `bedrock-via-cli`). Both run as `fx/process-task`
 under a timeout, so a cancelled turn kills the CLI (RFC-009). `--region` comes
 from config or `AWS_REGION`, `--profile` from `AWS_PROFILE`; a throttling error
 is retryable, anything else is not. `--cli-read-timeout` is the call's own
@@ -519,7 +521,7 @@ brainyard-playground-apps' Desktop (`claude-usage.ts`).
 | Native tool calls the CLI rejected are reported, in order; a rejected StructuredOutput is not one. | `agent-test/claude-cli-rejected-tool-calls` |
 | A provider that takes a reply schema is sent it, and one that does not is not. | `structured-output-test/the-schema-reaches-the-provider-as-response-format`, `structured-output-test/the-providers-that-take-a-schema-are-brainyards` |
 | `strict` is on exactly when the schema has no optional property, unless the config says otherwise. | `structured-output-test/a-schema-is-strict-eligible-only-when-nothing-about-it-is-optional`, `structured-output-test/an-explicit-strict-setting-beats-the-auto-detection` |
-| Bedrock routes Anthropic models to the native body (cache marks intact) and everything else to Converse. | `cache-test/bedrock-routes-by-model-family`, `cache-test/bedrock-converse-for-everything-else` |
+| Bedrock routes Anthropic and Nova models to their own bodies (cache marks intact) and everything else to Converse. | `cache-test/bedrock-routes-by-model-family`, `cache-test/bedrock-nova-carries-cache-points`, `cache-test/bedrock-converse-for-everything-else` |
 | The aws invocation and Converse's usage key names are what the CLI expects; the CLI reads as long as the call may take; a call leaves no folder behind. | `cache-test/bedrock-invocation-and-usage` |
 | Input a Converse reply's total counts beyond its named parts is counted as input, priced at the input rate, and said as unreported. | `cache-test/bedrock-invocation-and-usage` |
 | A Bedrock error a hint names is said with its hint. | `cache-test/a-bedrock-error-says-what-it-means` |
@@ -541,16 +543,16 @@ brainyard-playground-apps' Desktop (`claude-usage.ts`).
 
 - **HTTP providers cannot stream** — every in-process route either buffers or
   is unimplemented, and the one that streams has no TLS (measured above). Only
-  claude-code streams; OpenAI, Anthropic and Bedrock would need a `curl`
-  subprocess, which would move auth, headers, timeouts and retries out of the
+  claude-code streams; OpenAI and Anthropic would need a `curl` subprocess,
+  which would move auth, headers, timeouts and retries out of the
   client and into a command line. If jolt ever implements
   `BodyHandlers/ofPublisher`, brainyard's `sse_publisher.clj` becomes portable
-  as written.
-- Prompt caching is RFC-015: the anthropic path marks the stable zones, OpenAI
-  gets its two parameters, and the cache tokens are counted. Unmeasured without
-  a key — `byj-gly.36`.
-- Bedrock has no streaming, no `cachePoint` on the Converse path
-  (`byj-gly.37`), and no Nova-specific body.
+  as written (divergence `no-http-streaming`) — `byj-2m9.2`.
+- Prompt caching on the direct Anthropic and OpenAI paths (RFC-015) is built
+  and has not been measured live: no key here. The Anthropic body is the one
+  measured through Bedrock — `byj-62k`.
+- Bedrock does not stream: the aws CLI is a subprocess, which can, and its
+  `invoke-model-with-response-stream` is not used yet — `byj-2m9.2`.
 - The `:lev` decision format is specified and not built — `byj-gly.115`, gated
   on `byj-gly.113`. It is reached over HTTP rather than as a `deps.edn` entry so
   that `jolt build:byj` stays self-contained and `dev/cold-load.sh` keeps loading

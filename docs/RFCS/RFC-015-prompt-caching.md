@@ -44,6 +44,15 @@ The order is the whole optimization: OpenAI caches long prefixes automatically
 with no markers at all, so an unstable part placed early costs money on every
 provider, marked or not.
 
+`history-context` changes at every turn's end: its turns are demoted by a
+fixed depth and the zone re-rendered, where brainyard demotes in batches of
+10 to keep it byte-stable for several turns at a time (divergence
+`history-fixed-depth`, RFC-004). On Anthropic and Bedrock the cached prefix
+therefore ends at `session-context`, as the breakpoints below place it, and
+OpenAI's automatic prefix ends there too. Behind `claude -p` the zone is not
+in the cached system prompt at all: it heads stdin (divergence
+`claude-cli-turn-zones-on-stdin`, "Other providers").
+
 ### Breakpoints
 
 `llm/system-blocks` turns the parts into Anthropic content blocks and marks the
@@ -60,7 +69,9 @@ Measured here, that puts marks after `preamble` (~1,661 tokens), `agent-core`
 (~2,091 cumulative) and `session-context` (~5,882 cumulative): three of the four
 slots, with the fourth free. brainyard spends its fourth on a user-message
 breakpoint at the `iterations` input; ours would sit after `question: q`, far
-below the minimum, so it is skipped.
+below the minimum that brainyard's `user-cache-prefix` asks of the
+user-message prefix alone, so by brainyard's own rule it is skipped and the
+slot is free for a future zone.
 
 **The parts are carried, not re-found.** brainyard locates each zone inside the
 joined system string with `str/index-of` and warns when it fails; its own design
@@ -204,12 +215,5 @@ provider spec), `:cache-ttl` (`5m`), `:prompt-cache-key`.
 ## Known gaps
 
 - **The direct Anthropic path is unexercised.** It builds the same body through
-  the same `anthropic-body`; only the transport differs. No key here.
-- **The fourth slot is unused.** brainyard spends it on a user-message
-  breakpoint; ours would fall below the minimum prefix. It is free for a future
-  zone.
-- **Session history is not batched** the way brainyard batches previous-turn
-  demotion to keep the prefix stable for several turns at a time; the session
-  loop keeps a fixed window (`:max-previous-turns`) and re-renders
-  `history-context` every turn, which invalidates the cache after that zone
-  (RFC-016 known gaps).
+  the same `anthropic-body`; only the transport differs. No key here
+  (`byj-62k`).

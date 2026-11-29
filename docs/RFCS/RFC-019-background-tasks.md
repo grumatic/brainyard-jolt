@@ -1,8 +1,8 @@
 # RFC-019 — Background tasks
 
 **Status:** implemented — `task$run`, the four inspection commands, auto-detach
-(`byj-gly.13`) and harvest (`byj-gly.46`). Parking a turn on a task
-(`task$wakeup`) and streamed output are not ported (gaps below).
+(`byj-gly.13`), harvest (`byj-gly.46`), parking a turn on a task
+(`task$wakeup`, auto-park, `byj-gly.47`) and output streamed to the record.
 
 ## Purpose
 
@@ -141,8 +141,10 @@ task ends.
 
 brainyard keeps a 500-line ring in memory and appends to `output.log` per line,
 so its log is readable during the run and its `:truncated?` says when the tail
-has outrun the cache. Here the file is written once at the end; the live view is
-the record, which is capped rather than ringed.
+has outrun the cache. Here the file is written once at the end, so a long
+task's output cannot be read from disk while it runs; the live view is the
+record, which is capped rather than ringed (divergence
+`task-output-is-not-streamed`).
 
 ### What finished while the model was looking elsewhere
 
@@ -281,6 +283,11 @@ Refused when there is nowhere to resume into: a one-shot `ask` has no later
 turn, and a subagent's turn ends before a wakeup could fire (brainyard's rule).
 `:max-wakeups-per-session` (20) bounds how many turns a session may park.
 
+**A wakeup does not survive the process.** The list is an atom in the
+session's ctx (`tasks/wakeups`), so a parked turn is lost if the session ends
+before its task does. brainyard's are in-process too — its watches and
+auto-notify arms are not persisted.
+
 ### Pausing a turn is not built (`byj-gly.145`)
 
 brainyard's `/pause` parks a running tree at its next node boundary on the
@@ -310,6 +317,10 @@ subprocess for us. A one-shot `ask` does the same at the end of its turn.
 At startup, `.brainyard/tasks/` is pruned with the sessions (RFC-016): past
 `:task-retention-days` (7) and outside the newest `:task-retention-count` (100),
 which are brainyard's own numbers.
+
+**Tasks do not survive the process.** The registry is an atom in the
+session's ctx; `meta.edn` beside a task's `output.log` is a post-mortem
+record, not a resume point — as brainyard's is.
 
 ### Prompts set to a time: `schedule$*` and `/loop` (`byj-gly.325`)
 
@@ -487,19 +498,16 @@ Config (RFC-013): `:tasks?` (true), `:max-wakeups-per-session` (20),
 
 ## Known gaps
 
-- **A wakeup does not survive the process.** brainyard's are in-process too —
-  its watches and auto-notify arms are not persisted — so a parked turn is lost
-  if the session ends before its task does.
 - **No deflect step before the park.** brainyard's middle branch replaces a
   poll's result with advice and lets the turn continue; at its default of 2 that
   branch is unreachable anyway (poll 1 allows, poll 2 parks), so the port has
-  the two outcomes that its default actually produces.
-- **The log is written once, at the end.** brainyard appends to `output.log` per
-  line, so a long task's output can be read from disk while it runs; here the
-  live view is the record and the file arrives with the result.
-- **No `task$sweep`**: retention is enforced at startup, not on demand.
-- **No retry, no display modes.** A task's `:schedule` is inert in brainyard
-  too, and nothing consumes it there either. Prompts set to a time are their
-  own store, below.
-- **Tasks do not survive the process.** brainyard's do not either — its
-  `meta.edn` is a post-mortem record, not a resume point.
+  the two outcomes that its default actually produces. A difference to record
+  as a divergence — `byj-xhyx`.
+- **No `task$sweep`** (`byj-93g`): retention is enforced at startup, not
+  on demand. brainyard's `task$sweep` collects task directories, its coact
+  scratch and its sandbox cache when asked, with a dry run.
+- **No display modes** (`byj-x3v`). brainyard flips a task between
+  `:foreground`, shown in a block of its own, and `:background`, by `/task fg`
+  and `/task bg` and on its own after a while; here every running task has one
+  line in the full-screen view's busy rows (`tui/busy-lines`), and nothing
+  hides it or shows more of it.

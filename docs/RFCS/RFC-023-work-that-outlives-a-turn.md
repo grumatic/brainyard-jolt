@@ -259,18 +259,23 @@ NEED or REFUSE answer ends the turn; nothing checked, so it did not. See
 
 ## Known gaps
 
-- **Every item goes to the same agent**, with its `via` as context. A
-  `check` item ("run the suite") reaches an edit specialist whose shell is held
-  to lint and compile commands, so it will report rather than run it. That is
-  the cost of not routing (`byj-gly.68`), and it is paid knowingly: the fix is a
-  step agent that can do more than edit, not a tree that branches five ways.
-- **A `manual` item is ticked like any other.** The loop ticks when the step
-  returns, and an agent reporting "a person must do this" has returned. Nothing
-  routes on the tag, so nothing stops it — brainyard's exec-agent leaves the box
-  unticked and surfaces the item instead. Until that matters in practice, the
-  gate at the end is what catches it: a plan is judged by its acceptance
-  criteria, not by its boxes.
-- **On work one turn can finish, the pipeline costs 8× and wins nothing**
-  (below). Whether it pays on work that exceeds a turn is untested.
+- **Every item goes to the same agent**, `agent$edit`, with its `via` as
+  context (`loops/plan-act-eval.edn`, `:impl/do`). A `check` item ("run the
+  suite") reaches an edit specialist whose shell is held to lint and compile
+  commands, so it will report rather than run it. That is the cost of not
+  routing (`byj-gly.68`), and it is paid knowingly: the fix is a step agent
+  that can do more than edit, not a tree that branches five ways
+  (`byj-1gt`).
+- **A `manual` item is ticked like any other** (`byj-5yr`). The loop
+  ticks when the step returns, and an agent reporting "a person must do this"
+  has returned. Nothing routes on the tag, so nothing stops it — brainyard's
+  exec-agent leaves the box unticked and surfaces the item instead. Until that
+  matters in practice, the gate at the end is what catches it: a plan is judged
+  by its acceptance criteria, not by its boxes.
+- **Whether the pipeline pays on work that exceeds a turn is unmeasured**
+  (`byj-8yvm`). On work one turn can finish it costs 8× and wins nothing
+  ("Does it pay?").
 - **No workflow substrate.** brainyard's `workflow.clj` and
-  `state_machine_agent.clj` are a further layer over this one; not ported.
+  `state_machine_agent.clj` are a further layer over this one; not ported, and
+  the workflows of RFC-076 are byj's own, not a port of them. Port it or
+  record why not — `byj-05c5`.

@@ -104,7 +104,12 @@ an evaluator, the share sidecar — the 0.163 rollout format, as measured here.
    one inline table keyed `/<session-flags>/config.toml:<event>:0:0` (a dotted
    `-c` key splits at the `.` in `config.toml`) — and writes nothing to the
    person's home. `byj hook pretooluse` answers a Codex `PreToolUse` unchanged
-   (RFC-012 "Another agent's calls").
+   (RFC-012 "Another agent's calls"), but for one decision: Codex's
+   `PreToolUse` takes no `permissionDecision "ask"` — its output parser
+   rejects one, and only a deny with a reason holds a call (openai/codex
+   `hooks/src/engine/output_parser.rs`, read 2026-11-13; `byj-2wq`) — so what
+   byj's gates would ask a person about is refused for Codex
+   (`tool-hook/for-agent`).
 7. **A delegated session is kept from publishing by its sandbox and byj's
    hook.** Codex's default `workspace-write` sandbox has no network and keeps
    `.git` read-only: a commit fails on `.git/index.lock`, and a push to a
@@ -460,7 +465,4 @@ decision 9's OTel through the evaluation's receiver until that left byj
 
 ## Known gaps
 
-- prices.edn does not price gpt-6-luna, Codex 0.163's default model, so its sessions' cost is unknown until it does — a price OpenAI publishes, not one guessed here.
-- Whether Codex honours a hook's `permissionDecision "ask"` was not measured
-  (`byj-gly.430.6`). The tool names were measured (`.288.13`): `Bash` and
-  `apply_patch`.
+- prices.edn does not price gpt-6-luna, Codex 0.163's default model, so its sessions' cost is unknown until it does — a price OpenAI publishes, not one guessed here (`byj-94ls`).

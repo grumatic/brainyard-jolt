@@ -79,6 +79,11 @@ Coroutine macros (`sp`, `ap`, `?`, `?>`, `?<`, `amb`, `via`) are used from
 because a macro cannot be re-exported without becoming a second thing to keep in
 sync (`interface.clj:23-29`). Everything else goes through `brainyard.effect`.
 
+There is no pause. brainyard parks a turn on a per-pause `m/dfv` beside a
+`Condition`; here a running tree is stopped by its canceller alone, and
+nothing parks it to be released (divergences `turn-cancel-is-structural`,
+`no-pause-command`).
+
 ### The brick: `brainyard.effect`
 
 Ports `ai.brainyard.effect.interface`, keeping its names and contracts:
@@ -320,6 +325,8 @@ Two guards the migration needed:
 
 ## Known gaps
 
-
-- Pause (brainyard's per-pause `m/dfv` beside a `Condition`) is not specified.
-- Streaming (`byj-gly.8`) should follow brainyard's §18 pushed-body flow, including its finding that `m/subscribe` drops the last value of an eagerly completing publisher.
+- Streaming over HTTP — the direct providers' replies (`byj-2m9.2`) — should
+  follow brainyard's §18 pushed-body flow, including its finding that
+  `m/subscribe` drops the last value of an eagerly completing publisher. The
+  `claude` CLI's replies already stream, as lines read by `streaming-process`
+  (`llm/chat*` `:claude-code`), which needs no pushed body.

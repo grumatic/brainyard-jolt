@@ -121,7 +121,9 @@ The command tools (`tool$*`) are kind `:command`, with declared effects.
 `brainyard.agent/make-ctx` builds an atom `{name tool}`: the primitives (with the discovery tools,
 RFC-007), the
 `tool$*` commands (`:tool-authoring?`, default on), and the user tools
-loaded from `.brainyard/tools` (`:user-tools?`, default on). It is **live**: a
+loaded from `.brainyard/tools` (`:user-tools?`, default on) — the project's
+alone, as brainyard's: `~/.brainyard/tools` is not read (`toolbox/tools-dir`).
+It is **live**: a
 tool created during a turn is callable in the turn's next iteration. The tool
 listing in the system prompt is fixed when the turn starts, so a new tool is
 listed from the next turn.
@@ -909,6 +911,6 @@ language anyway — and then the pipeline is `let` with extra syntax.
 
 - Tier D is off by default: on the tasks that do not want it, its prompt costs
   haiku creates and time, for a reason not yet found — `byj-gly.293`.
-- Predictor calls in bodies (`(predict "user/summarize" {…})`), which would make
-  user tools DSPy programs over tools and predictors — `byj-gly.10`.
-- User-scope tools (`~/.brainyard/tools`) are not loaded; project scope only, as in brainyard.
+- A body cannot call a predictor (`(predict "user/summarize" {…})`), which
+  would make user tools DSPy programs over tools and predictors: Tool Lisp
+  has no form for one (`byj-7n4`).

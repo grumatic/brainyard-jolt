@@ -468,5 +468,7 @@ family, brainyard's keys and defaults: `:enable-skill-distillation` (false),
 ## Known gaps
 
 - **No Live Artifacts.** brainyard also pins a loaded skill so it survives into
-  later turns; here it is in the transcript, which compaction may elide
-  (RFC-014). Calling it again re-reads it.
+  later turns; here its `SKILL.md` is a tool result of the turn that called
+  it, which compaction may elide (RFC-014), and a later turn's history keeps
+  only the call (`history/format-previous-turns`). Calling it again re-reads
+  it (`byj-2qb`).

@@ -315,8 +315,18 @@ as long as nobody ran a live turn (`byj-gly.94`). Anything reading `:in` takes
 its buckets out first: `fresh = max(0, in − cache-read − cache-write)`.
 
 <!-- divergence: no-streaming -->
-**No streaming.** Every provider call waits for the whole reply; brainyard
-streams whenever an `on-chunk` handler is present (`byj-gly.8`).
+**A reply streams only when asked for, and only from the claude-code
+provider.** brainyard streams whenever an `on-chunk` handler is present and
+`:stream?` does not say otherwise (`clj-llm/core/llm.clj` `chat-completion`),
+on every provider. Here a reply streams only when `:stream?` is on — off by
+default, turned on by `-v` unless config set it (RFC-006) — and only through
+the claude-code provider, which reads the CLI's `stream-json` events as they
+arrive (`llm/claude-cli-args`, `chat*` `:claude-code`; `byj-gly.8`). Every
+other provider waits for the whole reply: anthropic, openai and the
+OpenAI-format freellm, openrouter and ollama because jolt's HTTP client
+buffers a whole body (divergence `no-http-streaming`, `byj-2m9.2`); bedrock because it runs
+the `aws` CLI and reads the reply from its output file; codex because
+`codex exec` is read once it exits (a provider brainyard does not have).
 
 <!-- divergence: wire-headers-redacted -->
 **A recorded call keeps its headers, minus the credentials.** brainyard logs no

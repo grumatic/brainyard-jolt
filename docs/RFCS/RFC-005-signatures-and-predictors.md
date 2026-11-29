@@ -24,7 +24,9 @@ outputs.
 interprets `tool-calls`; this layer only guarantees it is a vector.
 
 **It hands** `{:predictor-id :params-source :outputs :reasoning :usage}` to the
-leaf that ran it, and `:predictor/call` trace events to `:on-event`.
+leaf that ran it, and `:predictor/call` trace events to `:on-event`. The event log
+keeps each whole (RFC-026), and RFC-021's eval and compile build their
+datasets from it; a compiled params file is what `resolve-params` reads.
 
 ## Model
 
@@ -399,9 +401,6 @@ mem-key}`, `:out {mem-key field}`, `:zones`).
 
 ## Known gaps
 
-- Dataset eval and compile are RFC-021: `:predictor/call` is its trace, and a
-  compiled params file is what `resolve-params` reads.
-- No `with-trace` capture API or persistent trace sink; `:on-event` is the only channel — `byj-gly.18`.
 - `:strategy :system-one` is specified above and not built: `byj-gly.114` for
   the strategy, `byj-gly.115` for the transport, `byj-gly.116` for the gate that
   reads its confidence — all gated on `byj-gly.113`. That bead has now measured
@@ -412,4 +411,3 @@ mem-key}`, `:out {mem-key field}`, `:zones`).
   ground truth; the motivating one (work-tier routing) has no ground truth in
   this repo and no volume to pay for itself. Neither `:system-one` nor its gate
   should be built for tier routing on present evidence.
-- Signature fields are plain maps, not malli schemas: no field-level value validation beyond type coercion.

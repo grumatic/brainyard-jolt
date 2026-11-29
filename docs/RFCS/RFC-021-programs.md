@@ -82,9 +82,8 @@ measured.
 
 ### The dataset comes from what the agent did
 
-`program$build-dataset` reads the **prediction log** — every `:predictor/call`,
-appended to `predictions.edn` in the session's folder (RFC-016), one `pr-str`
-map per line. Four kinds of record are dropped, and the counts are reported:
+`program$build-dataset` reads every `:predictor/call` the event log holds (below).
+Four kinds of record are dropped, and the counts are reported:
 errored, produced nothing, **clipped** (a record whose input was truncated asks
 a different question from the one its label answers), and duplicate inputs.
 
@@ -109,6 +108,26 @@ The labels are the model's **own past outputs**, so such a dataset is *silver*.
 `:inputs`, `:outputs` and `:reasoning` — the only fields a dataset is made of.
 An empty `build-dataset` says whether the log is off or merely has nothing yet,
 rather than returning nothing and reading as a finding about the model.
+
+**There is no prediction log.** There was: a second file per session holding
+every `:predictor/call`, off by default, clipped at 4000 characters. The event
+log is lossless and already holds those records whole (RFC-026), so the second
+copy recorded the same thing less completely — the first real dataset built
+from it lost 74 of 156 records to that clipping. `brainyard.predictions` is the
+reading rather than a writer. When a predictor's pool reaches
+`:prediction-notice-at` the run says so once, through a `:notice` event. The
+default is **150** rather than a rounder number because the split is 60/20/20:
+brainyard measured its null on twelve val examples, and 150 is the first pool
+whose val split (~30) is not the size already known to fail.
+
+**It counts USABLE records, not calls made**, and that distinction was
+learned rather than designed. The first real pool built for this repo was 156
+records and 80 examples: 74 were dropped as clipped, because the log truncated
+at `max-string-chars` and a turn that reads files goes past it. Counting lines
+would have announced an opportunity at a val split of ~16 — almost exactly the
+size brainyard's null was measured at. `predictions/usable?` re-states
+`records->examples`' rules, and `programs-test/the-pool-count-is-what-the-dataset-yields`
+is what stops the two drifting.
 
 ### A score without a spread is not a result
 
@@ -291,44 +310,26 @@ from the log it came from is one someone will be surprised by.
   `knn-few-shot` selects demos per input, which is cache-hostile (RFC-015);
   instruction proposal writes an instruction rather than demos, which the
   proposal path already anticipates.
-- **`bootstrap-random-search` ships but has never selected on a real dataset.**
-  brainyard built it and measured a null: run-to-run noise at ±0.05 over twelve
-  examples, and a search cannot separate what an evaluation cannot. It was
-  deferred until either a provider that honours temperature 0 was the one being
-  measured, or a val set was large enough. The first is now true and measured —
-  ollama at `temperature 0.0` returned one distinct reply in four, where the
-  claude-code adapter sends no temperature at all, which was the diagnosed cause
-  of the spread. What that establishes is that the *variance* objection is gone
-  for that provider, **not** that a search finds anything: every test here is
-  offline against a mock, and no real dataset has been searched. brainyard's
-  null was on a real one.
-- **No LM-judge metric.** A metric is a Clojure fn; brainyard's plan was for
-  judge metrics to be programs with their own params, pinned to a different
-  tier than the student.
-- **There is no prediction log.** There was: a second file per session holding
-  every `:predictor/call`, off by default, clipped at 4000 characters. The event
-  log is lossless and already holds those records whole (RFC-026), so the second
-  copy recorded the same thing less completely — the first real dataset built
-  from it lost 74 of 156 records to that clipping. `build-dataset` reads the
-  event log now, with `:full?`, and `brainyard.predictions` is the reading
-  rather than a writer. When a predictor's pool reaches `:prediction-notice-at`
-  the run says so once, through a `:notice` event. The default is **150** rather
-  than a rounder number because the split is 60/20/20: brainyard measured its
-  null on twelve val examples, and 150 is the first pool whose val split (~30)
-  is not the size already known to fail.
-
-  **It counts USABLE records, not calls made**, and that distinction was
-  learned rather than designed. The first real pool built for this repo was 156
-  records and 80 examples: 74 were dropped as clipped, because the log truncates
-  at `max-string-chars` and a turn that reads files goes past it. Counting lines
-  would have announced an opportunity at a val split of ~16 — almost exactly the
-  size brainyard's null was measured at. `predictions/usable?` re-states
-  `records->examples`' rules, and `programs-test/the-pool-count-is-what-the-
-  dataset-yields` is what stops the two drifting.
-- **No dataset builder but the prediction log.** brainyard also builds from
-  eval-agent verdicts and skill-distill decisions; neither subsystem is ported.
+- **`bootstrap-random-search` ships but has never selected on a real dataset**
+  (`byj-4p8`). brainyard built it and measured a null: run-to-run noise
+  at ±0.05 over twelve examples, and a search cannot separate what an
+  evaluation cannot. It was deferred until either a provider that honours
+  temperature 0 was the one being measured, or a val set was large enough. The
+  first is now true and measured — ollama at `temperature 0.0` returned one
+  distinct reply in four, where the claude-code adapter sends no temperature at
+  all, which was the diagnosed cause of the spread. What that establishes is
+  that the *variance* objection is gone for that provider, **not** that a
+  search finds anything: every test here is offline against a mock, and no real
+  dataset has been searched. brainyard's null was on a real one.
+- **No LM-judge metric** (`byj-2g1`). A metric is a Clojure fn
+  (`programs/metrics`); brainyard's plan was for judge metrics to be programs
+  with their own params, pinned to a different tier than the student.
+- **No dataset builder but the event log's predictor calls**
+  (`byj-ehn`). brainyard also builds from eval-agent verdicts and
+  skill-distill decisions; neither is read as a source here.
 - **No `predictor-agent`.** brainyard has a specialist that drives this
-  lifecycle conversationally; the commands are reachable directly instead
-  (`byj-gly.41` covers the roster).
-- **A proposal id is a millisecond.** Two compiles in the same millisecond would
-  collide on a directory name.
+  lifecycle conversationally; the commands are reachable directly instead.
+  Port it or record why not — `byj-05c5`.
+- **A proposal id is a millisecond** (`byj-irv`). Two compiles of one
+  predictor in the same millisecond would collide on a directory name
+  (`programs/compile-predictor`).

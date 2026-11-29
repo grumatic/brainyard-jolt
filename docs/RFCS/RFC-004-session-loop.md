@@ -67,8 +67,10 @@ end of input says nothing of the kind.
 | `:read-input` | `(fn [prompt]) → line or nil`; nil is end of input. |
 | `:emit` | `(fn [kind text])`, kind ∈ `:answer :info :error`. |
 
-The CLI binds these to stdin/stdout (queued `-q` questions first). A TUI,
-a web channel or a test binds its own.
+The CLI binds these to the full-screen renderer wherever a terminal allows
+(RFC-028), and to stdin/stdout under `-i`/`--inline` or without a terminal;
+either way queued `-q` questions come first. A web channel or a test binds its
+own.
 
 ### History
 
@@ -85,7 +87,15 @@ After each turn `end-turn` appends `turn-summary` — `{:question :answer
 
 The inner loop renders it as the `## history-context` zone of its system
 prompt (RFC-005), between session-context and user-context — brainyard's zone
-order.
+order. Behind `claude -p` it and user-context head stdin instead, so the system
+prompt stays one cached whole across a session (RFC-015, divergence
+`claude-cli-turn-zones-on-stdin`).
+
+Demotion is by a fixed depth: the newest `:full-depth` turns keep their tool
+trail and the rest keep Q/A, re-rendered every turn. brainyard's
+`append-turn` demotes in batches (`:full-depth 10 :summary-depth 30
+:demote-batch 10`) so that the zone stays byte-stable between demotions for
+the prompt cache (divergence `history-fixed-depth`).
 
 The rendering itself lives in `brainyard.history`, because a subagent instance
 keeps its own turns in exactly this shape and renders them the same way
@@ -536,10 +546,5 @@ drift the moment one of them is edited.
 
 ## Known gaps
 
-- Persistence and resume are RFC-016: a snapshot per session under
-  `~/.brainyard/projects/<project-slug>/sessions/`, `-r <id>` / `--resume-latest` / `--sessions`, and
-  startup pruning. Not ported: `/clear` rotation, batched history demotion.
-- History is demoted by a fixed full-depth, not brainyard's batched demotion (`append-turn` `:full-depth 10 :summary-depth 30 :demote-batch 10`), which keeps the history zone cache-stable.
-- No full-screen TUI — `byj-gly.20`; no streaming output while a turn runs — `byj-gly.8`.
-- Delegation is RFC-018: `agent$<name>` runs a child turn whose context is its
-  own. Not ported: instances a turn can ask again (`byj-gly.38`).
+- `/clear` empties the history in place; brainyard mints a new session id and
+  links the pair, so the cleared turns are kept (RFC-016) — `byj-1ak`.

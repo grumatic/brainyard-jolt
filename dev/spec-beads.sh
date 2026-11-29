@@ -42,7 +42,7 @@ import json, re, sys
 beads = {b["id"]: b for b in json.load(open(sys.argv[1]))}
 made_here = {i for i, b in beads.items() if b.get("created_at", "")[:10] >= "2026-11-11"}
 open_here = {i for i, b in beads.items() if b["status"] != "closed"}
-ID = re.compile(r"\bbyj-[a-z0-9]{3}(?:\.\d+)*\b")
+ID = re.compile(r"\bbyj-[a-z0-9]{3,}(?:\.\d+)*\b")
 GH = re.compile(r"(?<![\w&])#\d+\b")
 problems = []
 for path in sys.argv[2:]:
