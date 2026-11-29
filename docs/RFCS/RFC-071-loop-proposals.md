@@ -612,7 +612,20 @@ the seatbelt. $13 for what follows up to the rerun.
   of the same four lookups on sonnet, the binary before and after: the whole
   prompt written again in 10 of 18 think-act calls before — every turn's
   first — and in 2 of 18 after, each session's first; a session's cost $0.48
-  → $0.21 (−55 %), the answers as right. $1.48. Of $20.9 spent in all.
+  → $0.21 (−55 %), the answers as right. $1.48.
+- **What the listings cost now** (`byj-5yw`): the agent roster, the skills
+  listing and Composing Tools are about 11,800 of this repository's
+  system-prompt characters, ~3,000 tokens; with the prompt written once a
+  session, that is a cache read of about $0.001 a sonnet call. In the event
+  logs at hand every dispatch but one was of an agent the person named; the
+  one left was `claude`, for "in a worktree of its own". Shortening the
+  agent lines was replayed on eighteen recorded calls and made sonnet look
+  agents up before dispatching (RFC-018), so the lines stay whole, and
+  `:max-listed-agents` and `:max-listed-skills` stay as they were: the
+  cases that would measure them — turns that should delegate or load a skill
+  unasked — are not in meta10, and on this record are rare enough that a set
+  of them would mostly measure noise. What changed is that the skills
+  listing names each skill once (RFC-017). $4.34. Of $25.2 spent in all.
 
 ### Promotion to the bundled loops (`byj-ng7.7`)
 

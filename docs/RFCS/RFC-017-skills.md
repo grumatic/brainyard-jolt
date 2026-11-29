@@ -159,6 +159,14 @@ agent roster; this port keeps them out of the `### Agent Tools` block for the
 same reason. Beyond `:max-listed-skills` (40) the list ends with
 `…and N more — skills$find searches them all`.
 
+A name is listed once, as `skills$find` answers it (brainyard's
+`collapse-duplicate-names`): the skill a more local one shadows keeps its
+`skill$<backend>$<name>` id and is found with `:also-in`, but takes no line
+(`byj-5yw`). Listed again, it cost a line and a place under the cap: on one
+machine `~/.claude/skills` linked to each of `~/.agents/skills`' fourteen,
+11 of the 40 lines were a skill named a second time, and ten skills went
+unnamed — this repository's own `beads` among them.
+
 **Why not the title alone** (byj-gly.336). A Claude Code or agents SKILL.md
 has only `name` and `description`, so its title falls back to its name: 51 of
 this machine's 55 skills were listed as `skill$x — x`, and the model saw that
@@ -440,6 +448,7 @@ family, brainyard's keys and defaults: `:enable-skill-distillation` (false),
 | `dispatch: agent` runs the procedure in a child turn and returns its answer, needs a question, and registers no instance. | `skills-test/a-skill-may-run-itself-in-an-agent` |
 | With subagents off, such a skill hands over its procedure with a note instead of failing. | `skills-test/a-dispatching-skill-falls-back-when-subagents-are-off` |
 | 50 skills cost a few thousand prompt characters, not their descriptions, and all 50 stay callable. | `skills-test/the-prompt-cost-is-bounded` |
+| The prompt lists a name once — the most local skill of it — and counts names, not skills, against `:max-listed-skills`; the shadowed one stays callable by its own id. | `skills-test/a-name-is-listed-once` |
 | A name is cleaned, not refused. | `skills-test/a-skill-name-is-cleaned-not-refused` |
 | `skills$write` creates (refusing what exists, another harness's type, and a missing field), updates and removes a brainyard skill; the change is callable in the same turn; an extra cannot be written outside its skill; `skills$reload` registers a SKILL.md written another way. | `skills-test/skills-write-creates-updates-and-removes-a-skill` |
 | `:skill-authoring? false` removes the write half and the proposal tools, not the read half. | `skills-test/skill-authoring-can-be-switched-off` |

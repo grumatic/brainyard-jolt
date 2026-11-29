@@ -443,6 +443,24 @@
   (testing "no description: the title after all"
     (is (= "x" (skills/listing-text {:name "x" :title "x" :description ""} 80)))))
 
+(deftest a-name-is-listed-once
+  ;; byj-5yw: ~/.claude/skills/pdf linked to ~/.agents/skills/pdf was listed
+  ;; as skill$pdf and again as skill$agents$pdf — 11 of 40 lines on one
+  ;; machine — and pushed ten others past :max-listed-skills
+  (let [dir (fresh-dir "listed-once")
+        other (str dir "/other-root")
+        _ (skill! dir "pdf" "---\nname: pdf\ndescription: Read PDF files.\n---\n# PDF\n")
+        _ (skill! dir "lint" "---\nname: lint\ndescription: Lint the code.\n---\n# Lint\n")
+        f (io/file other "pdf" "SKILL.md")
+        _ (do (.mkdirs (.getParentFile f)) (spit f "---\nname: pdf\ndescription: Another PDF reader.\n---\n# PDF\n"))
+        ctx (agent/make-ctx {:config (only dir :skill-roots [(str dir "/.brainyard/skills") other] :max-listed-skills 1)})
+        system (:session-context (:zones ctx))]
+    (is (str/includes? system "- `skill$lint` — Lint the code."))
+    (is (not (str/includes? system "Another PDF reader")) "the shadowed one is not listed")
+    (is (str/includes? system "…and 1 more —") "and not counted: two names, one listed")
+    (is (= #{"skill$lint" "skill$pdf" "skill$brainyard$pdf"} (set (filter #(str/starts-with? % "skill$") (keys @(:tools ctx)))))
+        "while it is still callable by its own id")))
+
 (deftest a-skill-is-found-by-what-its-description-says-it-is-for
   ;; byj-gly.375: a Claude Code or agents skill has only a name and a
   ;; description, and brainyard's flat 6 for a description hit never reached

@@ -109,6 +109,19 @@ once however many agents there are: twelve agents whose instructions total
 `### Agent Tools` full-spec block, and `question`/`agent-context` are explained
 once in the substrate rather than per agent.
 
+An agent's line is its whole description, though some run long (`claude`'s,
+`codex`'s, `drive`'s and `init`'s 400 to 900 characters). Cut to the
+sentences that fit in 200 characters — 2,500 characters off this
+repository's prompt, about 650 tokens — eighteen recorded calls replayed
+three times each on sonnet (`byj-5yw`, 2026-11-29) chose as before where
+the person named the agent, but asked `get-tool-info` about `init` before
+dispatching it in two of three where the whole line had it dispatched in
+three of three, and never dispatched `claude` straight from a request that
+it work in a worktree of its own (one of three with the whole line). Behind
+`claude -p` the system prompt is written once a session and read from the
+cache at a tenth of the price after (RFC-015), so those tokens are under 1 %
+of a call's cost, and a lookup is an iteration: the lines stay whole.
+
 The layer as a whole costs more than the roster, and it is worth seeing the
 split before leaving it all on:
 

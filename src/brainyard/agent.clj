@@ -1384,18 +1384,26 @@
               ;; needs to know something exists and when to reach for it — the
               ;; title, or the description's first sentence where the title
               ;; is only the name (byj-gly.336). Bodies come from
-              ;; skills$find / skills$read / calling it (RFC-017)
-              (str/join "\n" (for [s (take (:max-listed-skills config 40) skills)]
-                               (str "- `" (:id s) "` — " (skills/listing-text s (:skill-line-chars config 80)))))
-              (when (> (count skills) (:max-listed-skills config 40))
-                (str "\n- …and " (- (count skills) (:max-listed-skills config 40))
-                     " more — `skills$find` searches them all"))
+              ;; skills$find / skills$read / calling it (RFC-017). A name is
+              ;; listed once, as skills$find answers it: the skill a more
+              ;; local one shadows keeps its own id and is found there with
+              ;; :also-in. On one machine 11 of the 40 lines were a skill again,
+              ;; ~/.claude/skills linking to ~/.agents/skills, and ten skills went
+              ;; unnamed, this repository's own beads among them (byj-5yw)
+              (let [named (remove :shadowed? skills)
+                    cap (:max-listed-skills config 40)]
+                (str (str/join "\n" (for [s (take cap named)]
+                                      (str "- `" (:id s) "` — " (skills/listing-text s (:skill-line-chars config 80)))))
+                     (when (> (count named) cap)
+                       (str "\n- …and " (- (count named) cap) " more — `skills$find` searches them all"))))
               "\n"))
        (when (seq agent-roster)
          (str "\n### Agents (delegate a whole task; you get back only its answer)\n\n"
               (load-resource "brainyard/prompts/agent-substrate.md" (:project-dir config)) "\n\n"
               ;; one line each, as skills are: the roster is a menu, and an
-              ;; agent's instruction is for the agent, not for its caller
+              ;; agent's instruction is for the agent, not for its caller. Its
+              ;; whole description, though: cut to its opening sentences, sonnet
+              ;; looked the agent up before delegating to it (byj-5yw, RFC-018)
               (str/join "\n" (for [a (take (:max-listed-agents config 20) agent-roster)]
                                (str "- `" (agents/tool-id (:name a)) "` — " (agents/describe a))))
               "\n"))
