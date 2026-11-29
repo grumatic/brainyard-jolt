@@ -6,6 +6,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **The agent reads the web.** `fetch-url` gets a page or an API's answer as
+  text, and `web-search` searches through Tavily when `TAVILY_API_KEY` is
+  set — brainyard's two tools, with its arguments and results. explore has
+  them too. Under `--sandbox-no-network` they are refused with the rest, and
+  `--deny-effects network` turns them off.
 - **An MCP tool that may change something asks first.** A tool whose server
   does not mark it read-only is now asked about before it runs, as in
   brainyard: in the default `:auto` mode the auto-mode classifier judges the

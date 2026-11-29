@@ -41,7 +41,7 @@
   (let [{:keys [call]} (setup "list")]
     (testing "no args: a summary — each family, its count and a few ids — and how to narrow it"
       (let [{:keys [total families next]} (call "list-tools" {})]
-        (is (= 17 total))
+        (is (= 19 total))
         (is (= ["_ungrouped" "tool" "user"] (map :family families)) "ungrouped first, then by name")
         (is (= {:family "user" :count 1 :tools ["user$tool$count-lines"]}
                (first (filter #(= "user" (:family %)) families))))
@@ -63,7 +63,7 @@
           "the whole description is searched, though only its first line is returned")
       (is (= ["grep"] (map :id (call "list-tools" {:pattern "extended regex" :type "tool"})))))
     (testing "grouped false is flat; detail inlines the input schema and returns"
-      (is (= 17 (count (call "list-tools" {:grouped false}))))
+      (is (= 19 (count (call "list-tools" {:grouped false}))))
       (is (= {:id "read-file" :type "tool"}
              (select-keys (first (call "list-tools" {:pattern "^read-file$" :detail true})) [:id :type])))
       (is (= [:description :id :input-schema :output-schema :type]
@@ -77,7 +77,7 @@
         room #(int (* 0.85 %))]
     (testing "with room, every tool with its description"
       (is (vector? (listing 16000)))
-      (is (= 17 (count (listing 16000)))))
+      (is (= 19 (count (listing 16000)))))
     (testing "short of room, the descriptions get shorter before they go"
       (let [full (count (pr-str (listing 16000)))
             r (listing (int (/ full 0.85 1.1)))]
@@ -86,8 +86,8 @@
     (testing "short of room even for that, every id by family, and how to get the descriptions"
       (let [r (listing 1400)]
         (is (<= (count (pr-str r)) (room 1400)))
-        (is (= 17 (:total r)))
-        (is (= 17 (count (mapcat val (:tools r)))) "no tool is left out")
+        (is (= 19 (:total r)))
+        (is (= 19 (count (mapcat val (:tools r)))) "no tool is left out")
         (is (= ["user$tool$count-lines"] (get-in r [:tools "user"])))
         (is (str/includes? (:note r) "{:family"))))
     (testing "with :detail, the whole of it when it fits, else the ids and how to narrow it"
@@ -96,7 +96,7 @@
         (is (every? :input-schema (detail 1000000)))
         (let [r (detail 3000)]
           (is (<= (count (pr-str r)) (room 3000)))
-          (is (= 17 (count (mapcat val (:tools r)))))
+          (is (= 19 (count (mapcat val (:tools r)))))
           (is (str/includes? (:note r) "with their parameters they do not fit")))))))
 
 (deftest an-mcp-servers-tools-are-a-family-of-their-own

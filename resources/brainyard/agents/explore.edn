@@ -14,9 +14,9 @@
 ;; and the sandbox is the boundary (divergence
 ;; `explore-shell-is-held-to-reading`).
 ;;
-;; curl reaches the web, which brainyard's explore reaches through
-;; web-search and fetch-url — tools this port does not have (byj-gly.356).
-;; wget is not here: it writes the page to a file by default. curl can send
+;; The web is web-search and fetch-url, as brainyard's explore has them (its
+;; web-tools; byj-6xl.1, byj-6xl.2). curl in the shell reaches it too, and
+;; did before they were ported (byj-gly.356). wget is not here: it writes the page to a file by default. curl can send
 ;; data and write files too, so :bash-deny-commands refuses a line carrying
 ;; its sending or writing flags — a tripwire on the whole line, added to the
 ;; session's own deny patterns rather than replacing them; combined short
@@ -26,7 +26,7 @@
 
  :instruction-resource "brainyard/prompts/agents/explore.md"
 
- :tools ["read-file" "grep" "list-dir" "search" "bash" "list-tools" "get-tool-info"
+ :tools ["read-file" "grep" "list-dir" "search" "bash" "fetch-url" "web-search" "list-tools" "get-tool-info"
          "skills$list" "skills$find" "skills$read" "skill$*"]
 
  ;; no delegating further: one hop of search is the point of this agent

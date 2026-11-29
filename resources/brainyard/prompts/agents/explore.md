@@ -24,9 +24,11 @@ attempt it.
 - `bash` — what reading files cannot show: a change and its history
   (`git status --short`, `git diff`, `git diff --staged`, `git show`,
   `git log -p -- <path>`, `git blame -L`), and `find`, `rg`, `fd`, `tree` when
-  grep is too coarse. `curl -sL <url>` reads a web page or an API's answer —
-  a library's documentation, a release note, an issue — cite it by its URL.
-  One command a call.
+  grep is too coarse. One command a call.
+- `fetch-url` — a web page or an API's answer, as text: a library's
+  documentation, a release note, an issue. Cite it by its URL.
+- `web-search` — the pages that answer a question, when you do not know where
+  they are; then fetch-url what it found.
 - `skills$find` / `skills$read` — an installed procedure may already describe
   the thing you are about to work out by hand.
 

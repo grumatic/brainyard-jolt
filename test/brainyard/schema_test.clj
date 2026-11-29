@@ -156,6 +156,10 @@
    "update-file" [{:path "small.txt" :pattern "hello" :replacement "hullo"} {:path "missing.txt" :pattern "a" :replacement "b"}
                   {:path "small.txt" :pattern "zzz" :replacement "b"}]
    "write-file" [{:path "w.txt" :content "x"}]
+   ;; no sample reaches the network: a scheme refused, a port nothing
+   ;; listens on, and a search with no query, refused with or without a key
+   "fetch-url" [{:url "file:///etc/hosts"} {:url "http://127.0.0.1:1/x" :timeout 1000}]
+   "web-search" [{:query ""}]
    "search" [{:query "hullo"} {:query ""}]
    "get-tool-info" [{:tool-id "read-file"} {:tool-id "no-such-tool"}]
    "list-tools" [{} {:pattern "read"} {:family "no-such-family"} {:grouped false :detail true}]})

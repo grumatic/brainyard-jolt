@@ -3,7 +3,8 @@
 
 (ns brainyard.tools
   "The built-in tools, ported from brainyard's `agent.common.tools` (bash,
-  read-file, write-file, update-file, grep) plus list-dir.
+  read-file, write-file, update-file, grep, and fetch-url and web-search from
+  `brainyard.web`) plus list-dir.
 
   A tool is a map:
     {:name \"read-file\" :description \"...\"
@@ -23,7 +24,8 @@
             [brainyard.effect :as fx]
             [brainyard.hooks :as hooks]
             [brainyard.events :as events]
-            [brainyard.schema :as schema]))
+            [brainyard.schema :as schema]
+            [brainyard.web :as web]))
 
 ;; --- paths --------------------------------------------------------------------
 
@@ -308,7 +310,9 @@
    :brainyard.tools/write-file write-file
    :brainyard.tools/update-file update-file
    :brainyard.tools/grep grep
-   :brainyard.tools/list-dir list-dir})
+   :brainyard.tools/list-dir list-dir
+   :brainyard.web/fetch-url web/fetch-url-tool
+   :brainyard.web/web-search web/web-search-tool})
 
 (defn load-spec
   "A primitive tool from resources/brainyard/tools/<name>.edn, its :impl looked

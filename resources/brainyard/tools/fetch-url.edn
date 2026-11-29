@@ -1,0 +1,18 @@
+;; A primitive tool (RFC-010): brainyard's fetch-url (common/tools.clj), its
+;; arguments and result as brainyard declares them. :network, so the effect
+;; rules reach it (RFC-012); the sandbox's no-network mode denies it with the
+;; rest of the process.
+{:name "fetch-url"
+ :description "HTTP GET a URL."
+ :input-schema [:map [:url [:string {:desc "URL to fetch"}]]
+                     [:timeout {:optional true} [:int {:desc "Timeout in milliseconds (default 10000)"}]]
+                     [:max-chars {:optional true} [:int {:desc "Maximum characters to return (default 100000)"}]]]
+ :output-schema [:or [:map [:url [:string {:desc "Fetched URL"}]]
+                           [:status [:int {:desc "HTTP status code"}]]
+                           [:body [:string {:desc "Response body text"}]]
+                           [:content-type [:string {:desc "Response content-type header"}]]
+                           [:size [:int {:desc "Body length in characters"}]]
+                           [:truncated [:boolean {:desc "True if body was truncated at max-chars"}]]]
+                     [:map [:error :string]]]
+ :effects #{:network}
+ :impl :brainyard.web/fetch-url}

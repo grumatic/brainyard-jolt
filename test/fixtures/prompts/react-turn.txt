@@ -191,6 +191,10 @@ There is no code-blocks channel for this agent — to reach a tool not bound bel
   Outputs: {:matches [string …], :total int, :truncated bool} or {:error string} — each match is path:line:text
 - `list-dir` — List a directory's entries (directories end with /).
   Outputs: {:path string, :entries [string …]} or {:error string} — directory entries end with /
+- `fetch-url` — HTTP GET a URL.
+  Outputs: {:url string, :status int, :body string, :content-type string, :size int, :truncated bool} or {:error string}
+- `web-search` — Search the web via Tavily. Requires the TAVILY_API_KEY env var.
+  Outputs: {:answer string or nil, :query string, :results [{:title string, :url string, :content string, :score number} …] — Search results} or {:error string}
 - `list-tools` — List registered tools. With no arguments, a SUMMARY: each family, its tool count and a few ids — not every tool. Narrow it: `family` (e.g. "config", "mcp$linear") lists that family's tools with their descriptions; `pattern` (case-insensitive regex over id and description) finds tools by what they do. Then call `get-tool-info` for the one tool you are about to use. `grouped` false lists everything flat; `detail` true inlines :input-schema/:output-schema.
   Outputs: {:total int, :families [{:family string, :count int, :tools [string …], :more? int} …], :next string} or [{:id string, :type string, :description string or nil, :input-schema? [any …], :output-schema? any} …] or {:total int, :tools {string [string …]}, :note string} or {:error-message string} — the summary with no arguments; the flat list with :family, :pattern, :grouped false or :detail; every id by family when that list would not fit
 - `get-tool-info` — Get a registered tool's details (schema, type, description) by tool-id.

@@ -5,7 +5,7 @@
 ## Purpose
 
 Specifies the agent's capability surface on the machine: what a tool is, how a
-call is validated and dispatched, and the six built-ins. brainyard sources:
+call is validated and dispatched, and the eight built-ins. brainyard sources:
 `agent/core/tool.clj` (`deftool`, `call-tool`, `bind-tools`),
 `agent/common/tools.clj` (the built-ins),
 `agent/core/context/formatters.clj` (`format-agent-tools`); discovery from
@@ -45,7 +45,7 @@ the same. A command defined in code writes its `:output-schema` as data
 (`byj-gly.199`); `tool$run` and `tool$test`, whose results are arbitrary, keep
 prose.
 
-The six built-ins are **specs in `resources/brainyard/tools/`** (RFC-010): data
+The eight built-ins are **specs in `resources/brainyard/tools/`** (RFC-010): data
 with `:impl` naming the fn in `brainyard.tools/impls`; `builtin-tools` loads
 them in `index.edn` order. The tool listing (`format-tools`) prints each tool's
 inputs and its `Outputs:` line — result shapes were the cause of both wrong
@@ -81,6 +81,23 @@ Schema type (`schema/inputs`). `call-tool`:
    cancellation, which propagates (RFC-009 rule 7).
 
 Relative paths resolve against `(:working-dir config)`.
+
+### The web
+
+`fetch-url` and `web-search` are brainyard's, with its arguments, results and
+defaults (`brainyard.web`; byj-6xl.1, byj-6xl.2), and its main agent's and
+explore's, so this port's too. `fetch-url` GETs an http or https URL —
+nothing else, since a `file:` URL would read past the path gate — following
+redirects, and returns the body as text, at most `:max-chars`; an error
+status is a result with its body, and a failure an `{:error}`. `web-search`
+asks Tavily, with the key in `TAVILY_API_KEY` and nowhere else: a secret is
+no config key (brainyard's note in its config schema), and without one the
+tool says how to give it. Both requests are made in this process through
+`jolt.http-client`, so `--sandbox-no-network` denies them with the rest of
+the process and a cancelled turn interrupts the read. Both carry `:network`,
+which `--ask-effects` and `--deny-effects` reach (RFC-012). brainyard falls
+back to `curl` when Java's TLS cannot build a server's chain; OpenSSL here
+trusts what curl trusts, so there is none.
 
 ### What the prompt says about a tool
 
@@ -181,6 +198,7 @@ marker in its place (RFC-019, `tasks/detachable`).
 
 | invariant | enforced by |
 |---|---|
+| `fetch-url` and `web-search` take and return brainyard's shapes and reach nothing but http(s): a page as UTF-8 text, a redirect followed, `:max-chars` kept and said, an error status a result, a refused URL or key an `{:error}`, never a throw; both carry `:network`. | `web-test/a-page-is-fetched-as-text`, `web-test/what-cannot-be-fetched-is-an-error-not-a-throw`, `web-test/a-search-asks-tavily-with-the-persons-key`, `web-test/both-are-built-in-and-reach-the-network` |
 | The prompt lists the primitives a line each with their result shapes, every other family on one line with its purpose and full ids (an MCP server named as itself, capped), how to get the rest; `:tool-listing-by-family? false` restores a line per tool. | `discovery-test/the-prompt-lists-a-family-a-line` |
 | A failed call is knowable as failed: `tools/failed?` names the three shapes this layer produces, so a reader does not pattern-match result text. | `analytics-test/the-error-rate-is-carried-not-pattern-matched` |
 | Each built-in's contract above, including timeout kill — nothing left running, and the result saying so — what a command leaves in the background named and stopped, and ambiguous-pattern refusal. | `agent-test/tool-calls` |
@@ -201,7 +219,6 @@ marker in its place (RFC-019, `tasks/detachable`).
   user tools share the registry, and offers `type` as `"tool"` or `"command"`:
   it does not name skills, agents or MCP tools, nor brainyard's pattern for one
   server's tools, though all three are registered (`byj-a1a`).
-- brainyard's `fetch-url` (`byj-6xl.1`) and `web-search` (`byj-6xl.2`) are not
-  ported; explore reaches the web through `curl`. Its `time$*` tools
+- brainyard's `time$*` tools
   (`byj-h0x`) and `get-user-feedback` (`byj-bju`) are not ported
   either.

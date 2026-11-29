@@ -1,0 +1,18 @@
+;; A primitive tool (RFC-010): brainyard's web-search (common/tools.clj),
+;; over Tavily, its key from TAVILY_API_KEY only — a secret is no config key.
+{:name "web-search"
+ :description "Search the web via Tavily. Requires the TAVILY_API_KEY env var."
+ :input-schema [:map [:query [:string {:desc "Search query"}]]
+                     [:max-results {:optional true} [:int {:desc "Max results (default 5)"}]]
+                     [:search-depth {:optional true} [:enum {:desc "\"basic\" (default) or \"advanced\""} "basic" "advanced"]]
+                     [:include-answer {:optional true} [:boolean {:desc "Include Tavily-generated answer (default true)"}]]]
+ :output-schema [:or [:map [:answer [:maybe [:string {:desc "Tavily-generated summary answer"}]]]
+                           [:query [:string {:desc "Echoed search query"}]]
+                           [:results [:vector {:desc "Search results"}
+                                      [:map [:title [:string {:desc "Page title"}]]
+                                            [:url [:string {:desc "Page URL"}]]
+                                            [:content [:string {:desc "Snippet text"}]]
+                                            [:score [:double {:desc "Relevance score 0-1"}]]]]]]
+                     [:map [:error :string]]]
+ :effects #{:network}
+ :impl :brainyard.web/web-search}

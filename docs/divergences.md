@@ -1905,10 +1905,11 @@ session's own allow list still holds for explore. What a program writes
 (`rm`, `git commit`, `find -delete`, a redirection) the gate does not stop;
 the instruction forbids it, and the sandbox is the boundary. What differs
 from brainyard is the deny patterns below.
-brainyard's explore reaches the web through web-search and fetch-url, which
-this port has no tools for; here it is `curl` (byj-gly.356), its sending and
-file-writing flags refused by explore's `:bash-deny-commands`, a tripwire on
-the whole line that combined short flags slip past. `bd` may read (ready, show,
+explore reaches the web through web-search and fetch-url, as brainyard's
+does, and through `curl` in its shell, which it used before those were
+ported (byj-gly.356): curl's sending and file-writing flags are refused by
+explore's `:bash-deny-commands`, a tripwire on the whole line that combined
+short flags slip past. `bd` may read (ready, show,
 list); `bd create`, `bd update` and `bd close` are refused the same way, and
 other writing subcommands are not (the tripwire names three).
 
