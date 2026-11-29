@@ -210,6 +210,19 @@ started with.
 | `/mcp NAME tools` | its tools, hidden ones marked |
 | `/mcp NAME hide\|show [TOOL]` | one tool, or every one of the server's (`mcp$NAME$*`), through `:hidden-tools` in the project config — hidden is gone from the registry, not just the listing |
 
+### What a server writes to stderr (byj-6xl.6)
+
+A server's stderr is read as it is written (`read-stderr!`, raw bytes split
+on 0x0A as stdout is), its latest lines kept on the client for the reason a
+death reports, and the latest five in the box for `/mcp NAME`. Read only
+once the server had died, it was seen by no one while it ran: where
+mcp-remote could not open a browser — over SSH, in a container — the
+sign-in URL it printed waited unread until the connect timeout. Now a line
+holding a URL that a server still starting writes is said to the person
+through the box's `:say` (`set-say!`): a session's `:info` line, or a
+one-shot run's stderr, and one written before anyone listened is said when
+someone does.
+
 ### The catalogue, and `${VAR}` (byj-gly.183)
 
 `/mcp find [WORDS]` searches a catalogue of servers worth offering —
@@ -299,6 +312,7 @@ Command: `mcp$servers` — what is connected and what it offers.
 
 | invariant | enforced by |
 |---|---|
+| A server's stderr is read as it is written: a URL a starting server writes — mcp-remote's sign-in — is said to the person while it starts, or once someone listens, and `/mcp NAME` shows its last lines; a death still reports its stderr. | `mcp-test/a-starting-servers-sign-in-url-is-said-while-it-starts`, `mcp-test/a-write-to-a-dead-server-is-an-error-not-a-throw` |
 | Every hosted server — the catalogue's and the registry's — runs the one pinned `mcp-remote` version. | `mcp-test/mcp-remote-is-one-pinned-version` |
 | A server's elicitation is answered by the person's prompt — yes accept, no decline, no one there cancel, fields declined unasked — and its ping meanwhile | `mcp-test/a-server-may-ask-the-person-mid-call` |
 | A session's servers start in the background: it returns at once, the server `:starting`, and its tools arrive in the box. | `mcp-test/a-session-does-not-wait-for-its-servers` |
@@ -358,7 +372,10 @@ now pins the behaviour, which is the useful part of the mistake.
   transport with RFC 9728 challenge discovery, device/loopback OAuth, session
   ids and refresh-and-retry. It is not ported, and a remote server is still
   reachable by spawning `npx -y mcp-remote <url>` — which is what brainyard's
-  own HTTP seeds do (divergence `mcp-is-stdio-only`).
+  own HTTP seeds do (divergence `mcp-is-stdio-only`). mcp-remote signs in
+  itself: a browser on this machine and a loopback port, or, where it cannot
+  open one, a URL on its stderr — which byj reads as it is written and says
+  to the person while the server starts (below).
 - **No call proxy.** brainyard also routes calls through
   `mcp$tools :op :call`, a second way to do what the bindings already do
   (divergence `mcp-has-no-call-proxy`).

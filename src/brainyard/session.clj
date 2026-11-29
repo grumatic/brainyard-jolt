@@ -1328,6 +1328,10 @@
                            (when-let [si (:server-info c)] (str "  server:    " (:name si) " " (:version si)))
                            (when (= :running st) (str "  tools:     " (count ts) " · /mcp " server-name " tools"))
                            (when problem (str "  problem:   " problem))
+                           ;; what it said last — a sign-in URL while it starts
+                           ;; (byj-6xl.6)
+                           (when-let [ls (seq (remove str/blank? (get-in @mcp-box [:stderr server-name])))]
+                             (str "  stderr:    " (str/join "\n             " ls)))
                            (str "  actions:   /mcp " server-name " "
                                 (case st :running "stop|restart" :died "restart" "start")
                                 (if (false? (:enabled spec true)) "|enable" "|disable") "|tools|hide|show")])))
@@ -3534,6 +3538,10 @@
                       ;; is there to ask — an injected turn's approval
                       :note! (fn [text from] (note! ctx text from))
                       :approve! (:approve opts)})
+    ;; a starting MCP server's sign-in URL, said to the person where it would
+    ;; have gone unseen on its stderr (byj-6xl.6)
+    (when (and emit (:mcp-box ctx))
+      (mcp/set-say! (:mcp-box ctx) (fn [n line] (emit :info (str "mcp " n ": " line)))))
     ;; --share (RFC-043): the sidecar, a background task of this session, so
     ;; it ends with it. A sidecar that cannot start is said, and the session
     ;; runs unshared

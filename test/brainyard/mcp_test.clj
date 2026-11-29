@@ -627,7 +627,7 @@
         lines (atom ["hello"])]
     ;; the handshake held back, so the session is built and its first turn
     ;; begins while the server is still :starting
-    (with-redefs [mcp/connect! (fn [n spec] (Thread/sleep 1500) (connect n spec))]
+    (with-redefs [mcp/connect! (fn [n spec & more] (Thread/sleep 1500) (apply connect n spec more))]
       (try
         (mcp/start-all-in-background! b stub)
         ((requiring-resolve 'brainyard.session/run)
@@ -668,7 +668,7 @@
           b (mcp/box)
           prompts (atom []) out (atom [])
           lines (atom ["hello"])]
-      (with-redefs [mcp/connect! (fn [n spec] (Thread/sleep 1500) (connect n spec))]
+      (with-redefs [mcp/connect! (fn [n spec & more] (Thread/sleep 1500) (apply connect n spec more))]
         (try
           (mcp/start-all-in-background! b stub)
           ((requiring-resolve 'brainyard.session/run)
@@ -714,7 +714,7 @@
   ;; ignored until it came up (byj-gly.222)
   (let [connected (atom []) disconnected (atom [])
         gates (atom {})
-        slow-connect (fn [n spec]
+        slow-connect (fn [n spec & _]
                        (swap! connected conj [n (:args spec)])
                        (let [p (promise)] (swap! gates assoc (count @connected) p) @p)
                        {:name n :args (:args spec)})
@@ -759,7 +759,7 @@
   ;; handshake was done, before its tools were listed and the version moved,
   ;; so await-started returned to a session that rebuilt nothing
   (let [listing (promise) listed (promise)]
-    (with-redefs [mcp/connect! (fn [n _] {:name n})
+    (with-redefs [mcp/connect! (fn [n _ & _] {:name n})
                   mcp/server-tools (fn [_] (deliver listing true) @listed {:tools [{:name "echo"}]})
                   mcp/disconnect! (fn [_] nil)]
       (let [b (mcp/box)
@@ -779,7 +779,7 @@
   ;; had just started (byj-gly.223); a failed server stayed failed after its
   ;; spec was fixed (byj-gly.224)
   (let [connected (atom [])]
-    (with-redefs [mcp/connect! (fn [n spec] (swap! connected conj [n (:args spec)])
+    (with-redefs [mcp/connect! (fn [n spec & _] (swap! connected conj [n (:args spec)])
                                  (if (= ["bad"] (:args spec)) {:error "boom"} {:name n :args (:args spec)}))
                   mcp/server-tools (fn [_] {:tools [{:name "echo"}]})
                   mcp/disconnect! (fn [_] nil)]
@@ -811,7 +811,7 @@
   ;; nothing stopped them at exit, and an npx server's grandchildren outlived
   ;; the run (byj-gly.225)
   (let [disconnected (atom []) gate (promise) entered (promise)]
-    (with-redefs [mcp/connect! (fn [n spec] (when (= "slow" n) (deliver entered true) @gate) {:name n})
+    (with-redefs [mcp/connect! (fn [n spec & _] (when (= "slow" n) (deliver entered true) @gate) {:name n})
                   mcp/server-tools (fn [_] {:tools [{:name "echo"}]})
                   mcp/disconnect! (fn [c] (swap! disconnected conj (:name c)))]
       (let [b (mcp/box)
@@ -882,3 +882,47 @@
     (is (seq bridged) "the catalogue has hosted servers")
     (doseq [e bridged]
       (is (some #{mcp-registry/mcp-remote} (:args e)) (str (:name e) " names the pinned version")))))
+
+;; --- stderr as it arrives (byj-6xl.6) -------------------------------------------------
+
+(def ^:private signing-in
+  ;; a server that asks for a sign-in as mcp-remote does where it cannot open
+  ;; a browser: a URL on stderr, then a wait, then the handshake
+  {"signin" {:command "sh"
+             :args ["-c" "echo 'Please authorize this client by visiting: https://auth.example/authorize?state=1' >&2; sleep 1.5; exec python3 test/fixtures/mcp/stub_server.py"]}})
+
+(defn- wait-until [pred ms]
+  (loop [i 0] (cond (pred) true (> (* i 50) ms) false :else (do (Thread/sleep 50) (recur (inc i))))))
+
+(deftest a-starting-servers-sign-in-url-is-said-while-it-starts
+  (testing "connect! hands each stderr line over as it is written, before the handshake ends"
+    (let [seen (atom [])
+          t0 (System/currentTimeMillis)
+          c (mcp/connect! "signin" (get signing-in "signin")
+                          {:on-stderr (fn [l] (swap! seen conj [l (- (System/currentTimeMillis) t0)]))})]
+      (try
+        (is (nil? (:error c)))
+        (is (str/includes? (ffirst @seen) "https://auth.example/authorize?state=1"))
+        (is (< (second (first @seen)) 1400) "said while the server still waited, not once it was up")
+        (is (some #(str/includes? % "auth.example") (mcp/stderr-lines c)) "and kept by the client")
+        (finally (mcp/disconnect! c)))))
+  (testing "a background start says it through the box's :say while the server is starting"
+    (let [b (mcp/box) said (atom [])]
+      (mcp/set-say! b (fn [n l] (swap! said conj [n l (contains? (:starting @b) n)])))
+      (mcp/start-all-in-background! b {:mcp-servers signing-in})
+      (try
+        (is (wait-until #(seq @said) 5000))
+        (is (= "signin" (ffirst @said)))
+        (is (true? (nth (first @said) 2)) "while it was still starting")
+        (is (wait-until #(get-in @b [:clients "signin"]) 10000))
+        (is (str/includes? (first (get-in @b [:stderr "signin"])) "auth.example") "and /mcp NAME's tail has it")
+        (finally (mcp/stop-all! b)))))
+  (testing "a URL that came before anyone listened is said once someone does"
+    (let [b (mcp/box) said (atom [])]
+      (mcp/start-all-in-background! b {:mcp-servers signing-in})
+      (try
+        (is (wait-until #(seq (get-in @b [:unsaid "signin"])) 5000))
+        (mcp/set-say! b (fn [n l] (swap! said conj [n l])))
+        (is (= 1 (count @said)))
+        (is (nil? (:unsaid @b)))
+        (finally (mcp/stop-all! b))))))

@@ -6,6 +6,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **A remote MCP server's sign-in link is shown.** Where mcp-remote cannot
+  open a browser — over SSH, in a container — the URL it prints used to go
+  unseen until the server timed out. byj now shows it while the server
+  starts, and `/mcp NAME` shows what a server wrote last. mcp-remote is
+  also pinned to one version (0.16.6) instead of whatever was newest.
 - **The agent sees images.** `read-file` of a PNG, JPEG, GIF or WebP shows
   it to the model for the rest of the turn instead of reading bytes as text,
   and an editor or SDK application can put an image in its prompt (ACP's

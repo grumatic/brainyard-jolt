@@ -77,13 +77,44 @@
   request — so the reason arrives a moment after the failure does."
   250)
 
+(def stderr-lines-kept
+  "How many of its latest stderr lines a server's client keeps."
+  50)
+
+(defn- read-stderr!
+  "Read a server's stderr AS IT ARRIVES, raw bytes split on 0x0A as
+  `read-message` reads stdout: each line into `lines`, the latest
+  `stderr-lines-kept`, and to `on-line`; `eof` delivered when the stream
+  ends. Read only once the server had died, its stderr was seen by no one
+  while it ran — mcp-remote's sign-in URL above all, printed where it could
+  not open a browser (byj-6xl.6)."
+  [^java.io.InputStream is lines on-line eof]
+  (let [buf (byte-array 1)
+        baos (java.io.ByteArrayOutputStream.)
+        line! (fn []
+                (let [l (str/replace (String. (.toByteArray baos) "UTF-8") #"\r$" "")]
+                  (.reset baos)
+                  (swap! lines #(vec (take-last stderr-lines-kept (conj % l))))
+                  (when on-line (try (on-line l) (catch Throwable _ nil)))))]
+    (try
+      (loop []
+        (let [n (try (.read is buf) (catch Throwable _ -1))]
+          (when-not (neg? n)
+            (if (= 10 (aget buf 0)) (line!) (.write baos (int (aget buf 0))))
+            (recur))))
+      (when (pos? (.size baos)) (line!))
+      (finally (deliver eof true)))))
+
+(defn stderr-lines
+  "What a server's client has read of its stderr, the latest lines."
+  [client]
+  (some-> (:stderr-lines client) deref))
+
 (defn- stderr-tail
   "The last few lines the server wrote to stderr, or nil.
 
-  It is spawned with `:err :string`, which jolt hands over on deref — so a
-  process still RUNNING is never derefed indefinitely, because that would block
-  until it was not. A death reported without this says only that the server
-  stopped, never why (`byj-gly.72`).
+  They are read as they arrive (`read-stderr!`). A death reported without
+  them says only that the server stopped, never why (`byj-gly.72`).
 
   **Every caller is already reporting a death**, which is what makes a bounded
   wait right here and nowhere else. Without one the diagnostic is a race: the
@@ -93,15 +124,12 @@
   (`byj-gly.92`, caught by `dev/flake-hunt.sh`)."
   [client]
   (try
-    (let [proc (:proc client)
-          e (:err proc)
-          raw (cond
-                (string? e) e
-                :else (let [r (deref proc stderr-grace-ms ::running)]
-                        (when-not (= ::running r) (:err r))))
-          s (str/trim (str raw))]
-      (when-not (str/blank? s)
-        (str/join "\n" (take-last 5 (str/split-lines s)))))
+    ;; a death's reason is written as it exits: give the reader its moment
+    ;; to reach the end, as the stream used to be waited for
+    (when-not (= ::running (deref (:proc client) stderr-grace-ms ::running))
+      (some-> (:stderr-eof client) (deref stderr-grace-ms nil)))
+    (let [ls (remove str/blank? (stderr-lines client))]
+      (when (seq ls) (str/join "\n" (take-last 5 ls))))
     (catch Throwable _ nil)))
 
 (defn- with-stderr [client msg]
@@ -181,8 +209,9 @@
 (defn connect!
   "Spawn a server and complete the handshake. Returns a client, or
   `{:error …}` — a server that will not start is reported, never thrown: one
-  broken entry must not cost a session its other servers."
-  [server-name {:keys [command args env working-dir timeout-ms connect-timeout-ms read-only-tools]}]
+  broken entry must not cost a session its other servers. `:on-stderr` is
+  called with each line the server writes to stderr, as it writes it."
+  [server-name {:keys [command args env working-dir timeout-ms connect-timeout-ms read-only-tools]} & [{:keys [on-stderr]}]]
   (if (str/blank? (str command))
     {:error (str "mcp server " server-name ": no :command")}
     (try
@@ -190,10 +219,16 @@
             ;; are merged over the process's own (provenance P-1's neighbour)
             env* (merge (into {} (System/getenv))
                         (into {} (for [[k v] env] [(name k) (str v)])))
-            proc (apply fx/start (cond-> {:in :stream :out :stream :err :string :env env*}
+            proc (apply fx/start (cond-> {:in :stream :out :stream :err :stream :env env*}
                                     working-dir (assoc :dir working-dir))
                         (cons (str command) (map str args)))
+            lines (atom [])
+            eof (promise)
+            ;; read for as long as the server writes: it ends with the stream
+            _ (fx/run-detached (fx/task-of #(read-stderr! (:err proc) lines on-stderr eof))
+                               (str "mcp stderr " server-name))
             client {:name server-name :proc proc
+                    :stderr-lines lines :stderr-eof eof
                     :out-stream (:in proc) :in-stream (:out proc)
                     :next-id (atom 0) :lock (Object.)
                     :timeout-ms (or timeout-ms 30000)
@@ -611,6 +646,33 @@
 
 (declare start-server!)
 
+(defn- url-line? [line] (boolean (re-find #"https?://\S" (str line))))
+
+(defn- stderr-line!
+  "A line a server still starting wrote to stderr: one holding a URL — the
+  sign-in mcp-remote asks for where it cannot open a browser — is said to the
+  person through the box's `:say`, or kept to be said once one is set
+  (`set-say!`). Every line is kept in the box's `:stderr`, the latest five a
+  server, for `/mcp NAME` — a server still starting has no client yet
+  (byj-6xl.6)."
+  [b server-name line]
+  (swap! b update-in [:stderr server-name] #(vec (take-last 5 (conj (vec %) line))))
+  (when (and (url-line? line) (contains? (:starting @b) server-name))
+    (if-let [say (:say @b)]
+      (try (say server-name line) (catch Throwable _ nil))
+      (swap! b update-in [:unsaid server-name] (fnil conj []) line))))
+
+(defn set-say!
+  "Who hears a starting server's sign-in URL: `(say server-name line)`, a
+  session's notice or a one-shot run's stderr. Lines that came before it, of
+  servers still starting, are said now."
+  [b say]
+  (let [[old _] (swap-vals! b #(-> % (assoc :say say) (dissoc :unsaid)))]
+    (doseq [[n ls] (:unsaid old)
+            :when (contains? (:starting old) n)
+            l ls]
+      (try (say n l) (catch Throwable _ nil)))))
+
 (defn- start-claimed!
   "Start a server whose name `claim!` took, and release it. A stop asked for
   while it started disconnects the client that arrives; a restart asked for
@@ -624,7 +686,8 @@
   that call the server (byj-gly.343, provenance P-37)."
   [b server-name spec]
   (swap! b #(-> % (assoc-in [:specs server-name] spec) (update :failed dissoc server-name)))
-  (let [c (try (connect! server-name (resolve-spec spec (or (:env-fn @b) #(System/getenv %))))
+  (let [c (try (connect! server-name (resolve-spec spec (or (:env-fn @b) #(System/getenv %)))
+                         {:on-stderr #(stderr-line! b server-name %)})
                (catch Throwable e {:error (str "mcp server " server-name ": " (or (ex-message e) e))}))
         [old _] (swap-vals! b #(-> % (update :stop-requested disj server-name)
                                    (update :pending dissoc server-name)))

@@ -2787,7 +2787,10 @@
         ;; since it may be the only chance to use them
         _ (if (= :run command)
             (mcp/start-all-in-background! mcp-box config)
-            (doseq [p (mcp/start-all! mcp-box config)] (err-println (str "mcp: " p))))
+            ;; a one-shot run waits for its servers, so a sign-in URL one
+            ;; prints is said while it waits (byj-6xl.6)
+            (do (mcp/set-say! mcp-box (fn [n line] (err-println (str "mcp " n ": " line))))
+                (doseq [p (mcp/start-all! mcp-box config)] (err-println (str "mcp: " p)))))
         _ (when (and verbose (seq (mcp/box-tools mcp-box)))
             (err-println (str "mcp: " (count (mcp/box-tools mcp-box)) " tool(s) from "
                               (str/join ", " (sort (keys (mcp/box-clients mcp-box)))))))
