@@ -190,7 +190,13 @@
                                   ;; model that did the work, and its permission
                                   ;; mode or sandbox (byj-kjs.4)
                                   [:session-model {:optional true} :string]
-                                  [:session-mode {:optional true} :string]]]
+                                  [:session-mode {:optional true} :string]
+                                  ;; whether the turn took its work for done: the
+                                  ;; supervisor's verdict where the loop judges its
+                                  ;; session (claude/progress, codex/progress), the
+                                  ;; model's own goal-achieved (byj-kjs.5)
+                                  [:verdict {:optional true} :string]
+                                  [:goal-achieved {:optional true} :boolean]]]
    ;; who injected the turn over the session channel (RFC-043): a person's
    ;; {:user :name :role}, a session's {:session}, with its :approval
    [:injected-by {:optional true} [:map-of :keyword :any]]
@@ -364,10 +370,18 @@
   for it; `:cost-partial?`; `:duration-ms`), and where it ran (`:session`,
   `:turn`, `:agent` the instance, `:owner` its caller, `:model`; and for a
   worker that drove a Claude Code or Codex session, `:session-model` and
-  `:session-mode`, what that session ran on, byj-kjs.4)."
+  `:session-mode`, what that session ran on, byj-kjs.4); and `:done`,
+  whether the turn took its work for done — its supervisor's verdict where
+  there was one, else the model's own `goal-achieved`, nil when neither was
+  recorded (byj-kjs.5) — a claim, not a check: answered (`:success`) is
+  only that it ended with an answer, and a delegation that stopped to ask
+  the person for a permission answered too."
   [{:keys [delegation] :as rec}]
   (when (seq delegation)
-    (merge (select-keys delegation [:worker :work-tier :tier :session-model :session-mode])
+    (merge (select-keys delegation [:worker :work-tier :tier :session-model :session-mode :verdict :goal-achieved])
+           (let [{:keys [verdict goal-achieved]} delegation]
+             (cond verdict {:done (= "done" verdict)}
+                   (some? goal-achieved) {:done goal-achieved}))
            (select-keys rec [:question :success :terminated-by :cost :cost-partial? :duration-ms
                              :session :turn :agent :owner :model :provider :ts])
            {:iterations (:total-iterations rec)})))

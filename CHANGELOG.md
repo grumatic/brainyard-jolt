@@ -10,7 +10,10 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   or Codex now records the model that did the work and the session's
   permission mode or sandbox, and the table a project can attach (RFC-072)
   lists each worker by them: the same Claude Code worker solved 9 to 20 of
-  20 tasks depending on the model and mode behind it.
+  20 tasks depending on the model and mode behind it. It also shows the
+  share of runs the delegation took for done — Claude Code's and Codex's
+  supervisor's verdict, the worker's own word for the rest — beside the
+  share that merely answered.
 - **agent$claude works with Claude Code 2.1.332.** Claude Code began asking,
   on every new session, whether a directory byj gave it with `--add-dir` was
   trusted, and every new delegation waited at that question for 30 s and

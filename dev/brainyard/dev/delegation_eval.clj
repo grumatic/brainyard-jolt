@@ -120,6 +120,8 @@
      :success (:success row) :terminated-by (:terminated-by row) :iterations (:iterations row)
      :cost (:cost row) :cost-partial? (:cost-partial? row) :duration-ms (:duration-ms row)
      :model (:model row) :session-model (:session-model row) :session-mode (:session-mode row)
+     ;; whether the turn took its work for done, beside whether it was (byj-kjs.5)
+     :done (:done row) :verdict (:verdict row) :goal-achieved (:goal-achieved row)
      :graded-in (if (= work dir) "project" "worktree")
      :error (:error r)
      :answer (some-> answer str (subs 0 (min 160 (count (str answer)))))
@@ -149,6 +151,11 @@
     (doseq [worker workers]
       (let [rs (filter #(= worker (:worker %)) @rows)
             questions (filter #(#{:port :total-fn :py-count :timeout-via :tests-count} (:task %)) rs)]
+        ;; the turn's own claim against the script's grade (byj-kjs.5)
+        (let [n (fn [ok done] (count (filter #(and (= ok (:ok %)) (= done (:done %))) rs)))]
+          (println (format "%-16s claimed done: right %d (done %d, not done %d), claimed done but not %d, claimed not but was %d, no claim %d"
+                           worker (+ (n true true) (n false false)) (n true true) (n false false)
+                           (n false true) (n true false) (count (filter #(nil? (:done %)) rs)))))
         (println (format "%-16s solved %d/%d (questions %d/%d, changes %d/%d)  $%.4f  %.0f s"
                          worker (count (filter :ok rs)) (count rs)
                          (count (filter :ok questions)) (count questions)

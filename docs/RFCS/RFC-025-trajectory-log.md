@@ -133,6 +133,13 @@ calls a small model beside the one it runs on; Codex's from its rollout), and
 the turn (`agent/note-delegation-session!`, as `account-tool-cost!` keeps a
 tool's spend). The same claude worker solved 9, 13, 20 and 20 of 20 on four
 model and mode pairs (RFC-072), so a row without them measured no one worker.
+And whether the turn took its work for done (`byj-kjs.5`): `:verdict`, which
+a loop that judges its session leaves (`claude/progress`, `codex/progress`:
+done, guide, ask-person), and `:goal-achieved`, the ReAct loop's model's own
+word. `delegation-row` makes them one `:done` — the verdict where there is
+one — and it is a claim, not a check: `:success` says only that the turn
+ended with an answer, which a delegation stopped at a permission dialog
+did too.
 
 **A question asked differently** (RFC-072, `byj-10y`). When the person accepts
 a project's proposal to ask the question differently, `:question` is what the

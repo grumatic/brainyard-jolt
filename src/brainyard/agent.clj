@@ -1131,7 +1131,8 @@
   is no reason for the record to forget what happened."
   [{:keys [st-memory config lm] :as ctx}]
   (when-let [f (trajectory/log-file config)]
-    (let [{:keys [question question-asked trajectory-iterations answer terminated-by usage started-at injected-by command-input delegation-session]} @st-memory
+    (let [{:keys [question question-asked trajectory-iterations answer terminated-by usage started-at injected-by command-input delegation-session
+                  verdict goal-achieved]} @st-memory
           rec (trajectory/record
                {:session (:session-id config)
                 ;; which turn in a tree of turns this was: a subagent's
@@ -1143,7 +1144,12 @@
                 :delegation (when-let [d (:agent-delegation config)]
                               (cond-> d
                                 (:model delegation-session) (assoc :session-model (:model delegation-session))
-                                (:mode delegation-session) (assoc :session-mode (:mode delegation-session))))
+                                (:mode delegation-session) (assoc :session-mode (:mode delegation-session))
+                                ;; whether it took its work for done (byj-kjs.5): a loop
+                                ;; that judges its session leaves its :verdict, the
+                                ;; ReAct loop the model's :goal-achieved
+                                (and (string? verdict) (not (str/blank? verdict))) (assoc :verdict verdict)
+                                (boolean? goal-achieved) (assoc :goal-achieved goal-achieved)))
                 ;; a turn put in the session over its channel (RFC-043), from
                 ;; the session's scope
                 :injected-by injected-by

@@ -42,8 +42,10 @@
   caller gave (`:any` when it gave none), the model that did the work
   (`working-model`) and the session's permission mode or sandbox, when it
   had one — the same worker on another model or mode did not do as well
-  (byj-kjs.4): `[{:worker :work-tier :model :mode :runs :answered :cost
-  :seconds}]`, `:answered` the share that ended in an answer, `:cost` the
+  (byj-kjs.4): `[{:worker :work-tier :model :mode :runs :answered :done :cost
+  :seconds}]`, `:answered` the share that ended in an answer, `:done` the
+  share the turn took for done of the runs that said (`trajectory/delegation-row`,
+  byj-kjs.5; nil when none did), `:cost` the
   median of the runs whose cost is known (nil when none is), `:seconds` the
   median duration — only the groups of at least `min-runs` runs, by worker,
   tier, model, mode."
@@ -54,6 +56,8 @@
                (when (>= (count rs) min-runs)
                  {:worker worker :work-tier tier :model model :mode mode :runs (count rs)
                   :answered (/ (count (filter :success rs)) (double (count rs)))
+                  :done (let [said (filter #(some? (:done %)) rs)]
+                          (when (seq said) (/ (count (filter :done said)) (double (count said)))))
                   :cost (median (keep :cost rs))
                   :seconds (some-> (median (keep :duration-ms rs)) (/ 1000.0))})))
        (sort-by (juxt :worker :work-tier #(str (:model %)) #(str (:mode %))))
@@ -63,9 +67,10 @@
   "`groups` (`table`) as the words the model reads, `prompts/delegation-table.md`
   with `{rows}`, `{min-runs}` and `{sessions}` filled."
   [groups {:keys [min-runs sessions]}]
-  (let [row (fn [{:keys [worker work-tier model mode runs answered cost seconds]}]
+  (let [pct #(if % (str (Math/round (* 100 (double %))) "%") "unknown")
+        row (fn [{:keys [worker work-tier model mode runs answered done cost seconds]}]
               (str "| agent$" worker " | " work-tier " | " (or model "unknown") (when mode (str " (" mode ")")) " | "
-                   runs " | " (Math/round (* 100 answered)) "% | "
+                   runs " | " (pct answered) " | " (pct done) " | "
                    (if cost (format "$%.3f" (double cost)) "unknown") " | "
                    (if seconds (str (Math/round (double seconds)) " s") "unknown") " |"))]
     (-> (words/text "prompts/delegation-table.md")

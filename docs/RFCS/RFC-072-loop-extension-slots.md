@@ -336,6 +336,27 @@ is a real delegation: a parent turn on the mock model calls
   2.1.332 says "auto mode on" before it falls back (`byj-tdv4`): 9/20,
   changes 1/10.
 
+**Done, as the turn took it** (`byj-kjs.5`, 2026-11-30). "Answered" counts a
+run that ended with an answer, and a claude delegation stopped at a
+permission dialog with a question answered too. The record now keeps
+whether the turn took its work for done (RFC-025), and the table shows the
+share, "done". Measured against the script's grade on the ten tasks, one run
+of each worker:
+
+| worker | done said by | answered right | done right | done, was not | not done, was |
+|---|---|---|---|---|---|
+| `explore` | its own word | 4/10 | 6/10 | 4 | 0 |
+| `general-purpose` | its own word | 10/10 | 10/10 | 0 | 0 |
+| `claude` | `claude/progress` | 7/10 | 9/10 | 0 | 1 |
+| `codex` | `codex/progress` | 10/10 | 8/10 | 0 | 2 |
+
+Over the forty, "done" was right 33 times and "answered" 31. The
+supervisors never said done for work that was not (0 in 20), and missed
+three that were. A worker's own word said done for four changes `explore`
+could not make, being read-only. The table's words say which it is. Ten
+runs a worker is little; the claim is shown, not trusted, and a checked
+outcome stays out of reach until a check runs on the work.
+
 The bead proposed a predictor compiled on the delegations (RFC-021) to make
 the choice. That waits for data. A project's record held 18 delegations,
 15 of them to one worker, and a predictor compiled on that would be
@@ -677,7 +698,7 @@ A row not marked built is proposed.
 | `(loop-proposals/stage-attachment! config {:slot :name :tree :report :why})` | built: an attach (a `:tree`) or a detach (none) staged; meta `{:kind :attach :action :attach\|:detach :slot :name :base}`; `accept!` and `stage-revert!` take it as a loop proposal |
 | `(loop-eval/propose-attachment! config {:slot :candidate :name …})` | built: the loop with it attached evaluated, staged when it wins; `byj loops attach` |
 | `contract/loops/slots.edn` | built: every slot the bundled loops offer, with its keys and its place |
-| `:delegation/table` | built: the project's delegations by worker, work-tier, model and session mode, runs, answered, median cost and time, into `:ext/context` once a group has `:min-runs` (3) runs; `brainyard.delegation/table`, `render` |
+| `:delegation/table` | built: the project's delegations by worker, work-tier, model and session mode, with the share done as the turn took it, runs, answered, median cost and time, into `:ext/context` once a group has `:min-runs` (3) runs; `brainyard.delegation/table`, `render` |
 | `:react/fold-ext-question` | built: `:ext/context` into the turn's user-context zone; `:ext/question` the turn's `:question` on the person's yes, the asked one kept as `:question-asked` and recorded as `:asked` |
 
 ## Invariants
