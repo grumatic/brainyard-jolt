@@ -364,7 +364,11 @@ tested against a provider of the test's own; there is no key here to run
 it live.
 
 Streaming adds `--output-format stream-json --include-partial-messages
---verbose` and reads `content_block_delta` events for their text. Everything
+--verbose` and reads `content_block_delta` events for their text — a
+`text_delta`'s text, and the `input_json_delta` of a StructuredOutput tool
+block, how the model mostly gives a reply under `--json-schema`, never another
+tool's (`claude-stream-reader`, byj-mtf7: reading text alone, a reply given
+that way streamed nothing, and a front end saw no thought before its calls). Everything
 after that is unchanged: the same events are parsed, by the same code, into the
 same reply — only the arrival differs. `-v` turns it on, since tracing a turn
 means watching it.
@@ -641,6 +645,7 @@ brainyard-playground-apps' Desktop (`claude-usage.ts`).
 | A character outside the BMP reaches a provider as itself and comes back as itself: `brainyard.json` writes non-ASCII as UTF-8 rather than as escapes, and reads a surrogate-pair escape as one character (provenance P-20). | `json-test/a-character-outside-the-bmp-survives-a-round-trip`, `json-test/a-surrogate-pair-from-a-provider-is-one-character` |
 | A streamed reply arrives in fragments as it is written, and parses to exactly what the unstreamed one does. | `agent-test/the-reply-can-arrive-as-it-is-written` |
 | Each fragment says which reply field it is, decoded as far as it has arrived. | `agent-test/the-reply-can-arrive-as-it-is-written`, `agent-test/a-field-is-decoded-as-far-as-it-has-arrived` |
+| A `claude -p` reply given through StructuredOutput streams as one given as text; a refused native call's input does not. | `agent-test/a-reply-given-through-structured-output-streams-too` |
 | A stream that is not a structured reply is labelled rather than swallowed. | `agent-test/a-provider-that-streams-prose-is-not-swallowed` |
 | Streaming changes the invocation only when it is on. | `agent-test/streaming-is-off-unless-asked-for` |
 | Structured output is preferred; an errored CLI result is not read as a reply. | `agent-test/claude-cli-output` |

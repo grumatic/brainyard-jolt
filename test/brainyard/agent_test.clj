@@ -604,6 +604,40 @@
       (is (= [{:field :reasoning :text "r"} {:field :answer :text "streamed"}]
              (map #(select-keys % [:field :text]) @chunks))))))
 
+(deftest a-reply-given-through-structured-output-streams-too
+  ;; byj-mtf7: with --json-schema the model mostly replies by calling the CLI's
+  ;; StructuredOutput tool, whose input comes as input_json_delta; only
+  ;; text_delta was read, so such a reply's reasoning never streamed
+  (let [dir (io/file "target/stream-test-structured")
+        _ (.mkdirs dir)
+        ev (fn [m] (json/write-str {:type "stream_event" :event m}))
+        reply "{\"reasoning\":\"Reading the file.\",\"tool-calls\":[],\"answer\":\"done\"}"
+        lines [(json/write-str {:type "system" :subtype "init"})
+               (ev {:type "message_start" :message {}})
+               ;; a native call of one of our tools, which the CLI refuses: not the reply
+               (ev {:type "content_block_start" :index 0 :content_block {:type "tool_use" :name "read-file"}})
+               (ev {:type "content_block_delta" :index 0 :delta {:type "input_json_delta" :partial_json "{\"reasoning\":\"no\"}"}})
+               (ev {:type "message_start" :message {}})
+               (ev {:type "content_block_start" :index 0 :content_block {:type "tool_use" :name "StructuredOutput"}})
+               (ev {:type "content_block_delta" :index 0 :delta {:type "input_json_delta" :partial_json (subs reply 0 30)}})
+               (ev {:type "content_block_delta" :index 0 :delta {:type "input_json_delta" :partial_json (subs reply 30)}})
+               (json/write-str {:type "result" :subtype "success" :is_error false :result "" :structured_output (json/read-str reply)})]
+        data (io/file dir "lines.jsonl")
+        _ (spit data (str (str/join "\n" lines) "\n"))
+        script (io/file dir "fake-claude-structured")
+        _ (spit script (str "#!/bin/bash\ncat > /dev/null\ncat '" (.getAbsolutePath data) "'\n"))
+        _ (p/sh "chmod" "+x" (.getPath script))
+        chunks (atom [])
+        r (agent/ask "q" {:lm {:provider :claude-code :format :claude-code
+                               :cli-command (.getAbsolutePath script)
+                               :stream? true :timeout-ms 30000}
+                          :config {:working-dir (.getPath dir) :project-dir (.getPath dir) :max-iterations 2}
+                          :on-event (fn [e d] (when (= :agent.llm/chunk e) (swap! chunks conj (select-keys d [:field :text]))))})]
+    (is (= "done" (:answer r)))
+    (testing "StructuredOutput's input streams as the reply, field by field; another tool's does not"
+      (is (= "Reading the file." (apply str (map :text (filter #(= :reasoning (:field %)) @chunks)))))
+      (is (= "done" (apply str (map :text (filter #(= :answer (:field %)) @chunks))))))))
+
 (deftest a-cli-model-runs-in-the-sessions-project
   ;; byj-gly.338: `byj run -C DIR` started elsewhere ran claude -p in the
   ;; launching process's cwd, and Claude Code's own environment block named

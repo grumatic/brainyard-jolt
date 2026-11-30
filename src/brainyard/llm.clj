@@ -1200,16 +1200,38 @@
     true (into ["--system-prompt" system])
     json-schema (into ["--json-schema" (json/write-str json-schema)])))
 
-(defn stream-delta
-  "The text a `stream-json` line carries, or nil for every other event. The
-  shape is the CLI's: `{:type \"stream_event\" :event {:type
-  \"content_block_delta\" :delta {:type \"text_delta\" :text \"…\"}}}`."
-  [line]
-  (when-let [e (try (json/read-str (str line)) (catch Throwable _ nil))]
-    (when (and (map? e) (= "stream_event" (:type e)))
-      (let [ev (:event e)]
-        (when (= "content_block_delta" (:type ev))
-          (get-in ev [:delta :text]))))))
+(defn claude-stream-reader
+  "A stateful `(fn [line]) → text or nil` over `claude -p`'s stream-json: the
+  reply as it is written, whichever way the model gives it — text
+  (`{:type \"stream_event\" :event {:type \"content_block_delta\" :delta
+  {:type \"text_delta\" :text \"…\"}}}`), or the CLI's StructuredOutput tool, which
+  `--json-schema` offers and the model mostly calls: its input arrives as
+  `input_json_delta` fragments of the same JSON object (byj-mtf7). Another
+  tool's input — a call of a tool from our prompt the model made natively,
+  which the CLI refuses (`rejected-tool-calls`) — is not the reply. Content
+  blocks are numbered per message, so which index is StructuredOutput's is
+  read from its `content_block_start` and forgotten at the next
+  `message_start`."
+  []
+  (let [structured (atom #{})]
+    (fn [line]
+      (when-let [e (try (json/read-str (str line)) (catch Throwable _ nil))]
+        (when (and (map? e) (= "stream_event" (:type e)))
+          (let [ev (:event e)]
+            (case (:type ev)
+              "message_start" (do (reset! structured #{}) nil)
+              "content_block_start"
+              (let [b (:content_block ev)]
+                (when (and (= "tool_use" (:type b)) (= "StructuredOutput" (:name b)))
+                  (swap! structured conj (:index ev)))
+                nil)
+              "content_block_delta"
+              (let [d (:delta ev)]
+                (case (:type d)
+                  "text_delta" (:text d)
+                  "input_json_delta" (when (contains? @structured (:index ev)) (not-empty (str (:partial_json d))))
+                  nil))
+              nil)))))))
 
 (defn partial-string-field
   "The value of top-level string field `k` in JSON that may still be ARRIVING,
@@ -1499,10 +1521,11 @@
                          ;; an image's bytes are not kept: their length is
                          :stdin (if (seq images) (json/write-str (without-image-data (json/read-str stdin))) stdin)})
         task (if stream?
-               (apply fx/streaming-process opts
-                      (fn [line] (when-let [t (stream-delta line)]
-                                   (when on-chunk (on-chunk t))))
-                      cmd)
+               (let [delta (claude-stream-reader)]
+                 (apply fx/streaming-process opts
+                        (fn [line] (when-let [t (delta line)]
+                                     (when on-chunk (on-chunk t))))
+                        cmd))
                (apply fx/process-task opts cmd))
         r (try
             (fx/run-value!! (fx/timeout task (or timeout-ms 300000) ::timeout))
