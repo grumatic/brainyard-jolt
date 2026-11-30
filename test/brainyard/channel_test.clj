@@ -285,7 +285,7 @@
       (is (some? base))
       (is (.isFile (io/file (brainyard.persist/state-dir {:project-dir dir} "sessions") "fresh-1/lock.edn"))))
     (testing "and another live process holding it refuses the run"
-      (spit (io/file (brainyard.persist/state-dir {:project-dir dir} "sessions") "fresh-1/lock.edn") (pr-str {:pid 1 :at 0}))
+      (spit (io/file (brainyard.persist/state-dir {:project-dir dir} "sessions") "fresh-1/lock.edn") (pr-str {:pid 1 :at (System/currentTimeMillis)}))
       (is (nil? (#'brainyard.main/resumed-base {:config config}))))))
 
 ;; --- finding sessions, and asking one ---------------------------------------------------

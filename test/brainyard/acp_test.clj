@@ -632,7 +632,7 @@
         (is (:error (call c "session/prompt" {:sessionId b :prompt [{:type "text" :text "x"}]})))
         (is (not (.exists (persist/session-dir cfg b)))))
       (testing "one another live process holds is refused, and kept"
-        (spit (persist/lock-file cfg held) (pr-str {:pid "1" :at 0}))
+        (spit (persist/lock-file cfg held) (pr-str {:pid "1" :at (System/currentTimeMillis)}))
         (is (re-find #"held by process 1" (str (get-in (call c "session/delete" {:sessionId held}) [:error :message]))))
         (is (.exists (persist/session-file cfg held))))
       (testing "an unknown session, or an id not in a session id's shape, is refused"
@@ -1555,7 +1555,7 @@
         sdir (persist/session-dir cfg sid)]
     (try
       ;; held by another live process, as a workflow stage's headless session is
-      (spit (persist/lock-file cfg sid) (pr-str {:pid "1" :at 0}))
+      (spit (persist/lock-file cfg sid) (pr-str {:pid "1" :at (System/currentTimeMillis)}))
       (let [before (into {} (for [f (.listFiles sdir)] [(.getName f) (.lastModified f)]))
             r (call c "_byj/session/history" {:sessionId sid :cwd dir})
             ups (updates c sid)]

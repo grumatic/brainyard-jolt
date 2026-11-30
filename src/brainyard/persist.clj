@@ -175,6 +175,41 @@
                     (str/blank? stat) (signalled?)
                     :else true)))))))
 
+(defn- parse-etime
+  "`ps -o etime=` ([[dd-]hh:]mm:ss) as seconds, or nil."
+  [s]
+  (let [s (str/trim (str s))
+        [d more] (if (str/includes? s "-") (str/split s #"-" 2) [nil s])
+        parts (mapv parse-long (str/split (str more) #":"))]
+    (when (and (seq parts) (<= (count parts) 3) (every? some? parts))
+      (+ (* 86400 (or (some-> d parse-long) 0)) (reduce (fn [a x] (+ (* a 60) x)) 0 parts)))))
+
+(defn- process-info
+  "`{:elapsed seconds :command string}` of `pid` from `ps`, each nil when ps
+  cannot say."
+  [pid]
+  (let [out (str/trim (str (:out (sh "ps" "-o" "etime=,command=" "-p" (str pid)))))
+        [et cmd] (str/split out #"\s+" 2)]
+    {:elapsed (when-not (str/blank? et) (parse-etime et))
+     :command (when-not (str/blank? cmd) cmd)}))
+
+(def ^:private lock-start-slack-ms
+  "`ps` gives a start only to the second, and a lock is written just after its
+  process starts."
+  5000)
+
+(defn held-by?
+  "Does the live process `pid` hold a lock taken at `at` (ms)? A pid alive is
+  not enough: the system gives a dead byj's pid to another program, which kept
+  the session held for good (byj-kwl3). The holder is a byj, started before the
+  lock was taken; what `ps` cannot say stands as alive."
+  [pid at]
+  (boolean
+   (and pid (alive? pid)
+        (let [{:keys [elapsed]} (process-info pid)]
+          (or (nil? at) (nil? elapsed)
+              (<= (- (System/currentTimeMillis) (* 1000 elapsed)) (+ at lock-start-slack-ms)))))))
+
 ;; --- reading and writing ----------------------------------------------------------
 
 (defn- write-edn!
@@ -487,8 +522,8 @@
   [^java.io.File d]
   (let [f (io/file d "lock.edn")]
     (when (.isFile f)
-      (let [{:keys [pid]} (try (edn/read-string (slurp f)) (catch Throwable _ nil))]
-        (boolean (and pid (not= (str pid) (own-pid)) (alive? pid)))))))
+      (let [{:keys [pid at]} (try (edn/read-string (slurp f)) (catch Throwable _ nil))]
+        (boolean (and pid (not= (str pid) (own-pid)) (held-by? pid at)))))))
 
 (defn- move!
   "`from` renamed to `to`, or moved by `mv` across file systems. true when done."
@@ -588,8 +623,8 @@
   [config id]
   (let [f (lock-file config id)]
     (when (.isFile f)
-      (let [{:keys [pid]} (try (edn/read-string (slurp f)) (catch Throwable _ nil))]
-        (when (and pid (not= (str pid) (own-pid)) (alive? pid))
+      (let [{:keys [pid at]} (try (edn/read-string (slurp f)) (catch Throwable _ nil))]
+        (when (and pid (not= (str pid) (own-pid)) (held-by? pid at))
           pid)))))
 
 (def ^:private lock-write-grace-ms
@@ -625,7 +660,7 @@
          (let [m (read-lock f)]
            (cond
              (and m (= (str (:pid m)) (str pid))) (claim!)
-             (and m (:pid m) (alive? (:pid m))) false
+             (and m (:pid m) (held-by? (:pid m) (:at m))) false
              (and (nil? m) (< (- (System/currentTimeMillis) (.lastModified f)) lock-write-grace-ms)) false
              (>= tries 2) false
              :else
@@ -965,8 +1000,8 @@
   [config id own]
   (let [f (lock-file config id)]
     (when (.isFile f)
-      (let [{:keys [pid]} (try (edn/read-string (slurp f)) (catch Throwable _ nil))]
-        (boolean (and pid (or (= (str pid) own) (alive? pid))))))))
+      (let [{:keys [pid at]} (try (edn/read-string (slurp f)) (catch Throwable _ nil))]
+        (boolean (and pid (or (= (str pid) own) (held-by? pid at))))))))
 
 (defn remove-empty!
   "Remove session `id` when it never ran a turn and no other process holds it:

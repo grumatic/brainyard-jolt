@@ -139,7 +139,7 @@
           (loop [n 0] (when (and (< n 100) (not (.isFile pidfile))) (Thread/sleep 20) (recur (inc n))))
           (let [pid (str/trim (slurp pidfile))]
             (is (persist/alive? pid) "the child is running")
-            (spit (persist/lock-file c "s1") (pr-str {:pid pid :at 0}))
+            (spit (persist/lock-file c "s1") (pr-str {:pid pid :at (System/currentTimeMillis)}))
             (is (= pid (persist/holder c "s1")))
             (is (false? (persist/lock! c "s1"))))
           (finally (p/destroy-tree proc)))))
@@ -155,7 +155,7 @@
           (let [pid (str/trim (slurp pidfile))]
             (is (zero? (:exit @(p/process {:out :string :err :string} "kill" "-0" pid))) "kill -0 still answers for it")
             (is (not (persist/alive? pid)))
-            (spit (persist/lock-file c "s1") (pr-str {:pid pid :at 0}))
+            (spit (persist/lock-file c "s1") (pr-str {:pid pid :at (System/currentTimeMillis)}))
             (is (nil? (persist/holder c "s1"))))
           (finally (p/destroy-tree proc)))))
     (testing "a zombie reaped between the kill -0 and the ps is gone, not live (byj-mzwd)"
@@ -556,7 +556,7 @@
                           "sh" "-c" (str "echo $$ > " (.getPath pidfile) "; sleep 30"))]
       (try
         (loop [n 0] (when (and (< n 100) (not (.isFile pidfile))) (Thread/sleep 20) (recur (inc n))))
-        (spit (persist/lock-file c "locked") (pr-str {:pid (str/trim (slurp pidfile)) :at 0}))
+        (spit (persist/lock-file c "locked") (pr-str {:pid (str/trim (slurp pidfile)) :at (System/currentTimeMillis)}))
         (let [{:keys [removed]} (persist/prune! c)
               left (set (map #(.getName %) (.listFiles (persist/sessions-dir c))))]
           (testing "the old, unheld, out-of-keep sessions go"
@@ -683,12 +683,37 @@
     (is (false? (persist/resumable? (persist/session-dir c "record")))
         "a trajectory is a record of a run that ended, not a conversation to continue")))
 
+(deftest a-pid-given-to-another-program-holds-nothing
+  ;; byj-kwl3: persist/holder trusted any live pid, so a dead byj's pid that the
+  ;; system gave to another program kept the session held for good. The process
+  ;; table is faked: `ps` answers with the elapsed time and command we give it.
+  (let [dir (fresh-dir "lock-reuse")
+        c (config dir)
+        now (System/currentTimeMillis)
+        hour 3600000
+        ps (fn [out] (fn [cmd & _] (if (= cmd "ps") {:exit 0 :out out} {:exit 0})))
+        holder-of (fn [out at]
+                    (io/make-parents (persist/lock-file c "s1"))
+                    (spit (persist/lock-file c "s1") (pr-str {:pid "4242" :at at}))
+                    (with-redefs [persist/alive? (constantly true)
+                                  persist/own-pid (constantly "1")]
+                      (with-redefs-fn {#'brainyard.persist/sh (ps out)}
+                        #(persist/holder c "s1"))))]
+    (testing "a program started after the lock was taken is not its holder"
+      (is (nil? (holder-of "  00:10 /usr/bin/ssh-agent -l" (- now hour)))))
+    (testing "a byj started after the lock was taken is not its holder"
+      (is (nil? (holder-of "  00:10 byj run" (- now hour)))))
+    (testing "a live process that held the session since before the lock is its holder"
+      (is (= "4242" (holder-of "  02:00:00 byj run" (- now 60000)))))
+    (testing "what ps cannot say stands as alive"
+      (is (= "4242" (holder-of "" (- now 60000)))))))
+
 (deftest a-record-held-by-a-live-process-is-left-alone
   ;; the lock is checked before either budget, as it was before
   (let [dir (fresh-dir "prune-locked")
         c (assoc (config dir) :keep-ask-records 0)]
     (ask-record! c "held" 0)
-    (spit (persist/lock-file c "held") (pr-str {:pid "1" :at 0}))
+    (spit (persist/lock-file c "held") (pr-str {:pid "1" :at (System/currentTimeMillis)}))
     (with-redefs [persist/alive? (constantly true)
                   persist/own-pid (constantly "99999")]
       (is (empty? (:removed (persist/prune! c)))))))
@@ -827,7 +852,7 @@
           (pr-str {:schema-version persist/schema-version :id id :created-at 1 :updated-at 2
                    :working-dir (.getCanonicalPath (io/file dir)) :project-dir (.getCanonicalPath (io/file dir))
                    :turn-count 1 :usage {} :previous-turns [{:question "what was here?" :answer "a file"}]}))
-    (when pid (spit (io/file d "lock.edn") (pr-str {:pid pid :at 1})))
+    (when pid (spit (io/file d "lock.edn") (pr-str {:pid pid :at (System/currentTimeMillis)})))
     (let [t (io/file dir ".brainyard" "transcripts" id "turn-1")] (.mkdirs t) (spit (io/file t "r.edn") "x"))
     d))
 
@@ -910,7 +935,7 @@
                    (let [d (io/file sd id)]
                      (.mkdirs d)
                      (spit (io/file d "session.edn") (pr-str {:id id :updated-at at}))
-                     (when pid (spit (io/file d "lock.edn") (pr-str {:pid pid :at 1})))
+                     (when pid (spit (io/file d "lock.edn") (pr-str {:pid pid :at (System/currentTimeMillis)})))
                      (let [t (io/file (persist/transcripts-dir gc) id)] (.mkdirs t))
                      d))
         here (config (fresh-dir "prune-gone-here"))]
