@@ -928,7 +928,10 @@
               ;; refusal from a grep that found the word (`byj-gly.87`)
               (cond-> {:tool-name tool-name :tool-args tool-args
                        :tool-result (result->str raw) ::raw raw}
-                (tools/failed? raw) (assoc :tool-error? true)))
+                (tools/failed? raw) (assoc :tool-error? true)
+                ;; how a front end shows it: failed too when its own :status
+                ;; says so (a bash timeout, a non-zero exit), byj-odtu
+                (tools/call-failed? raw) (assoc :call-failed? true)))
         ;; a call that outruns :fast-eval-timeout-ms becomes a background task
         ;; and returns a marker instead of its result (RFC-019); until then the
         ;; wait and the work share a canceller, so a cancelled turn still kills
@@ -957,7 +960,7 @@
            ;; differs on every run of the same work, so `accumulate-action`
            ;; keeps it out of `:iterations`
            timed (mapv #(dissoc % ::raw) results)
-           results (mapv #(dissoc % ::raw :started-at :elapsed-ms) results)]
+           results (mapv #(dissoc % ::raw :started-at :elapsed-ms :call-failed?) results)]
        (swap! st-memory assoc :last-tool-results timed :last-channel :tool :no-action-streak 0)
        (emit! ctx :agent.tools/results {:results timed})
        ;; off the fiber: a user hook body may call a blocking tool (RFC-009)
@@ -1028,11 +1031,11 @@
   "An iteration record without its calls' `:started-at` and `:elapsed-ms`:
   the trajectory keeps them (byj-53r), and what the prompt shows again
   (`:iterations`) does not, a number that differs on every run of the same
-  work."
+  work; nor `:call-failed?`, a front end's (byj-odtu)."
   [record]
   (cond-> record
     (seq (:tool-results record))
-    (update :tool-results (fn [rs] (mapv #(dissoc % :started-at :elapsed-ms) rs)))))
+    (update :tool-results (fn [rs] (mapv #(dissoc % :started-at :elapsed-ms :call-failed?) rs)))))
 
 (defn ^{:reads #{:iteration-count :last-reasoning :last-channel :last-tool-results :pending-notices :answer :last-error} :writes #{:iterations :pending-notices :trajectory-iterations}}
   accumulate-action

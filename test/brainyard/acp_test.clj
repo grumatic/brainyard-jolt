@@ -422,6 +422,36 @@
             (is (str/includes? (get-in tc [:content 0 :content :text]) "the notes"))))
         (finally (acp/end! (:conn c2)))))))
 
+(deftest a-call-that-timed-out-or-exited-non-zero-is-failed-live-and-replayed
+  ;; byj-odtu: bash's own :status ("timeout", "failed") went out as completed
+  (let [dir (fresh-dir "call-status")
+        c (client)
+        _ (call c "initialize" {:protocolVersion 1})
+        model (script! dir [{:tool-calls [{:tool-name "bash" :tool-args {:command "echo fine"}}
+                                          {:tool-name "bash" :tool-args {:command "exit 3"}}
+                                          {:tool-name "bash" :tool-args {:command "sleep 2" :timeout 200}}]}
+                            {:answer "ran three" :goal-achieved true}])
+        {:keys [sessionId]} (new-session c dir model)
+        _ (call c "session/prompt" {:sessionId sessionId :prompt [{:type "text" :text "run three"}]})
+        statuses (fn [us kind] (mapv :status (filter #(= kind (:sessionUpdate %)) us)))
+        live (statuses (updates c sessionId) "tool_call_update")]
+    (acp/end! (:conn c))
+    (testing "live: exit 0 completed, a non-zero exit and a timeout failed"
+      (is (= ["completed" "failed" "failed"] live)))
+    (testing "replayed the same"
+      (let [c2 (client)
+            _ (call c2 "initialize" {:protocolVersion 1})
+            _ (call c2 "session/load" {:sessionId sessionId :cwd dir :mcpServers []
+                                       :_meta {:brainyard {:provider "mock" :model model :config {:builtin-agents? false}}}})
+            replayed (statuses (updates c2 sessionId) "tool_call")]
+        (acp/end! (:conn c2))
+        (is (= ["completed" "failed" "failed"] replayed))))
+    (testing "the trajectory says so, apart from a tool error, which the loop counts"
+      (let [f (io/file (brainyard.persist/state-dir {:project-dir dir} "sessions") sessionId "trajectory.edn")
+            tools (mapcat :tools (:iterations (read-string (first (str/split-lines (slurp f))))))]
+        (is (= [nil true true] (mapv :failed? tools)))
+        (is (every? nil? (map :error? tools)))))))
+
 (deftest a-replayed-call-says-when-it-began-and-how-long-it-ran
   (let [dir (fresh-dir "load-timed")
         c (client)

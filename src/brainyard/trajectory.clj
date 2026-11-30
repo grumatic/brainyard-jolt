@@ -69,7 +69,7 @@
       (= "answer" c) (assoc :answer (trunc answer max-answer-chars))
       (= "llm-error" c) (assoc :error (str error))
       (seq tool-results)
-      (assoc :tools (mapv (fn [{:keys [tool-name tool-args tool-result tool-error? spilled node slot started-at elapsed-ms]}]
+      (assoc :tools (mapv (fn [{:keys [tool-name tool-args tool-result tool-error? call-failed? spilled node slot started-at elapsed-ms]}]
                             (cond-> {:name (str tool-name)}
                               ;; a tree's call (`:tool/run`): the node that
                               ;; made it, and the slot it ran in (byj-8gc)
@@ -87,7 +87,10 @@
                               ;; only when it failed: a record is read far more
                               ;; often than it is written, and `:error? false`
                               ;; on every successful call is noise
-                              tool-error? (assoc :error? true)))
+                              tool-error? (assoc :error? true)
+                              ;; failed as its result says, not a tool error:
+                              ;; what a client shows replayed (byj-odtu)
+                              (and call-failed? (not tool-error?)) (assoc :failed? true)))
                           tool-results)))))
 
 (defn model-call?
@@ -176,6 +179,7 @@
                                      [:result {:optional true} :string]
                                      [:spilled {:optional true} :string]
                                      [:error? {:optional true} :boolean]
+                                     [:failed? {:optional true} :boolean]
                                      [:node {:optional true} :keyword]
                                      [:slot {:optional true} :keyword]
                                      [:started-at {:optional true} :int]

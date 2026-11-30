@@ -606,7 +606,11 @@ Decided while building it:
   field's chunks are `agent_message_chunk`s, the reasoning field's
   `agent_thought_chunk`s; a batch of calls is `tool_call`s (`call-N-I`, the
   batch and its place) and their results `tool_call_update`s, completed or
-  failed, the result clipped to 4,000 characters. An answer that was not
+  failed, the result clipped to 4,000 characters. Failed is a tool error, or a
+  result whose own `:status` says so — bash's `timeout` and `failed` (a
+  non-zero exit) — live and replayed (`tools/call-failed?`, the trajectory's
+  `:failed?`; `byj-odtu`); what the loop counts as a failed call is still the
+  tool error alone. An answer that was not
   streamed is sent whole before the prompt is answered. Every update of a
   turn names it in `_meta.brainyard.turn`, as a replayed one does, beside
   what else its `_meta` says (`byj-d8c.2`): a client numbers live and
@@ -700,6 +704,7 @@ Planned:
 | Every update of a live turn names its turn, beside what else its `_meta` says; its prompt's result says the turn, the files it changed and its checkpoint, one that changed nothing too. | `acp-test/a-live-turn-names-itself-and-says-what-it-changed` |
 | A loaded turn's first update says its checkpoint — its ref, the commits as it began and ended, the files it changed, none for a turn that changed nothing all the same — once; a turn whose refs are gone has none and is replayed all the same. | `acp-test/a-loaded-turn-says-what-a-rewind-of-it-goes-back-to`, `session-history-test/every-turn-is-put-together-from-what-the-session-left` |
 | A replayed call carries the start and duration its record kept, a live one's update byj's own, and a call recorded before neither | `acp-test/a-replayed-call-says-when-it-began-and-how-long-it-ran` |
+| A call that timed out or exited non-zero is `failed`, live and replayed; one that exited 0 is `completed`; the trajectory says `:failed?`, not `:error?` | `acp-test/a-call-that-timed-out-or-exited-non-zero-is-failed-live-and-replayed` |
 | `session/load` replays every turn from the first, not only the snapshot's window, each update naming its turn | `acp-test/a-loaded-session-replays-every-turn-not-only-the-snapshots-window`, `session-history-test/every-turn-is-put-together-from-what-the-session-left` |
 | A record written before records carried `:turn` is numbered by its question among the turn refs, else by position | `session-history-test/a-record-is-numbered-by-its-turn-or-by-the-turn-refs-question` |
 | A note for people put in over the channel is told a client with byj's extensions as it comes, marked `note` with who put it in, and replayed after the turn it came after; a client with none is told none. | `acp-test/a-note-for-people-reaches-the-client-and-its-replay` |

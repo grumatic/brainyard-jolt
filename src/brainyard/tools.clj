@@ -518,6 +518,16 @@
                     (some? (:error raw))
                     (true? (:hook-blocked raw))))))
 
+(defn call-failed?
+  "Did this call not do what it was asked, as a front end shows it: `failed?`,
+  or a result that says so in its own `:status` — bash's \"timeout\" and
+  \"failed\" (a non-zero exit), a task's. Not `:tool-error?`: what the loop,
+  self-improve and loop eval count as a failed call stays `failed?`, since a
+  grep that finds nothing exits 1 (byj-odtu)."
+  [raw]
+  (boolean (or (failed? raw)
+               (and (map? raw) (contains? #{"failed" "timeout" :failed :timeout} (:status raw))))))
+
 (declare call-tool*)
 
 (defn call-tool

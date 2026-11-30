@@ -196,11 +196,11 @@
   subagents it ran (`:children`, session-history's), each marked as a live
   one is — `subagent {id name}`, `parentToolCallId` this call's id — and
   theirs under them (byj-cux)."
-  [conn sid effects-of turn id {:keys [name args result error? children]} brainyard-meta]
+  [conn sid effects-of turn id {:keys [name args result error? failed? children]} brainyard-meta]
   (update! conn sid {:sessionUpdate "tool_call" :toolCallId id
                      :title (call-title name args)
                      :kind (tool-kind (effects-of name) name)
-                     :status (if error? "failed" "completed")
+                     :status (if (or error? failed?) "failed" "completed")
                      :rawInput (if (map? args) args {})
                      :content [{:type "content" :content (text-block (clip result 4000))}]
                      :_meta {:brainyard (brainyard-meta)}})
@@ -500,7 +500,8 @@
           (let [ids (get-in @st [:calls sid who])]
             (doseq [[[id _] r] (map vector ids (:results data))]
               (live! (cond-> {:sessionUpdate "tool_call_update" :toolCallId id
-                                         :status (if (:tool-error? r) "failed" "completed")
+                                         ;; failed too when its result says so (a bash timeout, a non-zero exit), byj-odtu
+                                         :status (if (or (:tool-error? r) (:call-failed? r)) "failed" "completed")
                                          :content [{:type "content"
                                                     :content (text-block (clip (:tool-result r) 4000))}]}
                                   ;; byj's own time for the call, so a client

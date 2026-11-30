@@ -432,7 +432,10 @@ Three things it declines to do:
   that found the word — the outcome travels from the tool layer instead, as
   `:error?` on the call (`byj-gly.87`). Records written before that have no
   failures to count, which understates rather than invents: the safer
-  direction for a number nobody can go back and check.
+  direction for a number nobody can go back and check. A call that was no tool
+  error but whose result says it failed — a bash timeout, a non-zero exit — is
+  `:failed?` instead, for a client replaying the turn (`byj-odtu`); a `grep`
+  that finds nothing exits 1, so it is not counted as a tool error.
 
 `:rework` is the half of brainyard's PQS that needs no scorer: the same
 question coming back, by Jaccard overlap, and whether the turn before it
