@@ -185,7 +185,12 @@
    [:agent {:optional true} :string]
    [:delegation {:optional true} [:map [:worker :string]
                                   [:work-tier {:optional true} :string]
-                                  [:tier {:optional true} :keyword]]]
+                                  [:tier {:optional true} :keyword]
+                                  ;; the Claude Code or Codex session it drove: the
+                                  ;; model that did the work, and its permission
+                                  ;; mode or sandbox (byj-kjs.4)
+                                  [:session-model {:optional true} :string]
+                                  [:session-mode {:optional true} :string]]]
    ;; who injected the turn over the session channel (RFC-043): a person's
    ;; {:user :name :role}, a session's {:session}, with its :approval
    [:injected-by {:optional true} [:map-of :keyword :any]]
@@ -357,10 +362,12 @@
   task (`:question`), how it went (`:success`, `:terminated-by`,
   `:iterations`) and what it took (`:cost`, nil when unknown and never 0.0
   for it; `:cost-partial?`; `:duration-ms`), and where it ran (`:session`,
-  `:turn`, `:agent` the instance, `:owner` its caller, `:model`)."
+  `:turn`, `:agent` the instance, `:owner` its caller, `:model`; and for a
+  worker that drove a Claude Code or Codex session, `:session-model` and
+  `:session-mode`, what that session ran on, byj-kjs.4)."
   [{:keys [delegation] :as rec}]
   (when (seq delegation)
-    (merge (select-keys delegation [:worker :work-tier :tier])
+    (merge (select-keys delegation [:worker :work-tier :tier :session-model :session-mode])
            (select-keys rec [:question :success :terminated-by :cost :cost-partial? :duration-ms
                              :session :turn :agent :owner :model :provider :ts])
            {:iterations (:total-iterations rec)})))

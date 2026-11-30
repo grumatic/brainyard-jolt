@@ -69,6 +69,13 @@
                  :when (and (= "user" (:type m)) (string? (get-in m [:message :content])))]
              (get-in m [:message :content]))))))
 
+(deftest the-model-that-did-the-work-is-the-one-that-wrote-most
+  ;; byj-kjs.4: Claude Code calls a small model beside the one it runs on
+  (is (= "claude-haiku-4-5-20251001"
+         (ca/working-model {"claude-haiku-5-5" {:fresh 9 :out 40} "claude-haiku-4-5-20251001" {:fresh 3 :out 900}})))
+  (is (nil? (ca/working-model {})))
+  (is (nil? (ca/working-model nil))))
+
 (deftest the-commands-start-a-session-in-a-worktree-and-guide-it
   (when (host/tmux?)
     (let [{:keys [home project config]} (world "commands")]
@@ -92,7 +99,9 @@
              (is (= {:settled "done" :answer "echo: write the parser" :prompt "write the parser" :round "1" :over-budget "no"}
                     (select-keys a [:settled :answer :prompt :round :over-budget])))
              (is (and (number? (:usage-cost-usd a)) (<= 0.0 (:usage-cost-usd a) (:cost-usd a)))
-                 "what this wait added to the spend, for the calling turn's usage (byj-1wv.17)")))
+                 "what this wait added to the spend, for the calling turn's usage (byj-1wv.17)")
+             (is (= {:model "claude-haiku-4-5" :mode "auto"} (:delegation-session a))
+                 "what the session ran on, for the delegation's record (byj-kjs.4)")))
          (testing "listed as this instance's own, with its task and branch — and not another's"
            (let [line (:text (ca/sessions (assoc config :agent-instance-id "claude/x-1")))]
              (is (str/includes? line (str sid " | running here idle | YOURS | branch bd/t-1")))

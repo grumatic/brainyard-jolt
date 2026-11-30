@@ -82,6 +82,14 @@
 
 ;; --- what a session has cost -------------------------------------------------------------
 
+(defn working-model
+  "The model that did a session's work, from `usage` (by model): the one
+  that wrote the most. Claude Code calls a small model beside the one it
+  runs on — Haiku 5.5's replies were a quarter of a Haiku 4.5 session's
+  (byj-kjs.4) — so the most-used, not any."
+  [usage]
+  (some->> usage (filter (comp map? val)) seq (apply max-key #(:out (val %) 0)) key name))
+
 (defn usage-cost
   "What `usage` (`claude-sessions/last-turn`'s, by model) cost by the price
   table, in USD; a model the table does not price adds nothing."
@@ -561,6 +569,8 @@
      :round (str (:round rec))
      :cost-usd spent
      :usage-cost-usd since
+     ;; what the session ran on, for the delegation's record (byj-kjs.4)
+     :delegation-session {:model (working-model (:usage o)) :mode (:permission-mode rec)}
      :over-budget (if (> spent cap) (format "yes: $%.2f spent, the cap is $%.2f" spent (double cap)) "no")}))
 
 (defn choose

@@ -845,12 +845,14 @@
   ;; byj-kjs.2: a project's delegations, counted, put beside the question by
   ;; an attachment to the question-check slot; the choice stays the model's
   (let [dir (.getCanonicalPath (doto (io/file "target/agent-test/delegation-table" (str (System/nanoTime))) .mkdirs))
-        record! (fn [sid worker tier ok? cost ms]
+        record! (fn [sid worker tier ok? cost ms & [session]]
                   (agent/store-trajectory-action
                    {:config {:project-dir dir :session-id sid :agent-instance-id (str worker "/x-1") :agent-owner "root"
                              :agent-delegation (cond-> {:worker worker} tier (assoc :work-tier tier))}
-                    :st-memory (atom {:question "q" :answer (if ok? "done" "") :terminated-by (if ok? :answer-channel :max-iterations-exhausted)
-                                      :trajectory-iterations [] :usage {:cost cost} :started-at (- (System/currentTimeMillis) ms)})}))
+                    :lm {:provider :bedrock :model "haiku-4-5"}
+                    :st-memory (atom (cond-> {:question "q" :answer (if ok? "done" "") :terminated-by (if ok? :answer-channel :max-iterations-exhausted)
+                                              :trajectory-iterations [] :usage {:cost cost} :started-at (- (System/currentTimeMillis) ms)}
+                                       session (assoc :delegation-session session)))}))
         attach {:react/ext-question-check [{:name "delegations" :tree [:action {:id :x/delegations :fn :delegation/table}]}]}
         run #(second (question-run attach nil {:config {:working-dir dir :project-dir dir :max-iterations 4 :persist-session? false}}))]
     (testing "too few runs to say anything: nothing said"
@@ -862,13 +864,24 @@
       (record! "s2" "codex" nil true 0.10 60000)
       (let [p (first (run))]
         (is (str/includes? p "## Context this project found for the question"))
-        (is (str/includes? p "| agent$explore | light | 3 | 67% | $0.020 | 6 s |"))
+        (is (str/includes? p "| agent$explore | light | haiku-4-5 | 3 | 67% | $0.020 | 6 s |"))
         (is (not (str/includes? p "| agent$codex |")) "one run is not enough")))
     (testing "the table itself"
       (let [rows (brainyard.trajectory/delegations {:project-dir dir})]
-        (is (= [{:worker "explore" :work-tier "light" :runs 3 :answered (/ 2 3.0) :cost 0.02 :seconds 6.0}]
+        (is (= [{:worker "explore" :work-tier "light" :model "haiku-4-5" :mode nil :runs 3 :answered (/ 2 3.0) :cost 0.02 :seconds 6.0}]
                (mapv #(update % :seconds (fn [s] (/ (Math/round (* 10 s)) 10.0))) (delegation/table rows))))
-        (is (= 2 (count (delegation/table rows {:min-runs 1}))))))))
+        (is (= 2 (count (delegation/table rows {:min-runs 1}))))))
+    (testing "a worker that drove a session is told apart by the model and mode that did the work (byj-kjs.4)"
+      (dotimes [_ 3]
+        (record! "s3" "claude" "standard" true 0.05 30000 {:model "claude-haiku-4-5-20251001" :mode "acceptEdits"})
+        (record! "s3" "claude" "standard" true 0.03 25000 {:model "claude-haiku-5-5" :mode "auto"}))
+      (let [p (first (run))]
+        (is (str/includes? p "| agent$claude | standard | claude-haiku-4-5-20251001 (acceptEdits) | 3 | 100% | $0.050 | 30 s |"))
+        (is (str/includes? p "| agent$claude | standard | claude-haiku-5-5 (auto) | 3 | 100% | $0.030 | 25 s |")))
+      (is (= {:worker "claude" :work-tier "standard" :session-model "claude-haiku-5-5" :session-mode "auto"}
+             (-> (filter #(= "s3" (:session %)) (brainyard.trajectory/delegations {:project-dir dir})) last
+                 (select-keys [:worker :work-tier :session-model :session-mode])))
+          "the record carries what the session ran on"))))
 
 (deftest a-question-asked-differently-is-the-turns-only-when-the-person-says-yes
   (testing "yes: the turn works on the proposal, and keeps what was asked"

@@ -66,10 +66,13 @@
   (let [home (fresh-dir "budget") project (fresh-dir "project")
         config {:project-dir project :codex-home home :codex-max-cost-usd 0.01}]
     (.mkdirs (cxa/records-dir config))
-    (spit (io/file (cxa/records-dir config) "t9.edn") (pr-str {:session-id "t9" :baseline-cost-usd 0.0 :updated-at 1}))
+    (spit (io/file (cxa/records-dir config) "t9.edn") (pr-str {:session-id "t9" :baseline-cost-usd 0.0 :updated-at 1
+                                                                :sandbox "workspace-write"}))
     (rollout! home "t9" "gpt-5.4" (token-count 17320 0 434 1.0))
     (let [r (cxa/await-turn config {:session-id "t9" :timeout-ms 2000})]
       (is (str/starts-with? (:over-budget r) "yes: $0.05 spent, the cap is $0.01") (pr-str r))
+      (is (= {:model "gpt-5.4" :mode "workspace-write"} (:delegation-session r))
+          "what the session ran on, for the delegation's record (byj-kjs.4)")
       (is (< (Math/abs (- 0.04981 (:cost-usd (cxa/read-record config "t9")))) 1e-6)))
     (testing "a model the table does not price is never over"
       (rollout! home "t8" "gpt-6-luna" (token-count 17320 0 434 1.0))

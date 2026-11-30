@@ -239,7 +239,9 @@ sets `:claude-tools?`, which is what registers the `claude$*` commands
   `claude$await` prices them and reports what the delegation has spent since
   it began (`:cost-usd`) and since it last said (`:usage-cost-usd`), which
   the calling turn counts in its own usage (`agent/account-tool-cost!`,
-  byj-1wv.17): the turn hosting a delegation had carried no usage, so a
+  byj-1wv.17), and what the session ran on (`:delegation-session`, the
+  model that wrote most and the permission mode, for the delegation's
+  record, RFC-025, byj-kjs.4): the turn hosting a delegation had carried no usage, so a
   share of the claude agent capped its callers' cost at nothing. Against
   `:claude-max-cost-usd` ($5), and past it the verdict is
   `ask-person`.

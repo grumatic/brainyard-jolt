@@ -476,6 +476,18 @@
     (when (and (number? c) (pos? c))
       (swap! st-memory update :usage cost/add {:total-cost (double c) :source :tool}))))
 
+(defn note-delegation-session!
+  "A tool that drove a Claude Code or Codex session says what it ran on with
+  `:delegation-session` `{:model :mode}` in its result — claude$await and
+  codex$await, the model that did the work and the permission mode or
+  sandbox — and the turn keeps it, newest over older, for its trajectory
+  record's `:delegation` (byj-kjs.4): the same worker on another model or
+  mode is another worker, measured (RFC-072)."
+  [st-memory result]
+  (when-let [s (and (map? result) (map? (:delegation-session result)) (:delegation-session result))]
+    (let [s (into {} (for [[k v] (select-keys s [:model :mode]) :when (not (str/blank? (str v)))] [k (str v)]))]
+      (when (seq s) (swap! st-memory update :delegation-session merge s)))))
+
 (defn ^{:reads #{} :writes #{}}
   tool-run-action
   "Generic tool step for any tree (RFC-022) — what `:predictor/run` is to a
@@ -508,6 +520,7 @@
             result (tools/call-tool tool args ctx)
             t1 (System/currentTimeMillis)
             _ (account-tool-cost! st-memory result)
+            _ (note-delegation-session! st-memory result)
             ;; a call can go wrong three ways, and only one of them carries
             ;; :error-message. A gate-blocked call returns {:hook-blocked true}
             ;; with no error at all, and reading that as success would make the
@@ -1118,7 +1131,7 @@
   is no reason for the record to forget what happened."
   [{:keys [st-memory config lm] :as ctx}]
   (when-let [f (trajectory/log-file config)]
-    (let [{:keys [question question-asked trajectory-iterations answer terminated-by usage started-at injected-by command-input]} @st-memory
+    (let [{:keys [question question-asked trajectory-iterations answer terminated-by usage started-at injected-by command-input delegation-session]} @st-memory
           rec (trajectory/record
                {:session (:session-id config)
                 ;; which turn in a tree of turns this was: a subagent's
@@ -1127,7 +1140,10 @@
                 ;; and, for a subagent's turn, who dispatched it
                 :owner (:agent-owner config)
                 ;; and which worker it was, with what its caller said of the work (byj-kjs.1)
-                :delegation (:agent-delegation config)
+                :delegation (when-let [d (:agent-delegation config)]
+                              (cond-> d
+                                (:model delegation-session) (assoc :session-model (:model delegation-session))
+                                (:mode delegation-session) (assoc :session-mode (:mode delegation-session))))
                 ;; a turn put in the session over its channel (RFC-043), from
                 ;; the session's scope
                 :injected-by injected-by

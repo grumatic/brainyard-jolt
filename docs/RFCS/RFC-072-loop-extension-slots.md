@@ -283,8 +283,9 @@ question is the person's text.
 **A project's delegations, counted** (`byj-kjs.2`). Which agent takes
 which work is the model's choice, made by its guess. `:delegation/table`
 (`brainyard.delegation`), a leaf for this slot, puts in the turn's context how
-the project's own delegations have gone: by worker and the work-tier its caller
-gave, the runs, the share that ended in an answer, the median cost and time,
+the project's own delegations have gone: by worker, the work-tier its caller
+gave and the model that did the work, with the Claude Code or Codex
+session's permission mode or sandbox when it drove one (`byj-kjs.4`), the runs, the share that ended in an answer, the median cost and time,
 read from the newest 50 sessions' trajectory (`trajectory/delegations`,
 RFC-025). A worker is listed for a tier only after 3 runs of it (`:min-runs`,
 `:max-sessions` node opts), and with none listed nothing is said. It asks no
@@ -676,7 +677,7 @@ A row not marked built is proposed.
 | `(loop-proposals/stage-attachment! config {:slot :name :tree :report :why})` | built: an attach (a `:tree`) or a detach (none) staged; meta `{:kind :attach :action :attach\|:detach :slot :name :base}`; `accept!` and `stage-revert!` take it as a loop proposal |
 | `(loop-eval/propose-attachment! config {:slot :candidate :name …})` | built: the loop with it attached evaluated, staged when it wins; `byj loops attach` |
 | `contract/loops/slots.edn` | built: every slot the bundled loops offer, with its keys and its place |
-| `:delegation/table` | built: the project's delegations by worker and work-tier, runs, answered, median cost and time, into `:ext/context` once a group has `:min-runs` (3) runs; `brainyard.delegation/table`, `render` |
+| `:delegation/table` | built: the project's delegations by worker, work-tier, model and session mode, runs, answered, median cost and time, into `:ext/context` once a group has `:min-runs` (3) runs; `brainyard.delegation/table`, `render` |
 | `:react/fold-ext-question` | built: `:ext/context` into the turn's user-context zone; `:ext/question` the turn's `:question` on the person's yes, the asked one kept as `:question-asked` and recorded as `:asked` |
 
 ## Invariants
@@ -685,7 +686,7 @@ The rows naming a bead are proposed and enforced by nothing yet.
 
 | invariant | enforced by |
 |---|---|
-| The delegation table is said once a worker has run `:min-runs` times at a work-tier, and not before. | `agent-test/the-delegation-table-is-in-the-turns-context-once-there-is-something-to-say` |
+| The delegation table is said once a worker has run `:min-runs` times at a work-tier on one model and mode, and not before; the same worker on another model or mode is another row. | `agent-test/the-delegation-table-is-in-the-turns-context-once-there-is-something-to-say` |
 | A loop with no attachments behaves exactly as without its slots. | `extension-test/a-slot-with-nothing-attached-is-a-node-that-does-nothing` |
 | An attachment reads only its slot's `:reads` and changes no key of the loop outside its `:writes`; a slot's `:writes` are under `:ext/`. | `extension-test/an-attachment-sees-the-slots-reads-and-changes-only-its-writes`, `extension-test/flow-check-reads-an-attachment-where-it-sits`, `extension-test/a-malformed-slot-is-refused-at-expansion` |
 | An attachment's tool calls are in the turn's record and its spending in the turn's usage. | `extension-test/what-an-attachment-spends-and-calls-is-the-turns` |

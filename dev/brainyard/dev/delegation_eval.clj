@@ -119,6 +119,7 @@
      :ok ok
      :success (:success row) :terminated-by (:terminated-by row) :iterations (:iterations row)
      :cost (:cost row) :cost-partial? (:cost-partial? row) :duration-ms (:duration-ms row)
+     :model (:model row) :session-model (:session-model row) :session-mode (:session-mode row)
      :graded-in (if (= work dir) "project" "worktree")
      :error (:error r)
      :answer (some-> answer str (subs 0 (min 160 (count (str answer)))))

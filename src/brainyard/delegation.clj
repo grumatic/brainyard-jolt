@@ -31,31 +31,41 @@
     (when (pos? n)
       (if (odd? n) (v (quot n 2)) (/ (+ (v (dec (quot n 2))) (v (quot n 2))) 2.0)))))
 
+(defn working-model
+  "The model that did a delegation's work: the Claude Code or Codex
+  session's, when it drove one, else the worker's own (`:model`)."
+  [row]
+  (or (:session-model row) (:model row)))
+
 (defn table
-  "`rows` (`trajectory/delegations`) grouped by worker and the work-tier its
-  caller gave (`:any` when it gave none): `[{:worker :work-tier :runs
-  :answered :cost :seconds}]`, `:answered` the share that ended in an
-  answer, `:cost` the median of the runs whose cost is known (nil when none
-  is), `:seconds` the median duration — only the groups of at least
-  `min-runs` runs, by worker then tier."
+  "`rows` (`trajectory/delegations`) grouped by worker, the work-tier its
+  caller gave (`:any` when it gave none), the model that did the work
+  (`working-model`) and the session's permission mode or sandbox, when it
+  had one — the same worker on another model or mode did not do as well
+  (byj-kjs.4): `[{:worker :work-tier :model :mode :runs :answered :cost
+  :seconds}]`, `:answered` the share that ended in an answer, `:cost` the
+  median of the runs whose cost is known (nil when none is), `:seconds` the
+  median duration — only the groups of at least `min-runs` runs, by worker,
+  tier, model, mode."
   [rows & [{:keys [min-runs] :or {min-runs min-runs}}]]
   (->> rows
-       (group-by (juxt :worker #(or (:work-tier %) "any")))
-       (keep (fn [[[worker tier] rs]]
+       (group-by (juxt :worker #(or (:work-tier %) "any") working-model :session-mode))
+       (keep (fn [[[worker tier model mode] rs]]
                (when (>= (count rs) min-runs)
-                 {:worker worker :work-tier tier :runs (count rs)
+                 {:worker worker :work-tier tier :model model :mode mode :runs (count rs)
                   :answered (/ (count (filter :success rs)) (double (count rs)))
                   :cost (median (keep :cost rs))
                   :seconds (some-> (median (keep :duration-ms rs)) (/ 1000.0))})))
-       (sort-by (juxt :worker :work-tier))
+       (sort-by (juxt :worker :work-tier #(str (:model %)) #(str (:mode %))))
        vec))
 
 (defn render
   "`groups` (`table`) as the words the model reads, `prompts/delegation-table.md`
   with `{rows}`, `{min-runs}` and `{sessions}` filled."
   [groups {:keys [min-runs sessions]}]
-  (let [row (fn [{:keys [worker work-tier runs answered cost seconds]}]
-              (str "| agent$" worker " | " work-tier " | " runs " | " (Math/round (* 100 answered)) "% | "
+  (let [row (fn [{:keys [worker work-tier model mode runs answered cost seconds]}]
+              (str "| agent$" worker " | " work-tier " | " (or model "unknown") (when mode (str " (" mode ")")) " | "
+                   runs " | " (Math/round (* 100 answered)) "% | "
                    (if cost (format "$%.3f" (double cost)) "unknown") " | "
                    (if seconds (str (Math/round (double seconds)) " s") "unknown") " |"))]
     (-> (words/text "prompts/delegation-table.md")

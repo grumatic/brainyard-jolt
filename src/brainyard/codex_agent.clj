@@ -305,6 +305,8 @@
      :prompt (or (:prompt o) "")
      :screen (or (:screen o) "")
      :round (str (:round rec))
+     ;; what the session ran on, for the delegation's record (byj-kjs.4)
+     :delegation-session {:model (:model (usage/session-usage (cxs/rollout-file h session-id))) :mode (:sandbox rec)}
      :over-budget (if (and spent (> spent cap)) (format "yes: $%.2f spent, the cap is $%.2f" spent (double cap)) "no")}))
 
 (def choice-keys

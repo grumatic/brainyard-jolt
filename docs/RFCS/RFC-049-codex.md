@@ -273,7 +273,9 @@ agent$claude for Codex: `agents/codex.edn` runs its own loop,
 `loops/codex.edn` — `codex$sessions`, predictor `codex/plan` (which session,
 the brief, a worktree and branch), `codex$open` (or `codex$choose` when the
 task answers a dialog the session waits on), then a round per turn of
-`codex$await`, predictor `codex/progress` (done, guide, ask-person) and
+`codex$await` (which also says what the session ran on, `:delegation-session`:
+its rollout's model and its sandbox, for the delegation's record, RFC-025,
+byj-kjs.4), predictor `codex/progress` (done, guide, ask-person) and
 `codex$say`, up to `:codex-max-rounds`; finished work on a branch gets
 `claude/pr`'s title and description and `codex$handoff`; `codex$finish`
 records how it ended in `codex-agents/<thread>.edn`, in the project's folder of the home (RFC-016). `/codex`

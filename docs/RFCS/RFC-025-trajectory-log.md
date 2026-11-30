@@ -124,6 +124,15 @@ or Codex session's spend included, RFC-039) and `:duration-ms`, it is one row
 of the dataset a routing choice is measured on (RFC-021, `byj-kjs`):
 `delegations` reads them back, `delegation-row` makes one. Recorded, not
 guessed — no model is asked what kind of task it was. Optional, no `:v` bump.
+A worker that drove a Claude Code or Codex session also records what the
+session ran on (`byj-kjs.4`): `:session-model`, the model that did its work
+(Claude Code's the one that wrote most, `claude-agent/working-model`, as it
+calls a small model beside the one it runs on; Codex's from its rollout), and
+`:session-mode`, its permission mode or sandbox. `claude$await` and
+`codex$await` say them in `:delegation-session`, which `:tool/run` keeps on
+the turn (`agent/note-delegation-session!`, as `account-tool-cost!` keeps a
+tool's spend). The same claude worker solved 9, 13, 20 and 20 of 20 on four
+model and mode pairs (RFC-072), so a row without them measured no one worker.
 
 **A question asked differently** (RFC-072, `byj-10y`). When the person accepts
 a project's proposal to ask the question differently, `:question` is what the
@@ -255,6 +264,7 @@ hold, and neither does the default.
 | invariant | enforced by |
 |---|---|
 | A delegated turn's record names its worker and what its caller said of the work, a follow-up's too; `delegations` reads the rows back and a top-level turn is none. | `agents-test/a-delegated-turn-records-its-worker-and-what-it-was-asked` |
+| A delegation that drove a session records the model that did the work and the session's mode, from what `claude$await` and `codex$await` say. | `agent-test/the-delegation-table-is-in-the-turns-context-once-there-is-something-to-say`, `claude-agent-test/the-commands-start-a-session-in-a-worktree-and-guide-it`, `claude-agent-test/the-model-that-did-the-work-is-the-one-that-wrote-most`, `codex-usage-test/a-delegation-past-its-cap-is-over-budget` |
 | What a turn leaves on disk — `trajectory.edn` and the session's `meta.edn` — is exported as `contract/trajectory/` and held to what byj writes (RFC-070 phase 2) | `contract-test/the-session-socket-and-the-trajectory-are-byjs-contract` |
 | A turn appends exactly one record, with its question, answer, iterations, model, provider, usage and duration. | `trajectory-test/a-turn-records-what-it-did` |
 | A call's record says when it began and how long it ran, and the prompt that shows the call again does not | `trajectory-test/a-call-is-recorded-with-when-it-began-and-how-long-it-ran` |
