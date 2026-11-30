@@ -17,6 +17,7 @@
             [brainyard.json :as json]
             [brainyard.persist :as persist]
             [brainyard.tasks :as tasks]
+            [brainyard.teams :as teams]
             [brainyard.workflow :as workflow]))
 
 (defn- fresh-dir [name]
@@ -432,9 +433,49 @@
           (let [text (:text (workflow/report-run cfg ctx {:run run :stopped "done here"}))]
             (is (str/includes? text "Worktrees, kept for you to merge or remove:"))
             (is (str/includes? text (str "(workflow/docs-" run ")")))
-            (is (str/includes? text "workflow-1/root — closed")))))
+            (is (str/includes? text "workflow-1/root — closed"))))
+        (testing "a run that goes on after that works on in the same session, its turns kept (byj-6q15)"
+          (let [wt (get-in (workflow/read-run dir run) [:sessions :root :dir])
+                turns (:turn-count (persist/read-session {:project-dir wt} sid))]
+            (#'workflow/write-run! dir (assoc (workflow/read-run dir run) :status :running))
+            (let [r (workflow/delegate-stage cfg ctx {:run run :brief "go on"})
+                  kept (workflow/read-run dir run)]
+              (is (str/includes? (:answer r) "go on") (pr-str r))
+              (is (= sid (get-in kept [:sessions :root :session-id])) (pr-str (:sessions kept)))
+              (is (nil? (get-in kept [:sessions :root :earlier])))
+              (is (< turns (:turn-count (persist/read-session {:project-dir wt} sid))) "its history goes on")))))
       (finally
         (tasks/cancel-all! (:task-registry ctx))))))
+
+(deftest a-stage-session-that-is-gone-is-started-anew-and-kept-as-earlier
+  ;; byj-6q15: continued when it is kept, a new one when it is not, the record saying both
+  (let [{:keys [dir cfg]} (run-setup "delegate-gone" {:preset :collaborator :issues [{:tracker :beads}]})
+        cfg (assoc cfg :session-id "1790000000702-wfleadr2")
+        {:keys [run]} (workflow/start-run cfg {} {:workflow "fix" :work "x"})
+        kept-id "1790000000700-wfkept01"
+        _ (#'workflow/write-run! dir (assoc (workflow/read-run dir run) :sessions {:here {:session-id kept-id :label "workflow-1/here"}}))
+        _ (persist/save! cfg kept-id {:turn-count 1})
+        started (atom [])
+        stub {:name "session$ask" :fn (fn [_ _] {:status :ok :answer "fixed" :usage {}})}]
+    (with-redefs [channel/find-session (fn [_ sid & _] {:error (str "no live session " sid)})
+                  channel/commands (fn [_] [stub])
+                  teams/start-session! (fn [_ opts]
+                                         (swap! started conj opts)
+                                         {:session-id (or (:resume opts) "1790000000701-wfnew001") :task-id "t" :label (:label opts)})]
+      (testing "kept, it is continued"
+        (workflow/delegate-stage cfg {} {:run run :brief "fix it"})
+        (is (= kept-id (:resume (last @started))))
+        (is (= {:session-id kept-id :task-id "t" :label "workflow-1/here"}
+               (select-keys (get-in (workflow/read-run dir run) [:sessions :here]) [:session-id :task-id :label :earlier]))))
+      (testing "gone, a new one, the record keeping the one before"
+        (persist/delete! cfg kept-id)
+        (workflow/delegate-stage cfg {} {:run run :brief "fix it"})
+        (is (nil? (:resume (last @started))))
+        (let [s (get-in (workflow/read-run dir run) [:sessions :here])]
+          (is (= "1790000000701-wfnew001" (:session-id s)))
+          (is (= [kept-id] (:earlier s))))
+        (is (= ["1790000000701-wfnew001" kept-id] (workflow/stage-sessions-of dir (:session-id cfg)))
+            "a leader deleted with its members takes the earlier too")))))
 
 (deftest a-stage-worked-elsewhere-spends-the-runs-budget
   ;; what the stage's session spent comes back on session$ask's reply; the

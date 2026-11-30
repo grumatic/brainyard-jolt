@@ -281,7 +281,13 @@ run builds on and how to read it from the main checkout
 (`git log HEAD..BRANCH`).
 
 `workflow$check` reads the stage's own work tree. A session that is still
-live is asked again, as a retry or an `:upstream` stage. Each stage's
+live is asked again, as a retry or an `:upstream` stage. One that is not —
+closed by the report when the run waited for the person, on a question or
+handed on by hand — is continued when the run goes on (`--resume`), history
+and all, so a run works on in the session its stages worked in (`byj-6q15`).
+Only when that session is gone does a new one start, and the record keeps
+the one before under `:earlier`; deleting the run's leader with its members
+takes those too. Each stage's
 session is bound to its role in `deps-local.edn`, and on a stage's first
 turn the handoff to it is kept under `:handed`, so `byj deps` and the
 workbench see the run's sessions. `workflow$report` closes the sessions the
@@ -342,7 +348,8 @@ A run's record:
  :from "unmerged"                            ; only when it builds on one (byj-cm4.3)
  :def {…the workflow…} :roles {…its roles…}
  :root {:key :here}                          ; or {:key :root :dir "<worktree>" :branch "workflow/fix-3"}
- :sessions {:root {:session-id "…" :task-id "…" :label "workflow-3/root" :dir "…"}}
+ :sessions {:root {:session-id "…" :task-id "…" :label "workflow-3/root" :dir "…"
+                   :earlier ["…"]}}         ; only when a session of the key was gone (byj-6q15)
  :at 0 :failures 0 :usd 0.42
  :stages [{:stage :implement :role :implement :status :done   ; :pending | :working | :done
            :attempts 1 :head "<HEAD when it began>" :brief "…" :answer "…" :summary "…"
@@ -413,6 +420,7 @@ Config:
 | A stage works where its role's `:session` says — this turn, or a session of its own in a worktree — and a run asked to work apart works in its own worktree; the session is bound to its role | `workflow-test/a-stage-works-where-its-role-says-and-is-bound-to-it` |
 | A run built on a branch works in a worktree starting there, its record keeping the branch and its commit, its briefs saying so; one that is no commit is refused before the run opens | `workflow-test/a-run-in-a-worktree-builds-on-a-branch` |
 | A stage in a session of its own is asked its brief there, the same session again while it is live; the report closes it and says the worktree | `workflow-test/a-stage-in-a-session-of-its-own-is-asked-there` |
+| A run that goes on after waiting works on in its stage's session, continued with its history; a new one only when that one is gone, the record keeping the earlier, which a leader's deletion takes too | `workflow-test/a-stage-in-a-session-of-its-own-is-asked-there`, `workflow-test/a-stage-session-that-is-gone-is-started-anew-and-kept-as-earlier` |
 | What a stage's own session spent is the run's, toward the profile's `:usd`, and counted once | `workflow-test/a-stage-worked-elsewhere-spends-the-runs-budget` |
 | `byj workflow runs --json` gives the runs as data, one or all, and `byj workflow verdict` keeps the person's word; a run not there, or a verdict refused, exits 1 | `main-test/byj-workflow-gives-the-runs-as-data-and-keeps-a-verdict` |
 | `byj workflow stop` stops a running run from outside its session, its claim released; its session ends the run at its next step, writing nothing over the record | `workflow-test/a-run-stopped-from-outside-ends-at-its-next-step`, `main-test/byj-workflow-gives-the-runs-as-data-and-keeps-a-verdict` |

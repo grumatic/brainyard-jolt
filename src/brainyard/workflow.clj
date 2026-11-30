@@ -932,6 +932,16 @@
   (when (given sid)
     (let [s (channel/find-session config sid)] (when-not (:error s) s))))
 
+(defn- kept-session?
+  "Is session `sid` still kept where a stage working in `dir` keeps its
+  sessions — the worktree's own folder of the home when `dir` is a worktree
+  of the project (byj-9f8), else the project's — so that it can be continued
+  (byj-6q15)?"
+  [config dir sid]
+  (and (given sid)
+       (boolean (some #(persist/resumable? (persist/session-dir (assoc config :project-dir %) sid))
+                      (distinct (remove nil? [(some-> dir str) (:project-dir config)]))))))
+
 (def progress-every-ms
   "How often a stage's progress, watched in its session, is written to its run."
   5000)
@@ -995,7 +1005,11 @@
   `workflow-<n>/<key>`, on this turn's provider and model, its permission
   prompts this session's person's. It is bound to the stage's role, asked
   the stage's `:brief` over the session channel, and waited for up to
-  `stage-timeout-ms`; what it spent is this session's (`session$ask`), and
+  `stage-timeout-ms`. A session the run had for this key that is no longer
+  live — closed by the report when the run waited for the person — is
+  continued (`--resume`), history and all, so a run that goes on works on in
+  the session its stages worked in; a new one only when that one is gone, the
+  earlier kept under `:earlier` (byj-6q15). What it spent is this session's (`session$ask`), and
   is added to the run's `:usd` here, so the profile's `:usd` limit holds a
   run whose stages work elsewhere. `{:answer :usage}` — `:usage` empty, so
   the spend is not counted twice — the answer saying why when there is none."
@@ -1016,11 +1030,16 @@
                  (worktree/add! dir (io/file (runs-dir dir) (str n) (id-name k)) (:branch place) (given (:head st))))
             place (cond-> place (:dir wt) (assoc :dir (:dir wt)))
             known (get-in run [:sessions k])
-            sess (or (when (live-session config (:session-id known)) known)
+            live? (live-session config (:session-id known))
+            ;; the run went on after waiting: its session, closed then, continued (byj-6q15)
+            resume (when (and (not live?) (kept-session? config (:dir place) (:session-id known)))
+                     (:session-id known))
+            sess (or (when live? known)
                      (when-not (:error wt)
                        (let [lm (:lm ctx)
                              label (str "workflow-" n "/" (id-name k))
                              r (teams/start-session! ctx {:label label :working-dir (:dir place)
+                                                          :resume resume
                                                           :provider (some-> (:provider lm) id-name)
                                                           :model (some-> (:model lm) str)
                                                           ;; its turn may be the stage's whole work
@@ -1030,8 +1049,13 @@
                                                           :who (str "the session for stage " (id-name (:stage st)))})]
                          (if (:error r) r (assoc r :dir (:dir place))))))
             why (or (:error wt) (:error sess))
+            ;; the sessions this key worked in before the one it works in now
+            earlier (vec (distinct (concat (:earlier known)
+                                           (when (and (given (:session-id known)) (not= (:session-id known) (:session-id sess)))
+                                             [(:session-id known)]))))
             run (cond-> (assoc-in run [:stages i :place] place)
-                  (and sess (not why)) (assoc-in [:sessions k] (select-keys sess [:session-id :task-id :label :dir]))
+                  (and sess (not why)) (assoc-in [:sessions k] (cond-> (select-keys sess [:session-id :task-id :label :dir])
+                                                                 (seq earlier) (assoc :earlier earlier)))
                   (:unshared wt) (update :log (fnil conj []) (fill (:unshared (words)) {:paths (unshared-words (:unshared wt))})))]
         ;; every stage keyed alike works where this one does
         (write-run! dir (update run :stages
@@ -1060,11 +1084,12 @@
 
 (defn stage-sessions-of
   "The sessions the runs that session `leader` ran started for their stages
-  (each run's `:sessions`), for deleting a leader with its members (byj-a9d)."
+  (each run's `:sessions`, and the `:earlier` each key worked in, byj-6q15),
+  for deleting a leader with its members (byj-a9d)."
   [dir leader]
   (->> (runs dir)
        (filter #(= (str leader) (str (:session %))))
-       (mapcat #(keep :session-id (vals (:sessions %))))
+       (mapcat #(mapcat (fn [s] (remove nil? (cons (:session-id s) (:earlier s)))) (vals (:sessions %))))
        distinct vec))
 
 (defn- close-sessions!
