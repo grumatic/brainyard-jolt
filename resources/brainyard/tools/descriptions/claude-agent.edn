@@ -12,7 +12,7 @@
  "claude$say"
   "Tell a Claude Code session something as the person would: typed when one short line, else from a file it is pointed at."
  "claude$choose"
-  "Answer the dialog a Claude Code session shows: on a permission dialog 1 is yes, 3 is no."
+  "Answer the dialog a Claude Code session shows: on a permission dialog 1 is yes, 2 is yes and do not ask again (Claude Code keeps it for the project), 3 is no."
  "claude$handoff"
   "What a finished delegation hands back about its branch: its commits and changed files, and either the commands that push it and open its pull request (the default: publishing is the caller's), or — when the task told the session to publish — what it published, and with cleanup its worktree and branch removed. Never pushes or merges."
  "claude$finish"

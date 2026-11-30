@@ -28,7 +28,7 @@ The brief is everything Claude Code knows of the task: it has not seen this conv
 When continuing a session to publish work it already finished, the brief is just that: push the branch, open the pull request, and report its URL.
 When continuing a session, the brief is just the new message to it.
 
-choice: only when the session you continue is \"waiting\" on a dialog and the task answers it — 1 to allow what it asked, 3 to refuse — else empty. With a choice, the brief is not sent: the session carries on with its turn.
+choice: only when the session you continue is \"waiting\" on a dialog and the task answers it, the number of the answer it gives among those the dialog offers — 1 to allow what it asked once; 2 to allow it and not ask again, which Claude Code keeps for this project's later sessions, only when the task says so (\"always\", \"don't ask again\", or 2 itself); 3 to refuse — else empty. With a choice, the brief is not sent: the session carries on with its turn.
 
 done-when says how you will tell the work is finished, from what Claude Code reports: the observable criteria, not \"the task is done\"."
  :inputs
@@ -42,7 +42,7 @@ done-when says how you will tell the work is finished, from what Claude Code rep
   [:branch {:desc "The branch for the work"} :string]
   [:brief {:desc "What Claude Code is told"} :string]
   [:done-when {:desc "How a finished task will show in its report"} :string]
-  [:choice {:desc "1 or 3 to answer the dialog a waiting session shows, else empty"} :string]
+  [:choice {:desc "The number of the answer the task gives to the dialog a waiting session shows (1 once, 2 and do not ask again, 3 no), else empty"} :string]
   [:bead {:desc "The bead id the task is for, or empty"} :string]
   [:publish {:desc "Does the task explicitly tell the session to push and open a pull request?"} :boolean]
   [:cleanup {:desc "Does the task explicitly ask for the worktree and branch to be removed afterwards?"} :boolean]]}

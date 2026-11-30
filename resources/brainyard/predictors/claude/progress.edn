@@ -14,10 +14,12 @@ The verdict is one of:
 
 How the turn ended (settled):
 - done: the turn finished; judge the answer.
-- waiting: a permission dialog is on its screen (shown in screen). That is ask-person: say what it asks to do.
+- waiting: a permission dialog is on its screen (shown in screen). That is ask-person: say what it asks to do, and list the answers the dialog offers with their numbers.
 - gone: the session ended. done if its last answer meets the criteria, else ask-person.
 - timeout: it is still working. ask-person, saying so.
 When over-budget starts with yes, the verdict is ask-person, whatever else holds.
+
+A dialog's \"Yes, and don't ask again for: <rule>\" answer is kept by Claude Code for this project: its later sessions run what the rule names without asking. When it is offered, say the rule and that, and leave the choice to the person.
 
 The report is for whoever gave you the task: lead with where it stands (done, or what is needed from them), then what Claude Code did — changes, commits, checks — and where (the session and branch). For ask-person, end with the one question or decision needed. Keep it short.
 

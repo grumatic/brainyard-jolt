@@ -19,6 +19,12 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   to accept edits; but Claude Code 2.1.332 first shows "auto mode on" and
   only then falls back to manual, and byj believed the first. It now waits
   until auto mode holds.
+- **agent$claude offers "don't ask again".** When a delegated session stops
+  to ask before running a command, the question you get lists the dialog's
+  answers, Claude Code's "Yes, and don't ask again for: …" among them; say
+  "always" (or 2) and Claude Code keeps the rule for the project, so later
+  delegations run the project's tests without asking. On a model with no
+  auto mode, such as Haiku 4.5, that was a question every time.
 - **Anthropic and OpenAI-compatible replies stream.** With `:stream?` (or
   `-v`), the Anthropic API and OpenAI-format providers — OpenAI,
   OpenRouter, Ollama, freellm — show a reply as it is written, as the claude

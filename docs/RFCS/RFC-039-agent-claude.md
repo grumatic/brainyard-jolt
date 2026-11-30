@@ -578,6 +578,27 @@ Checked live (haiku, so accept edits):
 - Claude Code passes a plain `find . -name …` by itself, as read-only, though
   `find` is not on the list.
 
+**The person's "don't ask again" is kept for the project** (`byj-8g6y`,
+2026-11-30, Claude Code 2.1.332). A command dialog offers three answers: `1.
+Yes`, `2. Yes, and don't ask again for: <rule>` (`python3 *` for `python3
+a.py`), `3. No`. Answered 2 in a session in a worktree, Claude Code wrote the
+rule to the main repository's `.claude/settings.local.json`, which git did not
+list, and a new session in another worktree of the project ran the same
+command without asking. So nothing of byj's keeps it: `claude/progress` lists
+the dialog's numbered answers in its report and says that 2 keeps the rule
+for the project's later sessions; `claude/plan` gives 2 as the `choice` only
+when the person said so ("always", "don't ask again", or 2), else 1 or 3 as
+before. Measured on Haiku 4.5 with the dialog's screen: the plan gave 2, 1
+and 3 for "always", "this once" and "no"; the progress judge, asked to say
+all that in the waiting line itself, answered `guide` four times in four —
+the line buried its own "ask-person" — and in the shorter line with a
+paragraph of its own, `ask-person`, the three answers listed; it did not
+repeat that the rule is kept for the project. In the delegation eval, with
+the rules a person keeps that way given as `:claude-allow` (`python *`,
+`python3 *`), the claude worker's test-running tasks went from 0/6 to 6/6;
+`todos` still asked, for `find`, which the shipped list leaves out on
+purpose.
+
 ## API
 
 `brainyard.claude-host`: `inherited`, `start-argv`, `start!`, `ready`, `pane`,
@@ -632,6 +653,7 @@ attach`, `byj-oer`), `forget!`, `forget-session!` (`byj-wb6`); `delete-record!` 
 | A session's tokens are counted once a reply, by model, across turns; a synthetic reply is no model's. | `claude-sessions-test/a-sessions-tokens-are-counted-once-a-reply-by-model` |
 | The commands: a new session in a worktree of its own on its branch, briefed by its argument; its turn awaited with its answer and round; listed as this instance's own and no other's; a short line typed, a long one a file it is pointed at; past the cost cap said; a branch's worktree found again; how it ended recorded; a session not here refused. | `claude-agent-test/the-commands-start-a-session-in-a-worktree-and-guide-it` |
 | The loop plans against the sessions there are, briefs, judges each turn on what it answered, guides by a typed line, and answers with the last report; the record says how it ended and which session delegated it, whose trajectory holds the turn. | `claude-agent-test/the-loop-briefs-guides-and-reports` |
+| A dialog's numbered answers, "don't ask again" among them, are offered to the person, and the person's number is the choice. | nothing; the predictors' words, measured live (byj-8g6y) |
 | A dialog stops the delegation with a question; asked again, the same instance answers the dialog with the person's choice and carries on. | `claude-agent-test/a-dialog-goes-to-the-person-and-their-answer-to-the-dialog` |
 | A delegation that cannot start answers with why. | `claude-agent-test/a-delegation-that-cannot-start-says-why` |
 | agent$claude runs its own loop, and the `claude$*` commands are registered for its turn and no other. | `claude-agent-test/agent-claude-runs-its-own-loop-with-its-commands` |
@@ -660,4 +682,6 @@ whichever of the person's servers has it (`byj-3at`, in Share's byj-share).
 A model Claude Code offers no auto mode for (haiku) runs a delegation in
 `acceptEdits`: the shipped allow list passes read-only and local
 commands there (`byj-gly.292`), and anything else — a project's own test or
-build command — asks until the project names it in `:claude-allow`.
+build command — asks until it is allowed: by the person's "don't ask again"
+the first time it asks, which Claude Code keeps for the project, or by
+`:claude-allow` (`byj-8g6y`).

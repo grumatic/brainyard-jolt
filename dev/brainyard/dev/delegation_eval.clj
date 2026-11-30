@@ -4,7 +4,7 @@
 (ns brainyard.dev.delegation-eval
   "Which worker does which work best for its cost? (byj-kjs)
 
-      REPS=1 [TASKS=port,fix-mean] jolt -A:dev -m brainyard.dev.delegation-eval explore general-purpose [claude codex]
+      REPS=1 [TASKS=port,fix-mean] [CLAUDE_ALLOW='Bash(python3 *)'] jolt -A:dev -m brainyard.dev.delegation-eval explore general-purpose [claude codex]
 
   byj delegates to a subagent, a Claude Code session or a Codex session by
   the model's guess; byj-kjs.1 records each delegation's worker beside its
@@ -101,7 +101,10 @@
                                                       :agent-lm-tiers {:light haiku :standard haiku :deep haiku}
                                                       ;; the Claude Code session on Haiku 4.5 too: unsaid,
                                                       ;; it ran on the plan's default, Opus 5.5, and "haiku" is Haiku 5.5
-                                                      :claude-model "claude-haiku-4-5-20251001"}
+                                                      :claude-model "claude-haiku-4-5-20251001"
+                                                      ;; CLAUDE_ALLOW="Bash(python3 *);…": the
+                                                      ;; commands a project has allowed (byj-8g6y)
+                                                      :claude-allow (some-> (System/getenv "CLAUDE_ALLOW") (str/split #";") vec)}
                                              :on-event (fn [e d] (when (= e :agent.subagent/result) (reset! child d)))})
             (catch Throwable e {:error (ex-message e)}))
         row (first (filter #(= worker (:worker %)) (trajectory/delegations {:project-dir dir})))
