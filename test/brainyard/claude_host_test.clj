@@ -203,6 +203,8 @@
   ;; the project: byj does not answer it, and says so at once (byj-ixa9)
   (is (host/imports-dialog? " Allow external CLAUDE.md file imports?\n ❯ 1. Yes, allow external imports"))
   (is (not (host/imports-dialog? " Accessing workspace:\n ❯ No, exit\n   Yes, I trust this folder")))
+  (is (host/bypass-dialog? " WARNING: Claude Code running in Bypass Permissions mode\n ❯ 1. No, exit\n   2. Yes, I accept"))
+  (is (not (host/bypass-dialog? "  ⏵⏵ bypass permissions on (shift+tab to cycle)")) "the footer of a session already in it")
   (when (host/tmux?)
     (let [label (str "byj-test-" (random-uuid))
           base (doto (io/file "target/claude-host-test" label) .mkdirs)
@@ -217,6 +219,13 @@
                 r (run (host/ready "imports-1" {:home home :timeout-ms 10000}))]
             (is (str/includes? (str (:error r)) "imports from outside the project"))
             (is (< (- (System/currentTimeMillis) t0) 5000) "at once, not at the timeout"))
+          (testing "bypass permissions mode's warning, the person's to accept (2.1.332)"
+            (is (= {:id "bypass-1"} (host/start! {:id "bypass-1" :dir dir :claude (str fake " --fake-home " home " --fake-bypass")
+                                                  :prompt "a brief"})))
+            (let [t0 (System/currentTimeMillis)
+                  r (run (host/ready "bypass-1" {:home home :timeout-ms 10000}))]
+              (is (str/includes? (str (:error r)) "accept bypass permissions mode"))
+              (is (< (- (System/currentTimeMillis) t0) 5000))))
           (finally
             (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server")))))))
 

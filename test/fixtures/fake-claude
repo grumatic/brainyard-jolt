@@ -22,8 +22,10 @@
 #   every new session, which nothing here answers (byj-ixa9).
 # --fake-imports: the question whether to allow a CLAUDE.md's imports from
 #   outside the project, which nothing here answers.
+# --fake-bypass: Claude Code 2.1.332's warning on starting in bypass
+#   permissions mode, which nothing here accepts.
 
-HOME_DIR=""; ID=""; PROMPT=""; TRUST=""; BUSY=0.3; ADD_DIR=""; IMPORTS=""
+HOME_DIR=""; ID=""; PROMPT=""; TRUST=""; BUSY=0.3; ADD_DIR=""; IMPORTS=""; BYPASS=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --fake-home) HOME_DIR=$2; shift 2;;
@@ -34,6 +36,7 @@ while [ $# -gt 0 ]; do
     --session-id|--model|--settings) [ "$1" = --session-id ] && ID=$2; shift 2;;
     --add-dir) ADD_DIR=$2; shift 2;;
     --fake-imports) IMPORTS=1; shift;;
+    --fake-bypass) BYPASS=1; shift;;
     -*) shift;;
     *) PROMPT=$1; shift;;
   esac
@@ -76,6 +79,9 @@ fi
 if [ -n "$ADD_DIR" ]; then
   clear; echo " $ADD_DIR"; echo " This session hasn't worked here before. Is this a directory you created or one you trust?"
   echo " ❯ 1. No, exit"; echo "   2. Yes, add it"; sleep 3600
+fi
+if [ -n "$BYPASS" ]; then
+  clear; echo " WARNING: Claude Code running in Bypass Permissions mode"; echo " ❯ 1. No, exit"; echo "   2. Yes, I accept"; sleep 3600
 fi
 if [ -n "$IMPORTS" ]; then
   clear; echo " Allow external CLAUDE.md file imports?"; echo " ❯ 1. Yes, allow external imports"; echo "   2. No, disable external imports"; sleep 3600

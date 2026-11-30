@@ -6,4 +6,6 @@
  "claude-host/send-message"
   "session {id} began a turn as the message came, and took it into that turn, where nothing answers it"
  "claude-host/ready"
-  "Claude Code is asking whether to allow CLAUDE.md imports from outside the project, which byj does not answer for the person: a project whose CLAUDE.md imports files from elsewhere needs that answered once, by the person, in Claude Code started there"}
+  "Claude Code is asking whether to allow CLAUDE.md imports from outside the project, which byj does not answer for the person: a project whose CLAUDE.md imports files from elsewhere needs that answered once, by the person, in Claude Code started there"
+ "claude-host/ready 2"
+  "Claude Code is asking the person to accept bypass permissions mode, in which it runs anything without asking; byj does not accept it for them. They accept it once by starting `claude --permission-mode bypassPermissions` themselves, or set :claude-permission-mode back to auto"}

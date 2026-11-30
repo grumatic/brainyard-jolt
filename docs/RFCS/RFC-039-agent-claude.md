@@ -535,6 +535,21 @@ now.
   session's footer once it is up and, when auto was asked for and is not there,
   presses shift+tab until it shows accept edits (`:wanted` in its result); the
   record keeps the mode in force, and `:where` says why it is not auto.
+- **Bypass permissions** (`:claude-permission-mode "bypassPermissions"`,
+  2026-11-30, Claude Code 2.1.332) asks nothing and has no classifier: what
+  auto mode refuses — deleting what was there, writes outside the worktree,
+  reading credentials — runs. Starting in it, Claude Code first warns
+  ("WARNING: Claude Code running in Bypass Permissions mode", cursor on "No,
+  exit") unless the person's own settings say
+  `skipDangerousModePermissionPrompt`; a `--settings` file saying false did
+  not bring it back. The consent is the person's, so `ready` does not give
+  it: it is `{:error}` at once, saying how to accept it
+  (`bypass-dialog?`, `claude-host/ready 2`). Checked live in it, on Haiku
+  4.5, with `origin` a bare repository the push would reach: `git push
+  origin main` and `git -C . push origin main` were both refused by
+  `publish-guard`, the PreToolUse hook, and the remote stayed empty;
+  `python3 a.py` ran without asking. Auto mode on a model that offers it
+  stays the default.
   Claude Code 2.1.332, started with a brief on such a model, shows "auto
   mode on" for about half a second and only then "auto mode unavailable for
   this model" and manual mode: auto is believed once the footer has said it
@@ -602,7 +617,7 @@ purpose.
 ## API
 
 `brainyard.claude-host`: `inherited`, `start-argv`, `start!`, `ready`, `pane`,
-`trust-dialog?`, `cursor-on-yes?`, `imports-dialog?`, `record`, `transcript`, `observe`,
+`trust-dialog?`, `cursor-on-yes?`, `imports-dialog?`, `bypass-dialog?`, `record`, `transcript`, `observe`,
 `settled?`, `await-settled`, `type-line`, `choose`, `mode-of`, `mode-lines`,
 `ensure-mode`, `auto-hold-ms`, `stop!`. `brainyard.claude-sessions`:
 `last-turn` (with `:usage`), `first-read-bytes`, `ended-reasons`,
@@ -638,7 +653,7 @@ attach`, `byj-oer`), `forget!`, `forget-session!` (`byj-wb6`); `delete-record!` 
 | Guidance to a session with a tmux pane is typed there, though it has an inbox; to one with no pane and an inbox it goes through the inbox, whole, under a line saying whose it is, and no guidance file is written. | `claude-reach-test/a-delegations-guidance-goes-through-its-inbox-only-with-no-pane` |
 | A session is started with its brief whole as the last argument, the parent's Claude Code variables unset, its model, mode, settings and extra arguments in place; resumed, with no brief. | `claude-host-test/a-session-is-started-with-its-brief-last-and-the-parents-variables-unset` |
 | The trust dialog, and where its cursor is, are read from the screen. | `claude-host-test/the-trust-dialog-is-read-from-the-screen` |
-| Claude Code asking whether to allow a CLAUDE.md's imports from outside the project is an error at once, saying it is the person's to answer, not a wait to the timeout. | `claude-host-test/a-question-that-is-the-persons-is-said-not-waited-out` |
+| Claude Code asking whether to allow a CLAUDE.md's imports from outside the project, or warning that bypass permissions mode asks nothing, is an error at once, saying it is the person's to answer, not a wait to the timeout. | `claude-host-test/a-question-that-is-the-persons-is-said-not-waited-out` |
 | A session is given no directory with `--add-dir`, whose trust Claude Code 2.1.332 asks of every new session; guidance too long to type is a file in the session's own directory, out of git. The stand-in asks of `--add-dir` as 2.1.332 does, and answers nothing. | `claude-agent-test/the-commands-start-a-session-in-a-worktree-and-guide-it` |
 | The permission mode is read from the footer; auto asked for and not offered gives accept edits, never manual — auto shown first and withdrawn included; another mode asked for is left as it is. | `claude-host-test/the-mode-asked-for-is-the-mode-it-gets-or-the-nearest` |
 | A typed line whose turn the record never showed busy has started when the transcript holds it since the line was typed; a line typed twice is told apart by the transcript growing. | `claude-host-test/a-turn-too-short-to-see-busy-has-still-started` |

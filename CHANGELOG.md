@@ -25,6 +25,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   "always" (or 2) and Claude Code keeps the rule for the project, so later
   delegations run the project's tests without asking. On a model with no
   auto mode, such as Haiku 4.5, that was a question every time.
+- **agent$claude in bypass permissions mode says when it needs your
+  consent.** With `:claude-permission-mode "bypassPermissions"`, Claude
+  Code warns before starting unless you have accepted it before; byj now
+  says so at once instead of timing out after 30 s. Pushing stays blocked
+  in that mode too.
 - **Anthropic and OpenAI-compatible replies stream.** With `:stream?` (or
   `-v`), the Anthropic API and OpenAI-format providers — OpenAI,
   OpenRouter, Ollama, freellm — show a reply as it is written, as the claude

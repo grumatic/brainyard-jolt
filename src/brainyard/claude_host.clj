@@ -210,6 +210,14 @@
   [screen]
   (str/includes? (str screen) "external CLAUDE.md file imports"))
 
+(defn bypass-dialog?
+  "Does `screen` show Claude Code's warning that bypass permissions mode asks
+  nothing before it runs anything — the person's consent, which byj does not
+  give for them? Shown unless the person's own settings say
+  `skipDangerousModePermissionPrompt`, cursor on \"No, exit\" (2.1.332)."
+  [screen]
+  (str/includes? (str screen) "running in Bypass Permissions mode"))
+
 (declare current-turn)
 
 (defn- record-of
@@ -245,7 +253,8 @@
   Enter: a key sent as the dialog is drawn is lost, and Enter on \"No\" ends
   Claude Code (RFC-039). The question whether to allow a CLAUDE.md's imports
   from outside the project is the person's: it is an error at once, saying
-  so, rather than a wait that times out (byj-ixa9)."
+  so, rather than a wait that times out (byj-ixa9); so is the warning that
+  bypass permissions mode asks nothing, which is the person's to accept."
   [id & [{:keys [home timeout-ms]}]]
   (let [deadline (+ (System/currentTimeMillis) (or timeout-ms 20000))
         late? #(> (System/currentTimeMillis) deadline)]
@@ -256,6 +265,7 @@
            (nil? screen) {:error (str "Claude Code exited before it was up (session " id ")")}
            (m/? (fx/task-of #(record id home))) {:id id :trust-dialog? dialog?}
            (imports-dialog? screen) {:error (tool-words/says "claude-host/ready")}
+           (bypass-dialog? screen) {:error (tool-words/says "claude-host/ready 2")}
            (late?) {:error (str "Claude Code was not up within " (or timeout-ms 20000) " ms")}
            (and (trust-dialog? screen) (cursor-on-yes? screen))
            (do (m/? (fx/task-of #(keys! [id home] "Enter"))) (m/? (sleep 300)) (recur true))
