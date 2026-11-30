@@ -377,6 +377,38 @@
         (is (true? (:harvested? (get @reg id))))
         (is (empty? (:completed (tasks/harvest! reg "root"))))))))
 
+(deftest a-bash-call-with-no-timeout-is-not-killed-before-it-can-go-to-the-background
+  ;; byj-jdnl: bash's own default (120000) sat under the hand-over (180000), so a
+  ;; slow call was killed before it could become a background task
+  (testing "its default sits above the hand-over where a call can detach, the backstop where it cannot"
+    (is (= 300000 (tools/default-bash-timeout {})))
+    (is (= 300000 (tools/default-bash-timeout {:tasks? true :fast-eval-timeout-ms 30000})))
+    (is (= 120000 (tools/default-bash-timeout {:tasks? false})))
+    (is (= 120000 (tools/default-bash-timeout {:fast-eval-timeout-ms 0})))
+    (is (= 120000 (tools/default-bash-timeout {:agent-instance-id "sub-1"})) "a subagent's call never detaches")
+    (is (= 250000 (tools/default-bash-timeout {:fast-eval-timeout-ms 100 :auto-background-timeout-ms 200000 :task-timeout-ms 50000})))
+    (is (= 120000 (tools/default-bash-timeout {:auto-background-timeout-ms 5000 :task-timeout-ms 20000})) "never under the backstop"))
+  (with-redefs [tools/bash-backstop-ms 300]
+    (let [run (fn [config]
+                (let [dir (fresh-dir "bash-backstop")
+                      reg (tasks/registry)
+                      r (agent/ask "q" {:lm {:provider :mock :format :mock
+                                             :responses (atom [(reply {:tool-calls [{:tool-name "bash" :tool-args {:command "sleep 0.8; echo LANDED"}}]})
+                                                               (reply {:answer "done"})])}
+                                        :config (merge {:max-iterations 4 :working-dir dir :project-dir dir} config)
+                                        :task-registry reg})]
+                  (:tool-result (first (:tool-results (first (:trajectory r)))))))]
+      (testing "where it can detach, a call past the backstop runs on as a task and its result comes back"
+        (let [result (run {:fast-eval-timeout-ms 100 :auto-background-timeout-ms 2000 :task-timeout-ms 2000})]
+          (is (str/includes? result "LANDED") result)
+          (is (not (str/includes? result "timed out")))))
+      (testing "where it cannot, the backstop stops it"
+        (is (str/includes? (run {:tasks? false}) "timed out after 300 ms")))
+      (testing "a :timeout the model gives holds as given"
+        (let [dir (fresh-dir "bash-explicit")
+              r (tools/bash {:command "sleep 0.8; echo LANDED" :timeout 200} {:config {:working-dir dir}})]
+          (is (= "timeout" (:status r))))))))
+
 (deftest past-both-deadlines-the-marker-comes-back
   (let [dir (fresh-dir "two-stage-out")
         reg (tasks/registry)

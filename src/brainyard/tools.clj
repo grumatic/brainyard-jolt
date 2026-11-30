@@ -85,8 +85,31 @@
   ;; this process ending ends what its bash calls left running
   (delay (.addShutdownHook (Runtime/getRuntime) (Thread. (fn [] (stop-background!))))))
 
+(def bash-backstop-ms
+  "The kill a bash call with no `:timeout` gets where nothing else bounds it."
+  120000)
+
+(defn default-bash-timeout
+  "How long a bash call with no `:timeout` of its own may run before it and
+  every process it started are stopped. `bash-backstop-ms` is a runaway
+  backstop, and a backstop sits ABOVE the layer that decides about a slow call
+  (brainyard reads its `:user-tool-timeout-ms` as the max of it and the two
+  task thresholds): where a slow call can go to the background (`:tasks?` on,
+  `:fast-eval-timeout-ms` positive, not a subagent's call — `tasks/detachable?`
+  on `config`, which this namespace cannot require), it runs until the
+  hand-over at `:auto-background-timeout-ms` and then `:task-timeout-ms` as a
+  task, 300000 with the defaults. Killed at 120000, a call never reached the
+  hand-over at 180000 (byj-jdnl). A `:timeout` the model gives holds as given."
+  [config]
+  (let [fast (:fast-eval-timeout-ms config 30000)]
+    (if (and (:tasks? config true) (pos? fast) (nil? (:agent-instance-id config)))
+      (max bash-backstop-ms
+           (+ (max fast (:auto-background-timeout-ms config 180000))
+              (:task-timeout-ms config 120000)))
+      bash-backstop-ms)))
+
 (defn bash [{:keys [command timeout]} ctx]
-  (let [timeout (or timeout 120000)
+  (let [timeout (or timeout (default-bash-timeout (:config ctx)))
         ;; the command leads a process group of its own and says which, so
         ;; what it leaves running in the background can be found after it
         ;; ends — a server started with `&` outlived the session, untracked
