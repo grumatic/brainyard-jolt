@@ -572,6 +572,16 @@
 
 (def ^:private tool-hint " — session$list names the live ones")
 
+(defn- find-other
+  "`find-session` for the model's session tools: its own id is refused with
+  where its own turns and cost are (`session$analytics`), not only that it is
+  this session (byj-ai5s)."
+  [config target]
+  (let [s (find-session config target tool-hint)]
+    (if (and (:error s) (= (str/trim (str target)) (:session-id config)))
+      {:error (tool-words/says "channel/self" {:session-id (:session-id config)})}
+      s)))
+
 (def ^:private usage-keys
   [:input-tokens :output-tokens :llm-calls :cache-read-tokens :cache-write-tokens :cost])
 
@@ -590,7 +600,7 @@
 (defn- ask-over
   "One request to the session `target` names, from this one."
   [config target msg timeout-ms]
-  (let [s (find-session config target tool-hint)]
+  (let [s (find-other config target)]
     (if (:error s)
       (assoc s :status :error)
       (try (request! (:ask-socket-path s) (assoc msg :from (:session-id config)) timeout-ms)
@@ -618,7 +628,7 @@
     (let [c (codex-reach/find-session config session (codex-opts config))]
       (if (:error c) c {:codex c}))
     :else
-    (let [s (find-session config session tool-hint)]
+    (let [s (find-other config session)]
       (if-not (:error s)
         {:byj s}
         (let [c (claude-reach/find-session config session (claude-opts config))]

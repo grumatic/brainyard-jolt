@@ -206,6 +206,11 @@ Port-only, each with its own divergence entry when built:
 
 - **Model-facing senders**: `session$list`, `session$status`, `session$ask`,
   `session$send` and `session$cancel` (divergence `sessions-ask-each-other`).
+  They reach the other live sessions only: `find-session` leaves the asker
+  out, since a request to itself would wait on the turn that sent it. The
+  model's own id is refused with where its own turns and cost are,
+  `session$analytics :session-id` (byj-ai5s); `session$status` carries no
+  cost.
   `session$start` (byj-gly.386) starts a new session beside this one with a
   first question.
   - It is offered only where the front end can start one, given as the
@@ -414,6 +419,7 @@ channel; RFC-039 "For a program" (`byj-oer`).
 | `session$list` names Claude Code sessions with byj's; `session$status` reads one; `session$send` hands one a task as a background task whose result is its answer, and refuses one outside tmux at once; `session$cancel` refuses. | `claude-reach-test/the-session-tools-hand-a-claude-code-session-work` |
 | A Claude Code session with an inbox is reachable through it outside tmux; it is handed the whole brief under a line naming the byj session, the token then the message a JSON line each, and the turn's answer comes back; the transcript reads the peer's turn as the turn, its prompt the message alone; no handover file is written. A message taken into a running turn is refused; one with no inbox, or not idle, is refused before anything is sent. | `claude-reach-test/a-claude-code-session-with-an-inbox-is-handed-the-whole-brief-through-it`, `claude-reach-test/a-message-taken-into-a-running-turn-is-refused` |
 | A live Codex session is listed as `codex:<thread>`, found by thread, prefix or label; one in this run's tmux is typed into and one anywhere else is queued to, each answered from its rollout; a long brief is a file the line points at; the session tools route `codex:` names to it. | `codex-reach-test/a-codex-session-in-byjs-tmux-is-typed-into-and-answers`, `a-codex-session-anywhere-else-is-queued-to` |
+| The session tools refuse this session's own id, naming `session$analytics :session-id` for its turns and cost. | `channel-test/a-session-finds-and-asks-its-peers` |
 | The mailbox alternative delivers 200 concurrent requests exactly once, and the socket stops in ~100 ms. | `dev/brainyard/dev/handoff_spike.clj` (a spike, not a test) |
 
 ## Known gaps

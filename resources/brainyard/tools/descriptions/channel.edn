@@ -4,7 +4,7 @@
 {"session$list"
   "The live sessions of this project other than this one — byj's, Claude Code's as claude:<id>, and Codex's as codex:<thread> — their ids, labels and what each last asked. Their ids are what session$ask and session$send take. A Claude Code session is reachable only when it runs in tmux: one that is not says why. A Codex session is reachable wherever it runs."
  "session$status"
-  "Whether a live session is idle or running a turn, how many requests wait for it, and its model."
+  "Whether another live session is idle or running a turn, how many requests wait for it, and its model — no cost. Never this session: the session tools reach only the other live ones. This session's own turns and cost are session$analytics with :session-id, this session's id."
  "session$send"
   "Hand another live session a task without waiting: it runs as a turn of that session, and its answer arrives as a background task of this one — task$wakeup resumes you when it lands, task$wait waits for it."
  "session$cancel"
@@ -25,7 +25,9 @@
  "session$start :question"
   "its first turn — self-contained: the new session has not seen this conversation"
  "session$* :session"
-  "a live session's id, a prefix of it, or its label (session$list) — a byj session's, a Claude Code session's as claude:<id>, or a Codex session's as codex:<thread>"
+  "another live session's id, a prefix of it, or its label (session$list) — a byj session's, a Claude Code session's as claude:<id>, or a Codex session's as codex:<thread>; never this session's own"
  ;; what its tools say back to the model, as "<namespace>/<definition>" (byj-2e8.9)
  "channel/commands"
-  "{session-id} cannot be reached: {why}. Run it inside tmux, or from byj's agent page, to hand it work; or give the task to a new Claude Code session (agent$claude)."}
+  "{session-id} cannot be reached: {why}. Run it inside tmux, or from byj's agent page, to hand it work; or give the task to a new Claude Code session (agent$claude)."
+ "channel/self"
+  "{session-id} is this session: the session tools reach only the other live sessions (session$list). Its own turns and what they cost: session$analytics with :session-id \"{session-id}\"."}

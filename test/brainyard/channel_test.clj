@@ -328,6 +328,13 @@
         (is (str/includes? (:error (channel/find-session leader "17900000000" "")) "names 2 live sessions"))
         (is (= "that is this session" (:error (channel/find-session (assoc leader :session-id "1790000000001-aaaa1111")
                                                                     "1790000000001-aaaa1111")))))
+      (testing "the session tools refuse this session's own id, saying where its own turns and cost are (byj-ai5s)"
+        (let [r (call "session$status" {:session "1790000000009-leader00"})]
+          (is (= :error (:status r)))
+          (is (str/includes? (:error r) "1790000000009-leader00 is this session"))
+          (is (str/includes? (:error r) "session$analytics with :session-id \"1790000000009-leader00\"")))
+        (is (str/includes? (:error (call "session$ask" {:session "1790000000009-leader00" :question "x"}))
+                           "only the other live sessions")))
       (testing "session$ask waits for the peer's answer, and the peer knows who asked"
         (is (= {:status :ok :answer "done: summarise the log"}
                (select-keys (call "session$ask" {:session "1790000000001" :question "summarise the log"}) [:status :answer])))
