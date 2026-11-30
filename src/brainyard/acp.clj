@@ -380,6 +380,17 @@
     (cond-> (assoc-in u [:_meta :brainyard :subagent] {:id (:subagent-id data) :name (:subagent data)})
       parent (assoc-in [:_meta :brainyard :parentToolCallId] parent))))
 
+(def ^:private no-thought
+  "What the model writes as an answer step's reasoning when the answer leaves
+  nothing out (prompts/think-act-thought.md): no thought, so not shown — a
+  replay leaves answer steps' thoughts out (`session-history`)."
+  "answering")
+
+(defn- held-thought?
+  "Could reasoning `s`, streamed so far, still be `no-thought`?"
+  [s]
+  (str/starts-with? no-thought (str/lower-case (str/triml (str s)))))
+
 (defn- on-event
   "The session's events as `session/update`s: the answer field's chunks as
   the agent's message, the reasoning as its thoughts, a batch of tool calls
@@ -388,7 +399,10 @@
   subagent's calls are its own: their own ids, marked
   `_meta.brainyard.subagent` `{id name}` with the `parentToolCallId` of the
   agent$ call that started it, and its answer and thoughts are not streamed
-  as the session's (byj-wmm). A
+  as the session's (byj-wmm). A reply's reasoning that may yet be the word
+  `no-thought` is held: sent once it is something else or the reply calls
+  tools, dropped when it answers, so live shows what a replay does
+  (byj-l1nf). A
   loaded session's history is replayed from its first turn
   (`replay-turns!`), or, where it left nothing to read it from, from its
   snapshot's transcript."
@@ -399,7 +413,13 @@
             ;; a subagent's event (RFC-018, its :subagent-id): its calls are
             ;; kept apart from the session's and marked as its own (byj-wmm)
             who (when (map? data) (:subagent-id data))
-            live! #(update! conn sid (in-turn @st sid (cond->> % who (as-child @st sid data))))]
+            live! #(update! conn sid (in-turn @st sid (cond->> % who (as-child @st sid data))))
+            thought! #(live! {:sessionUpdate "agent_thought_chunk" :content (text-block %)})
+            ;; the reasoning held back while it may be no-thought (byj-l1nf):
+            ;; a string held, :open once sent
+            held (get-in @st [:held sid])
+            flush! #(do (when (and (string? held) (not (str/blank? held))) (thought! held))
+                        (swap! st assoc-in [:held sid] :open))]
         (case (if (and who (child-ignored event)) ::ignored event)
           ::ignored nil
           :agent.subagent/dispatch
@@ -446,6 +466,7 @@
                 {:keys [cost unpriced]} (:usage data)]
             (swap! st #(-> % (assoc-in [:ended sid] {:turn (get-in % [:turn sid]) :files-changed (:files-changed data)})
                            (update :turn dissoc sid)
+                           (update :held dissoc sid)
                            ;; what the session's turns have cost, for its usage_update
                            (cond-> cost (update-in [:spent sid :cost] (fnil + 0.0) cost))
                            (cond-> (pos? (or unpriced 0)) (update-in [:spent sid :unpriced] (fnil + 0) unpriced))))
@@ -466,12 +487,20 @@
           ;; context the session now holds (usage-update's `used`)
           (when-let [n (and (not who) (get-in data [:usage :input-tokens]))]
             (swap! st assoc-in [:context sid] n))
+          :agent.iteration/start
+          ;; a new reply: what the last held is no thought of this one's
+          (when-not who (swap! st update :held dissoc sid))
           :agent.llm/chunk
           (case (some-> (:field data) name)
-            "answer" (do (swap! st #(-> % (assoc-in [:streamed sid] true) (assoc-in [:streaming sid] "answer")))
+            "answer" (do (swap! st #(-> % (assoc-in [:streamed sid] true) (assoc-in [:streaming sid] "answer")
+                                        ;; the reply answers: a reasoning held was no thought
+                                        (cond-> (string? held) (update :held dissoc sid))))
                          (live! {:sessionUpdate "agent_message_chunk" :content (text-block (:text data))}))
-            "reasoning" (do (swap! st assoc-in [:streaming sid] "reasoning")
-                            (live! {:sessionUpdate "agent_thought_chunk" :content (text-block (:text data))}))
+            "reasoning" (let [h (str (when (string? held) held) (:text data))]
+                          (swap! st assoc-in [:streaming sid] "reasoning")
+                          (cond (= :open held) (thought! (:text data))
+                                (held-thought? h) (swap! st assoc-in [:held sid] h)
+                                :else (do (swap! st assoc-in [:held sid] :open) (thought! h))))
             nil)
           ;; a call that streamed is tried again (byj-ti2y). ACP has no way to
           ;; take a chunk back, so what was sent stays and the retry's text
@@ -479,13 +508,15 @@
           ;; middle of a word
           :agent.llm/stream-restarted
           (let [field (get-in @st [:streaming sid])]
-            (swap! st update :streaming dissoc sid)
+            (swap! st #(-> % (update :streaming dissoc sid) (update :held dissoc sid)))
             (case field
               "answer" (live! {:sessionUpdate "agent_message_chunk" :content (text-block "\n\n")})
-              "reasoning" (live! {:sessionUpdate "agent_thought_chunk" :content (text-block "\n\n")})
+              ;; only when some of it was sent: a held one is simply dropped
+              "reasoning" (when (= :open held) (thought! "\n\n"))
               nil))
           :agent.tools/calls
-          (let [n (get-in (swap! st update-in [:batches sid] (fnil inc 0)) [:batches sid])
+          (let [_ (when-not who (flush!))
+                n (get-in (swap! st update-in [:batches sid] (fnil inc 0)) [:batches sid])
                 prefix (if who (str "call-" who "-") "call-")
                 ids (vec (for [[i {:keys [tool-name tool-args]}] (map-indexed vector (:tool-calls data))]
                            (let [id (str prefix n "-" i)]

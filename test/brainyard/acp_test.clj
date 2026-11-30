@@ -452,6 +452,38 @@
         (is (= [nil true true] (mapv :failed? tools)))
         (is (every? nil? (map :error? tools)))))))
 
+(deftest an-answer-steps-no-thought-is-not-streamed
+  ;; byj-l1nf: the word "answering" (think-act-thought.md), an answer step's
+  ;; reasoning when it has nothing to add, went out live as a thought after the
+  ;; turn's last call, though a replay leaves answer steps' thoughts out
+  (let [dir (fresh-dir "no-thought")
+        c (client)
+        _ (call c "initialize" {:protocolVersion 1})
+        model (script! dir [{:answer "hi" :goal-achieved true}])
+        {:keys [sessionId]} (new-session c dir model)
+        on-event (#'acp/on-event (:conn c) (atom sessionId) (constantly #{}) false dir)
+        thoughts (fn [] (apply str (map #(get-in % [:content :text])
+                                        (filter #(= "agent_thought_chunk" (:sessionUpdate %)) (updates c sessionId)))))
+        reply! (fn [& parts] (on-event :agent.iteration/start {:iteration 1})
+                 (doseq [[field text] (partition 2 parts)]
+                   (if (= :tools field)
+                     (on-event :agent.tools/calls {:tool-calls [{:tool-name "bash" :tool-args {:command "true"}}]})
+                     (on-event :agent.llm/chunk {:field field :text text}))))]
+    (try
+      (testing "a reply whose reasoning is the word, then its answer: no thought"
+        (reply! :reasoning "ans" :reasoning "wering" :answer "the answer")
+        (is (= "" (thoughts))))
+      (testing "a reasoning that only began like it is sent whole once it differs, and on as it comes"
+        (reply! :reasoning "An" :reasoning "other look" :reasoning ", then more" :tools nil)
+        (is (= "Another look, then more" (thoughts))))
+      (testing "a reply that calls tools sends what it held, even the word"
+        (reply! :reasoning "answering" :tools nil)
+        (is (= "Another look, then moreanswering" (thoughts))))
+      (testing "an answer step with something to add says it"
+        (reply! :reasoning "I could not run the tests." :answer "done")
+        (is (= "Another look, then moreansweringI could not run the tests." (thoughts))))
+      (finally (acp/end! (:conn c))))))
+
 (deftest a-replayed-call-says-when-it-began-and-how-long-it-ran
   (let [dir (fresh-dir "load-timed")
         c (client)
