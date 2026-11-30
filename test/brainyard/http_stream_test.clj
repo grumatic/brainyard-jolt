@@ -26,7 +26,7 @@
       (let [port (loop [i 0]
                    (let [s (when (.exists port-file) (str/trim (slurp port-file)))]
                      (cond (not (str/blank? s)) s
-                           (> i 100) (throw (ex-info "the fixture provider did not start" {}))
+                           (> i 600) (throw (ex-info "the fixture provider did not start" {}))
                            :else (do (Thread/sleep 50) (recur (inc i))))))]
         (f (str "http://127.0.0.1:" port)))
       (finally (try (p/destroy-tree proc) (catch Throwable _ nil))

@@ -345,8 +345,21 @@
       (is (instance? InterruptedException err) "via blk delivers the interrupt, not Cancelled")
       (is (fx/cancelled? err)))))
 
-(defn- alive? [marker]
-  (not (str/blank? (:out (p/sh "pgrep" "-f" marker)))))
+(defn- alive?
+  "Is a process whose command line STARTS with `marker` running? Anchored:
+  the `bash -c` that starts it holds the marker in its own command line, and
+  matched it before the child had begun — or set its trap (byj-xx9j)."
+  [marker]
+  (not (str/blank? (:out (p/sh "pgrep" "-f" (str "^" marker))))))
+
+(defn- within
+  "Does `pred` hold within `ms`? Polled, not slept: a fixed sleep was too
+  short for a loaded machine (byj-xx9j)."
+  [ms pred]
+  (let [deadline (+ (System/currentTimeMillis) ms)]
+    (loop [] (cond (pred) true
+                   (> (System/currentTimeMillis) deadline) false
+                   :else (do (Thread/sleep 50) (recur))))))
 
 (deftest process-task-kills-what-it-started
   (testing "a completed process reports its result"
@@ -358,12 +371,10 @@
           !out (promise)
           cancel (fx/run (fx/process-task {:out :string :err :string} "bash" "-c" marker)
                          #(deliver !out {:ok %}) #(deliver !out {:err %}))]
-      (Thread/sleep 300)
-      (is (alive? marker) "non-vacuous: the child was running")
+      (is (within 5000 #(alive? marker)) "non-vacuous: the child was running")
       (cancel)
-      (is (fx/cancelled? (:err (deref !out 2000 {:timeout true}))))
-      (Thread/sleep 300)
-      (is (not (alive? marker)) "no child outlives the cancel")))
+      (is (fx/cancelled? (:err (deref !out 5000 {:timeout true}))))
+      (is (within 5000 #(not (alive? marker))) "no child outlives the cancel")))
   (testing "a child that ignores the SIGTERM is killed after the grace, its own child too (byj-69w)"
     (let [marker (str "sleep 9." (rand-int 100000))
           kid (str "sleep 8." (rand-int 100000))
@@ -371,21 +382,23 @@
           cancel (fx/run (fx/process-task {:out :string :err :string} "bash" "-c"
                                           (str "trap '' TERM; (trap '' TERM; " kid ") & " marker "; wait"))
                          #(deliver !out {:ok %}) #(deliver !out {:err %}))]
-      (Thread/sleep 300)
-      (is (and (alive? marker) (alive? kid)) "non-vacuous: both were running")
-      (binding [fx/*kill-grace-ms* 500] (cancel))
-      (is (fx/cancelled? (:err (deref !out 2000 {:timeout true}))))
-      (Thread/sleep 200)
-      (is (alive? kid) "non-vacuous: the SIGTERM alone did not end it")
-      (Thread/sleep 1300)
-      (is (not (alive? marker)) "killed after the grace")
-      (is (not (alive? kid)) "and its child, though it had been reparented")))
+      (is (within 5000 #(and (alive? marker) (alive? kid))) "non-vacuous: both were running")
+      ;; a grace long enough that the check after the SIGTERM falls inside it
+      ;; on a loaded machine too; said only when it did (byj-xx9j)
+      (let [grace 3000
+            t0 (System/currentTimeMillis)]
+        (binding [fx/*kill-grace-ms* grace] (cancel))
+        (is (fx/cancelled? (:err (deref !out 5000 {:timeout true}))))
+        (let [kid-left (alive? kid)]
+          (when (< (- (System/currentTimeMillis) t0) (- grace 500))
+            (is kid-left "non-vacuous: the SIGTERM alone did not end it")))
+        (is (within (+ grace 5000) #(not (alive? marker))) "killed after the grace")
+        (is (within 2000 #(not (alive? kid))) "and its child, though it had been reparented"))))
   (testing "a timeout around it kills the child too"
     (let [marker (str "sleep 9." (rand-int 100000))]
       (is (= {:ok :timed-out}
-             (fx/run!! (fx/timeout (fx/process-task {:out :string} "bash" "-c" marker) 300 :timed-out) 3000)))
-      (Thread/sleep 300)
-      (is (not (alive? marker))))))
+             (fx/run!! (fx/timeout (fx/process-task {:out :string} "bash" "-c" marker) 300 :timed-out) 5000)))
+      (is (within 5000 #(not (alive? marker)))))))
 
 (deftest supervisor-registry-is-not-raced-by-late-callbacks
   (testing "a task that settles synchronously is not left registered (brainyard registers after running)"

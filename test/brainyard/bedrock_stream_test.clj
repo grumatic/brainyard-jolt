@@ -32,7 +32,7 @@
       (let [port (loop [i 0]
                    (let [s (when (.exists port-file) (str/trim (slurp port-file)))]
                      (cond (not (str/blank? s)) s
-                           (> i 100) (throw (ex-info "the fixture Bedrock did not start" {}))
+                           (> i 600) (throw (ex-info "the fixture Bedrock did not start" {}))
                            :else (do (Thread/sleep 50) (recur (inc i))))))]
         (with-redefs [aws/export-credentials (fn [_] creds)]
           (f (str "http://127.0.0.1:" port))))

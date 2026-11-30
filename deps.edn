@@ -95,8 +95,8 @@
          sessions:byj {:doc "list the sessions that listen: jolt sessions:byj list [--live] [--json]"
                         :main-opts ["-m" "brainyard.main" "sessions"]}
          ;; the suite in parallel: its namespaces sharded across processes by
-         ;; measured time, BY_TEST_SHARDS of them (default half the cores, at
-         ;; most 6) — ~1 min against ~4 serially (byj-gly.333)
+         ;; measured time, BY_TEST_SHARDS of them (default the cores less two,
+         ;; at most 12) — ~1 min against ~4 serially (byj-gly.333, byj-xx9j)
          test:byj "jolt -M:test"
          ;; the suite in ONE image: the only run that sees a test leave global
          ;; state that breaks another namespace (provenance P-18) — before a

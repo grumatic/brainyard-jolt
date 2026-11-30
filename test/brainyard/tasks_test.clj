@@ -360,9 +360,11 @@
                                                                          :tool-args {:command "sleep 0.5; echo LANDED"}}]})
                                                    (reply {:answer "done"})])}
                             :config {:max-iterations 4 :working-dir dir :project-dir dir
-                                     ;; a task at 150ms, but the caller waits a full second
+                                     ;; a task at 150ms, but the caller waits five
+                                     ;; seconds: one was too few for a 0.5 s command
+                                     ;; on a loaded machine (byj-xx9j)
                                      :fast-eval-timeout-ms 150
-                                     :auto-background-timeout-ms 1000}
+                                     :auto-background-timeout-ms 5000}
                             :task-registry reg
                             :on-event (fn [e d] (swap! events conj [e d]))})
           result (:tool-result (first (:tool-results (first (:trajectory r)))))
@@ -399,7 +401,8 @@
                                         :task-registry reg})]
                   (:tool-result (first (:tool-results (first (:trajectory r)))))))]
       (testing "where it can detach, a call past the backstop runs on as a task and its result comes back"
-        (let [result (run {:fast-eval-timeout-ms 100 :auto-background-timeout-ms 2000 :task-timeout-ms 2000})]
+        ;; windows wide enough for a loaded machine, where 2 s was not (byj-xx9j)
+        (let [result (run {:fast-eval-timeout-ms 100 :auto-background-timeout-ms 8000 :task-timeout-ms 8000})]
           (is (str/includes? result "LANDED") result)
           (is (not (str/includes? result "timed out")))))
       (testing "where it cannot, the backstop stops it"

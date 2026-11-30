@@ -50,7 +50,7 @@
   (let [label (str "byj-term-test-" (System/nanoTime))
         dir (fresh-dir "tmux")
         entry {:name "sleeper" :command ["sleep" "300"]}]
-    (binding [ah/*tmux* ["tmux" "-L" label]]
+    (binding [ah/*tmux* ["tmux" "-L" label "-f" "/dev/null"]]
       (try
         (is (= {} (terminal/running dir)) "nothing yet, and no server")
         (is (nil? (terminal/start! dir entry)))
@@ -61,7 +61,7 @@
         (testing "another project's programs are not this one's"
           (is (= {} (terminal/running (fresh-dir "other")))))
         (testing "opening it attaches to its session"
-          (is (= ["tmux" "-L" label "attach-session" "-t" (terminal/session-name dir "sleeper")]
+          (is (= ["tmux" "-L" label "-f" "/dev/null" "attach-session" "-t" (terminal/session-name dir "sleeper")]
                  (:argv (terminal/attach-plan dir entry true nil)))))
         (testing "the view: Enter opens it, ctrl+x twice stops it"
           (let [handed (atom nil)
@@ -75,7 +75,7 @@
             (let [row (first (filter :running? ((:items view))))]
               (is (= "  ● sleeper" (:label row)))
               ((:act view) row)
-              (is (= "attach-session" (nth @handed 3)) "the terminal handed to the attach")
+              (is (= "attach-session" (some #{"attach-session"} @handed)) "the terminal handed to the attach")
               (is ((:on-key view) row {:type :ctrl :ch \x}))
               (is (= ["ctrl+x again stops sleeper"] @said) "once arms it")
               (is (contains? (terminal/running dir) "sleeper") "and stops nothing")
@@ -83,7 +83,7 @@
               (is (= "stopped sleeper" (last @said)))
               (is (= {} (terminal/running dir)) "twice stops it")
               (is (nil? ((:on-key view) row {:type :char :ch \q})) "another key is not the view's"))))
-        (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server"))))))
+        (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server"))))))
 
 (deftest emacs-is-a-frame-on-the-projects-own-daemon
   ;; byj-gly.451: emacsclient, so the buffers outlive the frame and a file
@@ -115,7 +115,7 @@
           (pr-str [{:name "rec" :command ["sleep" "300"]
                     :open-file ["sh" "-c" "printf '%s' \"$1\" > opened.txt" "sh" "${FILE}:${LINE:-1}:${COLUMN:-1}"]}
                    {:name "broken" :command ["sleep" "300"] :open-file ["sh" "-c" "echo no >&2; exit 3"]}]))
-    (binding [ah/*tmux* ["tmux" "-L" label]]
+    (binding [ah/*tmux* ["tmux" "-L" label "-f" "/dev/null"]]
       (try
         (is (nil? (terminal/open-file! dir "/p/a.clj" 12 nil {:home home})) "nothing runs: not this one's to open")
         (is (nil? (terminal/start! dir {:name "rec" :command ["sleep" "300"]})))
@@ -129,7 +129,7 @@
           (terminal/stop! dir "rec")
           (terminal/start! dir {:name "broken" :command ["sleep" "300"]})
           (is (= "could not open /p/a.clj in broken: no" (terminal/open-file! dir "/p/a.clj" 3 nil {:home home}))))
-        (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server"))))))
+        (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server"))))))
 
 (deftest a-var-may-be-had-as-a-string-literal
   ;; byj-gly.453: an argv that is code, as elisp, takes a path quoted
@@ -152,7 +152,7 @@
                    {:name "broken" :command ["sleep" "300"] :after-tools ["sh" "-c" "echo no >&2; exit 3"]}
                    {:name "stuck" :command ["sleep" "300"] :after-tools ["sleep" "30"]}
                    {:name "idle" :command ["sleep" "300"] :after-tools ["sh" "-c" "echo idle >> after.txt"]}]))
-    (binding [ah/*tmux* ["tmux" "-L" label]
+    (binding [ah/*tmux* ["tmux" "-L" label "-f" "/dev/null"]
               terminal/*editor-timeout-ms* 300]
       (try
         (is (= {:ran [] :failed {}} (terminal/after-tools dir {:home home})) "nothing runs: nothing hears")
@@ -162,7 +162,7 @@
           (is (= "ran\n" (slurp log)) "and never one that does not run")
           (is (= "no" (get failed "broken")))
           (is (re-find #"timed out after 300 ms" (get failed "stuck")) "a stuck one is given up on"))
-        (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server"))))))
+        (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server"))))))
 
 (deftest a-running-editor-says-what-the-person-is-looking-at
   ;; byj-gly.453: terminal$context
@@ -173,7 +173,7 @@
                                   (pr-str [{:name "ed" :command ["sleep" "300"] :context ctx}])))]
     (.mkdirs (io/file dir ".brainyard"))
     (catalogue ["sh" "-c" "printf '%s' '{\"file\":\"/p/a.clj\",\"line\":3,\"column\":5,\"modified\":false,\"region\":\"(defn f [])\"}' > \"$1\"" "sh" "${OUT}"])
-    (binding [ah/*tmux* ["tmux" "-L" label]
+    (binding [ah/*tmux* ["tmux" "-L" label "-f" "/dev/null"]
               terminal/*editor-timeout-ms* 2000]
       (try
         (is (nil? (terminal/context! dir {:home home})) "none runs: nil, the tool says so")
@@ -192,10 +192,10 @@
           (is (= {:error "ed said nothing"} (terminal/context! dir {:home home})))
           (catalogue ["sh" "-c" "echo gone >&2; exit 1"])
           (is (= {:error "could not ask ed: gone"} (terminal/context! dir {:home home}))))
-        (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server")))))
+        (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server")))))
   (testing "the tool, with no editor running, says how to have one"
     ;; a tmux of its own, with no server: never the person's
-    (binding [ah/*tmux* ["tmux" "-L" (str "byj-term-test-none-" (System/nanoTime))]]
+    (binding [ah/*tmux* ["tmux" "-L" (str "byj-term-test-none-" (System/nanoTime)) "-f" "/dev/null"]]
       (let [tool (first (filter #(= "terminal$context" (:name %)) (terminal/commands {:project-dir (fresh-dir "none")})))]
         (is (re-find #"for Emacs, emacs\$context" (:error ((:fn tool) {} nil))))))))
 
@@ -213,13 +213,13 @@
         dir (fresh-dir "split")
         entry {:name "sleeper" :command ["sleep" "300"]}
         n (terminal/session-name dir "sleeper")
-        o (fn [& args] (apply fx/sh {:out :string :err :string} "tmux" "-L" outer-l args))]
+        o (fn [& args] (apply fx/sh {:out :string :err :string} "tmux" "-L" outer-l "-f" "/dev/null" args))]
     (testing "the plan: beside byj from inside tmux, unless the entry says to attach"
       (is (= "%1" (:split (terminal/attach-plan dir entry true nil "%1"))))
       (is (nil? (:split (terminal/attach-plan dir (assoc entry :open :attach) true nil "%1"))))
       (is (nil? (:split (terminal/attach-plan dir entry true nil nil))) "outside tmux, the terminal as before"))
-    (binding [ah/*tmux* ["tmux" "-L" inner-l]
-              terminal/*outer-tmux* ["tmux" "-L" outer-l]]
+    (binding [ah/*tmux* ["tmux" "-L" inner-l "-f" "/dev/null"]
+              terminal/*outer-tmux* ["tmux" "-L" outer-l "-f" "/dev/null"]]
       (try
         ;; byj's own pane, in the tmux it runs inside
         (o "new-session" "-d" "-s" "byj" "-x" "200" "-y" "50" "sleep" "300")
@@ -239,7 +239,7 @@
             (is (= 2 (count (panes))))
             (is (= (str " " n) (subs (second (panes)) (str/index-of (second (panes)) " "))) "the new pane says what it shows")
             (is (str/starts-with? (last @said) "sleeper opened beside"))
-            (is (wait-for 5000 #(seq (str/trim (str (:out (fx/sh {:out :string :err :string} "tmux" "-L" inner-l "list-clients"))))))
+            (is (wait-for 5000 #(seq (str/trim (str (:out (fx/sh {:out :string :err :string} "tmux" "-L" inner-l "-f" "/dev/null" "list-clients"))))))
                 "attached from that pane"))
           (testing "Enter again selects that pane, never a second"
             (reset! state {:entries [entry] :tmux? true :installed #{"sleeper"} :running (terminal/running dir)})
@@ -250,7 +250,7 @@
           (testing "an entry that says :open :attach is handed the terminal, as outside tmux"
             (reset! state {:entries [(assoc entry :open :attach)] :tmux? true :installed #{"sleeper"} :running (terminal/running dir)})
             ((:act view) (row :running?))
-            (is (= "attach-session" (nth @handed 3)))
+            (is (= "attach-session" (some #{"attach-session"} @handed)))
             (is (= 2 (count (panes)))))
           (testing "a split that fails says why, and the terminal is handed over instead"
             (reset! handed nil)
@@ -261,13 +261,13 @@
               (reset! state {:entries [entry] :tmux? true :installed #{"sleeper"} :running (terminal/running dir)})
               ((:act view) (first (filter :running? ((:items view)))))
               (is (str/starts-with? (last @said) "could not open sleeper beside byj"))
-              (is (= "attach-session" (nth @handed 3)))))
+              (is (= "attach-session" (some #{"attach-session"} @handed)))))
           (testing "the program stopped, its pane closes with the attach"
             (terminal/stop! dir "sleeper")
             (is (wait-for 5000 #(= 1 (count (panes)))))))
         (finally
-          (fx/sh {:out :string :err :string} "tmux" "-L" outer-l "kill-server")
-          (fx/sh {:out :string :err :string} "tmux" "-L" inner-l "kill-server"))))))
+          (fx/sh {:out :string :err :string} "tmux" "-L" outer-l "-f" "/dev/null" "kill-server")
+          (fx/sh {:out :string :err :string} "tmux" "-L" inner-l "-f" "/dev/null" "kill-server"))))))
 
 (deftest the-rows-say-what-runs-and-what-can
   (let [rows (terminal/rows {:entries [{:name "emacs" :description "Emacs" :command ["emacs"]}
@@ -291,7 +291,7 @@
         _ (spit (io/file dir ".brainyard" "terminal.edn") "[{:name \"sh\" :command [\"sh\"] :description \"A plain shell\"}]")
         cmds (into {} (map (juxt :name identity)) (terminal/commands {:project-dir dir}))
         call (fn [n args] ((:fn (get cmds n)) args {}))]
-    (binding [ah/*tmux* ["tmux" "-L" label]]
+    (binding [ah/*tmux* ["tmux" "-L" label "-f" "/dev/null"]]
       (try
         (testing "list: the catalogue, installed and not running"
           (let [sh (first (filter #(= "sh" (:name %)) (:programs (call "terminal$list" {}))))]
@@ -315,7 +315,7 @@
         (is (= "sh is not running" (:error (call "terminal$stop" {:name "sh"}))))
         (is (re-find #"not running" (:error (call "terminal$send" {:name "sh" :text "x"}))))
         (is (= "sh is not running" (:error (call "terminal$capture" {:name "sh"}))))
-        (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server"))))))
+        (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server"))))))
 
 (deftest typing-into-a-program-asks-first
   ;; byj-gly.417: terminal$send runs whatever a shell is given, so the default

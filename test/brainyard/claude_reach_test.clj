@@ -31,15 +31,15 @@
 (def fake (.getCanonicalPath (io/file "test/fixtures/fake-claude")))
 
 (defmacro ^:private on-own-tmux [label & body]
-  `(binding [ah/*tmux* ["tmux" "-L" ~label]]
+  `(binding [ah/*tmux* ["tmux" "-L" ~label "-f" "/dev/null"]]
      (try ~@body
-          (finally (fx/sh {:out :string :err :string} "tmux" "-L" ~label "kill-server")))))
+          (finally (fx/sh {:out :string :err :string} "tmux" "-L" ~label "-f" "/dev/null" "kill-server")))))
 
 (defn- start-outside-byj!
   "The stand-in in a tmux session named `work` — not one byj started — in
   `project`, as a person who runs Claude Code in their own tmux has it."
   [label home project id]
-  (fx/sh {:out :string :err :string} "tmux" "-L" label "new-session" "-d" "-s" "work" "-x" "160" "-y" "40"
+  (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "new-session" "-d" "-s" "work" "-x" "160" "-y" "40"
          "-c" project (str fake " --fake-home " home " --session-id " id))
   (loop [n 0]
     (when (and (nil? (host/record id home)) (< n 100)) (Thread/sleep 50) (recur (inc n)))))

@@ -40,7 +40,7 @@
     (let [label (str "byj-cxr-" (random-uuid))
           home (fresh-dir "home") project (fresh-dir "project")
           config {:project-dir project :working-dir project :session-id "byj-me" :codex-home home}]
-      (binding [ah/*tmux* ["tmux" "-L" label]]
+      (binding [ah/*tmux* ["tmux" "-L" label "-f" "/dev/null"]]
         (try
           (let [id (:id (:ok (fx/run!! (host/ready (host/start! {:dir project :home home :codex fake}) {:home home}) 30000)))]
             (first-turn! id home)
@@ -65,7 +65,7 @@
                     r (fx/run-value!! (reach/ask-task config s (str/join "\n" ["step one" "step two"]) 20000 {:home home}))]
                 (is (str/starts-with? (:answer r) "echo: Read "))
                 (is (str/includes? (:answer r) "/.brainyard/handovers/handover-")))))
-          (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server")))))))
+          (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server")))))))
 
 (deftest a-codex-session-anywhere-else-is-queued-to
   (when (ah/tmux?)
@@ -74,17 +74,17 @@
           config {:project-dir project :working-dir project :session-id "byj-me" :codex-home home}
           ;; Codex as a person runs it in their own tmux: not byj-cx-<thread>
           _ (fx/sh {:out :string :err :string :env (assoc (into {} (System/getenv)) "CODEX_HOME" home)}
-                   "tmux" "-L" label "new-session" "-d" "-s" "work" "-x" "160" "-y" "40" "-c" project
+                   "tmux" "-L" label "-f" "/dev/null" "new-session" "-d" "-s" "work" "-x" "160" "-y" "40" "-c" project
                    "env" (str "CODEX_HOME=" home) fake)
           queued (atom [])
           ;; `codex queue` makes Codex run the line as its next turn: the
           ;; stand-in takes it from its terminal
           queue! (fn [_ id line _]
                    (swap! queued conj [id line])
-                   (fx/sh {:out :string :err :string} "tmux" "-L" label "send-keys" "-t" "work" "-l" "--" line)
+                   (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "send-keys" "-t" "work" "-l" "--" line)
                    (Thread/sleep 200)
-                   (fx/sh {:out :string :err :string} "tmux" "-L" label "send-keys" "-t" "work" "Enter"))]
-      (binding [ah/*tmux* ["tmux" "-L" label]]
+                   (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "send-keys" "-t" "work" "Enter"))]
+      (binding [ah/*tmux* ["tmux" "-L" label "-f" "/dev/null"]]
         (try
           (let [id (loop [n 0]
                      (or (first (filter #(cxs/live? home %)
@@ -102,4 +102,4 @@
               (is (= {:status :answered :answer "echo: run the tests" :session-id (str "codex:" id)}
                      (fx/run-value!! (reach/ask-task config s "run the tests" 20000 {:home home :queue!* queue!}))))
               (is (= [id "run the tests"] (last @queued)))))
-          (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server")))))))
+          (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server")))))))

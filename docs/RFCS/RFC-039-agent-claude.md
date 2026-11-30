@@ -131,7 +131,10 @@ Mechanism only: what to say to a session, and when, is the agent's loop (`.3`).
   100 ms polls; it has still started when the transcript's newest prompt is
   the line and the file has grown since before typing (or moved on to a new
   id), so no Enter is pressed into a session that took it (byj-gly.419,
-  provenance P-42). Refused unless the record says idle, and refused for more
+  provenance P-42). Each poll also asks it, once the transcript has grown,
+  so a line taken ends the wait at once rather than after the 2 s: on a
+  loaded machine the window once passed before the transcript was written,
+  and a second Enter went in (byj-xx9j). Refused unless the record says idle, and refused for more
   than one line. A line that ends the session (`/exit`) says `:gone?` when
   the session has gone by then.
 - **Observe** (`observe`): the record's status and the newest turn of the

@@ -242,12 +242,16 @@
   shards/assign)
 
 (defn default-shards
-  "How many processes: `BY_TEST_SHARDS`, else half the cores, between 1 and 6.
-  1 is the suite in one image — the only run that sees a test leave global
-  state that breaks another in another namespace (provenance P-18)."
+  "How many processes: `BY_TEST_SHARDS`, else the cores less two, between 1
+  and 12. The suite mostly waits — on subprocesses, tmux, polls — rather
+  than computes: on 14 cores, six shards kept the load near 5 (byj-xx9j),
+  and twelve cut the time the longest shard takes by 40%; past twelve the
+  longest namespace is all that is left. 1 is the suite in one image — the
+  only run that sees a test leave global state that breaks another in
+  another namespace (provenance P-18)."
   []
   (or (some-> (System/getenv "BY_TEST_SHARDS") parse-long)
-      (max 1 (min 6 (quot (.availableProcessors (Runtime/getRuntime)) 2)))))
+      (max 1 (min 12 (- (.availableProcessors (Runtime/getRuntime)) 2)))))
 
 (def ^:private summary-mark "@@shard-summary ")
 

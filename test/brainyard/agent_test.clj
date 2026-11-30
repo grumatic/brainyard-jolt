@@ -243,10 +243,14 @@
         (is (= "completed" (:status r)))
         (is (= [{:tool-name "bash" :line "one" :call 1} {:tool-name "bash" :line "two" :call 1}] @seen))))
     (testing "a command stopped by its timeout says what it printed first (byj-gly.363): a login's code came at once, then nothing"
-      (let [r (call "bash" {:command "echo 'Open http://relay/device'; echo 'and enter the code ABCD-1234' >&2; sleep 5" :timeout 1500})]
+      ;; stdout and stderr are read apart, so which line lands first is not
+      ;; promised; and a loaded machine took past 1.5 s to print (byj-xx9j)
+      (let [r (call "bash" {:command "echo 'Open http://relay/device'; echo 'and enter the code ABCD-1234' >&2; sleep 9" :timeout 3000})]
         (is (= "timeout" (:status r)))
-        (is (str/includes? (:output r) "command timed out after 1500 ms"))
-        (is (str/includes? (:output r) "What it printed before it was stopped:\nOpen http://relay/device\nand enter the code ABCD-1234"))))
+        (is (str/includes? (:output r) "command timed out after 3000 ms"))
+        (is (str/includes? (:output r) "What it printed before it was stopped:\n"))
+        (is (str/includes? (:output r) "Open http://relay/device\n") (:output r))
+        (is (str/includes? (:output r) "and enter the code ABCD-1234") (:output r))))
     (testing "what a command leaves running in the background is named, and stopped with its session (byj-gly.315.16)"
       (let [mark (str "byjbg" (System/nanoTime))
             r (call "bash" {:command (str "sh -c 'sleep 30; true " mark "' >/dev/null 2>&1 & echo started")})]

@@ -881,7 +881,7 @@
     (spit (io/file dir ".brainyard" "terminal.edn")
           (pr-str [{:name "ed" :command ["sleep" "300"]
                     :context ["sh" "-c" (str "echo x >> asked; printf '%s' '{\"file\":\"/p/a.clj\",\"line\":7,\"column\":3,\"modified\":true,\"region\":\"(defn f [] {line})\"}' > \"$1\"") "sh" "${OUT}"]}]))
-    (binding [ah/*tmux* ["tmux" "-L" label]]
+    (binding [ah/*tmux* ["tmux" "-L" label "-f" "/dev/null"]]
       (try
         (testing "with no editor running, the turn is told it could not be read, and so is the person"
           (let [{:keys [prompts out]} (run-session ["what does @here do?"] (answer "ok") :config cfg)
@@ -904,7 +904,7 @@
           (let [{:keys [prompts]} (run-session ["what does here do? mail me@here.org"] (answer "ok") :config cfg)]
             (is (not (str/includes? (system prompts) "## @here")))
             (is (= "" (slurp asked)) "the editor was never asked")))
-        (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server"))))))
+        (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server"))))))
 
 (deftest a-turns-writes-are-kept-for-its-review
   ;; RFC-067 phase 8 (byj-gly.476, byj-gly.481): the project's git work tree

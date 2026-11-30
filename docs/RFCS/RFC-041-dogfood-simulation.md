@@ -106,7 +106,8 @@ what the person types and what is checked are the plan, data
 check).
 
 - **It types into a real session in tmux.** It uses a server of its own
-  (`*tmux*`, `tmux -L byj-sim`), so a run can be watched with
+  (`*tmux*`, `tmux -L byj-sim -f /dev/null`: no config file, as byj's own
+  server, byj-6e6), so a run can be watched with
   `tmux -L byj-sim attach -t sim-<project>`. A line is typed with
   `send-keys -l`. The turn is over when the screen shows one more `you>`
   line than before and the last line is the bare prompt (`screen-state`).

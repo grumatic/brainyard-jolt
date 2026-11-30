@@ -6,6 +6,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **agent$claude presses Enter once for a short turn.** A line Claude Code
+  took too quickly to be seen busy was recognised only after a 2 s wait, by
+  then sometimes too late on a busy machine, and Enter was pressed again;
+  byj now sees the line in the transcript as soon as it is written.
+- **The simulation's tmux server starts with no config file**, as byj's own
+  does: your `~/.tmux.conf` plugins no longer run there, nor save its
+  sessions into your restore point.
 - **A session whose process had just ended is no longer seen as live.**
   byj checks that a session's process is not a zombie (ended, its parent
   not yet waiting for it) with `ps`; a zombie reaped between that and the

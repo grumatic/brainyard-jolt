@@ -35,7 +35,7 @@
   (when (tmux?)
     (let [label (str "byj-sim-test-" (random-uuid))
           dir (.getCanonicalPath (io/file "target" "sim-test" (str (System/nanoTime))))]
-      (binding [sim/*tmux* ["tmux" "-L" label] sim/*poll-ms* poll-ms]
+      (binding [sim/*tmux* ["tmux" "-L" label "-f" "/dev/null"] sim/*poll-ms* poll-ms]
         (try
           (let [r (sim/run-plan! (sim/load-plan "test/fixtures/sim/plan.edn") {:dir dir})
                 [long hello ask] (:stages r)]
@@ -65,7 +65,7 @@
               (is (not (str/includes? (:out (fx/sh {:dir dir :out :string :err :string} "git" "status" "--short")) ".sim")))))
           (testing "a project that is not empty is refused: a simulation starts from nothing"
             (is (thrown-with-msg? Exception #"is not empty" (sim/prepare-project! "test/fixtures/sim"))))
-          (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server")))))))
+          (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server")))))))
 
 ;; --- findings and comparing runs (byj-gly.315.3) ----------------------------------------
 
@@ -240,7 +240,7 @@
     (let [label (str "byj-sim-cmp-" (random-uuid))
           base (io/file "target" "sim-cmp" (str (System/nanoTime)))
           plan (sim/load-plan "test/fixtures/sim/plan.edn")]
-      (binding [sim/*tmux* ["tmux" "-L" label] sim/*poll-ms* poll-ms]
+      (binding [sim/*tmux* ["tmux" "-L" label "-f" "/dev/null"] sim/*poll-ms* poll-ms]
         (try
           (let [first-run (sim/run-plan! plan {:dir (str base "/mock-sim-a") :stages ["hello"]})
                 _ (Thread/sleep 1100)
@@ -249,7 +249,7 @@
             (is (= (:dir first-run) (get-in second-run [:comparison :against])))
             (is (= [:hello] (map :id (get-in second-run [:comparison :stages]))))
             (is (str/includes? (slurp (io/file (:dir second-run) ".sim" "report.md")) "## Compared with the last run")))
-          (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server")))))))
+          (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server")))))))
 
 (deftest a-stopped-run-is-continued
   ;; byj-gly.315.17: a run stopped at a failed stage goes on where it stopped
@@ -257,7 +257,7 @@
     (let [label (str "byj-sim-cont-" (random-uuid))
           dir (.getCanonicalPath (io/file "target" "sim-cont" (str (System/nanoTime))))
           plan (sim/load-plan "test/fixtures/sim/plan.edn")]
-      (binding [sim/*tmux* ["tmux" "-L" label] sim/*poll-ms* poll-ms]
+      (binding [sim/*tmux* ["tmux" "-L" label "-f" "/dev/null"] sim/*poll-ms* poll-ms]
         (try
           (let [first-run (sim/run-plan! plan {:dir dir})]
             (is (= [:pass :pass :fail] (map :verdict (:stages first-run))))
@@ -280,7 +280,7 @@
                 (is (nil? (:stopped r))))))
           (testing "a directory with no run is refused"
             (is (thrown-with-msg? Exception #"has no run to continue" (sim/run-plan! plan {:continue "test/fixtures"}))))
-          (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server")))))))
+          (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server")))))))
 
 (deftest what-a-stage-starts-does-not-outlive-its-session
   ;; byj-gly.315.16, end to end: the agent leaving a server running is
@@ -288,14 +288,14 @@
   (when (tmux?)
     (let [label (str "byj-sim-serve-" (random-uuid))
           dir (.getCanonicalPath (io/file "target" "sim-serve" (str (System/nanoTime))))]
-      (binding [sim/*tmux* ["tmux" "-L" label] sim/*poll-ms* poll-ms]
+      (binding [sim/*tmux* ["tmux" "-L" label "-f" "/dev/null"] sim/*poll-ms* poll-ms]
         (try
           (let [r (sim/run-plan! (sim/load-plan "test/fixtures/sim/plan-serve.edn") {:dir dir})
                 rules (set (map :rule (:findings (first (:stages r)))))]
             (is (contains? rules :server-left-running) "left running when the turn ended")
             (is (not (contains? rules :outlived-session)) "and stopped when the session ended")
             (is (empty? (sim/listening-in dir))))
-          (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server")))))))
+          (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server")))))))
 
 ;; --- a loop of the person's choosing (byj-ng7.18) --------------------------------------------
 
@@ -330,7 +330,7 @@
     (let [label (str "byj-sim-loop-" (random-uuid))
           base (io/file "target" "sim-loop" (str (System/nanoTime)))
           plan (sim/load-plan "test/fixtures/sim/plan-loop.edn")]
-      (binding [sim/*tmux* ["tmux" "-L" label] sim/*poll-ms* poll-ms]
+      (binding [sim/*tmux* ["tmux" "-L" label "-f" "/dev/null"] sim/*poll-ms* poll-ms]
         (try
           (let [bundled (sim/run-plan! plan {:dir (str base "/mock-sim-loop-a")})
                 _ (Thread/sleep 1100)
@@ -349,7 +349,7 @@
             (testing "and the comparison with the run before names both loops"
               (is (= (:dir bundled) (get-in chosen [:comparison :against])))
               (is (= [:bundled :project] (map :from (get-in chosen [:comparison :loops]))))))
-          (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server")))))))
+          (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server")))))))
 
 (deftest a-plans-attachments-are-checked-installed-and-their-notices-counted
   ;; RFC-072: dev/sim/extensions/plan.edn fills the ReAct loop's two slots

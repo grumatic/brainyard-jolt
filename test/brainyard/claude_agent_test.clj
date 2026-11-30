@@ -54,9 +54,9 @@
   ;; a label no other process can draw: claude-host-test's, named by the same
   ;; millisecond in another shard, was once this one's server (provenance P-61)
   `(let [label# (str "byj-test-" (random-uuid))]
-     (binding [ah/*tmux* ["tmux" "-L" label#]]
+     (binding [ah/*tmux* ["tmux" "-L" label# "-f" "/dev/null"]]
        (try ~@body
-            (finally (fx/sh {:out :string :err :string} "tmux" "-L" label# "kill-server"))))))
+            (finally (fx/sh {:out :string :err :string} "tmux" "-L" label# "-f" "/dev/null" "kill-server"))))))
 
 (defn- prompts
   "What the session was told, oldest first, from its transcript."
@@ -124,7 +124,7 @@
          (testing "the same branch again finds its worktree rather than failing"
            (is (= {:dir wt :branch "bd/t-1" :existing true} (ca/add-worktree config "bd/t-1"))))
          (testing "stopped, then continued: the saved session is resumed and given the brief once it is idle"
-           (fx/sh {:out :string :err :string} "tmux" "-L" (nth ah/*tmux* 2) "kill-session" "-t" (host/tmux-name sid))
+           (fx/sh {:out :string :err :string} "tmux" "-L" (nth ah/*tmux* 2) "-f" "/dev/null" "kill-session" "-t" (host/tmux-name sid))
            (let [o (ca/open (assoc config :agent-instance-id "claude/x-1") {:session sid :brief "carry on"})]
              (is (= ["resumed" wt] ((juxt :how :dir) o)) (pr-str o))
              (is (= 0.0 (:cost-usd (ca/read-record config sid)))
@@ -532,7 +532,7 @@
       (on-own-tmux
        (testing "no session running: the clean-up is the worktree and the branch"
          (is (not (str/includes? (:summary (ca/handoff config {:session-id "s-1"})) "kill-session"))))
-       (fx/sh {:out :string :err :string} "tmux" "-L" (nth ah/*tmux* 2) "new-session" "-d" "-s" (host/tmux-name "s-1") "sleep 30")
+       (fx/sh {:out :string :err :string} "tmux" "-L" (nth ah/*tmux* 2) "-f" "/dev/null" "new-session" "-d" "-s" (host/tmux-name "s-1") "sleep 30")
        (testing "its session running: stopped first, then the worktree"
          (let [summary (:summary (ca/handoff config {:session-id "s-1"}))]
            (is (re-find #"tmux kill-session -t byj-cc-s-1; git -C \S+ worktree remove" summary))
@@ -548,7 +548,7 @@
           rec! (fn [sid m] (let [f (io/file (ca/records-dir config) (str sid ".edn"))]
                              (io/make-parents f)
                              (spit f (pr-str (merge {:session-id sid :updated-at 1} m)))))
-          start! (fn [sid dir] (fx/sh {:out :string :err :string} "tmux" "-L" (nth ah/*tmux* 2) "new-session" "-d"
+          start! (fn [sid dir] (fx/sh {:out :string :err :string} "tmux" "-L" (nth ah/*tmux* 2) "-f" "/dev/null" "new-session" "-d"
                                       "-s" (host/tmux-name sid) "-c" (str dir) "sleep 60"))]
       (on-own-tmux
        (start! "s-gone" wt)

@@ -41,9 +41,9 @@
 (defmacro ^:private on-own-tmux [& body]
   ;; a label no other process can draw (provenance P-61)
   `(let [label# (str "byj-test-" (random-uuid))]
-     (binding [ah/*tmux* ["tmux" "-L" label#]]
+     (binding [ah/*tmux* ["tmux" "-L" label# "-f" "/dev/null"]]
        (try ~@body
-            (finally (fx/sh {:out :string :err :string} "tmux" "-L" label# "kill-server"))))))
+            (finally (fx/sh {:out :string :err :string} "tmux" "-L" label# "-f" "/dev/null" "kill-server"))))))
 
 (deftest byj-runs-them-on-a-tmux-server-of-its-own
   (testing "not the person's default server: byj's, with no config file (byj-6e6)"
@@ -58,7 +58,7 @@
        (let [o (ca/open (assoc config :agent-instance-id "claude/x-1" :session-id "byj-parent-1")
                         {:session "new" :brief "write the parser" :task "the parser"})
              sid (:session-id o)
-             attach ["tmux" "-L" (nth ah/*tmux* 2) "attach-session" "-t" (str "=byj-cc-" sid)]]
+             attach ["tmux" "-L" (nth ah/*tmux* 2) "-f" "/dev/null" "attach-session" "-t" (str "=byj-cc-" sid)]]
          (ca/await-turn config {:session-id sid})
          (testing "a row: its agent, the byj session that delegated it, live on byj's server, how to attach"
            (let [[r & more] (delegates/rows config)]
@@ -70,12 +70,12 @@
            (is (= {:agent "claude" :id sid :tmux (str "byj-cc-" sid) :started? false :attach attach}
                   (delegates/attach config sid))))
          (testing "a saved one is started again on byj's server, as its delegation started it, then attached"
-           (fx/sh {:out :string :err :string} "tmux" "-L" (nth ah/*tmux* 2) "kill-session" "-t" (host/tmux-name sid))
+           (fx/sh {:out :string :err :string} "tmux" "-L" (nth ah/*tmux* 2) "-f" "/dev/null" "kill-session" "-t" (host/tmux-name sid))
            (is (false? (:live? (first (delegates/rows config)))))
            (let [r (delegates/attach config sid)]
              (is (= {:agent "claude" :id sid :started? true :attach attach} (select-keys r [:agent :id :started? :attach])) (pr-str r))
              (is (true? (:live? (first (delegates/rows config)))))
-             (is (str/includes? (str (:out (fx/sh {:out :string :err :string} "tmux" "-L" (nth ah/*tmux* 2) "list-panes" "-t" (str "=" (host/tmux-name sid)) "-F" "#{pane_start_command}")))
+             (is (str/includes? (str (:out (fx/sh {:out :string :err :string} "tmux" "-L" (nth ah/*tmux* 2) "-f" "/dev/null" "list-panes" "-t" (str "=" (host/tmux-name sid)) "-F" "#{pane_start_command}")))
                                 (str "--resume " sid))
                  "resumed, not a new session")))
          (testing "an id no delegation of the project has"

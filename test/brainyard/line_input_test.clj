@@ -74,7 +74,7 @@
           ;; repository, and its channel socket lands in its .brainyard/sessions
           dir (.getCanonicalPath (doto (java.io.File. (System/getProperty "java.io.tmpdir") (str "byj-line-input-" (System/nanoTime))) .mkdirs))
           tmux (fn [& args] (apply fx/sh {:out :string :err :string :env (dissoc (into {} (System/getenv)) "TMUX")}
-                                   "tmux" "-L" label args))
+                                   "tmux" "-L" label "-f" "/dev/null" args))
           screen #(:out (tmux "capture-pane" "-p" "-J" "-S" "-" "-t" "t"))
           until (fn [pred ms] (loop [t 0] (cond (pred (screen)) true (> t ms) false :else (do (Thread/sleep 250) (recur (+ t 250))))))]
       (try

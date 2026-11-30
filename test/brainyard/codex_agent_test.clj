@@ -55,9 +55,9 @@
 
 (defmacro ^:private on-own-tmux [& body]
   `(let [label# (str "byj-cx-agent-" (random-uuid))]
-     (binding [ah/*tmux* ["tmux" "-L" label#]]
+     (binding [ah/*tmux* ["tmux" "-L" label# "-f" "/dev/null"]]
        (try ~@body
-            (finally (fx/sh {:out :string :err :string} "tmux" "-L" label# "kill-server"))))))
+            (finally (fx/sh {:out :string :err :string} "tmux" "-L" label# "-f" "/dev/null" "kill-server"))))))
 
 (defn- loop-mock
   "The predictors, answered by which one asks: plan starts a new session in a

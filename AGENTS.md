@@ -222,8 +222,8 @@ failure: after an upgrade you MEANT to make, whose suite is green, re-record
 the file. Never re-record to silence it.
 
 **`jolt test:byj` is the whole suite, split across processes.** The parent
-assigns namespaces to `BY_TEST_SHARDS` children (default half the cores, at
-most 6) longest first, by the times in `target/test-times.edn` or
+assigns namespaces to `BY_TEST_SHARDS` children (default the cores less two, at
+most 12) longest first, by the times in `target/test-times.edn` or
 `dev/test-times.edn`; each child writes `target/test-shard-<i>.log`, and a
 failing shard's log is printed whole. **`jolt test-serial:byj`** is the same
 suite in one image: shards hide what one namespace does to another's

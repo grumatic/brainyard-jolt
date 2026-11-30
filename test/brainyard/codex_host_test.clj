@@ -55,7 +55,7 @@
     (let [label (str "byj-cx-test-" (random-uuid))
           home (fresh-dir "home") dir (fresh-dir "project")
           fake (.getCanonicalPath (io/file "test/fixtures/fake-codex"))]
-      (binding [ah/*tmux* ["tmux" "-L" label]]
+      (binding [ah/*tmux* ["tmux" "-L" label "-f" "/dev/null"]]
         (try
           (let [started (host/start! {:dir dir :home home :codex fake :args ["--fake-trust"]})
                 up (:ok (fx/run!! (host/ready started {:home home}) 30000))
@@ -91,7 +91,7 @@
               (is (empty? (host/running)))
               (is (false? (cxs/live? home id)))))
           (finally
-            (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server")))))))
+            (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server")))))))
 
 (def ^:private plan-opts {:tmux? true :running #{"t-live"} :project-dir "/p" :codex "codex" :home "/h"
                           :new-id (constantly "n1")})
@@ -125,7 +125,7 @@
     (let [label (str "byj-cx-claim-" (random-uuid))
           home (fresh-dir "home") dir (fresh-dir "project")
           fake (.getCanonicalPath (io/file "test/fixtures/fake-codex"))]
-      (binding [ah/*tmux* ["tmux" "-L" label]]
+      (binding [ah/*tmux* ["tmux" "-L" label "-f" "/dev/null"]]
         (try
           (let [p (host/plan {:state :codex-new} {:tmux? true :running #{} :project-dir dir :codex fake :home home
                                                   :new-id (constantly "page-1")})
@@ -142,7 +142,7 @@
             (is (= #{thread} (host/running)))
             (is (empty? (host/claim-pending!)) "nothing left to claim"))
           (finally
-            (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server")))))))
+            (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server")))))))
 
 
 (deftest codexs-sandbox-is-asked-whether-it-can-start-only-on-linux

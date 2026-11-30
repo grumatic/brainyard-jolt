@@ -33,8 +33,10 @@
   "The tmux command, as argv: byj's own server (`socket-name`), started with no
   config file (`-f /dev/null`, read only when the server starts), so tmux's
   defaults hold there — prefix `C-b`, a status line — whatever the person's
-  `~/.tmux.conf` says (byj-6e6). A test binds `[\"tmux\" \"-L\" label]`, a server
-  of its own, so it never touches byj's."
+  `~/.tmux.conf` says (byj-6e6). A test binds `[\"tmux\" \"-L\" label \"-f\"
+  \"/dev/null\"]`, a server of its own, so it never touches byj's — with no
+  config file either: under the person's, each test server spent 1.3 s
+  starting their plugins and left tmux-continuum's scripts running."
   ["tmux" "-L" socket-name "-f" "/dev/null"])
 
 (def field-sep

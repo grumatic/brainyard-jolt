@@ -602,7 +602,8 @@
         (is (or (contains? (:starting @b) "stub") (contains? (mcp/box-clients b) "stub"))))
       (testing "and the server comes up in the box, its tools with it"
         (loop [n 0]
-          (when (and (< n 100) (not (contains? (mcp/box-clients b) "stub")))
+          ;; a ceiling, not a wait: a loaded machine took past 10 s (byj-xx9j)
+          (when (and (< n 300) (not (contains? (mcp/box-clients b) "stub")))
             (Thread/sleep 100) (recur (inc n))))
         (is (contains? (mcp/box-clients b) "stub"))
         (is (= 3 (count (mcp/box-tools b))))

@@ -58,7 +58,7 @@
           dir (.getCanonicalPath (doto (io/file "target/claude-host-test") .mkdirs))
           fake (doto (io/file dir "fake-claude") (spit "#!/bin/sh\nsleep 30\n") (.setExecutable true))
           handed (atom nil)]
-      (binding [ah/*tmux* ["tmux" "-L" label]]
+      (binding [ah/*tmux* ["tmux" "-L" label "-f" "/dev/null"]]
         (try
           (let [p (host/plan {:state :claude-new} {:tmux? true :running (host/running) :project-dir dir
                                                    :claude (.getPath fake) :new-id (constantly "abc-123")})
@@ -67,19 +67,19 @@
             (testing "its tmux session runs, named for its id, and is listed"
               (is (= #{"abc-123"} (host/running))))
             (testing "the terminal is handed to the attach, outside any tmux it was run in"
-              (is (= ["tmux" "-L" label "attach-session" "-t" "byj-cc-abc-123"] (first @handed)))
+              (is (= ["tmux" "-L" label "-f" "/dev/null" "attach-session" "-t" "byj-cc-abc-123"] (first @handed)))
               (is (not (contains? (second @handed) "TMUX"))))
             (testing "nested, the hint is put on the session's own status line before the attach"
               (host/run-plan! (host/plan {:state :claude-live :session-id "abc-123"}
                                          {:tmux? true :running (host/running) :project-dir dir :nested-prefix "C-b"})
                               (fn [_ _] nil))
-              (let [{:keys [out]} (fx/sh {:out :string :err :string} "tmux" "-L" label "show-option" "-t" "byj-cc-abc-123" "-v" "status-right")]
+              (let [{:keys [out]} (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "show-option" "-t" "byj-cc-abc-123" "-v" "status-right")]
                 (is (= (host/detach-hint "C-b") (str/trim out)))))
             (testing "running again, Enter attaches without starting another"
               (is (nil? (:start (host/plan {:state :claude-live :session-id "abc-123"}
                                            {:tmux? true :running (host/running) :project-dir dir}))))))
           (finally
-            (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server")))))))
+            (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server")))))))
 
 ;; --- driving a session (agent$claude, byj-gly.290.2, RFC-039) ---------------------------
 
@@ -169,7 +169,7 @@
           id "drive-1"
           opts {:home home :dir dir}
           settled #(run (host/await-settled id (assoc opts :poll-ms 50 :settle-ms 300)))]
-      (binding [ah/*tmux* ["tmux" "-L" label]]
+      (binding [ah/*tmux* ["tmux" "-L" label "-f" "/dev/null"]]
         (try
           (is (= {:id id} (host/start! {:id id :dir dir :claude (str fake " --fake-home " home " --fake-trust")
                                         :model "haiku" :permission-mode "acceptEdits" :prompt "first brief"})))
@@ -196,7 +196,7 @@
             (is (= {:sent true :enters 1 :gone? true} (run (host/type-line id "/exit" opts))))
             (is (= :gone (:settled (settled)))))
           (finally
-            (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server")))))))
+            (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server")))))))
 
 (deftest a-question-that-is-the-persons-is-said-not-waited-out
   ;; Claude Code asking whether to allow a CLAUDE.md's imports from outside
@@ -211,7 +211,7 @@
           home (.getCanonicalPath (doto (io/file base "home") .mkdirs))
           dir (.getCanonicalPath (doto (io/file base "project") .mkdirs))
           fake (.getCanonicalPath (io/file "test/fixtures/fake-claude"))]
-      (binding [ah/*tmux* ["tmux" "-L" label]]
+      (binding [ah/*tmux* ["tmux" "-L" label "-f" "/dev/null"]]
         (try
           (is (= {:id "imports-1"} (host/start! {:id "imports-1" :dir dir :claude (str fake " --fake-home " home " --fake-imports")
                                                  :prompt "a brief"})))
@@ -227,7 +227,7 @@
               (is (str/includes? (str (:error r)) "accept bypass permissions mode"))
               (is (< (- (System/currentTimeMillis) t0) 5000))))
           (finally
-            (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server")))))))
+            (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server")))))))
 
 (deftest a-turn-too-short-to-see-busy-has-still-started
   ;; byj-gly.419: a turn whose record says busy for less than type-line's poll
@@ -241,15 +241,17 @@
           dir (.getCanonicalPath (doto (io/file base "project") .mkdirs))
           fake (.getCanonicalPath (io/file "test/fixtures/fake-claude"))
           id "short-1"
-          ;; a stand-in never busy waits out the whole busy window on every
-          ;; line: 300 ms of it, not a real session's 2 s (byj-gly.442)
-          opts {:home home :dir dir :busy-ms 300}
+          ;; a real session's window: a line the transcript holds ends the
+          ;; wait at once, so a stand-in never busy no longer waits it all
+          ;; out (byj-gly.442), and a loaded machine slow to write the
+          ;; transcript is not pressed a second Enter (byj-xx9j)
+          opts {:home home :dir dir :busy-ms 2000}
           settled #(run (host/await-settled id (assoc opts :poll-ms 50 :settle-ms 300)))
           prompts #(vec (for [l (str/split-lines (slurp (host/transcript id dir home)))
                               :let [m (json/read-str l)]
                               :when (and (= "user" (:type m)) (string? (get-in m [:message :content])))]
                           (get-in m [:message :content])))]
-      (binding [ah/*tmux* ["tmux" "-L" label]]
+      (binding [ah/*tmux* ["tmux" "-L" label "-f" "/dev/null"]]
         (try
           (host/start! {:id id :dir dir :claude (str fake " --fake-home " home " --fake-busy 0") :prompt "brief"})
           (run (host/ready id {:home home :timeout-ms 10000}))
@@ -264,7 +266,7 @@
             (settled)
             (is (= ["brief" "a short one" "a short one"] (prompts))))
           (finally
-            (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server")))))))
+            (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server")))))))
 
 (deftest the-mode-asked-for-is-the-mode-it-gets-or-the-nearest
   ;; byj-gly.290.9: with haiku, --permission-mode auto started Claude Code in
@@ -332,17 +334,17 @@
           ;; its worktrees are in its folder of the home (byj-84c.5)
           wt (.getCanonicalPath (doto (projects/runtime-path mine "worktrees" "bd-x") .mkdirs))
           other (.getCanonicalPath (doto (io/file base "mine-too-not") .mkdirs))]
-      (binding [ah/*tmux* ["tmux" "-L" label]]
+      (binding [ah/*tmux* ["tmux" "-L" label "-f" "/dev/null"]]
         (try
           (doseq [[id dir] [["in-project" mine] ["in-worktree" wt] ["elsewhere" other]]]
-            (fx/sh {:out :string :err :string} "tmux" "-L" label "new-session" "-d" "-s" (host/tmux-name id) "-c" dir "sleep 30"))
+            (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "new-session" "-d" "-s" (host/tmux-name id) "-c" dir "sleep 30"))
           (testing "the project's own and its worktrees', not another directory's — not even one whose name starts the same"
             (is (= #{"in-project" "in-worktree"} (host/running-in mine))))
           (testing "and only those are added to its list"
             (is (= ["in-project" "in-worktree"]
                    (map :id (:live (host/with-running {:live [] :saved []} (host/running-in mine)))))))
           (is (= #{"in-project" "in-worktree" "elsewhere"} (host/running)) "running still knows them all")
-          (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "kill-server")))))))
+          (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server")))))))
 
 (deftest a-tmux-that-takes-no-prefix-is-no-outer-prefix
   ;; a machine's own session takes none, so what is typed on
@@ -352,7 +354,7 @@
   (is (nil? (ah/taking-prefix "None\n")))
   (is (nil? (ah/taking-prefix "")))
   (let [label (str "byj-prefix-" (random-uuid))
-        tmux (fn [& args] (apply fx/sh {:out :string :err :string} "tmux" "-L" label args))]
+        tmux (fn [& args] (apply fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" args))]
     (try
       (tmux "new-session" "-d" "-s" "machine" "sh")
       (tmux "new-session" "-d" "-s" "inner" "sh")

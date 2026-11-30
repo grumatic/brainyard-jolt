@@ -51,8 +51,11 @@
 
 (def ^:dynamic *tmux*
   "The tmux command, as argv: a server of the simulation's own, so it never
-  touches the person's."
-  ["tmux" "-L" "byj-sim"])
+  touches the person's, started with no config file (`-f /dev/null`, read
+  only when the server starts), as byj's own (`agent-host/*tmux*`, byj-6e6):
+  the person's `~/.tmux.conf` cost each server 1.3 s of plugins, and its
+  tmux-continuum saved the simulation's sessions over their restore point."
+  ["tmux" "-L" "byj-sim" "-f" "/dev/null"])
 
 (def ^:dynamic *poll-ms*
   "How often the screen and the event log are read while a stage waits: a

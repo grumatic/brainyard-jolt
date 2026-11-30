@@ -435,15 +435,24 @@
        (not= "idle" (:status r)) {:error (str "session " id " is " (or (:status r) "not up") ", not idle")}
        :else
        (let [dir (:cwd r)
-             before (m/? (fx/task-of #(transcript-mark id dir home)))]
+             before (m/? (fx/task-of #(transcript-mark id dir home)))
+             ;; the transcript the line is written to growing is the cheap
+             ;; sign, read each poll; `taken?` reads it whole only then
+             grown? #(let [f (some-> (:sid before) (transcript dir home))]
+                       (and f (> (.length ^java.io.File f) (:bytes before))))]
          (m/? (ah/type-and-confirm
                ;; `--`: a line that starts with `-` is otherwise read as tmux's flags
                {:type! #(keys! [id home] "-l" "--" line)
                 :enter! #(keys! [id home] "Enter")
+                ;; a turn too short for a poll to see busy is seen in the
+                ;; transcript as soon as it is written, not after the whole
+                ;; window: on a loaded machine the window passed first and a
+                ;; second Enter was pressed (byj-xx9j)
                 :started #(fx/timeout (fx/poll-until 100 ::idle
                                                      (fn [] (let [s (:status (record id home))]
                                                               (cond (#{"busy" "waiting"} s) :started
                                                                     (nil? (target id home)) :gone
+                                                                    (and (grown?) (taken? id dir home before line)) :started
                                                                     :else ::idle))))
                                       (or busy-ms 2000) nil)
                 :taken? #(taken? id dir home before line)
