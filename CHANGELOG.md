@@ -6,6 +6,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **A session whose process had just ended is no longer seen as live.**
+  byj checks that a session's process is not a zombie (ended, its parent
+  not yet waiting for it) with `ps`; a zombie reaped between that and the
+  first check left `ps` saying nothing, which counted as alive, so a
+  session that had just closed could list as live and hold its lock.
 - **The delegation table tells models apart.** A delegation to Claude Code
   or Codex now records the model that did the work and the session's
   permission mode or sandbox, and the table a project can attach (RFC-072)

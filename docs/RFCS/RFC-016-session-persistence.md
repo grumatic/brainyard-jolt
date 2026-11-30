@@ -228,7 +228,10 @@ user's process, not a stale lock. Only "no such process" frees the session,
 which is positive evidence rather than an assumption — and a zombie (`ps`'s
 stat `Z`): a process that has ended but that its parent has not yet waited for
 still answers `kill -0`, and a session whose headless byj ended so was held for
-good, refused to load (`byj-974`). A clean close removes the lock; a crash
+good, refused to load (`byj-974`). A zombie its parent reaps between the `kill -0` and the
+`ps` leaves `ps` saying nothing; that is no answer, so `kill -0` is asked once
+more, and gone then is gone (`byj-mzwd`: a team member listed live again just
+after its process ended). A clean close removes the lock; a crash
 leaves one, and the next run takes it over once the pid is gone.
 
 Taking the lock is the lock file's exclusive create (`createNewFile`), so of
@@ -364,7 +367,7 @@ someone with three and then shows them one (`byj-gly.75`).
 | A snapshot of the wrong shape is a problem naming what is wrong; what `save!` writes always has the shape. | `persist-test/a-bad-snapshot-is-reported-not-thrown`, `persist-test/what-save-writes-is-a-snapshot` |
 | Sessions list newest first; a broken one is listed with its problem and is never "latest". | `persist-test/listing-and-latest` |
 | A run's set comes back in order with the one in front, only what is still saved; a front that is gone falls back to the first; the record is not a session; a snapshot's last question is its last turn's. | `persist-test/a-run-remembers-the-set-it-had-open` |
-| A live foreign pid holds a session; our own lock does not block us; a zombie and a dead pid are stale; unlocking removes the file. | `persist-test/one-live-process-per-session` |
+| A live foreign pid holds a session; our own lock does not block us; a zombie, one reaped while it is asked about, and a dead pid are stale; unlocking removes the file. | `persist-test/one-live-process-per-session` |
 | Of processes racing for a free session exactly one takes it, and nothing is left aside; a lock file that does not parse is held while it may be being written, then stale. | `persist-test/one-of-many-racing-processes-takes-a-free-session` |
 | A save whose rename fails returns nil, hands its `:on-error` what stopped it, and leaves no temp file; saves of one session at once all land and the snapshot reads. | `persist-test/a-save-that-did-not-land-says-so` |
 | A session survives a restart: the turns come back, the count continues, the history is re-derived, and an unreadable snapshot starts fresh rather than refusing. | `persist-test/a-session-survives-a-restart` |

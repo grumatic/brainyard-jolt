@@ -158,6 +158,16 @@
             (spit (persist/lock-file c "s1") (pr-str {:pid pid :at 0}))
             (is (nil? (persist/holder c "s1"))))
           (finally (p/destroy-tree proc)))))
+    (testing "a zombie reaped between the kill -0 and the ps is gone, not live (byj-mzwd)"
+      (let [answers (atom {"kill" [{:exit 0} {:exit 1 :err "kill: (4242): No such process"}]})
+            fake (fn [cmd & _] (let [[r & more] (get @answers cmd)]
+                                 (swap! answers assoc cmd (vec more))
+                                 r))]
+        (with-redefs-fn {#'brainyard.persist/sh (fn [cmd & args]
+                                                  (if (= cmd "ps") {:exit 1 :out ""} (fake cmd args)))}
+          #(is (false? (persist/alive? "4242")) "ps said nothing, and kill -0 no longer answers"))
+        (with-redefs-fn {#'brainyard.persist/sh (fn [cmd & _] (if (= cmd "ps") {:exit 1 :out ""} {:exit 0}))}
+          #(is (true? (persist/alive? "4242")) "ps could not say, kill -0 still answers: alive"))))
     (testing "a dead pid is stale, and taking it over is allowed"
       (spit (persist/lock-file c "s1") (pr-str {:pid "999999" :at 0}))
       (is (nil? (persist/holder c "s1")))

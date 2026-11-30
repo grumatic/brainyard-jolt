@@ -157,14 +157,23 @@
   a stale lock. Only \"no such process\" means gone — and a zombie: a process
   that has ended but that its parent has not yet waited for still answers
   `kill -0`, so a session whose headless byj ended that way was held for good
-  (byj-974 — run #5's stage, read only in the workbench)."
+  (byj-974 — run #5's stage, read only in the workbench). A zombie its
+  parent reaps between the `kill -0` and the `ps` leaves `ps` saying
+  nothing, which once read as not a zombie, so alive: a team member gone
+  with its leader listed live again (byj-mzwd). So `ps` saying nothing asks
+  `kill -0` once more — gone by then is gone; still there, `ps` could not
+  say, and the answer stands."
   [pid]
   (boolean
    (when pid
-     (let [r (sh "kill" "-0" (str pid))]
-       (and (or (zero? (:exit r))
-                (str/includes? (str/lower-case (str (:err r))) "not permitted"))
-            (not (str/starts-with? (str/trim (str (:out (sh "ps" "-o" "stat=" "-p" (str pid))))) "Z")))))))
+     (let [signalled? #(let [r (sh "kill" "-0" (str pid))]
+                         (or (zero? (:exit r))
+                             (str/includes? (str/lower-case (str (:err r))) "not permitted")))]
+       (and (signalled?)
+            (let [stat (str/trim (str (:out (sh "ps" "-o" "stat=" "-p" (str pid)))))]
+              (cond (str/starts-with? stat "Z") false
+                    (str/blank? stat) (signalled?)
+                    :else true)))))))
 
 ;; --- reading and writing ----------------------------------------------------------
 
