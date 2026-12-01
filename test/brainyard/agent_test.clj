@@ -570,17 +570,29 @@
 ;; --- streaming (RFC-006) --------------------------------------------------------------
 
 (deftest the-reply-can-arrive-as-it-is-written
+  ;; the shape `claude --output-format stream-json --include-partial-messages
+  ;; --json-schema` emits: the reply as StructuredOutput's input, one line at a
+  ;; time — the text deltas it once came as are not streamed under a schema
+  ;; (byj-0oes: 0 of 1271 recorded calls ended on a text reply alone)
   (let [dir (io/file "target/stream-test")
         _ (.mkdirs dir)
+        ev (fn [m] (json/write-str {:type "stream_event" :event m}))
+        delta #(ev {:type "content_block_delta" :index 0 :delta {:type "input_json_delta" :partial_json %}})
+        reply "{\"reasoning\":\"r\",\"tool-calls\":[],\"answer\":\"streamed\"}"
+        first-half (io/file dir "first.jsonl")
+        second-half (io/file dir "second.jsonl")
+        _ (spit first-half (str (str/join "\n" [(json/write-str {:type "system" :subtype "init"})
+                                                (ev {:type "message_start" :message {}})
+                                                (ev {:type "content_block_start" :index 0 :content_block {:type "tool_use" :name "StructuredOutput"}})
+                                                (delta "{\"reasoning\":\"r\",")])
+                                "\n"))
+        _ (spit second-half (str (str/join "\n" [(delta "\"tool-calls\":[],\"answer\":\"streamed\"}")
+                                                 (json/write-str {:type "result" :subtype "success" :is_error false :result ""
+                                                                  :structured_output (json/read-str reply)})])
+                                 "\n"))
         script (io/file dir "fake-claude-stream")
-        ;; a CLI that emits the shapes `claude --output-format stream-json
-        ;; --include-partial-messages` emits, one line at a time
-        _ (spit script (str "#!/bin/bash\ncat > /dev/null\n"
-                            "printf '{\"type\":\"system\",\"subtype\":\"init\"}\\n'\n"
-                            "printf '{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"{\\\\\"reasoning\\\\\":\\\\\"r\\\\\",\"}}}\\n'\n"
-                            "sleep 0.4\n"
-                            "printf '{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"\\\\\"tool-calls\\\\\":[],\\\\\"answer\\\\\":\\\\\"streamed\\\\\"}\"}}}\\n'\n"
-                            "printf '{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"{\\\\\"reasoning\\\\\":\\\\\"r\\\\\",\\\\\"tool-calls\\\\\":[],\\\\\"answer\\\\\":\\\\\"streamed\\\\\"}\"}\\n'\n"))
+        _ (spit script (str "#!/bin/bash\ncat > /dev/null\ncat '" (.getAbsolutePath first-half) "'\nsleep 0.4\ncat '"
+                            (.getAbsolutePath second-half) "'\n"))
         _ (p/sh "chmod" "+x" (.getPath script))
         chunks (atom [])
         t0 (System/currentTimeMillis)
@@ -638,45 +650,72 @@
       (is (= "Reading the file." (apply str (map :text (filter #(= :reasoning (:field %)) @chunks)))))
       (is (= "done" (apply str (map :text (filter #(= :answer (:field %)) @chunks))))))))
 
-(deftest a-structured-output-after-streamed-text-starts-the-reply-afresh
-  ;; byj-6ski: measured on haiku, the model wrote prose, or the reply as text,
-  ;; before calling StructuredOutput. Read on as one stream, the tool's JSON
-  ;; was shown raw after the prose, or the text's version stayed in place of
-  ;; the reply, which is the tool's
+(deftest a-reply-under-a-schema-streams-from-structured-output-alone
+  ;; byj-6ski, byj-0oes: measured on haiku, the model wrote prose, or the
+  ;; reply as text, before calling StructuredOutput, whose reply is the one
+  ;; kept. Streamed, the prose ran into the tool's JSON on the screen, and an
+  ;; ACP client, which cannot take a chunk back, got the text's version and
+  ;; the tool's both
   (let [dir (io/file "target/stream-test-text-then-structured")
         _ (.mkdirs dir)
         ev (fn [m] (json/write-str {:type "stream_event" :event m}))
-        text "{\"reasoning\":\"old\",\"tool-calls\":[],\"answer\":\"junk </answer>\"}"
+        so-start (ev {:type "content_block_start" :index 0 :content_block {:type "tool_use" :name "StructuredOutput"}})
+        so-delta #(ev {:type "content_block_delta" :index 0 :delta {:type "input_json_delta" :partial_json %}})
         reply "{\"reasoning\":\"new\",\"tool-calls\":[],\"answer\":\"done\"}"
-        lines [(ev {:type "message_start" :message {}})
-               (ev {:type "content_block_start" :index 0 :content_block {:type "text"}})
-               (ev {:type "content_block_delta" :index 0 :delta {:type "text_delta" :text "I'll read both. "}})
-               (ev {:type "content_block_delta" :index 0 :delta {:type "text_delta" :text text}})
-               (ev {:type "message_start" :message {}})
-               (ev {:type "content_block_start" :index 0 :content_block {:type "tool_use" :name "StructuredOutput"}})
-               (ev {:type "content_block_delta" :index 0 :delta {:type "input_json_delta" :partial_json reply}})
-               (json/write-str {:type "result" :subtype "success" :is_error false :result "" :structured_output (json/read-str reply)})]
-        data (io/file dir "lines.jsonl")
-        _ (spit data (str (str/join "\n" lines) "\n"))
-        script (io/file dir "fake-claude-text-then-structured")
-        _ (spit script (str "#!/bin/bash\ncat > /dev/null\ncat '" (.getAbsolutePath data) "'\n"))
-        _ (p/sh "chmod" "+x" (.getPath script))
-        seen (atom [])
-        r (agent/ask "q" {:lm {:provider :claude-code :format :claude-code
-                               :cli-command (.getAbsolutePath script)
-                               :stream? true :timeout-ms 30000}
-                          :config {:working-dir (.getPath dir) :project-dir (.getPath dir) :max-iterations 2}
-                          :on-event (fn [e d] (case e
-                                                :agent.llm/chunk (swap! seen conj (select-keys d [:field :text]))
-                                                :agent.llm/stream-restarted (swap! seen conj :restart (:why d))
-                                                nil))})
-        after (drop 2 (drop-while #(not= :restart %) @seen))]
-    (is (= "done" (:answer r)))
-    (is (some #{:restart} @seen) "the text before the tool is dropped as the tool's reply begins")
-    (is (= :structured-output (second (drop-while #(not= :restart %) @seen)))
-        "said as what it is, not as a failed call tried again")
-    (is (= [{:field :reasoning :text "new"} {:field :answer :text "done"}] after)
-        "and the tool's reply streams afresh, field by field, not as raw text behind the prose")))
+        run (fn [label lines]
+              (let [data (io/file dir (str label ".jsonl"))
+                    _ (spit data (str (str/join "\n" (conj lines (json/write-str {:type "result" :subtype "success" :is_error false :result ""
+                                                                                    :structured_output (json/read-str reply)})))
+                                      "\n"))
+                    script (io/file dir (str "fake-claude-" label))
+                    _ (spit script (str "#!/bin/bash\ncat > /dev/null\ncat '" (.getAbsolutePath data) "'\n"))
+                    _ (p/sh "chmod" "+x" (.getPath script))
+                    seen (atom [])
+                    r (agent/ask "q" {:lm {:provider :claude-code :format :claude-code
+                                           :cli-command (.getAbsolutePath script)
+                                           :stream? true :timeout-ms 30000}
+                                      :config {:working-dir (.getPath dir) :project-dir (.getPath dir) :max-iterations 2}
+                                      :on-event (fn [e d] (case e
+                                                            :agent.llm/chunk (swap! seen conj (select-keys d [:field :text]))
+                                                            :agent.llm/stream-restarted (swap! seen conj [:restart (:why d)])
+                                                            nil))})]
+                {:answer (:answer r) :seen @seen}))]
+    (testing "prose, then the reply as text, then the tool: only the tool's reply streams, once"
+      (is (= {:answer "done" :seen [{:field :reasoning :text "new"} {:field :answer :text "done"}]}
+             (run "text-first"
+                  [(ev {:type "message_start" :message {}})
+                   (ev {:type "content_block_start" :index 0 :content_block {:type "text"}})
+                   (ev {:type "content_block_delta" :index 0 :delta {:type "text_delta" :text "I'll read both. "}})
+                   (ev {:type "content_block_delta" :index 0 :delta {:type "text_delta" :text "{\"reasoning\":\"old\",\"tool-calls\":[],\"answer\":\"junk </answer>\"}"}})
+                   (ev {:type "message_start" :message {}})
+                   so-start
+                   (so-delta reply)]))))
+    (testing "a call that ends on a text reply alone is answered whole, unstreamed"
+      (let [data (io/file dir "text-only.jsonl")
+            _ (spit data (str (str/join "\n" [(ev {:type "message_start" :message {}})
+                                              (ev {:type "content_block_delta" :index 0 :delta {:type "text_delta" :text reply}})
+                                              (json/write-str {:type "result" :subtype "success" :is_error false :result reply})])
+                              "\n"))
+            script (io/file dir "fake-claude-text-only")
+            _ (spit script (str "#!/bin/bash\ncat > /dev/null\ncat '" (.getAbsolutePath data) "'\n"))
+            _ (p/sh "chmod" "+x" (.getPath script))
+            seen (atom [])
+            r (agent/ask "q" {:lm {:provider :claude-code :format :claude-code :cli-command (.getAbsolutePath script)
+                                   :stream? true :timeout-ms 30000}
+                              :config {:working-dir (.getPath dir) :project-dir (.getPath dir) :max-iterations 2}
+                              :on-event (fn [e _] (when (= :agent.llm/chunk e) (swap! seen conj e)))})]
+        (is (= "done" (:answer r)))
+        (is (empty? @seen))))
+    (testing "a second StructuredOutput call after one that streamed starts the reply afresh, saying why"
+      (is (= {:answer "done" :seen [{:field :reasoning :text "first"} [:restart :structured-output]
+                                    {:field :reasoning :text "new"} {:field :answer :text "done"}]}
+             (run "two-calls"
+                  [(ev {:type "message_start" :message {}})
+                   so-start
+                   (so-delta "{\"reasoning\":\"first\"")
+                   (ev {:type "message_start" :message {}})
+                   so-start
+                   (so-delta reply)]))))))
 
 (deftest a-cli-model-runs-in-the-sessions-project
   ;; byj-gly.338: `byj run -C DIR` started elsewhere ran claude -p in the

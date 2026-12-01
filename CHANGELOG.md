@@ -15,8 +15,8 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   wrote a line of prose, or its reply as text, before giving the reply
   through Claude Code's structured output, the screen showed the reply's
   JSON behind the prose, or kept the text's version, sometimes with stray
-  markup, until the answer landed. The reply now starts afresh when the
-  structured one begins.
+  markup, until the answer landed; an ACP client could get the answer
+  twice. Only the structured reply streams now, once.
 - **A streamed reply no longer jumps when it lands.** While a thought or an
   answer streamed, it sat directly under what came before; once said, it
   sits behind a blank row, so everything above moved down a line as each

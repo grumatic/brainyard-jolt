@@ -370,18 +370,22 @@ Streaming adds `--output-format stream-json --include-partial-messages
 block, how the model mostly gives a reply under `--json-schema`, never another
 tool's (`claude-stream-reader`, byj-mtf7: reading text alone, a reply given
 that way streamed nothing, and a front end saw no thought before its calls).
-The reply is the StructuredOutput call's when there is one
-(`claude-cli-content`), and the model may write before it — prose ("I'll
-read both in one step."), or the reply as text and then again through the
-tool: measured on haiku, 2 of 9 calls. So a StructuredOutput block that
-starts after something was passed on calls `:on-stream-restart`, as a retry
-does but with `:structured-output`, since nothing failed (`-v` said a
-failed call was being tried again: `main-test/the-verbose-trace-says-why-a-streamed-reply-starts-again`),
-and its JSON streams afresh. Read on as one stream, the tool's JSON
-was shown raw behind the prose (33 frames of a replayed turn), or the
-text's version stayed live in place of the reply — once with markup the
-reply did not have, gone as the answer landed (byj-6ski,
-`agent-test/a-structured-output-after-streamed-text-starts-the-reply-afresh`).
+Under `--json-schema` only StructuredOutput streams. The reply is that
+call's whenever there is one (`claude-cli-content`), and the model may write
+before it — prose ("I'll read both in one step."), or the reply as text and
+then again through the tool: measured on haiku, 2 of 9 calls, and 80 of the
+1,271 calls the event logs here recorded (`:text-replies`), none of which
+ended on text alone. Streamed, the prose ran into the tool's JSON on the
+screen (33 frames of a replayed turn), and the text's version stayed live in
+place of the reply — once with markup the reply did not have — and reached
+an ACP client beside the tool's, a chunk sent being one it cannot be told to
+take back (byj-6ski, byj-0oes). A call that ends with no StructuredOutput is
+answered whole, as one that did not stream. A StructuredOutput call that
+starts after an earlier one streamed, which the CLI refused, calls
+`:on-stream-restart` with `:structured-output` — nothing failed, and `-v`
+says so (`main-test/the-verbose-trace-says-why-a-streamed-reply-starts-again`)
+— and its JSON streams afresh
+(`agent-test/a-reply-under-a-schema-streams-from-structured-output-alone`).
 Everything after that is unchanged: the same events are parsed, by the same code, into the
 same reply — only the arrival differs. `-v` turns it on, since tracing a turn
 means watching it.

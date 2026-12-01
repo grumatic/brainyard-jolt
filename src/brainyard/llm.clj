@@ -1258,17 +1258,21 @@
   read from its `content_block_start` and forgotten at the next
   `message_start`.
 
-  A StructuredOutput call that starts after something was already passed on
-  is the reply, and what came before it was not: the model wrote prose
-  first (\"I'll read both in one step.\"), or the reply as text and then
-  again through the tool, and the final reply is the tool's
-  (`claude-cli-content`). Read on as one stream, the tool's JSON was shown
-  after the prose as raw text, or the text's version stayed on the screen
-  in place of the tool's (byj-6ski). `on-restart` is called there with
-  `:structured-output`,
+  `structured?` — the call was given `--json-schema` — streams the
+  StructuredOutput call alone. The reply is that call's whenever there is
+  one (`claude-cli-content`), and the model may write before it: prose
+  (\"I'll read both in one step.\"), or the reply as text and then again
+  through the tool (measured on haiku, 2 of 9 calls). Streamed, the prose
+  ran into the tool's JSON on the screen, and the text's version, which a
+  client of ACP cannot be told to take back, reached it beside the tool's
+  (byj-6ski, byj-0oes). A call that ends with no StructuredOutput is
+  answered whole, as one that did not stream.
+
+  A StructuredOutput call that starts after an earlier one streamed — the
+  CLI refused the first — calls `on-restart` with `:structured-output`,
   `chat`'s `:on-stream-restart`, so the viewer starts the reply afresh."
-  ([] (claude-stream-reader nil))
-  ([on-restart]
+  ([] (claude-stream-reader {}))
+  ([{:keys [structured? on-restart]}]
    (let [structured (atom #{})
          said? (atom false)
          said #(do (when % (reset! said? true)) %)]
@@ -1289,7 +1293,7 @@
                "content_block_delta"
                (let [d (:delta ev)]
                  (said (case (:type d)
-                         "text_delta" (:text d)
+                         "text_delta" (when-not structured? (:text d))
                          "input_json_delta" (when (contains? @structured (:index ev)) (not-empty (str (:partial_json d))))
                          nil)))
                nil))))))))
@@ -1598,7 +1602,8 @@
                          ;; an image's bytes are not kept: their length is
                          :stdin (if (seq images) (json/write-str (without-image-data (json/read-str stdin))) stdin)})
         task (if stream?
-               (let [delta (claude-stream-reader on-stream-restart)]
+               (let [delta (claude-stream-reader {:structured? (boolean json-schema)
+                                                  :on-restart on-stream-restart})]
                  (apply fx/streaming-process opts
                         (fn [line] (when-let [t (delta line)]
                                      (when on-chunk (on-chunk t))))
