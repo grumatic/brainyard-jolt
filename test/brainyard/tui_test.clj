@@ -1812,7 +1812,7 @@
       (is (re-find #"\n loop\s*\n › +max-iterations +20" (text)))
       (is (str/includes? (text) "● recap?"))
       (is (str/includes? (text) "Iteration ceiling for one turn.") "the marked one's doc")
-      (is (str/includes? (text) "enter flips or edits")))
+      (is (str/includes? (text) "enter flips, opens, picks or edits")))
     (testing "the arrows move the mark, and what is typed filters"
       (g/press! {:type :down}) (g/frame!)
       (is (= :recap? (:id (tui/picker-selected @(:picker c)))))
@@ -1852,19 +1852,29 @@
       (is (not ((:present r) :config {:rows some-rows :refresh? true})))
       (is (nil? @(:picker (:cells r)))))))
 
-(deftest a-key-with-named-values-steps-through-them
-  (let [r (mounted {:cols 90 :rows 20})
+(deftest a-key-with-named-values-folds-them-to-pick-from
+  (let [r (mounted {:cols 90 :rows 30})
         c (:cells r)
         rows [{:key :output-style :family :session :type "keyword" :value :default :default :default
                :source :default :shown ":default" :edit "default" :writable? true
                :enum [:default :concise :explanatory] :doc "How much of a turn is shown."}]]
     ((:present r) :config {:rows rows}) (g/frame!)
-    (is (str/includes? (screen-text r) "enter makes it concise"))
-    (enter!)
-    (is (= ["/config output-style concise"] @(:queue c)) "sent quietly, the editor kept open")
-    (is (some? @(:picker c)))
-    (testing "and from the last value back to the first"
-      (is (= :default (:cycle (first (tui/config-items [(assoc (first rows) :value :explanatory)]))))))))
+    (is (str/includes? (screen-text r) "enter opens its 3 values"))
+    (is (not (str/includes? (screen-text r) "explanatory")) "its values start folded")
+    (enter!) (g/frame!)
+    (testing "enter opens the fold: its values show under it"
+      (is (= #{:output-style} (:open @(:picker c))))
+      (is (str/includes? (screen-text r) "explanatory"))
+      (is (empty? @(:queue c)) "opening sends nothing"))
+    (testing "enter on a value makes it the key's, quietly, the editor kept open"
+      (swap! (:picker c) #(tui/picker-move % 3 30))
+      (enter!)
+      (is (= ["/config output-style explanatory"] @(:queue c)))
+      (is (some? @(:picker c))))
+    (testing "the value in force is marked"
+      (is (= ["  ● " "  ○ " "  ○ "] (map :bullet (rest (tui/config-items rows))))))
+    (testing "a key that may not be written has no values to pick"
+      (is (= 1 (count (tui/config-items [(assoc (first rows) :writable? false)])))))))
 
 (deftest mcp-opens-a-picker-of-servers-and-their-tools
   (let [r (mounted {:cols 100 :rows 24})

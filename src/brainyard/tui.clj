@@ -2375,30 +2375,46 @@
 
 (defn config-items
   "The session's config rows as picker items, grouped by family: a switch is
-  `●`/`○` and Enter flips it, anything else Enter puts in the input to edit."
+  `●`/`○` and Enter flips it; a key with named values folds them under it —
+  Enter or → opens it, and Enter on a value makes it the key's, the one in
+  force marked `●`; anything else Enter puts in the input to edit."
   [rows]
-  (vec (for [{:keys [key value default source doc type family changed? writable? why-not shown edit enum]} rows
-             :let [switch? (= "boolean" type)]]
-         {:id key :group (some-> family name) :label (name key) :type type
-          :on? (when switch? (boolean value))
-          :value (if switch? (if value "on" "off") shown)
-          :edit edit
-          ;; a key with named values steps through them, as a switch flips
-          :cycle (when (seq enum)
-                   (let [i (or (first (keep-indexed #(when (= value %2) %1) enum)) -1)]
-                     (nth enum (mod (inc i) (count enum)))))
-          :changed? changed?
-          :writable? writable?
-          :doc doc
-          :warn? (not writable?)
-          :note (if writable?
-                  (str (if changed? (str "set in " (name source) " · default " (pr-str default)) "the default")
-                       " · enter " (cond switch? "flips it"
-                                         (seq enum) (str "makes it " (name (let [i (or (first (keep-indexed #(when (= value %2) %1) enum)) -1)]
-                                                                            (nth enum (mod (inc i) (count enum))))))
-                                         :else "edits it")
-                       (when changed? " · ctrl-r resets it"))
-                  (str "not writable: " why-not))})))
+  (vec (mapcat
+        (fn [{:keys [key value default source doc type family changed? writable? why-not shown edit enum]}]
+          (let [switch? (= "boolean" type)
+                choice? (boolean (and writable? (seq enum)))
+                group (some-> family name)]
+            (cons {:id key :group group :label (name key) :type type
+                   :on? (when switch? (boolean value))
+                   :value (if switch? (if value "on" "off") shown)
+                   :edit edit
+                   ;; its values fold under it, to be picked rather than stepped through
+                   :fold? choice?
+                   :changed? changed?
+                   :writable? writable?
+                   :doc doc
+                   :warn? (not writable?)
+                   :note (if writable?
+                           (str (if changed? (str "set in " (name source) " · default " (pr-str default)) "the default")
+                                " · enter " (cond switch? "flips it"
+                                                  choice? (str "opens its " (count enum) " values")
+                                                  :else "edits it")
+                                (when changed? " · ctrl-r resets it"))
+                           (str "not writable: " why-not))}
+                  (when choice?
+                    (for [v enum]
+                      {:id [key v] :group group :label (name v) :type type
+                       :parent key
+                       ;; a value is a line under its key, the one in force marked
+                       :bullet (if (= value v) "  ● " "  ○ ")
+                       :value (if (= default v) "default" "")
+                       :choice v :key-label (name key)
+                       :writable? true
+                       :doc doc
+                       :note (if (= value v)
+                               (str (name key) " is " (name v))
+                               (str "enter makes " (name key) " " (name v)))})))))
+        rows)))
 
 (declare mcp-servers-items)
 
@@ -3091,7 +3107,7 @@
             @flash [@flash {:color :green}]
             (:confirm @picker) [(str "delete " (:confirm @picker) "? y/N") {:color :yellow}]
             @picker [(case (:kind @picker)
-                       :config "↑↓ · enter flips or edits · ctrl-r resets · esc closes"
+                       :config "↑↓ · enter flips, opens, picks or edits · → opens ← folds · ctrl-r resets · esc closes"
                        :mcp "↑↓ · → opens ← folds · enter starts, stops, hides, shows or adds · ctrl-r restarts · ctrl-x removes"
                        :tools "↑↓ · enter asks the model · tab calls it · esc closes"
                        :memory "↑↓ · type to search · enter edits · ctrl-x deletes · esc closes"
@@ -4280,7 +4296,9 @@
                     (not (:writable? it)) (reset! (:flash c) (:note it))
                     ;; a switch flips where it is, and the editor stays open
                     (some? (:on? it)) (send! (str "/config " (:label it) " " (not (:on? it))) true)
-                    (:cycle it) (send! (str "/config " (:label it) " " (name (:cycle it))) true)
+                    (:choice it) (send! (str "/config " (:key-label it) " " (name (:choice it))) true)
+                    ;; a key with named values: enter opens or closes them under it
+                    (:fold? it) (swap! (:picker c) #(picker-move (update % :open (fnil (if (contains? (set (:open %)) (:id it)) disj conj) #{}) (:id it)) 0 (:h @(:size c))))
                     ;; anything else is typed: into the line, to edit and send
                     :else (do (close-picker! false)
                               (reset! (:draft c) (str "/config " (:label it) " " (:edit it)))))
@@ -4427,7 +4445,7 @@
                               (when (= :config (:kind @(:picker c)))
                                 (swap! (:picker c) #(picker-move (assoc % :items items) 0 (:h @(:size c))))
                                 true)
-                              (do (open-picker! {:kind :config :title "config" :items items}) true)))
+                              (do (open-picker! {:kind :config :title "config" :items items :folds? true :open #{}}) true)))
                   :model (do (open-picker! {:kind :model :title "model" :items (model-items data)}) true)
                   ;; the project's memories (byj-gly.327): a refresh after an
                   ;; edit or a delete, to an open picker only

@@ -143,8 +143,11 @@ the commands handed it to the model (byj-gly.235,
 
 A key may name the values it takes (`:enum` in its schema entry, e.g.
 `:output-style` → `[:default :concise :explanatory]`); `valid?` refuses any
-other, so a write of one is refused at the schema step, and `/config`'s editor
-steps through them on Enter rather than opening the value for editing.
+other, so a write of one is refused at the schema step. In `/config`'s editor
+such a key is a fold: Enter or → opens its values under it, the one in force
+marked `●`, and Enter on a value sets it (`/config KEY VALUE`), the editor kept
+open; ← folds them again. A key that may not be written has no values to pick
+(`tui-test/a-key-with-named-values-folds-them-to-pick-from`).
 
 A key's `:type` and `:enum` are compiled to a malli schema (`key-schema`,
 byj-gly.204). `valid?` checks against it, and `value-problem` says what is
