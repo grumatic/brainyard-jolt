@@ -11,6 +11,7 @@
             [brainyard.agent :as agent]
             [brainyard.config :as config]
             [brainyard.configbox :as cb]
+            [brainyard.projects :as projects]
             [brainyard.tools :as tools]))
 
 (defn- fresh-dir [n]
@@ -173,6 +174,28 @@
     (testing "and a step past the end is refused"
       (is (str/includes? (:error (cb/revert! c :auto {:steps 99})) "steps must be")))))
 
+(deftest a-projects-snapshots-are-kept-in-its-folder-of-the-home
+  ;; byj-kt49: beside its config.edn, a project's snapshots were what a run
+  ;; left in the folder its repository shares, named in no .gitignore; the
+  ;; person's own stay beside ~/.brainyard/config.edn, the home already
+  (let [c (project+home "configbox-snapshot-home")
+        bdir (.getParentFile (config/config-file (:project-dir c)))]
+    (cb/set-key! c :project :max-iterations 7 {:reason "first"})
+    (let [snap (:snapshot (cb/set-key! c :project :max-iterations 9 {:reason "second"}))]
+      (is (some? snap))
+      (is (= (.getCanonicalPath (.getParentFile (io/file snap)))
+             (.getCanonicalPath (projects/runtime-path (:project-dir c) "config-snapshots")))
+          "in the project's folder of the home")
+      (is (not (.exists (io/file bdir "config-snapshots"))) "and nothing beside the project's config.edn")
+      (is (= 1 (count (cb/snapshots c :project))) "where the list and a revert look")
+      (is (true? (:ok? (cb/revert! c :project {:steps 1}))))
+      (is (= 7 (get-in (read-edn (config/config-file (:project-dir c))) [:agent :config :max-iterations]))))
+    (testing "the person's own beside their config.edn"
+      (cb/set-key! c :user :max-iterations 5 {:reason "a"})
+      (cb/set-key! c :user :max-iterations 6 {:reason "b"})
+      (is (= 1 (count (.listFiles (io/file (:user-dir c) ".brainyard" "config-snapshots")))))
+      (is (= 1 (count (cb/snapshots c :user)))))))
+
 (deftest unsetting-gives-the-default-back
   (let [c (project+home "configbox-unset")
         f (config/config-file (:project-dir c))]
@@ -199,7 +222,7 @@
   (let [c (project+home "configbox-atomic")
         f (config/config-file (:project-dir c))]
     (cb/set-key! c :auto :max-iterations 7 {:reason "t"})
-    (is (empty? (remove #(#{"config.edn" "config-snapshots"} (.getName %))
+    (is (empty? (remove #(#{"config.edn"} (.getName %))
                         (.listFiles (.getParentFile f))))
         "no temp file left beside it")
     (is (map? (read-edn f)))))

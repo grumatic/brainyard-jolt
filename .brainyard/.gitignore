@@ -9,6 +9,7 @@
 /codex-agents/
 /workflow-runs/
 /deps-snapshots/
+/config-snapshots/
 /init/
 /captures/
 /exports/

@@ -216,7 +216,13 @@ because echoing it would put it in the transcript and the event log; an
 `:expected-mtime` that no longer matches refuses rather than clobbering another
 process's write; a snapshot is taken first (retention 20) and the file is
 re-read after, and a write that does not read back as written is put straight
-back.
+back. A snapshot of the person's own file is kept beside it,
+`~/.brainyard/config-snapshots/`, as brainyard keeps it; a project's in its
+folder of the home, `~/.brainyard/projects/<slug>/config-snapshots/`
+(`projects/runtime-path`, RFC-016's second revision), not in the project's
+`.brainyard/`, which its repository shares; one an older byj left there is
+moved the first time it is asked for (byj-kt49,
+`configbox-test/a-projects-snapshots-are-kept-in-its-folder-of-the-home`).
 
 ### Scope
 

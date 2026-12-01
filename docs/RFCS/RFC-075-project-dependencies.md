@@ -187,7 +187,7 @@ an entry for its pair; the latest is the one shown.
 `at` to an instant, a spec's missing `schema-version` to 1. It refuses any
 problem the reading would have dropped (stage `schema`), and a spec with a
 cycle or a dangling role (stage `check`); snapshots the old file under
-`.brainyard/deps-snapshots/` (the newest 20 of each kept); writes the new
+`~/.brainyard/projects/<slug>/deps-snapshots/` (the newest 20 of each kept); writes the new
 one through a file beside it and a rename, every map in a stable order —
 the keys the file knows in their order, ids by name — so the same map is
 always the same text; and reads it back, putting the old one back when it

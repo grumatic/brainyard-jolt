@@ -656,7 +656,7 @@ Everything a run leaves goes to `~/.brainyard/projects/<slug>/`:
   transcripts/  tasks/
   logs/events.log
   claude-agents/  codex-agents/  workflow-runs/
-  deps-snapshots/  init/snapshots/  captures/  exports/  handovers/
+  deps-snapshots/  config-snapshots/  init/snapshots/  captures/  exports/
   drive/claims.edn  store.edn  todos/  rails.edn  schedule/
   loops/proposals/  loops/evals/
   deps-local.edn       what this machine says of the project's dependencies

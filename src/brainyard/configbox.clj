@@ -26,6 +26,7 @@
             [clojure.walk :as walk]
             [brainyard.config :as config]
             [brainyard.json :as json]
+            [brainyard.projects :as projects]
             [brainyard.secrets :as secrets]))
 
 (def snapshot-retention
@@ -240,8 +241,19 @@
 
 ;; --- snapshots ---------------------------------------------------------------------------
 
-(defn- snapshots-dir [config scope]
-  (io/file (.getParentFile (scope-file config scope)) "config-snapshots"))
+(defn- snapshots-dir
+  "Where a scope's file is copied before it is changed. brainyard's
+  `config-snapshots/` beside the file — for the person's own, in
+  `~/.brainyard/`, the home already; a project's in its folder of the home
+  (`projects/runtime-path`), as everything else a run leaves (RFC-016's
+  second revision): beside its config.edn it was what a run left in the
+  folder the repository shares, named in no `.brainyard/.gitignore`
+  (byj-kt49)."
+  [config scope]
+  (when-let [f (scope-file config scope)]
+    (if (= :project (resolved-scope config scope))
+      (projects/runtime-path (:project-dir config) "config-snapshots")
+      (io/file (.getParentFile f) "config-snapshots"))))
 
 (defn- stamp []
   (let [f (java.text.SimpleDateFormat. "yyyyMMdd-HHmmss")]
@@ -255,7 +267,7 @@
   "Snapshots at a scope, newest first."
   [config scope]
   (let [d (snapshots-dir config scope)]
-    (if-not (.isDirectory d)
+    (if-not (and d (.isDirectory d))
       []
       (->> (.listFiles d)
            (filter #(str/ends-with? (.getName %) ".edn"))

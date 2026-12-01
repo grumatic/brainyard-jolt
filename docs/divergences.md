@@ -1747,7 +1747,8 @@ project.** brainyard keeps sessions project-only, on purpose (`"sessions"
 drawer"), and names `~/.brainyard/projects/<slug>/` "the project's
 user-scope folder" but keeps only its record there. Here that folder keeps
 everything a project's runs leave — sessions, transcripts, tasks, the event
-log, delegations' records, workflow runs, todos, the store, worktrees —
+log, delegations' records, workflow runs, todos, the store, worktrees,
+a project config's snapshots —
 keyed by the project's path: a worktree removed with `--force` took its
 sessions with it, the project folder held a person's records, and a project
 made again lost them (RFC-016, `byj-7sp`, `byj-84c`). A project's

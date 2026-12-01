@@ -432,7 +432,7 @@
   (RFC-016's second revision, byj-84c.4) and under `<project>/.brainyard/`
   before it: a folder, or a file where it names one."
   ["logs" "claude-agents" "codex-agents" "workflow-runs" "deps-snapshots"
-   "init/snapshots" "captures" "exports" "drive/claims.edn"
+   "config-snapshots" "init/snapshots" "captures" "exports" "drive/claims.edn"
    "store.edn" "todos" "rails.edn" "schedule" "loops/proposals" "loops/evals"
    "deps-local.edn" "worktrees" "tools/proposals" "skills/proposals" "teams"])
 

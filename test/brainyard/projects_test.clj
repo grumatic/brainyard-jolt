@@ -370,7 +370,7 @@
   ;; projects/runtime-path (or persist/state-dir for sessions), so the place
   ;; is one function's; a namespace that builds `.brainyard/logs` itself
   ;; would write where nothing reads any more
-  (let [kinds "logs|claude-agents|codex-agents|workflow-runs|deps-snapshots|init|captures|exports|drive|store\\.edn|todos|rails\\.edn|schedule|deps-local\\.edn|teams"
+  (let [kinds "logs|claude-agents|codex-agents|workflow-runs|deps-snapshots|config-snapshots|init|captures|exports|drive|store\\.edn|todos|rails\\.edn|schedule|deps-local\\.edn|teams"
         re (re-pattern (str "\"\\.brainyard\"\\s+\"(" kinds ")\"|\"loops\"\\s+\"(proposals|evals)\""))
         offenders (for [f (file-seq (io/file "src/brainyard"))
                         :when (and (.isFile f) (str/ends-with? (.getName f) ".clj")
@@ -393,22 +393,24 @@
     (put! "init/snapshots/1/AGENTS.md" "before")
     (put! "loops/react.edn" "{}")
     (put! "loops/proposals/p-1.edn" "{}")
+    (put! "config-snapshots/20261201-142656-x.edn" "{}")
     (put! "config.edn" "{}")
     (testing "a test run's home is never moved into on its own"
       (is (false? (projects/auto-migrate?)))
       (projects/runtime-path p "logs")
       (is (.isFile (io/file b "logs" "events.log"))))
     (with-redefs [projects/auto-migrate? (constantly true)]
-      (doseq [k ["logs" "store.edn" "init/snapshots" "loops/proposals"]] (projects/runtime-path p k))
+      (doseq [k ["logs" "store.edn" "init/snapshots" "loops/proposals" "config-snapshots"]] (projects/runtime-path p k))
       (testing "each kind moved, whole"
         (is (= "old events\n" (slurp (projects/runtime-path p "logs" "events.log"))))
         (is (= "{\"k\" 1}" (slurp (projects/runtime-path p "store.edn"))))
         (is (.isFile (projects/runtime-path p "init/snapshots" "1" "AGENTS.md")))
-        (is (.isFile (projects/runtime-path p "loops/proposals" "p-1.edn"))))
+        (is (.isFile (projects/runtime-path p "loops/proposals" "p-1.edn")))
+        (is (.isFile (projects/runtime-path p "config-snapshots" "20261201-142656-x.edn"))))
       (testing "and nothing it shares: the config and the loops stay, the folders emptied go"
         (is (.isFile (io/file b "config.edn")))
         (is (.isFile (io/file b "loops" "react.edn")))
-        (doseq [gone ["logs" "store.edn" "init" "loops/proposals"]]
+        (doseq [gone ["logs" "store.edn" "init" "loops/proposals" "config-snapshots"]]
           (is (not (.exists (io/file b gone))) gone)))
       (testing "the folder holds the project's record"
         (is (= p (:path (first (filter #(= p (:path %)) (projects/list-projects (projects/projects-root) {:unlisted? true})))))))

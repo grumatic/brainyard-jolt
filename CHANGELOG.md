@@ -6,6 +6,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **A project's config snapshots are kept in your home.** `/config` and
+  `config$set` copy a project's `config.edn` aside before changing it, into
+  `.brainyard/config-snapshots/` beside it, where git saw them as the
+  repository's. They are kept in `~/.brainyard/projects/<slug>/` now with
+  the rest of what a project's runs leave (`byj project path
+  config-snapshots`), and the ones already there move the first time they
+  are asked for.
 - **Bedrock and OpenAI-format replies stream as prose.** A model that wraps
   its reply in a ```` ```json ```` block — haiku on Bedrock did every time,
   and small local models do — streamed its whole JSON onto the screen, and
