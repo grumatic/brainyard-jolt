@@ -495,8 +495,16 @@
                         :else v)
         "keyword" (keyword (str/replace s #"^:" ""))
         "vector" (vec (remove str/blank? (map str/trim (str/split s #","))))
-        "set" (set (map #(keyword (str/replace % #"^:" ""))
-                        (remove str/blank? (map str/trim (str/split s #",")))))
+        ;; `a,b,c`, or the set written out: `#{}` (or `[]`) is the empty set,
+        ;; which a blank value cannot say — `/config KEY` with nothing after
+        ;; it reports the key (byj-vnec)
+        "set" (if (re-find #"^(#\{|\[)" s)
+                (let [form (try (edn/read-string s) (catch Throwable _ nil))]
+                  (if (coll? form)
+                    (set (map #(if (keyword? %) % (keyword (str/replace (str %) #"^:" ""))) form))
+                    v))
+                (set (map #(keyword (str/replace % #"^:" ""))
+                          (remove str/blank? (map str/trim (str/split s #","))))))
         ;; one map, read whole, or the string itself: read alone, the first
         ;; form of `just a string` was the symbol `just`, and the refusal
         ;; said "got just" of a value nobody gave (byj-ob0)

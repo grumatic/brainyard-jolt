@@ -475,6 +475,14 @@
       (is (= (count config/config-keys) (count (:rows d0))))
       (is (= :loop (:family (first (:rows d0)))) "the families in order")
       (is (not-any? #(str/starts-with? % "settings by family") said)))
+    (testing "a set key's row offers its value, its default and the effects the session's tools declare (byj-vnec)"
+      (let [row #(some (fn [r] (when (= % (:key r)) r)) (:rows d0))
+            ask (:choices (row :tool-ask-effects))]
+        (is (every? (set ask) (config/defaults :tool-ask-effects)) "the default's members")
+        (is (some #{:fs/read} ask) "read-file's effect")
+        (is (= ask (vec (sort-by str ask))) "in order, once each")
+        (is (some #{:fs/read} (:choices (row :tool-deny-effects))) "an empty default still has the tools'")
+        (is (nil? (:choices (row :max-iterations))) "only a set has choices")))
     (testing "a write through it is in force at once, and the open editor is handed the new rows"
       (is (some #(str/starts-with? % "recap?: nil → false in ") said))
       (is (some #(= "config changed, in force from this turn: recap? true → false" %) said))

@@ -95,6 +95,12 @@
   (is (= :deny-by-default (config/coerce "keyword" ":deny-by-default")))
   (is (= ["bash" "write-*"] (config/coerce "vector" "bash, write-*")))
   (is (= #{:process :fs/write} (config/coerce "set" "process,fs/write")))
+  (testing "a set written out is read, and #{} or [] is the empty set, which a blank cannot say (byj-vnec)"
+    (is (= #{} (config/coerce "set" "#{}")))
+    (is (= #{} (config/coerce "set" "[]")))
+    (is (= #{:share/publish :process} (config/coerce "set" "#{:share/publish :process}")))
+    (is (= #{:fs/write} (config/coerce "set" "[fs/write]")))
+    (is (= "#{:a" (config/coerce "set" "#{:a")) "what will not read is left alone"))
   (is (= {:steps 10} (config/coerce "object" "{:steps 10}")))
   (testing "an object is one map read whole, else the text as given (byj-ob0)"
     (is (= "just a string" (config/coerce "object" "just a string")) "not the symbol just, its first form")

@@ -639,19 +639,36 @@
   "Every setting as a row for a front end to show: configbox's rows with the
   key's family and type, the families in `config/families` order, `:shown` as
   the value may be shown (a secret-shaped one masked) and `:edit` as it may be
-  typed back — empty for a secret, which is never put in front of anyone."
-  [config]
+  typed back — empty for a secret, which is never put in front of anyone.
+
+  A set key's row has `:choices`, what an editor offers to put in it or take
+  out (byj-vnec): its value, its default, and — every set key being a set of
+  effects — `effects`, those the session's tools declare (`tool-effects`)."
+  [config effects]
   (let [order (into {} (map-indexed (fn [i f] [f i]) config/families))]
     (->> (configbox/rows config nil nil)
-         (map (fn [{:keys [key value] :as r}]
-                (assoc r :family (get-in config/config-items [key :family])
-                       :type (get-in config/config-items [key :type])
-                       :enum (get-in config/config-items [key :enum])
-                       :shown (shown-value value)
-                       :edit (cond (secret? value) "" (nil? value) "" (string? value) value
-                                   (keyword? value) (name value) :else (pr-str value)))))
+         (map (fn [{:keys [key value default] :as r}]
+                (let [type (get-in config/config-items [key :type])]
+                  (cond-> (assoc r :family (get-in config/config-items [key :family])
+                                 :type type
+                                 :enum (get-in config/config-items [key :enum])
+                                 :shown (shown-value value)
+                                 :edit (cond (secret? value) "" (nil? value) "" (string? value) value
+                                             (keyword? value) (name value) :else (pr-str value)))
+                    (= "set" type)
+                    (assoc :choices (vec (sort-by str (distinct (concat (when (coll? value) value)
+                                                                        (when (coll? default) default)
+                                                                        effects)))))))))
          (sort-by (juxt #(order (:family %) 99) #(name (:key %))))
          vec)))
+
+(defn- tool-effects
+  "Every effect the session's registered tools declare, as `toolshelf/rows`
+  reads each tool's (`toolbox/effects`)."
+  [ctx]
+  (if-let [reg (:tools ctx)]
+    (into #{} (mapcat #(toolbox/effects reg %)) (keys @reg))
+    #{}))
 
 (defn- family-line
   "One family on one line: its name, how many of its switches are on, and how
@@ -683,7 +700,7 @@
   so by returning true."
   [ctx arg]
   (let [config (config-now ctx)
-        rows (config-rows config)
+        rows (config-rows config (tool-effects ctx))
         arg (str/replace (str/trim (str arg)) #"^:" "")
         fam (some #(when (= arg (name %)) %) config/families)
         want (when-not (or (str/blank? arg) fam) (keyword arg))]
@@ -699,13 +716,14 @@
       fam (family-report fam (filter #(= fam (:family %)) rows))
 
       :else
-      (if-let [{:keys [key value default source doc writable? why-not family]}
+      (if-let [{:keys [key value default source doc writable? why-not family type]}
                (some #(when (= want (:key %)) %) rows)]
         (str (name key) " = " (shown-value value)
              "\n  default " (shown-value default) " · from " (name source) " · family " (name family)
              (when doc (str "\n  " doc))
              (if writable? "\n  /config " (str "\n  not writable: " why-not))
-             (when writable? (str (name key) " VALUE sets it · /config unset " (name key) " resets it")))
+             (when writable? (str (name key) (if (= "set" type) " A,B,C sets it, #{} empties it" " VALUE sets it")
+                                  " · /config unset " (name key) " resets it")))
         (str arg " is not a config key or family — /config lists the families")))))
 
 (defn- config-set
@@ -745,7 +763,7 @@
                                    (if (= :env source) "an environment variable" "a command-line flag")
                                    " outranks the file"))))
           ;; an editor that is open shows what is now in force
-          (some-> (:present ctx) (apply [:config {:rows (config-rows (config-now ctx)) :refresh? true}]))))))
+          (some-> (:present ctx) (apply [:config {:rows (config-rows (config-now ctx) (tool-effects ctx)) :refresh? true}]))))))
 
 (defn- tools-report
   "`/tools` (byj-gly.273.1): every tool the session can call. A front end with

@@ -1812,7 +1812,7 @@
       (is (re-find #"\n loop\s*\n › +max-iterations +20" (text)))
       (is (str/includes? (text) "● recap?"))
       (is (str/includes? (text) "Iteration ceiling for one turn.") "the marked one's doc")
-      (is (str/includes? (text) "enter flips or edits")))
+      (is (str/includes? (text) "enter flips, chooses or edits")))
     (testing "the arrows move the mark, and what is typed filters"
       (g/press! {:type :down}) (g/frame!)
       (is (= :recap? (:id (tui/picker-selected @(:picker c)))))
@@ -1852,19 +1852,110 @@
       (is (not ((:present r) :config {:rows some-rows :refresh? true})))
       (is (nil? @(:picker (:cells r)))))))
 
-(deftest a-key-with-named-values-steps-through-them
-  (let [r (mounted {:cols 90 :rows 20})
+(deftest a-key-with-named-values-opens-a-picker-of-them
+  ;; byj-vnec: Enter stepped to the next value, so the choices were never seen
+  (let [r (mounted {:cols 90 :rows 24})
         c (:cells r)
-        rows [{:key :output-style :family :session :type "keyword" :value :default :default :default
-               :source :default :shown ":default" :edit "default" :writable? true
-               :enum [:default :concise :explanatory] :doc "How much of a turn is shown."}]]
+        rows [{:key :output-style :family :session :type "keyword" :value :concise :default :default
+               :source :project :changed? true :shown ":concise" :edit "concise" :writable? true
+               :enum [:default :concise :explanatory] :doc "How much of a turn is shown."}
+              {:key :recap? :family :session :type "boolean" :value true :default true :source :default
+               :shown "true" :edit "true" :writable? true :doc "After a long turn, write a recap."}]]
     ((:present r) :config {:rows rows}) (g/frame!)
-    (is (str/includes? (screen-text r) "enter makes it concise"))
+    (is (str/includes? (screen-text r) "enter chooses"))
+    (testing "Enter lists every value, the one in force marked and the mark on it"
+      (enter!)
+      (is (= :choice (:kind @(:picker c))))
+      (is (= [:default :concise :explanatory] (mapv :id (:items @(:picker c)))))
+      (is (= :concise (:id (tui/picker-selected @(:picker c)))))
+      (is (str/includes? (screen-text r) "config · output-style · 3"))
+      (is (re-find #"› +concise +in force" (screen-text r)))
+      (is (re-find #"default +the default" (screen-text r)))
+      (is (= :green (:fg (style-of r "in force"))) "the current one is green")
+      (is (str/includes? (screen-text r) "enter chooses · ctrl-r resets · esc goes back"))
+      (is (empty? @(:queue c)) "opening it sends nothing"))
+    (testing "Esc goes back to the editor, nothing changed"
+      (g/press! {:type :escape}) (g/frame!)
+      (is (= :config (:kind @(:picker c))))
+      (is (= :output-style (:id (tui/picker-selected @(:picker c)))))
+      (is (empty? @(:queue c))))
+    (testing "Enter on a value sends it quietly and goes back to the editor"
+      (enter!)
+      (g/press! {:type :down}) (g/frame!)
+      (enter!)
+      (is (= ["/config output-style explanatory"] @(:queue c)))
+      (is (contains? @(:unsaid c) "/config output-style explanatory") "and does not echo")
+      (is (= :config (:kind @(:picker c))))
+      (testing "where the session's new rows land"
+        ((:present r) :config {:rows (assoc-in rows [0 :value] :explanatory) :refresh? true}) (g/frame!)
+        (is (= :explanatory (:raw (tui/picker-selected @(:picker c)))))))
+    (testing "Enter on the value in force sends nothing"
+      (reset! (:queue c) [])
+      (enter!)
+      (is (= :explanatory (:id (tui/picker-selected @(:picker c)))))
+      (enter!)
+      (is (= [] @(:queue c)))
+      (is (= :config (:kind @(:picker c)))))
+    (testing "ctrl-r in it resets the key, and goes back"
+      (enter!)
+      (g/press! 18) (g/frame!)
+      (is (= ["/config unset output-style"] @(:queue c)))
+      (is (= :config (:kind @(:picker c)))))))
+
+(deftest a-set-key-opens-a-picker-of-its-members
+  ;; byj-vnec: a set was raw EDN in the input line, hard to edit; each
+  ;; candidate is now a line, in the set or out of it
+  (let [r (mounted {:cols 90 :rows 24})
+        c (:cells r)
+        row {:key :quiet-effects :family :session :type "set" :value #{:fs/write} :default #{:fs/write :process}
+             :source :project :changed? true :shown "#{:fs/write}" :edit "#{:fs/write}" :writable? true
+             :choices [:fs/read :fs/write :process] :doc "Effects."}
+        refresh! #(do ((:present r) :config {:rows [(assoc row :value %)] :refresh? true}) (g/frame!))]
+    ((:present r) :config {:rows [row]}) (g/frame!)
+    (is (str/includes? (screen-text r) "enter chooses"))
     (enter!)
-    (is (= ["/config output-style concise"] @(:queue c)) "sent quietly, the editor kept open")
-    (is (some? @(:picker c)))
-    (testing "and from the last value back to the first"
-      (is (= :default (:cycle (first (tui/config-items [(assoc (first rows) :value :explanatory)]))))))))
+    (testing "Enter lists the candidates, each in the set or out of it"
+      (is (= :choices (:kind @(:picker c))))
+      (is (str/includes? (screen-text r) "○ fs/read"))
+      (is (re-find #"● fs/write +in the default" (screen-text r)))
+      (is (re-find #"○ process +in the default" (screen-text r)))
+      (is (str/includes? (screen-text r) "enter or space toggles · ctrl-r resets · esc goes back")))
+    (testing "Enter puts one in, quietly, as a,b,c, and the picker stays, showing it"
+      (enter!)
+      (is (= ["/config quiet-effects fs/read,fs/write"] @(:queue c)))
+      (is (contains? @(:unsaid c) "/config quiet-effects fs/read,fs/write"))
+      (is (= :choices (:kind @(:picker c))))
+      (is (str/includes? (screen-text r) "● fs/read")))
+    (testing "space takes one out, from the set just sent, before its refresh comes"
+      (g/press! {:type :down}) (g/frame!)
+      (g/press! (int \space)) (g/frame!)
+      (is (= "/config quiet-effects fs/read" (last @(:queue c))))
+      (is (str/includes? (screen-text r) "○ fs/write")))
+    (testing "the session's refresh is what it shows, and the editor under it is refreshed too"
+      (refresh! #{:fs/read})
+      (is (= :choices (:kind @(:picker c))))
+      (is (= [true false false] (mapv :on? (:items @(:picker c)))))
+      (is (= #{:fs/read} (:raw (first (:items (:parent @(:picker c))))))))
+    (testing "the last one out sends the empty set, which #{} says"
+      (g/press! {:type :up}) (g/frame!)
+      (enter!)
+      (is (= "/config quiet-effects #{}" (last @(:queue c))))
+      (refresh! #{})
+      (is (every? false? (map :on? (:items @(:picker c))))))
+    (testing "a candidate taken out of a set it was in neither of stays listed"
+      (refresh! #{})
+      (is (= [:fs/read :fs/write :process] (mapv :id (:items @(:picker c))))))
+    (testing "Esc goes back to the editor; a second Esc closes it"
+      (g/press! {:type :escape}) (g/frame!)
+      (is (= :config (:kind @(:picker c))))
+      (g/press! {:type :escape}) (g/frame!)
+      (is (nil? @(:picker c))))
+    (testing "a set that may not be written refuses, as any key does"
+      ((:present r) :config {:rows [(assoc row :writable? false :why-not "a permission key")]}) (g/frame!)
+      (reset! (:queue c) [])
+      (enter!)
+      (is (= :config (:kind @(:picker c))))
+      (is (= [] @(:queue c))))))
 
 (deftest mcp-opens-a-picker-of-servers-and-their-tools
   (let [r (mounted {:cols 100 :rows 24})
