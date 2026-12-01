@@ -368,8 +368,18 @@ Streaming adds `--output-format stream-json --include-partial-messages
 `text_delta`'s text, and the `input_json_delta` of a StructuredOutput tool
 block, how the model mostly gives a reply under `--json-schema`, never another
 tool's (`claude-stream-reader`, byj-mtf7: reading text alone, a reply given
-that way streamed nothing, and a front end saw no thought before its calls). Everything
-after that is unchanged: the same events are parsed, by the same code, into the
+that way streamed nothing, and a front end saw no thought before its calls).
+The reply is the StructuredOutput call's when there is one
+(`claude-cli-content`), and the model may write before it — prose ("I'll
+read both in one step."), or the reply as text and then again through the
+tool: measured on haiku, 2 of 9 calls. So a StructuredOutput block that
+starts after something was passed on calls `:on-stream-restart`, as a retry
+does, and its JSON streams afresh. Read on as one stream, the tool's JSON
+was shown raw behind the prose (33 frames of a replayed turn), or the
+text's version stayed live in place of the reply — once with markup the
+reply did not have, gone as the answer landed (byj-6ski,
+`agent-test/a-structured-output-after-streamed-text-starts-the-reply-afresh`).
+Everything after that is unchanged: the same events are parsed, by the same code, into the
 same reply — only the arrival differs. `-v` turns it on, since tracing a turn
 means watching it.
 

@@ -1256,27 +1256,42 @@
   which the CLI refuses (`rejected-tool-calls`) — is not the reply. Content
   blocks are numbered per message, so which index is StructuredOutput's is
   read from its `content_block_start` and forgotten at the next
-  `message_start`."
-  []
-  (let [structured (atom #{})]
-    (fn [line]
-      (when-let [e (try (json/read-str (str line)) (catch Throwable _ nil))]
-        (when (and (map? e) (= "stream_event" (:type e)))
-          (let [ev (:event e)]
-            (case (:type ev)
-              "message_start" (do (reset! structured #{}) nil)
-              "content_block_start"
-              (let [b (:content_block ev)]
-                (when (and (= "tool_use" (:type b)) (= "StructuredOutput" (:name b)))
-                  (swap! structured conj (:index ev)))
-                nil)
-              "content_block_delta"
-              (let [d (:delta ev)]
-                (case (:type d)
-                  "text_delta" (:text d)
-                  "input_json_delta" (when (contains? @structured (:index ev)) (not-empty (str (:partial_json d))))
-                  nil))
-              nil)))))))
+  `message_start`.
+
+  A StructuredOutput call that starts after something was already passed on
+  is the reply, and what came before it was not: the model wrote prose
+  first (\"I'll read both in one step.\"), or the reply as text and then
+  again through the tool, and the final reply is the tool's
+  (`claude-cli-content`). Read on as one stream, the tool's JSON was shown
+  after the prose as raw text, or the text's version stayed on the screen
+  in place of the tool's (byj-6ski). `on-restart` (0-ary) is called there,
+  `chat`'s `:on-stream-restart`, so the viewer starts the reply afresh."
+  ([] (claude-stream-reader nil))
+  ([on-restart]
+   (let [structured (atom #{})
+         said? (atom false)
+         said #(do (when % (reset! said? true)) %)]
+     (fn [line]
+       (when-let [e (try (json/read-str (str line)) (catch Throwable _ nil))]
+         (when (and (map? e) (= "stream_event" (:type e)))
+           (let [ev (:event e)]
+             (case (:type ev)
+               "message_start" (do (reset! structured #{}) nil)
+               "content_block_start"
+               (let [b (:content_block ev)]
+                 (when (and (= "tool_use" (:type b)) (= "StructuredOutput" (:name b)))
+                   (when (and @said? on-restart)
+                     (reset! said? false)
+                     (on-restart))
+                   (swap! structured conj (:index ev)))
+                 nil)
+               "content_block_delta"
+               (let [d (:delta ev)]
+                 (said (case (:type d)
+                         "text_delta" (:text d)
+                         "input_json_delta" (when (contains? @structured (:index ev)) (not-empty (str (:partial_json d))))
+                         nil)))
+               nil))))))))
 
 (defn partial-string-field
   "The value of top-level string field `k` in JSON that may still be ARRIVING,
@@ -1519,7 +1534,7 @@
                    :message {:role "user"
                              :content (conj (mapv anthropic-image images) {:type "text" :text user})}}))
 
-(defmethod chat* :claude-code [{:keys [timeout-ms] :as lm} messages {:keys [json-schema on-chunk on-event]}]
+(defmethod chat* :claude-code [{:keys [timeout-ms] :as lm} messages {:keys [json-schema on-chunk on-event on-stream-restart]}]
   (let [;; a sampling parameter the caller asked for that no flag can carry.
         ;; Said once per call rather than swallowed: a measurement that ran at
         ;; an unknown temperature must not look like one that ran at 0
@@ -1566,7 +1581,7 @@
                          ;; an image's bytes are not kept: their length is
                          :stdin (if (seq images) (json/write-str (without-image-data (json/read-str stdin))) stdin)})
         task (if stream?
-               (let [delta (claude-stream-reader)]
+               (let [delta (claude-stream-reader on-stream-restart)]
                  (apply fx/streaming-process opts
                         (fn [line] (when-let [t (delta line)]
                                      (when on-chunk (on-chunk t))))

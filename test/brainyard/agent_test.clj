@@ -638,6 +638,44 @@
       (is (= "Reading the file." (apply str (map :text (filter #(= :reasoning (:field %)) @chunks)))))
       (is (= "done" (apply str (map :text (filter #(= :answer (:field %)) @chunks))))))))
 
+(deftest a-structured-output-after-streamed-text-starts-the-reply-afresh
+  ;; byj-6ski: measured on haiku, the model wrote prose, or the reply as text,
+  ;; before calling StructuredOutput. Read on as one stream, the tool's JSON
+  ;; was shown raw after the prose, or the text's version stayed in place of
+  ;; the reply, which is the tool's
+  (let [dir (io/file "target/stream-test-text-then-structured")
+        _ (.mkdirs dir)
+        ev (fn [m] (json/write-str {:type "stream_event" :event m}))
+        text "{\"reasoning\":\"old\",\"tool-calls\":[],\"answer\":\"junk </answer>\"}"
+        reply "{\"reasoning\":\"new\",\"tool-calls\":[],\"answer\":\"done\"}"
+        lines [(ev {:type "message_start" :message {}})
+               (ev {:type "content_block_start" :index 0 :content_block {:type "text"}})
+               (ev {:type "content_block_delta" :index 0 :delta {:type "text_delta" :text "I'll read both. "}})
+               (ev {:type "content_block_delta" :index 0 :delta {:type "text_delta" :text text}})
+               (ev {:type "message_start" :message {}})
+               (ev {:type "content_block_start" :index 0 :content_block {:type "tool_use" :name "StructuredOutput"}})
+               (ev {:type "content_block_delta" :index 0 :delta {:type "input_json_delta" :partial_json reply}})
+               (json/write-str {:type "result" :subtype "success" :is_error false :result "" :structured_output (json/read-str reply)})]
+        data (io/file dir "lines.jsonl")
+        _ (spit data (str (str/join "\n" lines) "\n"))
+        script (io/file dir "fake-claude-text-then-structured")
+        _ (spit script (str "#!/bin/bash\ncat > /dev/null\ncat '" (.getAbsolutePath data) "'\n"))
+        _ (p/sh "chmod" "+x" (.getPath script))
+        seen (atom [])
+        r (agent/ask "q" {:lm {:provider :claude-code :format :claude-code
+                               :cli-command (.getAbsolutePath script)
+                               :stream? true :timeout-ms 30000}
+                          :config {:working-dir (.getPath dir) :project-dir (.getPath dir) :max-iterations 2}
+                          :on-event (fn [e d] (case e
+                                                :agent.llm/chunk (swap! seen conj (select-keys d [:field :text]))
+                                                :agent.llm/stream-restarted (swap! seen conj :restart)
+                                                nil))})
+        after (rest (drop-while #(not= :restart %) @seen))]
+    (is (= "done" (:answer r)))
+    (is (some #{:restart} @seen) "the text before the tool is dropped as the tool's reply begins")
+    (is (= [{:field :reasoning :text "new"} {:field :answer :text "done"}] after)
+        "and the tool's reply streams afresh, field by field, not as raw text behind the prose")))
+
 (deftest a-cli-model-runs-in-the-sessions-project
   ;; byj-gly.338: `byj run -C DIR` started elsewhere ran claude -p in the
   ;; launching process's cwd, and Claude Code's own environment block named
