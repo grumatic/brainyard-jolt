@@ -1082,14 +1082,29 @@
                            (str (:answer r)))
                  :usage {}})))))))
 
+(defn- snapshot-leader
+  "The leader session `sid`'s snapshot names (byj-cm4.13), read where it is
+  kept — the folder its stage worked in, else the run's — or nil."
+  [dirs sid]
+  (some (fn [d] (when d
+                  (let [m (persist/read-session {:project-dir d} sid)]
+                    (when-not (:problem m) (not-empty (str (:leader m)))))))
+        dirs))
+
 (defn stage-sessions-of
-  "The sessions the runs that session `leader` ran started for their stages
-  (each run's `:sessions`, and the `:earlier` each key worked in, byj-6q15),
-  for deleting a leader with its members (byj-a9d)."
+  "The sessions runs started for their stages (each run's `:sessions`, and
+  the `:earlier` each key worked in, byj-6q15) that session `leader` leads,
+  for deleting a leader with its members (byj-a9d). A session is led by the
+  leader its snapshot names, else by its run's `:session`: a run resumed in
+  another session moves to it, and the sessions started before stay the
+  earlier leader's (byj-7wlv)."
   [dir leader]
   (->> (runs dir)
-       (filter #(= (str leader) (str (:session %))))
-       (mapcat #(mapcat (fn [s] (remove nil? (cons (:session-id s) (:earlier s)))) (vals (:sessions %))))
+       (mapcat (fn [r]
+                 (for [s (vals (:sessions r))
+                       sid (remove nil? (cons (:session-id s) (:earlier s)))
+                       :when (= (str leader) (or (snapshot-leader [(:dir s) dir] sid) (str (:session r))))]
+                   sid)))
        distinct vec))
 
 (defn- close-sessions!
@@ -1316,6 +1331,7 @@
             it (when-let [id (:item run)] (when (drive/reachable? tl id) (drive/show-item tl id)))
             claimed? (boolean (or (and (:claimed? run) (= "in_progress" (:status it)))
                                   (when (and it (not= "closed" (:status it))) (:ok? (drive/claim! tl (:item run))))))
+            before (:session run)
             run (-> run
                     (assoc :status :running :session (str (:session-id config)) :pid (persist/own-pid) :claimed? claimed?)
                     (dissoc :stopped :ended-at)
@@ -1325,6 +1341,11 @@
                   note (update-in [:stages i :brief] #(str (fill (:resume-note w) {:note note}) "\n\n" %)))
             sname (id-name (:stage (nth (:stages run) i)))
             run (update run :log (fnil conj []) (str "▶ " sname " — " (if note (str "handed on: " note) "handed on")))
+            ;; gone on in another session: the run is its now, the sessions
+            ;; started before stay the earlier one's (byj-7wlv)
+            run (cond-> run
+                  (and (given (str before)) (not= (str before) (:session run)))
+                  (update :log (fnil conj []) (str "↪ run by session " (:session run) " now, not " before)))
             place (get-in run [:stages i :place])]
         (write-run! dir run)
         (when-not (elsewhere? place) (note-begun! dir run i (:session-id config)))

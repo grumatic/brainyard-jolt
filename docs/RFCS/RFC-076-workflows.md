@@ -221,7 +221,10 @@ turns counted afresh, the person's words put before its brief, the run's
 issue claimed again, and a line logged; then the run goes on as any does.
 It is refused while another live session runs it (`byj workflow stop`
 first), and for a run that is done (`/workflow again`). A waiting run's
-report says how to hand it on.
+report says how to hand it on. Gone on in another session than the one that
+ran it, the run is that session's (`:session`), its log saying so (`↪ run by
+session B now, not A`); the stage sessions started before stay the earlier
+leader's, as their snapshots say (`byj-7wlv`).
 
 ### Running one again (`byj-cm4.2`)
 
@@ -287,7 +290,10 @@ handed on by hand — is continued when the run goes on (`--resume`), history
 and all, so a run works on in the session its stages worked in (`byj-6q15`).
 Only when that session is gone does a new one start, and the record keeps
 the one before under `:earlier`; deleting the run's leader with its members
-takes those too. Each stage's
+takes those too. A stage session is led by the leader its snapshot names
+(`--leader`, `byj-cm4.13`), else by its run's `:session`, so a leader
+deleted with its members takes the ones it started, a run that moved to
+another session since or not (`byj-7wlv`). Each stage's
 session is bound to its role in `deps-local.edn`, and on a stage's first
 turn the handoff to it is kept under `:handed`, so `byj deps` and the
 workbench see the run's sessions. `workflow$report` closes the sessions the
@@ -421,6 +427,7 @@ Config:
 | A run built on a branch works in a worktree starting there, its record keeping the branch and its commit, its briefs saying so; one that is no commit is refused before the run opens | `workflow-test/a-run-in-a-worktree-builds-on-a-branch` |
 | A stage in a session of its own is asked its brief there, the same session again while it is live; the report closes it and says the worktree | `workflow-test/a-stage-in-a-session-of-its-own-is-asked-there` |
 | A run that goes on after waiting works on in its stage's session, continued with its history; a new one only when that one is gone, the record keeping the earlier, which a leader's deletion takes too | `workflow-test/a-stage-in-a-session-of-its-own-is-asked-there`, `workflow-test/a-stage-session-that-is-gone-is-started-anew-and-kept-as-earlier` |
+| A run gone on in another session is that session's, its log saying so; the stage sessions the earlier leader started stay its members, as their snapshots say, and one whose snapshot names no leader goes with the run | `workflow-test/a-run-handed-on-by-hand-waits-and-is-resumed`, `workflow-test/a-run-gone-on-in-another-session-leaves-the-earlier-leader-its-members` |
 | What a stage's own session spent is the run's, toward the profile's `:usd`, and counted once | `workflow-test/a-stage-worked-elsewhere-spends-the-runs-budget` |
 | `byj workflow runs --json` gives the runs as data, one or all, and `byj workflow verdict` keeps the person's word; a run not there, or a verdict refused, exits 1 | `main-test/byj-workflow-gives-the-runs-as-data-and-keeps-a-verdict` |
 | `byj workflow stop` stops a running run from outside its session, its claim released; its session ends the run at its next step, writing nothing over the record | `workflow-test/a-run-stopped-from-outside-ends-at-its-next-step`, `main-test/byj-workflow-gives-the-runs-as-data-and-keeps-a-verdict` |

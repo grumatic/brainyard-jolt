@@ -477,6 +477,30 @@
         (is (= ["1790000000701-wfnew001" kept-id] (workflow/stage-sessions-of dir (:session-id cfg)))
             "a leader deleted with its members takes the earlier too")))))
 
+(deftest a-run-gone-on-in-another-session-leaves-the-earlier-leader-its-members
+  ;; byj-7wlv: resumed in session B, the run is B's, but the stage sessions A
+  ;; started, which their snapshots say A leads, stay A's when a leader is
+  ;; deleted with its members; one whose snapshot names none goes with the run
+  (let [{:keys [dir cfg]} (run-setup "leader-moved" {:preset :collaborator :issues [{:tracker :beads}]})
+        a "1790000000710-wflead0a"
+        b "1790000000711-wflead0b"
+        {:keys [run]} (workflow/start-run (assoc cfg :session-id a) {} {:workflow "fix" :work "x"})
+        s0 "1790000000712-wfmemb00"
+        s1 "1790000000713-wfmemb01"
+        s2 "1790000000714-wfmemb02"
+        s3 "1790000000715-wfmemb03"]
+    (persist/save! (assoc cfg :session-leader a) s0 {:turn-count 1})
+    (persist/save! (assoc cfg :session-leader a) s1 {:turn-count 1})
+    (persist/save! (assoc cfg :session-leader b) s3 {:turn-count 1})
+    (persist/save! cfg s2 {:turn-count 1})
+    (#'workflow/write-run! dir (assoc (workflow/read-run dir run)
+                                      :session b
+                                      :sessions {:here {:session-id s1 :earlier [s0]}
+                                                 :there {:session-id s2}
+                                                 :more {:session-id s3}}))
+    (is (= [s1 s0] (workflow/stage-sessions-of dir a)) "the ones A started, though the run is B's now")
+    (is (= [s2 s3] (workflow/stage-sessions-of dir b)) "B's own, and one no snapshot says the leader of")))
+
 (deftest a-stage-worked-elsewhere-spends-the-runs-budget
   ;; what the stage's session spent comes back on session$ask's reply; the
   ;; run's :usd takes it, or the profile's :usd limit would never stop a run
@@ -609,12 +633,15 @@
         (is (str/includes? (:stopped (workflow/resume-run (assoc cfg :session-id "s-other") {} {:run run}))
                            (str "Run #" run " is running in session s-live")))))
     (testing "a stopped one with a stage left goes on"
-      (let [{:keys [run]} (workflow/start-run cfg {} {:workflow "fix" :work "y"})]
+      (let [{:keys [run]} (workflow/start-run (assoc cfg :session-id "s-1") {} {:workflow "fix" :work "y"})]
         (workflow/stop-run cfg {:run run})
         (let [r (workflow/resume-run (assoc cfg :session-id "s-2") {} {:run run})]
           (is (false? (:stop r)))
           (is (= :running (:status (workflow/read-run dir run))))
-          (is (not (contains? (workflow/read-run dir run) :stopped))))))))
+          (is (not (contains? (workflow/read-run dir run) :stopped)))
+          (testing "in another session, which the run's log says (byj-7wlv)"
+            (is (= "s-2" (:session (workflow/read-run dir run))))
+            (is (some #(= "↪ run by session s-2 now, not s-1" %) (:log (workflow/read-run dir run))))))))))
 
 (deftest an-ended-run-is-run-again-where-it-worked
   ;; byj-cm4.2: the same work, told its verdict and what to change
