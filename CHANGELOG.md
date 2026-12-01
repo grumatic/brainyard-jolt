@@ -6,6 +6,10 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **A streamed reply no longer jumps when it lands.** While a thought or an
+  answer streamed, it sat directly under what came before; once said, it
+  sits behind a blank row, so everything above moved down a line as each
+  one settled. It now streams where it will stay.
 - **agent$claude presses Enter once for a short turn.** A line Claude Code
   took too quickly to be seen busy was recognised only after a 2 s wait, by
   then sometimes too late on a busy machine, and Enter was pressed again;

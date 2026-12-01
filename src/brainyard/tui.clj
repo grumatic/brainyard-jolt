@@ -2822,11 +2822,14 @@
                             [@lines @live @iter])
         ;; the answer is read as markdown while it streams, not only once it
         ;; lands — otherwise a reply is punctuation for as long as it takes to
-        ;; arrive and changes shape at the end
+        ;; arrive and changes shape at the end. Behind the blank row a thought
+        ;; and an answer have once they are said (`block-lines`, `:emit`):
+        ;; without it, all above moved down a row as each one settled (byj-gdkg)
         entries (cond-> (into lines (when-not (= :quiet @display) (block-lines iter)))
-                  live (into (if (= :reasoning (:field live))
-                               [(thought-entry (:text live))]
-                               (answer-entries (:text live)))))]
+                  live (into (cons {:kind :answer :text ""}
+                                   (if (= :reasoning (:field live))
+                                     [(thought-entry (:text live))]
+                                     (answer-entries (:text live))))))]
     (mapv #(as-shown @unfolded %) entries)))
 
 (defn- transcript-height

@@ -2658,6 +2658,26 @@
       (is (not (str/includes? text "##")))
       (is (:bold (style-of r "bold"))))))
 
+(deftest a-streamed-reply-is-laid-out-as-it-will-be-once-said
+  ;; a thought and an answer, once said, sit behind a blank row; streamed,
+  ;; they had none, and all above moved down a row as each settled
+  (let [r (mounted {:cols 40 :rows 10})]
+    ((:emit r) :info "above")
+    ((:on-event r) :agent.llm/chunk {:field :answer :text "## Plan\n- a **bold** step"})
+    (g/frame!)
+    (let [streaming (screen-text r)]
+      ((:emit r) :answer "## Plan\n- a **bold** step")
+      (g/frame!)
+      (is (= streaming (screen-text r)) "the answer lands where it streamed")))
+  (let [r (mounted {:cols 40 :rows 10})]
+    ((:emit r) :info "above")
+    ((:on-event r) :agent.llm/chunk {:field :reasoning :text "look first"})
+    (g/frame!)
+    (let [rows (vec (scr/lines (:screen r)))
+          at (first (keep-indexed #(when (str/includes? %2 "look first") %1) rows))]
+      (is (some? at))
+      (is (str/blank? (nth rows (dec at))) "a blank row above the streaming thought, as above a said one"))))
+
 (deftest the-status-bar-carries-what-a-turn-cost
   (let [r (mounted {:cols 74 :rows 8})]
     (testing "a turn priced at nothing takes no column — the mock prices at zero"
