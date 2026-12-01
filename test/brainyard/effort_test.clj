@@ -9,6 +9,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [malli.core :as m]
+            [brainyard.acp :as acp]
             [brainyard.config :as config]
             [brainyard.launch :as launch]
             [brainyard.llm :as llm]
@@ -66,3 +67,21 @@
       (is (= [] (:efforts (first (filter #(= "claude-haiku-4-5" (:model %)) models)))))
       (is (every? #(vector? (:efforts %)) models))
       (is (not (str/blank? (str (:efforts (first models)))))))))
+
+(deftest a-level-the-model-does-not-take-is-dropped-said
+  ;; a project's default level meets every model its sessions pick (byj-225h)
+  (let [haiku (launch/make-lm :anthropic "claude-haiku-4-5" {:effort :high} no-env)
+        sonnet (launch/make-lm :anthropic "claude-sonnet-4-6" {:effort :xhigh} no-env)]
+    (is (nil? (:effort haiku)) "Haiku 4.5 takes none")
+    (is (= {:effort :high} (:ignored-params haiku)))
+    (is (nil? (:effort sonnet)) "no xhigh on Sonnet 4.6")
+    (is (= {:effort :xhigh} (:ignored-params sonnet))))
+  (is (= :max (:effort (launch/make-lm :anthropic "claude-sonnet-4-6" {:effort :max} no-env))) "a level it takes is kept")
+  (is (nil? (:ignored-params (launch/make-lm :anthropic "claude-opus-5-5" {:effort :xhigh} no-env)))))
+
+(deftest a-client-is-told-the-effort-a-session-runs-at
+  (let [lm-json #'acp/lm-json]
+    (is (= "high" (:effort (lm-json (launch/make-lm :claude-code "opus" {:effort :high} no-env)))))
+    (is (not (contains? (lm-json (launch/make-lm :claude-code "opus" {} no-env)) :effort)) "absent: the model's default")
+    (is (not (contains? (lm-json (launch/make-lm :anthropic "claude-haiku-4-5" {:effort :high} no-env)) :effort))
+        "a level dropped is not one it runs at")))

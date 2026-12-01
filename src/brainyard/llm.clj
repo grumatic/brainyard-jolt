@@ -148,6 +148,8 @@
       (str trimmed (path-of static-url))
       trimmed)))
 
+(declare model-efforts)
+
 (defn create-lm
   "Resolve an LM config for provider from the registry and `env` (a fn of a var
   name), with explicit overrides winning.
@@ -156,7 +158,9 @@
   map must not report a temperature that no request will contain. What a caller
   asked for explicitly is kept under `:ignored-params` so the call can say it
   was dropped — a hint that cannot be honoured degrades and announces itself,
-  as an unresolvable `:lm` or `:tier` does (RFC-005)."
+  as an unresolvable `:lm` or `:tier` does (RFC-005). An `:effort` the model
+  does not take (`model-efforts`) goes the same way: a project's default
+  level meets every model its sessions pick (byj-225h)."
   [provider env overrides]
   (let [{:keys [base-url-env api-key-env auth-token-env] :as spec}
         (or (get providers provider)
@@ -177,8 +181,13 @@
         unsupported (:unsupported-params lm)
         ;; only what the CALLER asked for is worth reporting; the defaults
         ;; above were never honoured on such a provider and never could be
-        asked (select-keys (into {} (remove (comp nil? val) overrides)) (vec unsupported))]
-    (cond-> (apply dissoc lm unsupported)
+        asked (select-keys (into {} (remove (comp nil? val) overrides)) (vec unsupported))
+        kept (apply dissoc lm unsupported)
+        effort (some-> (:effort kept) name keyword)
+        untaken? (and effort (not (some #{effort} (model-efforts provider (:model kept)))))
+        asked (cond-> asked untaken? (assoc :effort effort))]
+    (cond-> kept
+      untaken? (dissoc :effort)
       (seq asked) (assoc :ignored-params asked))))
 
 (defn split-lm-label
