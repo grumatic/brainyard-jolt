@@ -127,15 +127,15 @@
 
 (deftest a-retried-stream-begins-again
   (testing "llm/chat says so before the attempt after one that streamed, and only then"
-    (let [restarts (atom 0)
+    (let [restarts (atom [])
           r (llm/chat {:format ::flaky :calls (atom 0) :base-delay-ms 1} msgs
-                      {:on-chunk (fn [_]) :on-stream-restart #(swap! restarts inc)})]
+                      {:on-chunk (fn [_]) :on-stream-restart #(swap! restarts conj %)})]
       (is (= "done" (:answer (json/read-str (:content r)))))
-      (is (= 1 @restarts)))
+      (is (= [:retry] @restarts) "once, saying why"))
     (let [restarts (atom 0)]
       (is (thrown? clojure.lang.ExceptionInfo
                    (llm/chat {:format ::flaky :calls (atom 0) :base-delay-ms 1 :max-retries 0} msgs
-                             {:on-chunk (fn [_]) :on-stream-restart #(swap! restarts inc)})))
+                             {:on-chunk (fn [_]) :on-stream-restart (fn [_] (swap! restarts inc))})))
       (is (zero? @restarts) "no attempt follows: nothing to begin again")))
   (testing "a turn's live view drops the first attempt's fragments and labels the retry's as its own"
     (let [dir (.getCanonicalPath (doto (io/file "target/http-stream-test/turn") .mkdirs))
@@ -143,10 +143,10 @@
           r (agent/ask "hi" {:lm {:provider :flaky :format ::flaky :model "m" :calls (atom 0) :base-delay-ms 1}
                              :config {:working-dir dir :project-dir dir :max-iterations 2}
                              :on-event (fn [e d] (when (#{:agent.llm/chunk :agent.llm/stream-restarted} e)
-                                                   (swap! events conj [e (select-keys d [:field :text])])))})]
+                                                   (swap! events conj [e (select-keys d [:field :text :why])])))})]
       (is (= "done" (:answer r)))
       (is (= [[:agent.llm/chunk {:field :reasoning :text "First tho"}]
-              [:agent.llm/stream-restarted {}]
+              [:agent.llm/stream-restarted {:why :retry}]
               [:agent.llm/chunk {:field :reasoning :text "Second"}]
               [:agent.llm/chunk {:field :answer :text "done"}]]
              @events)))))

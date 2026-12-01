@@ -742,3 +742,17 @@
     (is (= 2 (:exit (run-main "-C" dir "turns" "diff"))) "no session named")
     (is (= 2 (:exit (run-main "-C" dir "turns"))) "no subcommand")))
 
+(deftest the-verbose-trace-says-why-a-streamed-reply-starts-again
+  ;; byj-6ski: a call that gives its reply again through StructuredOutput
+  ;; restarts the stream too, and -v said every restart was a failed call
+  (let [said (fn [why] (let [w (java.io.StringWriter.)]
+                         (binding [*err* w]
+                           (let [t (main/tracer {:verbose true})]
+                             (t :agent.llm/chunk {:field :reasoning :text "first"})
+                             (t :agent.llm/stream-restarted (cond-> {:predictor-id "p"} why (assoc :why why)))))
+                         (str w)))]
+    (is (str/includes? (said :retry) "the call failed while streaming; trying it again"))
+    (is (str/includes? (said nil) "trying it again") "an event from before :why, as a retry")
+    (let [s (said :structured-output)]
+      (is (str/includes? s "given again, as structured output"))
+      (is (not (str/includes? s "failed")) "no failure is claimed"))))

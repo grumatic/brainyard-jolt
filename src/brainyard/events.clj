@@ -120,7 +120,7 @@
    :agent.llm/chunk {:level :trace :log? false
                      :doc "A streamed fragment, labelled with its reply field (RFC-006); {:field :text}. The ONLY event not written down, and not because it is large: `:agent.llm/response` already holds the whole reply, so these are a second copy of it in pieces. Excluding a redundant representation loses no information."}
    :agent.llm/stream-restarted {:level :trace
-                                :doc "A model call that had streamed failed and is being tried again: the fragments shown since its request are the start of a reply that will not come, and the next :agent.llm/chunk begins the new attempt's (byj-ti2y); {:predictor-id}."}
+                                :doc "What a model call streamed is void, and the next :agent.llm/chunk begins its reply afresh: `:why` `:retry`, the call failed and is being tried again (byj-ti2y), or `:structured-output`, the call gives its reply again through Claude Code's StructuredOutput after streaming something else (byj-6ski); {:predictor-id :why}."}
    :agent.think/reasoning {:level :trace :doc "The parsed reasoning for this iteration; {:reasoning}."}
    :agent.tools/calls {:level :trace :doc "The tool calls this iteration made; {:tool-calls}."}
    :agent.tool/output {:level :trace :log? false

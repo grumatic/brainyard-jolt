@@ -1264,7 +1264,8 @@
   again through the tool, and the final reply is the tool's
   (`claude-cli-content`). Read on as one stream, the tool's JSON was shown
   after the prose as raw text, or the text's version stayed on the screen
-  in place of the tool's (byj-6ski). `on-restart` (0-ary) is called there,
+  in place of the tool's (byj-6ski). `on-restart` is called there with
+  `:structured-output`,
   `chat`'s `:on-stream-restart`, so the viewer starts the reply afresh."
   ([] (claude-stream-reader nil))
   ([on-restart]
@@ -1282,7 +1283,7 @@
                  (when (and (= "tool_use" (:type b)) (= "StructuredOutput" (:name b)))
                    (when (and @said? on-restart)
                      (reset! said? false)
-                     (on-restart))
+                     (on-restart :structured-output))
                    (swap! structured conj (:index ev)))
                  nil)
                "content_block_delta"
@@ -1756,9 +1757,11 @@
   "Run one chat completion with retry on transient failures.
   opts: :json-schema — the reply schema, for structured-output providers;
   :on-chunk (fn [text]), each fragment as the provider streams it; and
-  :on-stream-restart (fn []), called before an attempt that follows one which
-  had streamed — its fragments were the start of a reply that will not come,
-  and the next attempt's begin again from nothing (byj-ti2y)."
+  :on-stream-restart (fn [why]), called with `:retry` before an attempt that
+  follows one which had streamed — its fragments were the start of a reply
+  that will not come, and the next attempt's begin again from nothing
+  (byj-ti2y) — and with `:structured-output` by a provider whose call gives
+  its reply again, within itself, after streaming something else (byj-6ski)."
   ([lm messages] (chat lm messages {}))
   ([lm messages {:keys [on-chunk on-stream-restart] :as opts}]
    ;; a provider whose requests carry no images is sent the text, and the
@@ -1769,5 +1772,5 @@
          opts (cond-> opts on-chunk (assoc :on-chunk (fn [t] (reset! streamed? true) (on-chunk t))))]
      (with-retry (assoc (select-keys lm [:max-retries :base-delay-ms])
                         :on-retry (fn [_] (when (and (compare-and-set! streamed? true false) on-stream-restart)
-                                            (on-stream-restart))))
+                                            (on-stream-restart :retry))))
        #(chat* lm messages opts)))))

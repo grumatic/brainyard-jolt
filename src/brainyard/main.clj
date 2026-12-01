@@ -389,11 +389,14 @@
         ;; is shown as it arrives and the answer takes over when it begins.
         :agent.llm/chunk (when verbose (stream (:field data) (:text data)))
         ;; what streamed was the start of a reply that will not come: the
-        ;; line it is on is closed and marked, and the retry's starts afresh
-        ;; (byj-ti2y). Printed text cannot be taken back.
+        ;; line it is on is closed and marked, and the reply starts afresh
+        ;; (byj-ti2y). Printed text cannot be taken back. A retry is not the
+        ;; only cause: a call may give its reply again itself (byj-6ski)
         :agent.llm/stream-restarted (when verbose
                                       (when (:at @shown) (binding [*out* *err*] (println) (flush)))
-                                      (err-println "↻ the call failed while streaming; trying it again")
+                                      (err-println (if (= :structured-output (:why data))
+                                                     "↻ the reply is given again, as structured output; reading that instead"
+                                                     "↻ the call failed while streaming; trying it again"))
                                       (reset! shown {}))
         :agent.think/reasoning (when verbose
                                  ;; close the streamed line before the parsed reply

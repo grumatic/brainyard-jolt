@@ -344,12 +344,15 @@
                                      ;; appended to, it labelled the next
                                      ;; attempt's fragments as the first's —
                                      ;; and a viewer drops what it showed of it
-                                     ;; (byj-ti2y)
+                                     ;; (byj-ti2y) — or the reply, which the
+                                     ;; call gives again, begins afresh within
+                                     ;; it (byj-6ski): `why` says which
                                      :on-stream-restart (when on-event
-                                                          (fn []
+                                                          (fn [& [why]]
                                                             (reset! fields (llm/field-streamer [:reasoning :answer]))
                                                             (events/emit! on-event :agent.llm/stream-restarted
-                                                                          {:predictor-id (:predictor/id p)})))
+                                                                          {:predictor-id (:predictor/id p)
+                                                                           :why (or why :retry)})))
                                      ;; a node may pin a model for its own step —
                                      ;; the explicit call site of RFC-005's order
                                      :lm-override (:lm (:node ctx))

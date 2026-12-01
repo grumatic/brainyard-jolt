@@ -668,11 +668,13 @@
                           :config {:working-dir (.getPath dir) :project-dir (.getPath dir) :max-iterations 2}
                           :on-event (fn [e d] (case e
                                                 :agent.llm/chunk (swap! seen conj (select-keys d [:field :text]))
-                                                :agent.llm/stream-restarted (swap! seen conj :restart)
+                                                :agent.llm/stream-restarted (swap! seen conj :restart (:why d))
                                                 nil))})
-        after (rest (drop-while #(not= :restart %) @seen))]
+        after (drop 2 (drop-while #(not= :restart %) @seen))]
     (is (= "done" (:answer r)))
     (is (some #{:restart} @seen) "the text before the tool is dropped as the tool's reply begins")
+    (is (= :structured-output (second (drop-while #(not= :restart %) @seen)))
+        "said as what it is, not as a failed call tried again")
     (is (= [{:field :reasoning :text "new"} {:field :answer :text "done"}] after)
         "and the tool's reply streams afresh, field by field, not as raw text behind the prose")))
 

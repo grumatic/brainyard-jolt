@@ -383,8 +383,10 @@
     :params-roots  directories holding <id>.edn params files
     :on-chunk      (fn [text]) — called with each fragment as the provider
                    produces it, when the provider can stream
-    :on-stream-restart (fn []) — a retry is about to begin after an attempt
-                   that streamed: what it streamed is void (llm/chat)
+    :on-stream-restart (fn [why]) — what streamed is void: a retry is about
+                   to begin after an attempt that streamed (`:retry`), or
+                   the call gives its reply afresh (`:structured-output`)
+                   (llm/chat)
     :on-event      (fn [event data]); receives :predictor/call
     :dir           the directory a model that runs as a process (claude -p)
                    is started in; this process's cwd when absent

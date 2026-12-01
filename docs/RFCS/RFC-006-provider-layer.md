@@ -349,11 +349,12 @@ a reply and failed — a dropped connection, an overloaded event — left its
 fragments where the next attempt's were appended: the agent's
 `field-streamer` read the first attempt's JSON on, labelled the second's text
 as the first's fields, and every viewer grew the new reply onto the old.
-Now `llm/chat` calls `:on-stream-restart` before an attempt that follows one
-which streamed (`predictor/run` passes it through). The agent replaces the
-call's streamer and emits `:agent.llm/stream-restarted {:predictor-id}`; the
-full-screen view drops what it showed of the call, `-v` closes the line and
-says it is trying again, and ACP, which cannot take a chunk back, starts the
+Now `llm/chat` calls `:on-stream-restart` with `:retry` before an attempt
+that follows one which streamed (`predictor/run` passes it through). The
+agent replaces the call's streamer and emits `:agent.llm/stream-restarted
+{:predictor-id :why}`; the full-screen view drops what it showed of the
+call, `-v` closes the line and says it is trying again — or, `:why`
+`:structured-output` (below), that the reply is given again, and ACP, which cannot take a chunk back, starts the
 retry's text on a paragraph of its own. The parsed reply was always the
 retry's alone; only the live view was wrong. Every provider that streams is
 covered, the claude CLI's too.
@@ -374,7 +375,9 @@ The reply is the StructuredOutput call's when there is one
 read both in one step."), or the reply as text and then again through the
 tool: measured on haiku, 2 of 9 calls. So a StructuredOutput block that
 starts after something was passed on calls `:on-stream-restart`, as a retry
-does, and its JSON streams afresh. Read on as one stream, the tool's JSON
+does but with `:structured-output`, since nothing failed (`-v` said a
+failed call was being tried again: `main-test/the-verbose-trace-says-why-a-streamed-reply-starts-again`),
+and its JSON streams afresh. Read on as one stream, the tool's JSON
 was shown raw behind the prose (33 frames of a replayed turn), or the
 text's version stayed live in place of the reply — once with markup the
 reply did not have, gone as the answer landed (byj-6ski,
