@@ -2375,30 +2375,57 @@
 
 (defn config-items
   "The session's config rows as picker items, grouped by family: a switch is
-  `●`/`○` and Enter flips it, anything else Enter puts in the input to edit."
+  `●`/`○` and Enter flips it; a key with named values (`:enum`) or a set
+  (`:choices`, byj-vnec) Enter opens a picker of its choices for
+  (`choice-items`); anything else Enter puts in the input to edit."
   [rows]
-  (vec (for [{:keys [key value default source doc type family changed? writable? why-not shown edit enum]} rows
-             :let [switch? (= "boolean" type)]]
-         {:id key :group (some-> family name) :label (name key) :type type
-          :on? (when switch? (boolean value))
-          :value (if switch? (if value "on" "off") shown)
-          :edit edit
-          ;; a key with named values steps through them, as a switch flips
-          :cycle (when (seq enum)
-                   (let [i (or (first (keep-indexed #(when (= value %2) %1) enum)) -1)]
-                     (nth enum (mod (inc i) (count enum)))))
-          :changed? changed?
-          :writable? writable?
-          :doc doc
-          :warn? (not writable?)
-          :note (if writable?
-                  (str (if changed? (str "set in " (name source) " · default " (pr-str default)) "the default")
-                       " · enter " (cond switch? "flips it"
-                                         (seq enum) (str "makes it " (name (let [i (or (first (keep-indexed #(when (= value %2) %1) enum)) -1)]
-                                                                            (nth enum (mod (inc i) (count enum))))))
-                                         :else "edits it")
-                       (when changed? " · ctrl-r resets it"))
-                  (str "not writable: " why-not))})))
+  (vec (for [{:keys [key value default source doc type family changed? writable? why-not shown edit enum choices]} rows
+             :let [switch? (= "boolean" type)
+                   set? (= "set" type)]]
+         (cond-> {:id key :group (some-> family name) :label (name key) :type type
+                  :on? (when switch? (boolean value))
+                  :value (if switch? (if value "on" "off") shown)
+                  :raw value :default default
+                  :edit edit
+                  :changed? changed?
+                  :writable? writable?
+                  :doc doc
+                  :warn? (not writable?)
+                  :note (if writable?
+                          (str (if changed? (str "set in " (name source) " · default " (pr-str default)) "the default")
+                               " · enter " (cond switch? "flips it"
+                                                 (or (seq enum) set?) "chooses"
+                                                 :else "edits it")
+                               (when changed? " · ctrl-r resets it"))
+                          (str "not writable: " why-not))}
+           (seq enum) (assoc :enum (vec enum))
+           set? (assoc :choices (vec (or choices (sort-by str (distinct (concat value default))))))))))
+
+(defn- choice-name
+  "A named value as a person reads and types it: `concise`, `share/publish`."
+  [v]
+  (if (keyword? v) (subs (str v) 1) (str v)))
+
+(defn choice-items
+  "What the picker a config item opens lists (byj-vnec): for named values
+  (`:enum`), each one, the one in force `:current?`; for a set (`:choices`),
+  each candidate `●` in the set or `○` out of it. The default is said beside
+  its value."
+  [{:keys [enum choices raw default]}]
+  (if (seq enum)
+    (vec (for [v enum]
+           {:id v :label (choice-name v) :current? (= v raw)
+            :value (str/join " · " (remove nil? [(when (= v raw) "in force") (when (= v default) "the default")]))}))
+    (vec (for [v choices]
+           {:id v :label (choice-name v) :on? (contains? (set raw) v)
+            :value (when (contains? (set default) v) "in the default")}))))
+
+(defn set-line
+  "The `/config` line that makes config item `it`'s set `members`: `a,b,c`,
+  or `#{}` for none, which a blank value cannot say (byj-vnec)."
+  [it members]
+  (str "/config " (:label it) " "
+       (if (empty? members) "#{}" (str/join "," (map choice-name (sort-by str members))))))
 
 (declare mcp-servers-items)
 
@@ -3091,7 +3118,9 @@
             @flash [@flash {:color :green}]
             (:confirm @picker) [(str "delete " (:confirm @picker) "? y/N") {:color :yellow}]
             @picker [(case (:kind @picker)
-                       :config "↑↓ · enter flips or edits · ctrl-r resets · esc closes"
+                       :config "↑↓ · enter flips, chooses or edits · ctrl-r resets · esc closes"
+                       :choice "↑↓ · enter chooses · ctrl-r resets · esc goes back"
+                       :choices "↑↓ · enter or space toggles · ctrl-r resets · esc goes back"
                        :mcp "↑↓ · → opens ← folds · enter starts, stops, hides, shows or adds · ctrl-r restarts · ctrl-x removes"
                        :tools "↑↓ · enter asks the model · tab calls it · esc closes"
                        :memory "↑↓ · type to search · enter edits · ctrl-x deletes · esc closes"
@@ -4255,8 +4284,11 @@
                                        (catch Throwable _ nil)))))
         close-picker! (fn [restore?]
                         (when-let [p @(:picker c)]
-                          (reset! (:picker c) nil)
-                          (reset! (:draft c) (if restore? (:draft p) ""))))
+                          (if-let [up (:parent p)]
+                            ;; a key's choices go back to the editor they came from
+                            (reset! (:picker c) up)
+                            (do (reset! (:picker c) nil)
+                                (reset! (:draft c) (if restore? (:draft p) ""))))))
         open-picker! (fn [p]
                        (let [h (:h @(:size c))
                              current (or (first (keep-indexed #(when (:current? %2) %1) (:items p))) 0)]
@@ -4277,10 +4309,30 @@
                     ;; a server or a tool: the line it carries, quietly, the
                     ;; picker kept open for the rows that come back
                     (= :mcp kind) (when-let [line (:send it)] (send! line true))
+                    ;; a named value: the editor back, then the value set in
+                    ;; it, quietly — its refresh lands in the editor (byj-vnec)
+                    (= :choice kind) (let [{:keys [of parent]} @(:picker c)]
+                                       (reset! (:picker c) parent)
+                                       (when (not= (:id it) (:raw of))
+                                         (send! (str "/config " (:label of) " " (choice-name (:id it))) true)))
+                    ;; a set's member: in or out, the picker kept open and
+                    ;; showing it at once, so a second toggle sent before the
+                    ;; refresh starts from the first's set
+                    (= :choices kind) (let [{:keys [of]} @(:picker c)
+                                            was (set (:raw of))
+                                            now ((if (contains? was (:id it)) disj conj) was (:id it))
+                                            of (assoc of :raw now)]
+                                        (swap! (:picker c) #(assoc % :of of
+                                                                   :items (choice-items (assoc of :choices (mapv :id (:items %))))))
+                                        (send! (set-line of now) true))
                     (not (:writable? it)) (reset! (:flash c) (:note it))
                     ;; a switch flips where it is, and the editor stays open
                     (some? (:on? it)) (send! (str "/config " (:label it) " " (not (:on? it))) true)
-                    (:cycle it) (send! (str "/config " (:label it) " " (name (:cycle it))) true)
+                    ;; named values or a set: a picker of its choices, over
+                    ;; the editor, which Esc goes back to
+                    (or (:enum it) (:choices it))
+                    (open-picker! {:kind (if (:enum it) :choice :choices) :title (str "config · " (:label it))
+                                   :items (choice-items it) :of it :parent @(:picker c)})
                     ;; anything else is typed: into the line, to edit and send
                     :else (do (close-picker! false)
                               (reset! (:draft c) (str "/config " (:label it) " " (:edit it)))))
@@ -4300,6 +4352,12 @@
                           (cond
                             (and (= :config kind) it (:changed? it) (:writable? it))
                             (send! (str "/config unset " (:label it)) true)
+                            ;; in a key's choices, the key: a named value goes
+                            ;; back to the editor, a set's members stay to see
+                            (and (#{:choice :choices} kind) (:changed? (:of @(:picker c))))
+                            (let [{:keys [of parent]} @(:picker c)]
+                              (when (= :choice kind) (reset! (:picker c) parent))
+                              (send! (str "/config unset " (:label of)) true))
                             (and (= :mcp kind) (:reset it)) (send! (:reset it) true))))
         remove-picked! (fn []
                          (let [it (picker-selected @(:picker c))]
@@ -4350,6 +4408,10 @@
                          typed (if (str/starts-with? text before) (subs text (count before)) text)]
                      (reset! (:draft c) before)
                      (confirm-picked! (contains? #{"y" "Y"} typed)))
+                   ;; a set's member: space puts it in or takes it out, as
+                   ;; Enter does, rather than filter on a space (byj-vnec)
+                   (and (= :choices (:kind @(:picker c))) (= text (str @(:draft c) " ")))
+                   (do (reset! (:draft c) (subs text 0 (dec (count text)))) (pick!))
                    ;; while a picker is open, what is typed filters it
                    @(:picker c) (do (reset! (:draft c) text)
                                     (swap! (:picker c) #(picker-move (assoc % :query text :at 0 :top 0)
@@ -4422,11 +4484,27 @@
      ;; is not. True when it was shown, so the session prints nothing.
      :present (fn [kind data]
                 (case kind
-                  :config (let [items (config-items (:rows data))]
+                  :config (let [items (config-items (:rows data))
+                                h (:h @(:size c))
+                                p @(:picker c)]
                             (if (:refresh? data)
-                              (when (= :config (:kind @(:picker c)))
-                                (swap! (:picker c) #(picker-move (assoc % :items items) 0 (:h @(:size c))))
-                                true)
+                              (cond
+                                (= :config (:kind p))
+                                (do (swap! (:picker c) #(picker-move (assoc % :items items) 0 h)) true)
+                                ;; a key's choices over the editor: the editor
+                                ;; under them refreshed, and a set's members
+                                ;; shown as now in force — a candidate listed
+                                ;; stays, though it is now in neither (byj-vnec)
+                                (= :config (:kind (:parent p)))
+                                (do (swap! (:picker c)
+                                           (fn [p]
+                                             (let [p (update p :parent #(picker-move (assoc % :items items) 0 h))
+                                                   of (some #(when (= (:id (:of p)) (:id %)) %) items)]
+                                               (if (and of (= :choices (:kind p)))
+                                                 (let [of (assoc of :choices (vec (distinct (concat (map :id (:items p)) (:choices of)))))]
+                                                   (assoc p :of of :items (choice-items of)))
+                                                 p))))
+                                    true))
                               (do (open-picker! {:kind :config :title "config" :items items}) true)))
                   :model (do (open-picker! {:kind :model :title "model" :items (model-items data)}) true)
                   ;; the project's memories (byj-gly.327): a refresh after an

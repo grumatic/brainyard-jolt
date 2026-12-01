@@ -975,11 +975,22 @@ Four things follow brainyard's renderer rather than the line one:
   the doc), ↑↓ and pgup/pgdn move, Esc closes and gives the draft back. Enter
   answers with the line a person would have typed, so a pick means what the
   command means: a switch flips in place (`/config recap? false`, sent without
-  an echo, the editor kept open and handed the new rows), any other setting is
-  put in the input to edit (`/config max-iterations 20`), and a model is
-  switched (`/model anthropic/claude-sonnet-5`, echoed). ctrl-r resets a
-  changed setting (`/config unset KEY`); a setting that may not be written
-  says why and Enter sends nothing.
+  an echo, the editor kept open and handed the new rows), a key with named
+  values or a set opens a picker of its choices over the editor (byj-vnec),
+  any other setting is put in the input to edit (`/config max-iterations 20`),
+  and a model is switched (`/model anthropic/claude-sonnet-5`, echoed). Named
+  values (`:enum`, RFC-013) are listed whole, the one in force green and
+  marked; Enter on another sends it (`/config output-style concise`, no echo)
+  and goes back to the editor, where its new rows land. A set's candidates
+  (`:choices` on its row: its value, its default, and the effects the
+  session's tools declare) are a line each, `●` in it or `○` out; Enter or
+  space puts one in or takes it out and sends the whole set
+  (`/config KEY a,b,c`, or `#{}` once it is empty), the picker kept open and
+  showing the change before its refresh comes, so a second toggle starts from
+  the first. Esc goes back to the editor, as a refresh does to the editor
+  under the choices. ctrl-r resets a changed setting (`/config unset KEY`),
+  in the editor or in a key's choices; a setting that may not be written says
+  why and Enter sends nothing.
 - **`/mcp` is a picker too** (RFC-024): a group per server — its state, and
   its tool count while it runs — with its tools folded under it: `▸`/`▾` on
   the server row, → opens and ← closes (← on a tool closes its server and
@@ -1546,7 +1557,7 @@ not repeat them (`byj-gly.252`).
 | Sessions stand where their renderers say, are named by recap then first question, and are listed needs-input first; the list is grouped, marks a row, and Enter opens it; ← on an empty line opens the list and ← with text moves the caret. | `tui-test/several-sessions-are-a-list`, `tui-test/left-on-an-empty-line-opens-the-list` |
 | Saved sessions come last under their own heading, and Enter on one resumes it. | `tui-test/the-list-offers-saved-sessions-to-resume` |
 | Tab takes the marked completion and never moves the focus off the input; with no menu it does nothing. | `tui-test/tab-takes-the-completion-and-keeps-the-input` |
-| `/config` opens an editor grouped by family, filtered by what is typed; Enter flips a switch quietly and keeps it open, puts another setting in the line, and refuses an unwritable one; new rows land in the open editor with the mark kept; Esc gives the draft back. `/model` opens on the model in use and switches with the typed line. | `tui-test/config-opens-an-editor-grouped-by-family`, `tui-test/model-opens-a-picker-on-the-one-in-use` |
+| `/config` opens an editor grouped by family, filtered by what is typed; Enter flips a switch quietly and keeps it open, puts another setting in the line, and refuses an unwritable one; new rows land in the open editor with the mark kept; Esc gives the draft back. Enter on a key with named values lists them, the one in force marked, and sends the one picked and goes back; Enter on a set lists its candidates in or out, and Enter or space sends the set with one put in or taken out, `#{}` when none is left, the picker kept open; Esc goes back to the editor. `/model` opens on the model in use and switches with the typed line. | `tui-test/config-opens-an-editor-grouped-by-family`, `tui-test/a-key-with-named-values-opens-a-picker-of-them`, `tui-test/a-set-key-opens-a-picker-of-its-members`, `session-test/the-config-editor-and-the-model-picker-are-handed-their-rows`, `tui-test/model-opens-a-picker-on-the-one-in-use` |
 | `/memory` lists the memories with the query as its filter, Enter sends `/memory edit KEY` quietly and keeps the picker, ctrl-x asks y/N in the footer and only y sends `/memory delete KEY` — the answer never typed into the filter; new rows land in the open picker. | `tui-test/memory-opens-a-picker-that-edits-and-asks-before-it-deletes` |
 | A permission ask writes `:attention-signal`'s sequence once per ask, not again while it waits, and nothing when off; a title's control characters cannot end an OSC 9, and under tmux it is wrapped to pass through. | `tui-test/a-permission-ask-rings-the-terminal-once` |
 | A program handed the terminal (`hand-over!`: `/memory edit`, `/login`, a Claude Code session) runs on the render loop's thread, which neither paints nor reads keys until it exits; a caller on another thread posts it there and waits (provenance P-34). | **nothing automated** — a headless test has no loop to stop; checked live in tmux |

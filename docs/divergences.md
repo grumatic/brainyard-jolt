@@ -1124,7 +1124,8 @@ model" — and `/feature` shows the same data grouped by capability, with
 `/feature <family>/<name> on|off` to flip one. Here there is one: `/config`
 lists the families and what is on in each, `/config FAMILY` one family, and
 the full-screen renderer opens it as an editor grouped the same way, where
-Enter flips a switch and edits anything else. So every key has a family
+Enter flips a switch, lists a key's named values or a set's members to pick
+from, and edits anything else. So every key has a family
 (brainyard's features cover some keys; its `/config` shows the rest ungrouped),
 and a switch is flipped with the `/config KEY VALUE` that writes any key, one
 write path rather than two.
@@ -1418,7 +1419,7 @@ not.
 **How much is shown is a config key, `:output-style`, not a command.**
 brainyard's `/display-format quiet|normal|verbose|debug` sets it for the
 session. Here it is Claude Code's shape: `:output-style` in `config.edn` (and in
-`/config`'s editor, where Enter steps through its values), with the three of
+`/config`'s editor, where Enter lists its values to pick from), with the three of
 Claude Code's styles that are a question of what is shown — `default`
 (brainyard's normal), `concise` (quiet) and `explanatory` (debug). `-v` still
 gives verbose. An edit applies from the next command or turn, and a project can

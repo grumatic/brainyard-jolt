@@ -144,7 +144,19 @@ the commands handed it to the model (byj-gly.235,
 A key may name the values it takes (`:enum` in its schema entry, e.g.
 `:output-style` → `[:default :concise :explanatory]`); `valid?` refuses any
 other, so a write of one is refused at the schema step, and `/config`'s editor
-steps through them on Enter rather than opening the value for editing.
+lists them on Enter, the one in force marked, rather than opening the value for
+editing (RFC-028, byj-vnec).
+
+A `set` key (`:tool-ask-effects`, `:tool-deny-effects`) takes `a,b,c` from a
+string, or the set written out: `#{:process :fs/write}`, and `#{}` or `[]`
+for the empty set, which a blank value cannot say — `/config KEY` with nothing
+after it reports the key (byj-vnec, `config-test/strings-are-coerced-by-type`).
+`/config`'s rows give a set key `:choices`, what an editor offers to put in it:
+its value, its default and the effects the session's tools declare
+(`session-test/the-config-editor-and-the-model-picker-are-handed-their-rows`).
+Both are permission keys, which `/config` does not write (RFC-012): Enter on
+either in the editor says why, as on any unwritable key, and the set's picker
+is there for a set key `/config` may write.
 
 A key's `:type` and `:enum` are compiled to a malli schema (`key-schema`,
 byj-gly.204). `valid?` checks against it, and `value-problem` says what is
