@@ -510,7 +510,8 @@
         (is (= #{["unknown" "bogus"] ["wrong-value" "recap?"]}
                (set (map (juxt :kind :key) (filter #(= (.getPath f) (:file %)) (:problems j)))))
             "what a file held that was dropped, a key at a time")
-        (is (some #(= {:id "claude-code" :defaultModel "opus"} %) (get-in j [:choices :providers])))
+        (is (some #(= {:id "claude-code" :defaultModel "opus" :efforts ["low" "medium" "high" "xhigh" "max"]} %) (get-in j [:choices :providers]))
+            "each with the effort levels it takes (byj-zpx9)")
         (is (some #(= ["claude-code" "haiku" true] ((juxt :provider :model :light) %)) (get-in j [:choices :models])))
         (is (= ["auto" "ask-each-time" "auto-approve" "deny-by-default"] (mapv :id (get-in j [:choices :permissionModes]))))))
     (testing "set: a JSON value as the key's type, through every check, with a snapshot"

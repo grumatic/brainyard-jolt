@@ -39,12 +39,13 @@
                  :base-url-env "OPENAI_BASE_URL" :api-key-env "OPENAI_API_KEY"
                  :model "gpt-4.1-mini" :supports-json-schema? true}
    :freellm     {:format :openai :base-url-env "FREELLM_BASE_URL"
-                 :api-key-env "FREELLM_API_KEY" :model "gpt-4.1-mini"}
+                 :api-key-env "FREELLM_API_KEY" :model "gpt-4.1-mini"
+                 :unsupported-params #{:effort}}
    :openrouter  {:format :openai :base-url "https://openrouter.ai/api/v1"
                  :api-key-env "OPENROUTER_API_KEY" :model "anthropic/claude-sonnet-4.5"
                  :supports-json-schema? true}
    :ollama      {:format :openai :base-url "http://localhost:11434/v1"
-                 :model "gemma4:12b"}
+                 :model "gemma4:12b" :unsupported-params #{:effort}}
    :anthropic   {:format :anthropic :base-url "https://api.anthropic.com/v1"
                  :base-url-env "ANTHROPIC_BASE_URL" :api-key-env "ANTHROPIC_API_KEY"
                  :auth-token-env "ANTHROPIC_AUTH_TOKEN" :model "claude-sonnet-5"
@@ -72,6 +73,20 @@
    :bedrock     {:format :bedrock :model "us.anthropic.claude-haiku-4-5-20251001-v1:0"
                  :region-env "AWS_REGION" :region "us-east-1" :prompt-cache? true}
    :mock        {:format :mock :model "mock"}})
+
+(def provider-efforts
+  "The effort levels each provider takes (the `:effort` key, byj-zpx9), lowest
+  first: what `claude -p --effort` accepts, Anthropic's `output_config.effort`
+  (Bedrock's Anthropic models the same body), OpenAI's `reasoning_effort` and
+  Codex's `model_reasoning_effort` (no `max`), OpenRouter's `reasoning.effort`.
+  A provider not here takes none. A model narrower than its provider is
+  named in `resources/brainyard/sampling.edn`'s `:efforts`: `model-efforts`."
+  {:claude-code [:low :medium :high :xhigh :max]
+   :anthropic   [:low :medium :high :xhigh :max]
+   :bedrock     [:low :medium :high :xhigh :max]
+   :openai      [:low :medium :high :xhigh]
+   :codex       [:low :medium :high :xhigh]
+   :openrouter  [:low :medium :high]})
 
 (def ^:private no-temperature
   "The model-id patterns that refuse a temperature: `resources/brainyard/sampling.edn`."
@@ -203,6 +218,21 @@
   :description}]` from `resources/brainyard/models.edn` — brainyard's
   `get-popular-models`, for the providers this port reaches."
   (delay (edn/read-string (slurp (io/resource "brainyard/models.edn")))))
+
+(def ^:private efforts-by-model
+  "`resources/brainyard/sampling.edn`'s `:efforts`, each pattern compiled."
+  (delay (mapv (fn [[re levels]] [(re-pattern re) (set levels)])
+               (:efforts (edn/read-string (slurp (io/resource "brainyard/sampling.edn")))))))
+
+(defn model-efforts
+  "The effort levels `provider`'s `model` takes, lowest first: its provider's
+  (`provider-efforts`), narrowed by the first `sampling.edn` `:efforts`
+  pattern its id matches (an older model takes fewer, or none). Empty: it
+  takes none (byj-zpx9)."
+  [provider model]
+  (let [all (get provider-efforts (keyword (name provider)) [])
+        narrow (some (fn [[re levels]] (when (re-find re (str model)) levels)) @efforts-by-model)]
+    (if narrow (filterv narrow all) all)))
 
 (defn model-label
   "What `/model` switches to for `s`: `provider/model` as written, or a bare
@@ -654,7 +684,7 @@
   disagree, so both come from `sig/output-json-schema`."
   ([lm messages] (openai-body lm messages nil))
   ([{:keys [model temperature max-tokens supports-json-schema? prompt-cache-key
-            cache-ttl provider] :as lm}
+            cache-ttl provider effort] :as lm}
     messages json-schema]
    (let [schema? (boolean (and json-schema supports-json-schema?))]
      ;; a system message's :parts are its zones for Anthropic's cache blocks:
@@ -667,6 +697,9 @@
                        :json_schema {:name "response"
                                      :strict (json-schema-strict? lm json-schema)
                                      :schema json-schema}})
+       ;; how hard it thinks (byj-zpx9), in each server's words
+       (and effort (= :openai provider)) (assoc :reasoning_effort (name effort))
+       (and effort (= :openrouter provider)) (assoc :reasoning {:effort (name effort)})
        (and (= :openai provider) prompt-cache-key) (assoc :prompt_cache_key prompt-cache-key)
        (and (= :openai provider) cache-ttl (not= "5m" cache-ttl)) (assoc :prompt_cache_retention "24h")))))
 
@@ -744,7 +777,7 @@
   "The request body. `:prompt-cache?` (default true here) turns the system
   string into cache-marked blocks when the caller carried its parts along;
   without parts it stays a plain string, as before."
-  [{:keys [model temperature max-tokens prompt-cache? cache-ttl]} messages]
+  [{:keys [model temperature max-tokens prompt-cache? cache-ttl effort]} messages]
   (let [system-messages (filter #(= "system" (:role %)) messages)
         system (str/join "\n\n" (keep :content system-messages))
         parts (mapcat :parts system-messages)]
@@ -754,7 +787,9 @@
       (not (str/blank? system)) (assoc :system system)
       (and (not (false? prompt-cache?)) (seq parts))
       (assoc :system (system-blocks (vec parts) {:ttl cache-ttl}))
-      (and temperature (takes-temperature? model)) (assoc :temperature temperature))))
+      (and temperature (takes-temperature? model)) (assoc :temperature temperature)
+      ;; how hard it thinks (byj-zpx9); unset, the model's default
+      effort (assoc :output_config {:effort (name effort)}))))
 
 (defn anthropic-usage
   "brainyard's `extract-anthropic-usage`: the three input categories do not
@@ -1186,7 +1221,7 @@
   "The CLI invocation. With `stream?` the output format is NDJSON and partial
   messages are included, so text arrives as it is generated rather than in one
   block at the end (RFC-006); `--verbose` is what the CLI requires to emit it."
-  [{:keys [model max-turns]} system json-schema & [stream?]]
+  [{:keys [model max-turns effort]} system json-schema & [stream?]]
   (cond-> ["claude" "-p"
            "--no-session-persistence"
            "--output-format" (if stream? "stream-json" "json")
@@ -1197,6 +1232,7 @@
            "--max-turns" (str (or max-turns claude-code-max-turns))]
     stream? (into ["--include-partial-messages" "--verbose"])
     model (into ["--model" model])
+    effort (into ["--effort" (name effort)])
     true (into ["--system-prompt" system])
     json-schema (into ["--json-schema" (json/write-str json-schema)])))
 

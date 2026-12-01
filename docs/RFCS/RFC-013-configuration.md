@@ -230,8 +230,9 @@ from the rules above:
   `whyNot`, `changed`, `nextSession` (a change waits for the next session);
   `problems` what `load-config` dropped from either file, a key at a time,
   `{file, kind, key, message}` (`read-file`'s `:issues`); `choices` the
-  providers with their default models, the models `/model` lists, and the
-  permission modes (`main/config-choices`). Values in JSON's words: a
+  providers with their default models, the models `/model` lists, each with
+  the effort levels it takes (`efforts`, lowest first; `[]` none, RFC-006
+  "Effort", byj-zpx9), and the permission modes (`main/config-choices`). Values in JSON's words: a
   keyword as its name, a set as an array (`configbox/json-value`). Without
   `--json`, as `--print-config`.
 - **`byj config set KEY VALUE [--scope project|user] [--json]`** writes
@@ -347,7 +348,7 @@ a config map by hand cannot store a relative path either.
 | A wrong type, an unknown key and a secret-shaped value are refused, the secret masked. | `configbox-test/a-value-of-the-wrong-type-is-refused`, `configbox-test/an-unknown-key-is-refused-rather-than-written`, `configbox-test/a-secret-shaped-value-is-refused-and-not-echoed` |
 | A write preserves the rest of the file, leaves no temp file, and can be undone. | `configbox-test/the-rest-of-the-file-survives-a-write`, `configbox-test/a-write-leaves-no-half-written-file`, `configbox-test/a-write-can-be-undone` |
 | A file changed underneath is not clobbered. | `configbox-test/a-file-that-changed-underneath-is-not-overwritten` |
-| `byj config --json` gives every key with its type, enum, default, value, source, doc and whether it may be written and why not, what a file held that was dropped a key at a time, and the providers, models and permission modes to choose from; `byj config set` writes a JSON value as the key's type through every check `config$set` makes, a permission key, a wrong type and an unknown key refused with the stage, and `unset` puts the default back. Its shape is `contract/config/config.json`. | `main-test/byj-config-gives-the-settings-as-data-and-writes-as-config-set-does`, `contract-test/the-settings-are-byjs-contract` |
+| `byj config --json` gives every key with its type, enum, default, value, source, doc and whether it may be written and why not, what a file held that was dropped a key at a time, and the providers, models (each with the effort levels it takes) and permission modes to choose from; `byj config set` writes a JSON value as the key's type through every check `config$set` makes, a permission key, a wrong type and an unknown key refused with the stage, and `unset` puts the default back. Its shape is `contract/config/config.json`. | `main-test/byj-config-gives-the-settings-as-data-and-writes-as-config-set-does`, `contract-test/the-settings-are-byjs-contract` |
 | Writing can be switched off without losing reading. | `configbox-test/writing-can-be-switched-off-without-losing-reading` |
 
 ## One schema, not several

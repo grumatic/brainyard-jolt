@@ -63,6 +63,9 @@
              :doc "Read the reply as it is generated, emitting :agent.llm/chunk. Unset, it is on where someone watches — a session, an ACP client, a one-shot run under -v — and off elsewhere; set, it is obeyed (byj-2m9.5). Streams: the claude CLI's stream-json, and Anthropic's and the OpenAI format's server-sent events through curl (byj-2m9.2), and Bedrock's event stream, signed here, through curl (byj-2m9.4). Codex waits for the whole reply (RFC-006)."}
    :default-lm {:type "string" :default "claude-code/sonnet" :family :provider
                 :doc "The model a run asks unless -p/-m say otherwise, as provider/model (e.g. claude-code/haiku, anthropic/claude-sonnet-5, openai/gpt-4.1-mini). Sonnet through the Claude Code CLI unless set (byj-gly.366; haiku before). An API key in the environment does not choose it."}
+   :effort {:family :provider :type "keyword" :default nil
+            :enum [:low :medium :high :xhigh :max]
+            :doc "How hard the model thinks, for the providers that take it: low, medium, high, xhigh or max. Unset, the model's own default. Sent as `claude -p --effort`, Anthropic's and Bedrock's output_config.effort, OpenAI's reasoning_effort, OpenRouter's reasoning.effort and Codex's model_reasoning_effort; ollama and freellm take none and drop it. Which levels a provider and a model take is `byj config --json`'s choices (byj-zpx9)."}
    :prompt-cache? {:type "boolean" :default true :family :provider
                    :doc "Mark the stable prompt zones for provider caching (anthropic; RFC-015)."}
    :cache-ttl {:family :provider :type "string" :default "5m" :doc "Cache lifetime for the marked zones: 5m, or 1h (a 2x write premium)."}
@@ -740,7 +743,7 @@
     :event-log? :event-log-keep :event-log-max-bytes
     :prune-sessions? :keep-sessions :session-ttl-days :keep-ask-records
     :scrollback-max-entries
-    :prompt-cache? :prompt-cache-key :cache-ttl :max-output-tokens
+    :prompt-cache? :prompt-cache-key :cache-ttl :max-output-tokens :effort
     :max-turns})
 
 (defn applies-next-session?

@@ -331,8 +331,8 @@
       (is (re-find #"\n  loop +8 settings · 1 changed" (said 3)))
       (is (re-find #"\n  session +\d+/\d+ on · " (said 3)) "a family with switches counts them"))
     (testing "/config FAMILY lists its settings, a secret-shaped value masked"
-      ;; five since :default-lm (byj-gly.257)
-      (is (str/starts-with? (said 4) "provider (5)"))
+      ;; five since :default-lm (byj-gly.257), six since :effort (byj-zpx9)
+      (is (str/starts-with? (said 4) "provider (6)"))
       (is (str/includes? (said 4) "default-lm"))
       (is (str/includes? (said 4) "● prompt-cache?"))
       (is (str/includes? (said 4) "•••• (secret-shaped)"))

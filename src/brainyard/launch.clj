@@ -110,6 +110,8 @@
                    (into {:model model}
                          (remove (comp nil? val)
                                  (assoc (select-keys config [:prompt-cache? :cache-ttl :prompt-cache-key
+                                                             ;; how hard the model thinks (byj-zpx9)
+                                                             :effort
                                                              ;; on where someone watches the reply
                                                              ;; (config/stream-where-watched)
                                                              :stream?])

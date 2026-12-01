@@ -22,6 +22,20 @@
 ;; ended after its first sentence with no JSON, 4 calls of 4; replayed at
 ;; 32000 (us-east-1, 2026-11-27), 3 of 3 answered whole, 7.3k-14.5k tokens
 ;; (byj-hzp, dev/bedrock-max-tokens-replay.sh).
+;;
+;; :efforts — [model-id regex, levels] pairs, the first that matches the id
+;; narrowing the effort levels its provider takes (llm/provider-efforts) to
+;; these; a model no pattern matches takes all its provider's, `[]` none
+;; (byj-zpx9). From Anthropic's thinking-and-effort table (platform.claude.com,
+;; 2026-11): effort errors on Sonnet 4.5 and Haiku 4.5, Opus 4.5 takes low to
+;; high, Opus and Sonnet 4.6 all but xhigh (it came with Opus 4.7); `.` as
+;; OpenRouter writes the version. OpenAI's non-reasoning GPT-4 family takes
+;; none; o3, o4-mini and GPT-5 to 5.1 low to high.
 {:no-temperature ["claude-(opus|sonnet|haiku|fable)-(4-[7-9]|5)"
                   "gpt-5\\.6"]
- :max-tokens [["claude-(opus|sonnet|haiku|fable)-(4-[5-9]|5)" 32000]]}
+ :max-tokens [["claude-(opus|sonnet|haiku|fable)-(4-[5-9]|5)" 32000]]
+ :efforts [["claude-3|(sonnet|haiku)-4[-.]5" []]
+           ["opus-4[-.]5" [:low :medium :high]]
+           ["(opus|sonnet)-4[-.]6" [:low :medium :high :max]]
+           ["gpt-4|gpt-3" []]
+           ["(^|/)o[34]|gpt-5(-mini|-nano)?$|gpt-5\\.1" [:low :medium :high]]]}

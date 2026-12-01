@@ -2318,13 +2318,16 @@
 
 (defn config-choices
   "What a client's pickers offer beside the settings (byj-d9q): every
-  provider with its default model, the models `/model` lists, and the
-  permission modes."
+  provider with its default model, the models `/model` lists, each with the
+  effort levels it takes (byj-zpx9), and the permission modes."
   []
   {:providers (vec (for [[id p] (sort-by key llm/providers)]
-                     {:id (name id) :defaultModel (:model p)}))
+                     ;; the effort levels it takes, lowest first; none: [] (byj-zpx9)
+                     {:id (name id) :defaultModel (:model p)
+                      :efforts (mapv name (get llm/provider-efforts id []))}))
    :models (vec (for [{:keys [provider model description light?]} @llm/curated-models]
-                  {:provider (name provider) :model model :description description :light (boolean light?)}))
+                  {:provider (name provider) :model model :description description :light (boolean light?)
+                   :efforts (mapv name (llm/model-efforts provider model))}))
    :permissionModes permission/modes})
 
 (defn- config-command

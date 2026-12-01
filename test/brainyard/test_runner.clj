@@ -90,6 +90,7 @@
             [brainyard.delegates-test]
             [brainyard.codex-usage-test]
             [brainyard.codex-provider-test]
+            [brainyard.effort-test]
             [brainyard.claude-reach-test]
             [brainyard.codex-reach-test]
             [brainyard.claude-usage-test]
@@ -198,6 +199,7 @@
     brainyard.delegates-test
     brainyard.codex-usage-test
     brainyard.codex-provider-test
+    brainyard.effort-test
     brainyard.claude-reach-test
     brainyard.codex-reach-test
     brainyard.claude-usage-test
