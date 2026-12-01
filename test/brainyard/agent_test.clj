@@ -702,6 +702,22 @@
     (is (= [{:field :raw :text "Hello, "}] (f "Hello, ")))
     (is (= [{:field :raw :text "world."}] (f "world.")))))
 
+(deftest a-reply-fenced-as-a-code-block-is-read-as-the-object-it-holds
+  ;; byj-lyva: haiku on Bedrock fenced every reply as ```json, and ollama's
+  ;; small model too; taken for prose, its JSON was on the screen whole
+  (let [f (llm/field-streamer [:reasoning :answer])]
+    (testing "nothing is said while the fence and its line arrive"
+      (is (empty? (f "`")))
+      (is (empty? (f "``json")))
+      (is (empty? (f "\n"))))
+    (testing "then the object's fields, as from an unfenced reply"
+      (is (= [{:field :reasoning :text "look"}] (f "{\n  \"reasoning\": \"look")))
+      (is (= [{:field :answer :text "ok"}] (f "\", \"answer\": \"ok\"}\n```"))))
+    (testing "a fence around something else is still prose, fence and all"
+      (let [g (llm/field-streamer [:reasoning :answer])]
+        (is (empty? (g "```py")))
+        (is (= [{:field :raw :text "```python\nprint(1)"}] (g "thon\nprint(1)")))))))
+
 (deftest a-field-is-decoded-as-far-as-it-has-arrived
   (let [f (llm/field-streamer [:reasoning :answer])]
     (testing "nothing is claimed before the field's value starts"

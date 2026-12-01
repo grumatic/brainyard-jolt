@@ -398,7 +398,13 @@ reply field they belong to** before they leave the agent (`byj-gly.56`):
 `llm/partial-string-field` decodes a top-level JSON string **as far as it has
 arrived** — escapes included, holding back a trailing lone backslash whose
 escape is still incomplete — and `llm/field-streamer` turns that into per-field
-deltas across fragment boundaries. A stream that is not JSON at all is labelled
+deltas across fragment boundaries. A reply fenced as a code block
+(```` ```json ````, then the object) is the object: the fence's line is
+skipped, and nothing is said while it arrives — haiku on Bedrock fenced
+every reply measured (3 of 3 turns) and a small model on ollama too, and
+taken for prose the whole JSON was on the screen while it streamed
+(byj-lyva, `agent-test/a-reply-fenced-as-a-code-block-is-read-as-the-object-it-holds`).
+A stream that is not JSON at all, or fences something else, is labelled
 `:raw` and passed through, because a viewer shown nothing is worse off than one
 shown unlabelled text.
 

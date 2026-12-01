@@ -1342,27 +1342,43 @@
 
   It labels rather than chooses: **what to show is the viewer's** — reasoning is
   what there is to show while a turn is still working and the answer is empty,
-  and the answer is what matters once it starts (`byj-gly.56`)."
+  and the answer is what matters once it starts (`byj-gly.56`).
+
+  A reply fenced as a code block (```` ```json ````, then the object) is the
+  object: the fence's line is skipped, and nothing is said while it is still
+  arriving. Haiku on Bedrock fenced every reply, and a small model on ollama
+  too; taken for prose, the whole of its JSON was on the screen while it
+  streamed (byj-lyva)."
   [fields]
   (let [raw (StringBuilder.)
         sent (atom {})]
     (fn [fragment]
       (.append raw (str fragment))
-      (let [text (str raw)]
-        (if-not (str/starts-with? (str/triml text) "{")
-          ;; not a structured reply at all — a provider streaming plain prose.
-          ;; Label it and pass it through rather than show nothing, which is
-          ;; what dropping an unrecognised shape would do.
-          (let [have (count (get @sent :raw ""))]
-            (when (> (count text) have)
-              (swap! sent assoc :raw text)
-              [{:field :raw :text (subs text have)}]))
+      (let [text (str raw)
+            t (str/triml text)
+            fenced? (str/starts-with? t "```")
+            ;; what follows a fence's line, nil while that line is arriving
+            body (if fenced? (some->> (str/index-of t "\n") inc (subs t)) t)]
+        (cond
+          ;; the start of a fence, or its line, not yet whole: nothing to say
+          (and (seq t) (str/starts-with? "```" t)) []
+          (and fenced? (str/blank? body)) []
+          (str/starts-with? (str/triml body) "{")
           (vec (for [k fields
-                     :let [v (partial-string-field text k)
+                     :let [v (partial-string-field body k)
                            have (count (get @sent k ""))]
                      :when (and v (> (count v) have))]
                  (do (swap! sent assoc k v)
-                     {:field k :text (subs v have)}))))))))
+                     {:field k :text (subs v have)})))
+          ;; not a structured reply at all — a provider streaming plain prose,
+          ;; or a fence around something else. Label it and pass it through
+          ;; rather than show nothing, which is what dropping an unrecognised
+          ;; shape would do.
+          :else
+          (let [have (count (get @sent :raw ""))]
+            (when (> (count text) have)
+              (swap! sent assoc :raw text)
+              [{:field :raw :text (subs text have)}])))))))
 
 (defn- cli-events
   "The CLI's stdout as events: a JSON array, one object, or NDJSON

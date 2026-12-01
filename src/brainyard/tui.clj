@@ -1014,9 +1014,12 @@
 (defn- drop-reasoning
   "The live reply without its streamed reasoning: once the reply is parsed the
   thought is the block's, and left here the next iteration's reasoning would
-  have grown onto it (byj-gly.280.3)."
+  have grown onto it (byj-gly.280.3). Nor its unlabelled text: the parsed
+  reply says what it said, and kept, the next call's grew onto it — a fenced
+  reply's JSON under the last one's (byj-lyva). Only an answer stays, for
+  `:emit` to replace."
   [live]
-  (when-not (= :reasoning (:field live)) live))
+  (when (= :answer (:field live)) live))
 
 (declare margin elbow)
 

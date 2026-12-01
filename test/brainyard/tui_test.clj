@@ -2678,6 +2678,19 @@
       (is (some? at))
       (is (str/blank? (nth rows (dec at))) "a blank row above the streaming thought, as above a said one"))))
 
+(deftest a-calls-unlabelled-text-goes-when-the-next-call-starts
+  ;; byj-lyva: only streamed reasoning was dropped at a new iteration, so a
+  ;; second call's raw text grew under the first call's
+  (let [r (mounted {:cols 40 :rows 10})]
+    ((:on-event r) :agent.llm/chunk {:field :raw :text "first call"})
+    (g/frame!)
+    (is (str/includes? (screen-text r) "first call") "non-vacuous: it was shown")
+    ((:on-event r) :agent.iteration/start {:iteration 2})
+    ((:on-event r) :agent.llm/chunk {:field :raw :text "second call"})
+    (g/frame!)
+    (is (str/includes? (screen-text r) "second call"))
+    (is (not (str/includes? (screen-text r) "first call")))))
+
 (deftest the-status-bar-carries-what-a-turn-cost
   (let [r (mounted {:cols 74 :rows 8})]
     (testing "a turn priced at nothing takes no column — the mock prices at zero"

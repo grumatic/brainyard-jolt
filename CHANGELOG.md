@@ -6,6 +6,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **Bedrock and OpenAI-format replies stream as prose.** A model that wraps
+  its reply in a ```` ```json ```` block — haiku on Bedrock did every time,
+  and small local models do — streamed its whole JSON onto the screen, and
+  a second call's text appeared under the first's. The fence is now read
+  past, and each call's text goes when the next begins.
 - **A Claude Code reply no longer streams its JSON raw.** When the model
   wrote a line of prose, or its reply as text, before giving the reply
   through Claude Code's structured output, the screen showed the reply's
