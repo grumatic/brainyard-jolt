@@ -253,6 +253,33 @@
   (or (some-> (System/getenv "BY_TEST_SHARDS") parse-long)
       (max 1 (min 12 (- (.availableProcessors (Runtime/getRuntime)) 2)))))
 
+;; --- the config a run inherits (byj-x9pa, provenance P-67) ---------------------------------
+
+(defn config-env-names
+  "The BY_* variables that set a config key: what `config/env-layer` reads,
+  asked of it rather than listed here, so a key added later is covered.
+  They outrank a caller's flags in `config/load-config`, so a test that gives
+  `-C <tmpdir>` loses to an inherited BY_PROJECT_DIR."
+  []
+  (let [names (atom [])]
+    (config/env-layer (fn [n] (swap! names conj n) nil))
+    (vec @names)))
+
+(defn inherited-config
+  "The variables of `env` (a map of name to value) that set a config key, sorted."
+  [env]
+  (vec (sort (filter #(contains? env %) (config-env-names)))))
+
+(defn scrubbed-env
+  "`env` without the variables that set a config key (byj-x9pa, provenance
+  P-67): a suite run from inside a workflow stage inherits BY_PROJECT_DIR
+  (teams/start-session!), and main-test's `deps write -C <tmpdir>` then wrote
+  its fixture spec over this repository's own .brainyard/deps.edn. The run's
+  own variables (BY_TEST_*, BY_PROJECTS_HOME, BY_CHANGES_SKIP_ROOT) name no
+  config key and stay."
+  [env]
+  (apply dissoc env (config-env-names)))
+
 (def ^:private summary-mark "@@shard-summary ")
 
 (defn- run-shards
@@ -262,7 +289,7 @@
   [shards]
   (.mkdirs (clojure.java.io/file "target"))
   (let [t0 (System/currentTimeMillis)
-        env (into {} (System/getenv))
+        env (scrubbed-env (into {} (System/getenv)))
         procs (vec (map-indexed
                     (fn [i {:keys [nses]}]
                       (let [log (str "target/test-shard-" i ".log")]
@@ -373,7 +400,7 @@
             (flush)
             (System/exit 2)))))))
 
-(defn main-for
+(defn- main-clean
   "`-main` over `suite`, the namespaces a run without names runs: byj's
   `namespaces`, or another suite's that keeps byj's guards, whose deps.edn
   puts this directory on its test path."
@@ -421,3 +448,24 @@
                         " (byj-gly.82). The flag was cleared between tests."))
           (flush)))
       (System/exit (if (zero? (+ fail error)) 0 1)))))
+
+(defn main-for
+  "`-main` over `suite` (see `main-clean`), in an environment with no config
+  key set in it. This process cannot unset what it inherited, so when it was
+  started with one — BY_PROJECT_DIR from a workflow stage, say — it runs the
+  same arguments again, `jolt -M:test`, in a child that does not have it, and
+  exits with the child's status. A shard is already given a clean one by its
+  parent. byj-x9pa, provenance P-67."
+  [suite args]
+  (let [env (into {} (System/getenv))
+        inherited (inherited-config env)]
+    (if (and (seq inherited) (nil? (System/getenv "BY_TEST_SHARD")))
+      (do (binding [*out* *err*]
+            (println (str "the suite drops " (clojure.string/join ", " inherited)
+                          " from its environment: a config variable outranks a test's own -C"
+                          " (byj-x9pa)"))
+            (flush))
+          (let [proc (apply fx/start {:in :inherit :out :inherit :err :inherit :env (scrubbed-env env)}
+                            "jolt" "-M:test" args)]
+            (System/exit (or (:exit @proc) 1))))
+      (main-clean suite args))))
