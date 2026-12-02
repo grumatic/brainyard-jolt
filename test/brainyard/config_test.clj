@@ -94,6 +94,12 @@
   (is (= false (config/coerce "boolean" "FALSE")))
   (is (= :deny-by-default (config/coerce "keyword" ":deny-by-default")))
   (is (= ["bash" "write-*"] (config/coerce "vector" "bash, write-*")))
+  (testing "a vector written out, as /config's editor puts it in the line (byj-ukr3)"
+    (is (= ["a" "b"] (config/coerce "vector" (pr-str ["a" "b"]))))
+    (is (= [:vocabulary :forms] (config/coerce "vector" "[:vocabulary :forms]")))
+    (is (= [] (config/coerce "vector" "[]")))
+    (is (= ["bash" "write-*"] (config/coerce "vector" "[bash write-*]")) "a bare symbol is its name")
+    (is (= ["[ab]*" "c"] (config/coerce "vector" "[ab]*, c")) "what is not one vector is split on commas"))
   (is (= #{:process :fs/write} (config/coerce "set" "process,fs/write")))
   (testing "a set written out is read, and #{} or [] is the empty set, which a blank cannot say (byj-vnec)"
     (is (= #{} (config/coerce "set" "#{}")))

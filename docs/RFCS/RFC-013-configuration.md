@@ -151,6 +151,12 @@ A `set` key (`:tool-ask-effects`, `:tool-deny-effects`) takes `a,b,c` from a
 string, or the set written out: `#{:process :fs/write}`, and `#{}` or `[]`
 for the empty set, which a blank value cannot say — `/config KEY` with nothing
 after it reports the key (byj-vnec, `config-test/strings-are-coerced-by-type`).
+A `vector` key likewise takes `a,b,c`, or one vector written out —
+`["a" "b"]`, `[:forms :control]`, `[]` the empty one, a bare symbol read as
+its name — which is what `/config`'s editor puts in the line for it (its
+`:edit` is the value's `pr-str`), so sending that line unchanged writes the
+value back as it was (byj-ukr3, `config-test/strings-are-coerced-by-type`).
+Text that is not one vector, `[ab]*, c` among it, is split on commas.
 `/config`'s rows give a set key `:choices`, what an editor offers to put in it:
 its value, its default and the effects the session's tools declare
 (`session-test/the-config-editor-and-the-model-picker-are-handed-their-rows`).

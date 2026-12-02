@@ -496,7 +496,15 @@
                         (contains? #{"false" "no" "0"} (str/lower-case s)) false
                         :else v)
         "keyword" (keyword (str/replace s #"^:" ""))
-        "vector" (vec (remove str/blank? (map str/trim (str/split s #","))))
+        ;; `a,b,c`, or one vector written out as /config's editor puts it in
+        ;; the line (its :edit is pr-str): `["a" "b"]`, `[:forms]`, `[]` the
+        ;; empty one. A bare symbol is its name. Anything else is split on
+        ;; commas, as before (byj-ukr3).
+        "vector" (let [forms (when (str/starts-with? s "[")
+                               (try (edn/read-string (str "[" s "\n]")) (catch Throwable _ nil)))]
+                   (if (and (= 1 (count forms)) (vector? (first forms)))
+                     (mapv #(if (symbol? %) (str %) %) (first forms))
+                     (vec (remove str/blank? (map str/trim (str/split s #","))))))
         ;; `a,b,c`, or the set written out: `#{}` (or `[]`) is the empty set,
         ;; which a blank value cannot say — `/config KEY` with nothing after
         ;; it reports the key (byj-vnec)
