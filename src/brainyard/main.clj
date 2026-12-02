@@ -1547,6 +1547,7 @@
                      ;; a permission ask rings the terminal (byj-gly.328)
                      :attention (:attention-signal (:config base))
                      :max-lines (:scrollback-max-entries (:config base) 2500)
+                     :result-rows (:tool-result-rows (:config base) 10)
                      :permission-mode-box mode-box
                      :lm (:lm base) :lm-box lm-box
                      :rails-saved (some-> rails-store rail-state/frame)

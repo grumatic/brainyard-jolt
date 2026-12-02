@@ -140,7 +140,10 @@ Four things follow brainyard's renderer rather than the line one:
   `result-rows` of them and a fold for the rest (`arg-entries`): brainyard
   boxes it as a `Call` section, and its first line and `…` hid the script that
   ran (byj-gly.240). Then the
-  first `result-rows` lines of its output under a `⎿`, each cut at the margin
+  first `result-rows` lines of its output under a `⎿` (`result-rows` is the
+  config key `:tool-result-rows`, default 10, read when a run starts: `main`
+  passes it as `tui/make`'s `:result-rows`, and a value below 1 is read as 1;
+  `tui-test/the-result-rows-come-from-the-config` holds it), each cut at the margin
   with `…` rather than wrapped (a result is often one long line, and wrapped it
   took a dozen rows), and a count of the rest. A result that is one line and
   reads back whole as a JSON or EDN map or vector — the kernel `pr-str`s a
@@ -150,7 +153,7 @@ Four things follow brainyard's renderer rather than the line one:
   `:content`, a command's `:output` — as its own lines under its name rather
   than one `\n`-escaped string, and a collection too long for its key's line
   laid out under it. Scalars come first, collections next and text last, and
-  the short ones share a row, so the three rows shown say what happened AND how
+  the short ones share a row, so the first rows shown say what happened AND how
   the output starts — `status: completed · exit-code: 0`, `output:`, its first
   line. One key a row, those rows were all spent on the keys, and the output
   was never seen without a click; the tmux run found it (byj-gly.240, .241).

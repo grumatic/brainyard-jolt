@@ -1209,11 +1209,15 @@
          (str/join ", " (for [[k v] tool-args] (str (if (keyword? k) (name k) k) "=" (value v))))
          ")")))
 
+(def default-result-rows
+  "How many lines of output show under a call unless :tool-result-rows says otherwise."
+  10)
+
 (def result-rows
   "How many lines of a tool's output the transcript shows under its call. The
   rest are counted: what a person wants from a result in passing is how it
-  began, and the whole of it is in the trajectory (RFC-025)."
-  3)
+  began, and the whole of it is in the trajectory (RFC-025). An atom: `make` sets it from :tool-result-rows."
+  (atom default-result-rows))
 
 (def ^:private bullet
   "The mark in front of a tool call and an answer — a turn reads as a column of
@@ -1373,7 +1377,7 @@
   of someone else's transcript (byj-gly.139)."
   [result error?]
   (let [lines (->> (str/split-lines (str/trim (str result))) (remove str/blank?) vec)
-        shown (take result-rows lines)
+        shown (take @result-rows lines)
         kind (if error? :error :trace)]
     (concat
      (if (seq shown)
@@ -1382,12 +1386,12 @@
                        :lead (if (zero? i) elbow {:text "   "}) :hang {:text "   "}})
                     shown)
        [{:kind :trace :text "(no output)" :margin margin :lead elbow :hang {:text "   "}}])
-     (when (> (count lines) result-rows)
+     (when (> (count lines) @result-rows)
        ;; the rest, folded: a click shows it, ctrl-o hands it to $EDITOR
        ;; (byj-gly.109). It carries the whole result so the fold can open
        ;; without asking the kernel for anything
-       [{:kind :fold :text (str/trim (str result)) :skip result-rows
-         :more (- (count lines) result-rows)
+       [{:kind :fold :text (str/trim (str result)) :skip @result-rows
+         :more (- (count lines) @result-rows)
          :margin margin :lead {:text "   "} :hang {:text "   "}}]))))
 
 (def shown-rows
@@ -1480,10 +1484,10 @@
                  (map-indexed (fn [i l]
                                 {:kind :code :text l :margin margin :clip true
                                  :lead (if (zero? i) arg-lead {:text "   "}) :hang {:text "   "}})
-                              (take result-rows lines))
-                 (when (> (count lines) result-rows)
-                   [{:kind :fold :as :code :text (str/join "\n" lines) :skip result-rows
-                     :more (- (count lines) result-rows)
+                              (take @result-rows lines))
+                 (when (> (count lines) @result-rows)
+                   [{:kind :fold :as :code :text (str/join "\n" lines) :skip @result-rows
+                     :more (- (count lines) @result-rows)
                      :margin margin :lead {:text "   "} :hang {:text "   "}}]))))
             texts)))
 
@@ -4159,6 +4163,7 @@
   `session/cancel-turn!` reads."
   [{:keys [verbose cancellers completions] :as opts}]
   (let [c (new-cells opts)
+        _ (reset! result-rows (max 1 (or (:result-rows opts) default-result-rows)))
         ;; one cache of laid-out rows, read by the view and by search alike
         c (assoc c :rows-of (target-rows (rows-cache (:lines c) (:max-lines c))))
         ;; whoever changes the mode — shift+tab here, or an edited config the

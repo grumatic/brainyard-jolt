@@ -158,6 +158,8 @@
                           :doc "Lines of the session's own transcript kept — what /capture writes and a resumed session draws again. The oldest go first; the turns themselves are in the snapshot and the trajectory."}
    :scrollback-max-entries {:family :session :type "integer" :default 2500
                             :doc "Entries the full-screen renderer keeps to scroll back through, per transcript (the root's and each subagent's). The oldest fall off the top."}
+   :tool-result-rows {:family :session :type "integer" :default 10
+                      :doc "How many lines of a tool call output the full-screen renderer shows under the call, and of a multi-line argument; the rest is folded into a count and the whole stays in the trajectory. Read when a run starts."}
    :keep-sessions {:family :session :type "integer" :default 20 :doc "Most recent sessions always kept, whatever their age."}
    :session-ttl-days {:family :session :type "integer" :default 14 :doc "Sessions older than this may be pruned once beyond the keep count."}
    :keep-ask-records {:family :logs :type "integer" :default 200
@@ -751,6 +753,7 @@
     :event-log? :event-log-keep :event-log-max-bytes
     :prune-sessions? :keep-sessions :session-ttl-days :keep-ask-records
     :scrollback-max-entries
+    :tool-result-rows
     :prompt-cache? :prompt-cache-key :cache-ttl :max-output-tokens
     ;; not :effort, which is put on the LM in force from the next turn, as a
     ;; /model switch is (byj-fzrc)

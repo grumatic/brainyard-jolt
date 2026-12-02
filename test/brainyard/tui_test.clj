@@ -33,7 +33,9 @@
   "A renderer on a `cols` x `rows` grid, framed once. Returns the renderer with
   the screen, ready to be typed into."
   [{:keys [cols rows] :or {cols 44 rows 12} :as opts}]
-  (let [r (tui/make opts)
+  ;; the tests' folds are written for 3 rows; the shipped default is
+  ;; :tool-result-rows 10, which `the-result-rows-come-from-the-config` holds
+  (let [r (tui/make (merge {:result-rows 3} opts))
         root (w/node :window {})
         screen (scr/buffer-screen cols rows)]
     (g/attach! root screen)
@@ -2192,6 +2194,26 @@
       (let [ls (vec (drop-while #(not (str/includes? % "list-dir")) (scr/lines (:screen r))))]
         (is (str/starts-with? (ls 1) "  ⎿  path: ."))
         (is (str/starts-with? (ls 2) "     entries:")) "one key a line, a long value under it"))))
+
+(deftest the-result-rows-come-from-the-config
+  (testing "unset, a call shows ten lines of its output"
+    (tui/make {})
+    (is (= 10 @tui/result-rows))
+    (is (= 10 tui/default-result-rows)))
+  (testing "set, the renderer shows that many and folds the rest"
+    (let [r (mounted {:cols 50 :rows 20 :result-rows 5})]
+      ((:on-event r) :agent.iteration/start {:iteration 1})
+      ((:on-event r) :agent.tools/calls {:tool-calls [{:tool-name "bash" :tool-args {:command "ls"}}]})
+      ((:on-event r) :agent.tools/results {:results [{:tool-result "a\nb\nc\nd\ne\nf\ng"}]})
+      ((:emit r) :answer "done")
+      (g/frame!)
+      (let [t (screen-text r)]
+        (is (str/includes? t "     e"))
+        (is (not (str/includes? t "     f")))
+        (is (str/includes? t "… +2 lines · click to show them")))))
+  (testing "a value below one is read as one row"
+    (tui/make {:result-rows 0})
+    (is (= 1 @tui/result-rows))))
 
 (deftest the-model-and-its-effort-are-named-on-the-footers-rule
   (let [box (atom nil)
