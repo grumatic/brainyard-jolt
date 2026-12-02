@@ -990,7 +990,10 @@ Four things follow brainyard's renderer rather than the line one:
   the first. Esc goes back to the editor, as a refresh does to the editor
   under the choices. ctrl-r resets a changed setting (`/config unset KEY`),
   in the editor or in a key's choices; a setting that may not be written says
-  why and Enter sends nothing.
+  why and Enter sends nothing. A key that waits for the next session
+  (RFC-013) shows both values, `:medium → :high next session`, and says so
+  under the list (byj-byjs,
+  `tui-test/a-key-that-waits-for-the-next-session-shows-what-waits`).
 - **`/mcp` is a picker too** (RFC-024): a group per server — its state, and
   its tool count while it runs — with its tools folded under it: `▸`/`▾` on
   the server row, → opens and ← closes (← on a tool closes its server and

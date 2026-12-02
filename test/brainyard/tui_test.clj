@@ -1902,6 +1902,17 @@
       (is (= ["/config unset output-style"] @(:queue c)))
       (is (= :config (:kind @(:picker c)))))))
 
+(deftest a-key-that-waits-for-the-next-session-shows-what-waits
+  ;; byj-byjs: the editor said :medium alone while the files said :high from
+  ;; the next session, as if the write had not landed
+  (let [r (mounted {:cols 100 :rows 24})
+        rows [{:key :effort :family :provider :type "keyword" :value :medium :default nil
+               :source :user :changed? true :shown ":medium" :edit "medium" :writable? true
+               :enum [:low :medium :high] :pending ":high" :doc "How hard the model thinks."}]]
+    ((:present r) :config {:rows rows}) (g/frame!)
+    (is (re-find #"effort +:medium → :high next session" (screen-text r)))
+    (is (str/includes? (screen-text r) "the files say :high, in force from the next session · set in user"))))
+
 (deftest a-set-key-opens-a-picker-of-its-members
   ;; byj-vnec: a set was raw EDN in the input line, hard to edit; each
   ;; candidate is now a line, in the set or out of it

@@ -6,6 +6,12 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **`/config` says what waits for the next session.** A setting read only
+  when a session starts — `effort`, the permission keys, prompt caching and
+  a few more — keeps its value when the file changes, and the editor showed
+  only that value: set `effort` to `high` and it still read `:medium`, as if
+  the write had not landed. Its row now reads `:medium → :high next
+  session`.
 - **A project's config snapshots are kept in your home.** `/config` and
   `config$set` copy a project's `config.edn` aside before changing it, into
   `.brainyard/config-snapshots/` beside it, where git saw them as the

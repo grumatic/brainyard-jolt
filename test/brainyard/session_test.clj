@@ -502,6 +502,37 @@
     (testing "/model list is the numbered list"
       (is (some #(str/starts-with? % "  1. claude-code/opus — ") said)))))
 
+(deftest the-config-editor-says-what-waits-for-the-next-session
+  ;; byj-byjs: a session that started with the person's :effort :medium kept
+  ;; it when the project's file was given :high, as a key read only at the
+  ;; start does — and /config showed :medium alone, as if the write had not
+  ;; landed
+  (let [dir (str "target/session-test/pending-" (System/currentTimeMillis))
+        home (str dir "/home")
+        _ (.mkdirs (java.io.File. (str home "/.brainyard")))
+        _ (spit (str home "/.brainyard/config.edn") (pr-str {:agent {:config {:effort :medium}}}))
+        load #(let [{:keys [config sources]} (config/load-config {:working-dir dir :project-dir dir :user-dir home})]
+                {:config (assoc config :config-sources sources :persist-session? false)})
+        shown (atom [])
+        {:keys [out]} (run-session ["/config effort high" "/config effort" "/config"]
+                                   (answer "unused")
+                                   :config (:config (load))
+                                   :config-loaded (:config (load))
+                                   :reload-config load
+                                   :present (fn [kind data] (when (= :config kind) (swap! shown conj data)) (= :config kind)))
+        said (mapv second (filter #(= :info (first %)) out))
+        row (fn [d] (some #(when (= :effort (:key %)) %) (:rows d)))]
+    (is (some #(str/starts-with? % "effort: nil → :high in ") said) "written to the project's file")
+    (is (some #(= "config changed, applies from the next session: effort :medium → :high" %) said))
+    (testing "the open editor's row keeps the value in force and says what waits"
+      (is (= :medium (:value (row (first @shown)))))
+      (is (= ":high" (:pending (row (first @shown))))))
+    (testing "and so does the editor opened again, and /config KEY"
+      (is (= ":high" (:pending (row (last @shown)))))
+      (is (some #(str/includes? % "the files say :high: in force from the next session") said)))
+    (testing "a key that is not waiting says nothing of the kind"
+      (is (nil? (:pending (some #(when (= :max-iterations (:key %)) %) (:rows (last @shown)))))))))
+
 (deftest config-key-value-writes-the-project-file
   ;; byj-gly.142: /config KEY VALUE writes as config$set does, and a permission
   ;; key is refused here as it is to the agent (RFC-012)

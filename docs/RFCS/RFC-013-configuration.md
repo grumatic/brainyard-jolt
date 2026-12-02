@@ -284,7 +284,12 @@ and, for the keys that changed:
   directory and a file tool can write it, so a mode or an allow-list the agent
   wrote must not govern the run that wrote it. A person changes the mode mid-run
   with shift+tab (byj-gly.226,
-  `session-test/an-edited-permission-key-waits-for-the-next-session`);
+  `session-test/an-edited-permission-key-waits-for-the-next-session`).
+  Until then `/config` shows the value in force and, on its row, the one
+  waiting (`:pending`): what the latest load says where it is not what the
+  session started from, load against load again — the editor had said only
+  the value in force, as if a write had not landed (byj-byjs,
+  `session-test/the-config-editor-says-what-waits-for-the-next-session`);
 - `:mcp-servers` is applied to the run's servers first by `mcp/reconcile!`,
   which compares the config with what the box runs, not with what this session
   last saw. Sessions sharing the box do not each restart what another just

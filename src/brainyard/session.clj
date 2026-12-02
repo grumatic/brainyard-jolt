@@ -635,6 +635,23 @@
 (defn- shown-value [v]
   (if (secret? v) "•••• (secret-shaped)" (pr-str v)))
 
+(defn- waiting
+  "What the files say now of each key read only when the run starts
+  (`config/applies-next-session?`) where it is not what the run started from:
+  key -> the value the next session takes (byj-byjs). Compared load against
+  load, as `refresh-config!` compares — the config in force also holds what
+  the run worked out and what shift+tab changed, neither of which waits for
+  anything. Empty without both loads."
+  [ctx]
+  (let [{:keys [config-started config-loaded]} (merge ctx (some-> (:ctx-box ctx) deref))]
+    (if-not (and config-started config-loaded)
+      {}
+      (into {} (for [k config/config-keys
+                     :when (and (config/applies-next-session? k)
+                                (not (contains? configbox/per-run-keys k))
+                                (not= (get config-started k) (get config-loaded k)))]
+                 [k (get config-loaded k)])))))
+
 (defn- config-rows
   "Every setting as a row for a front end to show: configbox's rows with the
   key's family and type, the families in `config/families` order, `:shown` as
@@ -643,8 +660,13 @@
 
   A set key's row has `:choices`, what an editor offers to put in it or take
   out (byj-vnec): its value, its default, and — every set key being a set of
-  effects — `effects`, those the session's tools declare (`tool-effects`)."
-  [config effects]
+  effects — `effects`, those the session's tools declare (`tool-effects`).
+
+  A key read only when the run starts, which the files now give another
+  value, has `:pending`, that value as it may be shown: the row's value is
+  still the one in force, and without it the editor said only that, as if a
+  write had not landed (byj-byjs). `pending` is `waiting`'s map."
+  [config effects & [pending]]
   (let [order (into {} (map-indexed (fn [i f] [f i]) config/families))]
     (->> (configbox/rows config nil nil)
          (map (fn [{:keys [key value default] :as r}]
@@ -655,6 +677,9 @@
                                  :shown (shown-value value)
                                  :edit (cond (secret? value) "" (nil? value) "" (string? value) value
                                              (keyword? value) (name value) :else (pr-str value)))
+                    (contains? pending key)
+                    (assoc :pending (shown-value (configbox/shown key (get pending key))))
+
                     (= "set" type)
                     (assoc :choices (vec (sort-by str (distinct (concat (when (coll? value) value)
                                                                         (when (coll? default) default)
@@ -700,7 +725,7 @@
   so by returning true."
   [ctx arg]
   (let [config (config-now ctx)
-        rows (config-rows config (tool-effects ctx))
+        rows (config-rows config (tool-effects ctx) (waiting ctx))
         arg (str/replace (str/trim (str arg)) #"^:" "")
         fam (some #(when (= arg (name %)) %) config/families)
         want (when-not (or (str/blank? arg) fam) (keyword arg))]
@@ -716,9 +741,10 @@
       fam (family-report fam (filter #(= fam (:family %)) rows))
 
       :else
-      (if-let [{:keys [key value default source doc writable? why-not family type]}
+      (if-let [{:keys [key value default source doc writable? why-not family type pending]}
                (some #(when (= want (:key %)) %) rows)]
         (str (name key) " = " (shown-value value)
+             (when pending (str "\n  the files say " pending ": in force from the next session"))
              "\n  default " (shown-value default) " · from " (name source) " · family " (name family)
              (when doc (str "\n  " doc))
              (if writable? "\n  /config " (str "\n  not writable: " why-not))
@@ -763,7 +789,7 @@
                                    (if (= :env source) "an environment variable" "a command-line flag")
                                    " outranks the file"))))
           ;; an editor that is open shows what is now in force
-          (some-> (:present ctx) (apply [:config {:rows (config-rows (config-now ctx) (tool-effects ctx)) :refresh? true}]))))))
+          (some-> (:present ctx) (apply [:config {:rows (config-rows (config-now ctx) (tool-effects ctx) (waiting ctx)) :refresh? true}]))))))
 
 (defn- tools-report
   "`/tools` (byj-gly.273.1): every tool the session can call. A front end with
@@ -3504,7 +3530,10 @@
                        ;; where what it finds is laid over the ctx (RFC-013)
                        :reload-config (:reload-config opts)
                        ;; the load the run started from, what the next is compared to
-                       :ctx-box (atom (cond-> {} (:config-loaded opts) (assoc :config-loaded (:config-loaded opts))))
+                       ;; and, kept as it was, what a key read only at the start
+                       ;; was read from, so /config can say what waits (byj-byjs)
+                       :ctx-box (atom (cond-> {} (:config-loaded opts) (assoc :config-loaded (:config-loaded opts)
+                                                                              :config-started (:config-loaded opts))))
                        :cancellers (or cancellers (atom {}))
                        ;; the tool calls a turn is waiting on, each with a
                        ;; release that ends the wait now: what a front end's

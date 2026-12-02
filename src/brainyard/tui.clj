@@ -2377,14 +2377,19 @@
   "The session's config rows as picker items, grouped by family: a switch is
   `●`/`○` and Enter flips it; a key with named values (`:enum`) or a set
   (`:choices`, byj-vnec) Enter opens a picker of its choices for
-  (`choice-items`); anything else Enter puts in the input to edit."
+  (`choice-items`); anything else Enter puts in the input to edit. A key
+  read only when the run starts, which the files now give another value
+  (`:pending`), shows both, the one in force first (byj-byjs)."
   [rows]
-  (vec (for [{:keys [key value default source doc type family changed? writable? why-not shown edit enum choices]} rows
+  (vec (for [{:keys [key value default source doc type family changed? writable? why-not shown edit enum choices pending]} rows
              :let [switch? (= "boolean" type)
-                   set? (= "set" type)]]
+                   set? (= "set" type)
+                   now (if switch? (if value "on" "off") shown)]]
          (cond-> {:id key :group (some-> family name) :label (name key) :type type
                   :on? (when switch? (boolean value))
-                  :value (if switch? (if value "on" "off") shown)
+                  :value (if pending
+                           (str now " → " (if switch? (if (= "true" pending) "on" "off") pending) " next session")
+                           now)
                   :raw value :default default
                   :edit edit
                   :changed? changed?
@@ -2398,6 +2403,8 @@
                                                  :else "edits it")
                                (when changed? " · ctrl-r resets it"))
                           (str "not writable: " why-not))}
+           pending (-> (assoc :pending pending)
+                       (update :note #(str "the files say " pending ", in force from the next session · " %)))
            (seq enum) (assoc :enum (vec enum))
            set? (assoc :choices (vec (or choices (sort-by str (distinct (concat value default))))))))))
 
