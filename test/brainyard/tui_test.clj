@@ -1401,7 +1401,7 @@
         (is (str/includes? (footer) "type to find"))
         (g/press! {:type :escape}) (g/frame!)
         (reset! (:offset c) 3) (g/frame!)
-        (is (str/includes? (footer) "pgdn to follow"))
+        (is (str/includes? (screen-text r) "jump to bottom") "scrolled back, the rule over the input says so")
         (reset! (:offset c) 0) (g/frame!)
         (is (str/includes? (footer) "ctrl-c cancels a turn") "and back to the tips after")))
     (testing "→ takes it into the line"
@@ -1468,6 +1468,60 @@
       (g/press! {:type :down})
       (g/frame!)
       (is (str/includes? (rule) "port-the-renderer")))))
+
+(deftest scrolled-back-the-rule-over-the-input-says-so-and-jumps-to-the-bottom
+  ;; brainyard's draw-separator! centres its scroll indicator on the rule over
+  ;; the input; here it was the footer's right end, which went unseen
+  (let [r (mounted {:cols 60 :rows 12})
+        c (:cells r)
+        rule #(let [lines (vec (scr/lines (:screen r)))] (lines (dec (row-of r "❯"))))
+        footer #(last (scr/lines (:screen r)))]
+    (dotimes [i 30] ((:say! r) :info (str "line " i)))
+    (g/frame!)
+    (testing "following the bottom, the rule is only a rule"
+      (is (not (str/includes? (rule) "jump to bottom"))))
+    (reset! (:offset c) 5)
+    (g/frame!)
+    (testing "scrolled back, its centre says how far, with a button that follows the bottom"
+      (is (str/includes? (rule) " 5 lines below · [ ↓ jump to bottom ] "))
+      (is (str/starts-with? (rule) "──"))
+      (is (= 60 (count (str/trimr (rule)))) "one row, as wide as the centre and no wider")
+      (is (<= 9 (str/index-of (rule) " 5 lines") 13) "centred")
+      (is (:bold (style-of r "jump to bottom")))
+      (is (:underline (style-of r "jump to bottom")) "its words underlined, as what a click acts on is")
+      (is (not (:underline (style-of r "[ ↓"))) "not its brackets")
+      (is (not (str/includes? (footer) "pgdn to follow")) "and the footer keeps to its own"))
+    (testing "a click on the button follows the bottom again, the focus back on the input"
+      (let [y (row-of r "jump to bottom")
+            x (+ 3 (str/index-of (nth (scr/lines (:screen r)) y) "jump"))]
+        (g/click! x y)
+        (g/frame!))
+      (is (zero? @(:offset c)))
+      (is (not (str/includes? (rule) "jump to bottom")))
+      (type! "hi")
+      (is (= "hi" @(:draft c))))
+    (testing "Down, scrolled back, follows the bottom too, and keeps the line being written"
+      (reset! (:offset c) 5)
+      (g/frame!)
+      (g/press! {:type :down})
+      (g/frame!)
+      (is (zero? @(:offset c)))
+      (is (not (str/includes? (rule) "jump to bottom")))
+      (is (= "hi" @(:draft c))))
+    (testing "but walking the history forward comes first"
+      (reset! (:history c) ["one" "two"])
+      (g/press! {:type :up})
+      (g/frame!)
+      (is (= "two" @(:draft c)))
+      (reset! (:offset c) 5)
+      (g/frame!)
+      (g/press! {:type :down})
+      (g/frame!)
+      (is (= "hi" @(:draft c)) "Down walks back to the line being written")
+      (is (= 5 @(:offset c)) "and does not scroll yet")
+      (g/press! {:type :down})
+      (g/frame!)
+      (is (zero? @(:offset c)) "then follows the bottom"))))
 
 (deftest what-is-in-flight-says-so-while-it-is
   (let [r (mounted {:cols 60 :rows 12})

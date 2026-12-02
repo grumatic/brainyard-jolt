@@ -3101,14 +3101,15 @@
 
 (defn- footer-view
   "The row under the input: where the session is on the left, the keys that
-  matter on the right — or, scrolled back, how to get back to the bottom.
+  matter on the right. How far the transcript is scrolled back is said on
+  the rule over the input (`scrolled-rule`), where it is seen.
 
   No wider than the centre: a box is never narrower than its widest row, so a
   footer wider than the centre pushed a rail beside it off the screen
   (byj-gly.380). A tip is the least of it, and is cut to what the left
   leaves; anything else on the right is what is in front of you, so it stays
   and the left gives way — its hints first, then the mode."
-  [{:keys [status offset queue viewing subs search menu flash mode picker tip-at on-agents rail-focus rails rail-views size shares] share-cell :share}]
+  [{:keys [status queue viewing subs search menu flash mode picker tip-at on-agents rail-focus rails rail-views size shares] share-cell :share}]
   (fn []
     (let [{:keys [tasks]} @status
           [glyph text color hint?] (mode-label @mode)
@@ -3148,7 +3149,6 @@
                          {:color :cyan}]
             found [found {:color :yellow}]
             viewed [(str "▸ " @viewing " · what you type asks it · esc to return") {:color :cyan}]
-            (pos? @offset) [(str "↑ " @offset " · pgdn to follow") {:color :yellow}]
             ;; nothing more pressing: a tip, which the loop turns every
             ;; tip-every-ms. How to take a suggestion is said beside the
             ;; suggestion, in the input, as brainyard's placeholder says it
@@ -3254,12 +3254,76 @@
                                                                          (when (pos? below) (str "↓ " below " more"))])))
                          :dim true}]]))))))
 
+(defn- follow-bottom!
+  "Follow the bottom of the transcript again, as pgdn to its end does: the
+  `offset` back to 0, and a `selection` dropped, since it names screen cells
+  the rows are about to move under. The rule's `↓ jump to bottom` button and
+  Down, scrolled back, both do this."
+  [offset selection]
+  (some-> selection (reset! nil))
+  (reset! offset 0))
+
+(defn- walking?
+  "Whether Up and Down are part way through the history: a recalled line in
+  the field rather than the one being written (`:walk` at the end of the
+  history is the latter)."
+  [c]
+  (when-let [{:keys [at]} (some-> (:walk c) deref)]
+    (< at (count @(:history c)))))
+
+(defn- scroll-mark
+  "What the rule over the input says while the transcript is scrolled back
+  `offset` rows from its bottom, in `w` columns: `[text label]`, the text in
+  front of a button labelled `label`. Where the row is narrow the count goes
+  first, then the button's words, so the rule stays one row."
+  [offset w]
+  (let [text (str " " offset " line" (when (not= 1 offset) "s") " below · ")
+        label "↓ jump to bottom"
+        ;; the button's brackets, the space after it, and a little rule each side
+        chrome (+ 4 1 8)]
+    (cond (<= (+ (text/width text) (text/width label) chrome) w) [text label]
+          (<= (+ 1 (text/width label) chrome) w) [" " label]
+          :else [" " "↓"])))
+
+(defn- scrolled-rule
+  "The rule over the input while the transcript is scrolled back `offset`
+  rows: centred on it, in yellow, how many rows are below the screen and a
+  button that follows the bottom again (`jump!`), its words underlined as
+  what a click acts on is; Down does the same (`app-view`). brainyard's
+  `draw-separator!` centres its scroll indicator on the same rule in bright
+  yellow; here it was the footer's right end, under the input, where it went
+  unseen. The history's place keeps the left, and the conversation's name
+  gives way until the bottom is followed. As wide as the centre, `w`, and no
+  wider."
+  [offset w left jump!]
+  (let [lead (+ 2 (text/width (str left)))
+        [text label] (scroll-mark offset (- w (text/width (str left))))
+        mark-w (+ (text/width text) (text/width (str "[ " label " ]")) 1)
+        before (max 0 (- (quot (- w mark-w) 2) lead))
+        after (max 0 (- w lead before mark-w))
+        fill #(apply str (repeat (max 0 %) "─"))]
+    (into [:hbox {}]
+          (concat
+           [[:label {:label "──" :dim true}]]
+           (when left [[:label {:label left :dim true :bold true}]])
+           [[:label {:label (fill before) :dim true}]
+            [:label {:label text :color :yellow}]
+            ;; what a click acts on is underlined, as the transcript's targets
+            ;; are: its words, not the brackets around them (byj-gly.277)
+            [:label {:label "[ " :color :yellow :bold true}]
+            [:button {:label label :brackets ["" ""] :color :yellow :bold true :underline true :on-click jump!}]
+            [:label {:label " ]" :color :yellow :bold true}]
+            [:label {:label " "}]
+            [:label {:hexpand true :dim true :label (fill after)}]]))))
+
 (defn- input-rule-view
   "The rule over the input. While Up and Down are walking what was sent
   before, it says where in the history you are — `── History 53/55 ───` — so a
   recalled line is never mistaken for one being written. And at its right, the
-  conversation's name, as the last recap gave it (`── fix-drag-performance ──`)."
-  [{:keys [walk history size title]}]
+  conversation's name, as the last recap gave it (`── fix-drag-performance ──`).
+  Scrolled back, its centre says so, with a button to the bottom
+  (`scrolled-rule`)."
+  [{:keys [walk history size title offset selection]}]
   (fn []
     (let [w (:w @size)
           {:keys [at]} @walk
@@ -3273,8 +3337,14 @@
                               (str (text/truncate right (- room 2)) "… ")
                               right))
           fill #(apply str (repeat (max 0 %) "─"))]
-      (if-not (or left right)
+      (cond
+        (pos? (or (some-> offset deref) 0))
+        ;; a click follows the bottom, as pgdn to the end does, and gives the
+        ;; focus back to the input; a selection names cells that move
+        (scrolled-rule @offset w left #(do (follow-bottom! offset selection) (give-focus-back!)))
+        (not (or left right))
         [:separator {}]
+        :else
         (into [:hbox {}]
               (concat
                [[:label {:label "──" :dim true}]]
@@ -3994,7 +4064,14 @@
                           (do (reset! (:viewing c) nil) (reset! (:offset c) 0) true)
                           (k/match? e ["alt+enter" "alt+return"]) (newline!)
                           (k/match? e "up") (or (steer! -1) (walk! -1))
-                          (k/match? e "down") (or (steer! 1) (walk! 1))
+                          ;; Down, scrolled back, follows the bottom, as the
+                          ;; rule's `↓ jump to bottom` says, unless it is
+                          ;; walking the history forward, which comes first
+                          (k/match? e "down") (or (steer! 1)
+                                                  (when (and (pos? @offset) (not (walking? c)))
+                                                    (follow-bottom! offset (:selection c))
+                                                    true)
+                                                  (walk! 1))
                           ;; pgup and pgdn only: glimmer-tui's entry claims
                           ;; ctrl-b, ctrl-u and ctrl-d for editing, and a key the
                           ;; focused widget claims never bubbles here — the

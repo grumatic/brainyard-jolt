@@ -1335,6 +1335,17 @@ There is no `idle` word: an idle session is one with no spinner line. A line
 you submitted is echoed as `❯` too, so what you typed looks the same in the
 transcript as it did in the field.
 
+<!-- divergence: scrolled-back-jumps-to-the-bottom -->
+**Scrolled back, the rule over the input counts the rows below and offers a
+click to the bottom.** brainyard's `draw-separator!` centres
+`lines 1-40 of 200 · ↓ 3 new (PgUp/PgDn)` on the rule over the input. Here
+the same place says how many rows are below the screen — the offset the
+renderer keeps — beside a `[ ↓ jump to bottom ]` button, since the mouse is on
+here (RFC-028) and a person reading back reaches for it. Its words are
+underlined, as every click target's are, and Down, scrolled back and not
+walking the history, follows the bottom too, where brainyard's indicator
+names only PgUp/PgDn.
+
 <!-- divergence: a-long-turn-ends-with-a-recap -->
 **A long turn ends with a recap.** brainyard has no recap: a turn ends with
 its answer and the status bar. Here, when a turn has run at least

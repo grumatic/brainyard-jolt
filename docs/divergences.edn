@@ -385,6 +385,9 @@
  {:id "the-input-is-framed-not-under-a-status-bar"
   :brainyard "docs/tui/renderer.md + layout.clj format-status (one status bar with idle/running/paused, queue, tasks, calls, tokens, cost, above the prompt)"
   :test "brainyard.tui-test/the-input-sits-between-two-rules-under-what-is-running"}
+ {:id "scrolled-back-jumps-to-the-bottom"
+  :brainyard "bases/agent-tui/.../layout.clj draw-separator! (centred `lines A-B of N · ↓ N new (PgUp/PgDn)`, no click)"
+  :test "brainyard.tui-test/scrolled-back-the-rule-over-the-input-says-so-and-jumps-to-the-bottom"}
  {:id "a-long-turn-ends-with-a-recap"
   :brainyard "none — a turn ends with its answer and the status bar (docs/tui/renderer.md); coact_agent.clj's 'recap' is an iteration summary for the model, not the person"
   :test "brainyard.session-test/a-long-turn-ends-with-a-recap"}

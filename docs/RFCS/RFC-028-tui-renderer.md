@@ -959,6 +959,19 @@ Four things follow brainyard's renderer rather than the line one:
   the rule over the input: `──── fix-drag-performance-and-crashes ──`. A
   resumed session is named from its snapshot. The history's place keeps the
   left, and a name is cut only where it would crowd that out.
+- **Scrolled back, the rule over the input says so.** While the transcript is
+  scrolled back (an offset above 0), the centre of the rule over the input
+  says how many rows are below the screen, in yellow, beside a
+  `[ ↓ jump to bottom ]` button whose words are underlined, as every click
+  target's are: a click follows the bottom again, clears a selection and
+  gives the focus back to the input (`scrolled-rule`). Down does the same
+  while scrolled back, unless it is walking the history forward, which comes
+  first (`walking?`).
+  brainyard's `draw-separator!` centres its indicator on the same rule; here
+  it was the footer's right end, under the input, where it went unseen. The
+  history's place keeps the left, and the conversation's name gives way until
+  the bottom is followed. On a narrow centre the count goes first, then the
+  button's words. `tui-test/scrolled-back-the-rule-over-the-input-says-so-and-jumps-to-the-bottom`.
 - **`/config` is an editor and `/model` a picker.** The session hands the rows
   over (`:present`, RFC-027) and the renderer opens one picker above the input,
   taking its rows from the transcript as the menu does: a title with what the
@@ -1135,7 +1148,9 @@ Four things follow brainyard's renderer rather than the line one:
   you are (`── History 53/55`), and a recalled line starts with the caret at
   its start. The field lets go of Up on its first row and of Down on its last,
   which is what lets the container have them. brainyard binds Shift+arrows
-  instead, since its plain ones are cursor motion.
+  instead, since its plain ones are cursor motion. Scrolled back and not
+  walking, Down follows the bottom instead ("Scrolled back, the rule over the
+  input says so").
 
   **The history holds what was in the field, not what was sent**: a paste is
   its `[paste #N +M lines]` marker, which still expands when it is sent again.
