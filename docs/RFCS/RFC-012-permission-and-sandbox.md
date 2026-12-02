@@ -485,8 +485,10 @@ is brainyard's shape plus what a human needs to judge the call:
 `permission/asking-permission-fn` builds one over the session's own reader:
 `y` / `n` once, `a` / `d` remembered for the session under the matching
 pattern, end of input denies. `byj run` installs it; `byj ask` is
-headless, so `:ask-each-time` refuses there. There is no timeout — the prompt
-waits, and Ctrl-C cancels the turn (divergence `permission-prompt-cli`).
+headless, so `:ask-each-time` refuses there. The terminal prompt has no timeout — it
+waits, and Ctrl-C cancels the turn; the TUI's ask gives up after
+`:permission-ask-timeout-ms` ("What the ask says, and what it does when nobody
+answers", below; divergence `permission-prompt-cli`).
 
 A request with `:every-time? true` — a write of the project's profile
 (`init$profile`, `profile$edit`, RFC-073) or an install (`init$install`) —
@@ -495,6 +497,55 @@ is asked each time and nothing is remembered of it: the menu is `[y]es /
 names, ACP offers only allow once and reject, and a team member's request
 carries the key to its leader's gate (`byj-8b3`). An `a` given once to
 `init$profile` let a later profile through unasked.
+
+### What the ask says, and what it does when nobody answers (`byj-e4fx`)
+
+Decided 2026-12-02. The ask was one line — `permission: bash {:command …} —
+effects process` — too short for a person to tell what they were allowing, and
+it waited for ever when nobody was there. Two changes to it here (the third,
+the arrow keys, is the renderer's: RFC-028).
+
+**The question names what is asked.** `asking-permission-fn` builds the
+question from the request as separate lines, and the last stays the menu the TUI
+makes its buttons from, so the channel's contract does not change:
+
+1. what runs — the tool, or the file access and its path, or the command segment;
+2. its arguments in full, one per line, not `pr-str`'d into the heading — a
+   renderer wraps a long one and cuts it only where the screen is too small, and
+   says how many lines it cut;
+3. why it is asked — `:why` on the request, which the gate that asks fills in
+   (`:bash-ask-commands` and the glob that matched, `:tool-ask-effects` and the
+   effect, a path outside `:allowed-dirs`, the profile's axis, the classifier's
+   `unsure` and its reason);
+4. what each offered answer does — once, for this session, written to
+   `.brainyard/config.edn` (`r`, with the file it names), refused for the session.
+
+The words are `prompts/permission.edn`'s new `:ask-*` keys, each `{name}` filled
+in one pass as the refusals' are, never a sentence in `src/` (RFC-001,
+`src-prose-test`); `permission.clj` only chooses which line to show and fills
+it. `:permission/asked`'s `:summary` is unchanged.
+
+**An ask nobody answers is a refusal that says so.** `:permission-ask-timeout-ms`
+(integer, family `:session`, default 120000, `0` waits for ever, as before). A
+channel that can time out — the TUI now, ACP later — answers its ask with the
+sentinel `:permission/expired`, not a letter. `asking-permission-fn` turns it
+into `{:denied true :expired true :reason …}` where the reason is
+`:ask-expired`'s words: no one answered in N s, so the call was not run, and the
+model should say what it needs in its reply rather than retry the same call at
+once. Rules:
+
+- Expiry only ever refuses: never allows, in any mode, `:every-time?` included.
+- Nothing is remembered of it — the same call asked again is asked again.
+- `ask-person` says it as `:permission/decided … :decision :deny :expired true`,
+  so a watcher (RFC-043) sees why.
+- An answer that arrives as the deadline passes stands, as the injected turn's
+  approval's does (RFC-028).
+- A team member's request waits `:team-permission-timeout-ms` (300000) on its
+  leader; the leader's ask expires first, at the default, so the member gets the
+  refusal with its reason rather than its own bare timeout.
+- The terminal prompt of `byj run` cannot abandon a blocking read of the
+  session's reader and still waits (`byj-hph6`); ACP's
+  `session/request_permission` waits too (`byj-fyuj`).
 
 ### `r` — a grant that outlives the session
 
@@ -798,6 +849,8 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | A bd-only agent's shell — this repository's bead-keeper, `.brainyard/agents/beads` — runs `bd` and nothing else. | `agents-test/the-bead-keeper-runs-bd-and-nothing-else` |
 | Deny refuses under every mode, cannot be exempted by an allow glob, and can key on an effect — including a user tool's inherited effects. | `permission-test/deny-gate` |
 | Only a pattern or effect match asks; an allow glob exempts; the modes behave; headless, a denial and a throwing prompt all refuse; deny decides before permission. | `permission-test/permission-gate` |
+| The ask's question says what runs, its arguments in full, which rule asked (`:why`) and what each answer does, in `prompts/permission.edn`'s words, with the menu still its last line. | permission-test/an-ask-says-what-runs-and-why — to be written (byj-e4fx); put it in backticks once it exists |
+| An answer of `:permission/expired` is a refusal whose reason says no one answered in N s, in every mode and for an `:every-time?` request, remembers nothing, and is `:permission/decided` with `:expired true`; `0` never expires. | permission-test/an-unanswered-ask-is-a-refusal-that-says-so — to be written (byj-e4fx); put it in backticks once it exists |
 | The terminal prompt shows the args and effects, remembers `a`/`d` for the session, and denies on end of input. | `permission-test/the-ask-channel` |
 | A request asked every time is asked every time — yes or no, nothing remembered — at the terminal, in the TUI and over ACP. | `permission-test/a-request-asked-every-time-is-never-answered-from-before`, `tui-test/a-gate-offers-only-the-answers-its-menu-names`, `acp-test/a-request-asked-every-time-offers-no-always` |
 | **`r` persists the grant, appending, and says what it wrote**; a failed write still allows the call the person permitted. | `permission-test/remember-writes-the-grant-and-says-where`, `permission-test/a-grant-that-cannot-be-written-still-allows-the-call`, `permission-test/what-a-remember-answer-would-write` |
@@ -825,3 +878,8 @@ takes `:permission-mode-box`, and a subagent inherits both.
 - The sandbox is macOS-only, as brainyard's is: on Linux `--sandbox` says so
   and runs unsandboxed. A Linux sandbox (bubblewrap or landlock) has not been
   attempted (`byj-kkc`).
+- The terminal prompt of `byj run` has no timeout: a blocking read of the
+  session's reader cannot be abandoned, so `:permission-ask-timeout-ms` is the
+  TUI's alone (`byj-hph6`).
+- ACP's `session/request_permission` does not honour `:permission-ask-timeout-ms`
+  or carry the described question (`byj-fyuj`).

@@ -228,7 +228,7 @@ and says so (byj-1wv.115.39).
 
 <!-- divergence: permission-prompt-cli -->
 **The permission prompt is the session's own reader, with no timeout.**
-brainyard prompts through its TUI and denies after 30 s. Here `byj run`
+brainyard prompts through its TUI and denies after 30 s; here the TUI's ask refuses after `:permission-ask-timeout-ms` (120 s, `0` waits), saying no one answered (RFC-012, byj-e4fx), while the terminal prompt and ACP still wait (byj-hph6, byj-fyuj). Here `byj run`
 asks on the terminal it already reads from (`y`/`n`/`a`/`d`, remembered for the
 session under the matching pattern) and waits: Ctrl-C cancels the turn, which
 the port has and brainyard's prompt path does not. The request also carries

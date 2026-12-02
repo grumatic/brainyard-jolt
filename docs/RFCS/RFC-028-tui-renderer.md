@@ -1273,6 +1273,33 @@ Four things follow brainyard's renderer rather than the line one:
    `screen/buffer-screen`, drive with `press!`/`click!`, assert on
    `screen/lines`. No test may need a tty, and `jolt test:byj` stays hermetic.
 
+## The permission ask says more, takes ← →, and gives up (`byj-e4fx`)
+
+Decided 2026-12-02. What the question says and what a timeout means are RFC-012's
+("What the ask says, and what it does when nobody answers"); this renderer
+shows them and takes the keys.
+
+- **The question.** The modal's lines are the ones `asking-permission-fn`
+  builds: what runs, its arguments in full, why, and what each button does.
+  Lines wider than the frame wrap to its width; `gate-lines` still cuts to the
+  screen's height and says how many more there are, and `gate-chrome-rows` grows
+  by the countdown's row. The legend is the question's own line, not a tooltip.
+- **← and →.** With an ask up they move the focused button one step, as Shift+Tab
+  and Tab do, and wrap as the focus ring does, so the arrows and Tab always agree
+  on which button is focused; Enter or Space presses it. The ask's branch of
+  `:on-key` takes them before ← on an empty line opens the session list, so an
+  ask never opens a list under itself. The choice a request names as its safe one
+  (`:focus`) still starts focused. The menu's letters are unchanged.
+- **The countdown.** The gate cell carries `:deadline` (epoch ms), set when
+  `:permission-ask-timeout-ms` is above 0. The modal's last row counts down to
+  it — dim, yellow in the last 30 s — and says the call is refused at zero; the
+  tick repaints it. With `0` there is no row.
+- **Giving up.** `:ask` derefs its promise to the deadline as `:approve` does,
+  clears the gate under `gate-lock`, and returns `:permission/expired` (an answer
+  delivered as the deadline passes stands). The transcript gets one line saying
+  what was refused and that no one answered. The attention signal stays once per
+  ask. The injected turn's approval keeps its own `:share-inject-approval-ms`.
+
 ## Verifying it live
 
 `dev/brainyard/dev/tui_verify.clj` runs a turn, a slash command and a quit
@@ -1587,6 +1614,8 @@ not repeat them (`byj-gly.252`).
 | A turn's cost accumulates in the usage row above the input. | `tui-test/the-status-bar-carries-what-a-turn-cost` |
 | A plain multi-line field takes a bracketed paste and ctrl+v at the caret, CJK and all, and its row stays as wide as the box; a field with `:pass-paste?` leaves them to its container. | nothing: the session's prompt, the one field drawn now, passes its pastes on (`:pass-paste?`); the plain path's one user, a report modal, left byj (`byj-ahf.26`) |
 | The footer shows the permission mode in force, from shift+tab or from an edited config, and shift+tab steps the gates' box; the loop's own back-tab does not. | `tui-test/the-footer-shows-the-permission-mode-and-shift-tab-cycles-it` |
+| With a permission ask up, ← and → move the focused button as Tab and Shift+Tab do (wrapping, agreeing with them), Enter presses it, and neither reaches the input or opens the session list. | tui-test/a-permission-ask-takes-left-and-right — to be written (byj-e4fx); put it in backticks once it exists |
+| The ask's modal shows the question's lines wrapped to its width and, when `:permission-ask-timeout-ms` is above 0, a countdown to the deadline; at zero the gate clears, the ask is answered `:permission/expired`, and the transcript says no one answered; an answer as the deadline passes stands. | tui-test/an-unanswered-ask-expires-and-says-so, tui-test/the-ask-counts-down — to be written (byj-e4fx); put them in backticks once they exist |
 | An ask in the overlay — a permission or an injected turn — takes its own letters as keys (y, n, and the permission's a, r, d), and a letter never reaches the input. | `tui-test/a-permission-ask-takes-its-letters`, `tui-test/a-shared-session-shows-who-watches-and-asks-before-an-injected-turn` |
 | A shared session's footer counts the shares from this process and, apart, who watches, and says paused; a share started by reference counts with no presence of the session's; a join, a leave and a note are lines; an injected turn's overlay has refuse focused (Enter refuses) and y allows; one nobody answers in time expires and takes the overlay down; `/share stop` clears the mark. | `tui-test/a-shared-session-shows-who-watches-and-asks-before-an-injected-turn`, `share-test/presence-is-shown-and-share-commands-reach-the-sidecar` |
 | Only the loop thread touches a widget; kernel-side writes reach it through `:schedule`. | **nothing automated** — glimmer sets `loop-running?` and defers, so a breach is a race rather than an error. Headless tests render synchronously and cannot see it |
