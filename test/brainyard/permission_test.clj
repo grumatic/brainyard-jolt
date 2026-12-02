@@ -114,7 +114,8 @@
           "an allow glob wins over the ask pattern")
       (is (= "hi\n" (:output (call c "bash" {:command "echo hi"}))))
       (is (= [{:type :tool-use :action :call :tool "bash" :pattern "bash" :display "bash"
-               :args {:command "echo hi"} :effects #{:process}}]
+               :args {:command "echo hi"} :effects #{:process}
+               :why "the tool matches :tool-approval-patterns \"bash\""}]
              @asked))))
   (testing "the modes"
     (let [refusal (str "Tool call refused (permission): bash. permission mode is :deny-by-default. " (permission/approval-hint))]
@@ -782,7 +783,9 @@
         pfn (permission/asking-permission-fn ask)
         req {:display "bash" :pattern "bash" :args {:command "rm -rf /"} :effects #{:process}}]
     (is (= {:allowed true} (pfn req)))
-    (is (str/includes? (first @prompts) "permission: bash {:command \"rm -rf /\"} — effects :process"))
+    (is (str/includes? (first @prompts) "permission: bash\n"))
+    (is (str/includes? (first @prompts) "  command: rm -rf /\n") "an argument on a line of its own, as it is")
+    (is (str/includes? (first @prompts) "effects: process"))
     (is (= {:denied true :reason "denied by user"} (pfn req)))
     (testing "`a` is remembered for the session, and nothing is asked again"
       (is (= {:allowed true} (pfn req)))
@@ -799,6 +802,51 @@
 
     (testing "without a config there is no remember option, and r is not an answer"
       (is (not (str/includes? (first @prompts) "remember"))))))
+
+(deftest the-ask-says-what-runs-why-and-what-each-answer-does
+  ;; byj-e4fx: the question was one line; a person could not tell what was asked
+  (let [prompts (atom [])
+        ask (fn [p] (swap! prompts conj p) "n")
+        pfn (permission/asking-permission-fn ask)
+        _ (pfn {:display "bash" :pattern "bash" :args {:command "rm -rf build" :timeout 5} :effects #{:process}
+                :why "the tool matches :tool-approval-patterns \"bash\""})
+        q (first @prompts)
+        lines (str/split-lines (str/trim q))]
+    (is (= "permission: bash" (first lines)))
+    (is (some #{"  command: rm -rf build"} lines))
+    (is (some #{"  timeout: 5"} lines))
+    (is (some #(str/starts-with? % "  why it is asked: the tool matches") lines))
+    (is (some #(str/starts-with? % "  y  allow once") lines))
+    (is (some #(str/starts-with? % "  d  deny always") lines))
+    (is (str/ends-with? q "[d]eny always > ") "the menu stays last: a renderer makes its buttons from it")
+    (testing "a request asked every time offers yes and no only, each said"
+      (reset! prompts [])
+      (pfn {:display "change the profile" :pattern "profile$edit" :every-time? true})
+      (let [q (first @prompts)]
+        (is (str/includes? q "nothing is remembered"))
+        (is (not (str/includes? q "always")))
+        (is (str/ends-with? q "[y]es / [n]o > "))))))
+
+(deftest an-unanswered-ask-is-a-refusal-that-says-so
+  ;; byj-e4fx: :permission/expired is the ask channel's way to say no one answered
+  (let [answers (atom [:permission/expired "y"])
+        asked (atom 0)
+        said (atom [])
+        pfn (permission/asking-permission-fn (fn [_] (swap! asked inc) (first (first (swap-vals! answers #(vec (rest %))))))
+                                             {:permission-ask-timeout-ms 90000} #(swap! said conj %))
+        req {:display "bash" :pattern "bash"}
+        r (pfn req)]
+    (is (:denied r))
+    (is (:expired r))
+    (is (str/includes? (:reason r) "No one answered"))
+    (is (str/includes? (:reason r) "90 s") "how long it waited")
+    (is (str/includes? (:reason r) "Do not retry") "the model is told what to do instead")
+    (testing "nothing is remembered of it: the same call asks again, and a yes is a yes"
+      (is (= {:allowed true} (pfn req)))
+      (is (= 2 @asked)))
+    (testing "an every-time request is refused too"
+      (let [pfn (permission/asking-permission-fn (fn [_] :permission/expired))]
+        (is (:expired (pfn {:display "change the profile" :pattern "profile$edit" :every-time? true})))))))
 
 (deftest a-request-asked-every-time-is-never-answered-from-before
   ;; byj-8b3: an always given once to init$profile let a later profile

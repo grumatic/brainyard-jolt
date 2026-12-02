@@ -35,4 +35,30 @@
  :words "The words in .brainyard/words/ are what the model is told in every later session of this project, and a person puts them there (byj-8wu): write the candidate to another file, say what it changes and why, and the person copies it in."
  :refused-words-path "it is the project's own words, which a person makes live, not a tool"
  :refused-words-command "it may change the project's own words, which a person makes live, not a tool"
- :refused-words-dir "it removes or moves the directory holding the project's own words, which a person makes live, not a tool"}
+ :refused-words-dir "it removes or moves the directory holding the project's own words, which a person makes live, not a tool"
+ ;; what a permission ask says (byj-e4fx, RFC-012): its heading, one line per argument,
+ ;; why it is asked, what each answer does, and what the model is told when no one answered
+ ;; :ask-heading {what} what runs · :ask-effects {effects} · :ask-arg {name} {value}
+ ;; :ask-why {why} one of the :why-* words below · :ask-always/-deny-always {key} what a session remembers it by
+ ;; :ask-remember {grant} the config key and value written, {file} the config file
+ ;; :ask-expired {display} the call, {seconds} how long the ask waited
+ :ask-heading "permission: {what}"
+ :ask-effects "  effects: {effects}"
+ :ask-arg "  {name}: {value}"
+ :ask-why "  why it is asked: {why}"
+ :ask-yes "  y  allow once: run this call; the next one asks again"
+ :ask-yes-every "  y  yes: run this call; it is asked every time, and nothing is remembered"
+ :ask-no "  n  deny: refuse this call, this once"
+ :ask-always "  a  always: run it, and every call matching {key}, for the rest of this session"
+ :ask-remember "  r  remember: as always, and write {grant} to {file}"
+ :ask-deny-always "  d  deny always: refuse it, and every call matching {key}, for the rest of this session"
+ :why-tool-pattern "the tool matches :tool-approval-patterns {pattern}"
+ :why-tool-effect "the tool's effect {effect} is in :tool-ask-effects"
+ :why-path "it is outside the allowed directories ({dirs})"
+ :why-profile "the project's profile (.brainyard/profile.edn) has {axis} at {level}, so the person decides"
+ :why-profile-write "the line may change the project's profile, which the person confirms each time"
+ :why-command-glob "the command matches :bash-ask-commands {glob}"
+ :why-command-classified "in :auto every command is classified (:auto-mode-classify-every-command?)"
+ :why-unsure "the auto-mode classifier was unsure: {reason}"
+ :ask-expired-note "no one answered the permission ask for {display} within {seconds} s, so it was refused"
+ :ask-expired "No one answered the permission ask for {display} within {seconds} s, so it was not run, and nothing is remembered of it. Do not retry the same call at once: say in your reply what you need and why, and let the person answer."}

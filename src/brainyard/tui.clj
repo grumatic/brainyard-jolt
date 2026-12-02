@@ -3412,8 +3412,20 @@
 (def ^:private gate-chrome-rows
   "What the permission modal takes beside its question's lines: the frame's
   border and padding, the row between the question and the buttons, the
-  buttons, and a row above and below it."
-  9)
+  buttons, a row above and below it, and the countdown's row (`byj-e4fx`)."
+  10)
+
+(defn- countdown-row
+  "The permission ask's last row: how long until it is refused because no one
+  answered (RFC-012, `:permission-ask-timeout-ms`). Nothing when the ask has no
+  deadline. Dim until the last 30 s, then yellow. Reading `tick` is what makes the
+  clock repaint."
+  [deadline tick]
+  (when deadline
+    @tick
+    (let [left (max 0 (quot (+ 999 (- deadline (System/currentTimeMillis))) 1000))]
+      [[:label {:label (str "no answer in " left " s refuses this call")
+                :dim (> left 30) :color (if (> left 30) :default :yellow)}]])))
 
 (defn gate-lines
   "The lines of a permission ask's question that fit a screen `h` rows high:
@@ -3433,25 +3445,26 @@
   them and hands back the letter a terminal would have read, so what an answer
   MEANS stays in `brainyard.permission` and a config is still only ever written
   by a person pressing a key."
-  [{:keys [gate size]} answer!]
+  [{:keys [gate size tick]} answer!]
   (fn []
     ;; an empty box rather than nil when no ask is up: a component that renders
     ;; nothing renders an EMPTY TREE, and the reconciler has nothing to replace
     ;; the overlay with — the box is what takes its place (and takes no room)
-    (if-let [{:keys [prompt choices label focus]} @gate]
+    (if-let [{:keys [prompt choices label focus deadline]} @gate]
       [:overlay {:anchor :center :modal true :on-close #(answer! "n")}
        [:frame {:label (or label "permission") :border :double :padding 1}
         (into [:vbox {:spacing 1}]
               (concat
                ;; the question's lines together, a row between them and the buttons
-               [(into [:vbox {}] (for [line (gate-lines prompt (:h @size))] [:label {:label line}]))]
+               [(into [:vbox {}] (for [line (gate-lines (vec (mapcat #(wrap % (max 20 (- (:w @size) 8))) prompt)) (:h @size))] [:label {:label line}]))]
                [(into [:hbox {:spacing 2 :halign :center}]
                       (for [[i [label letter]] (map-indexed vector choices)]
                         [:button {:label label
                                   ;; the ask's safe answer when it names one:
                                   ;; an injected turn's refuse (byj-1wv.11)
                                   :autofocus (= i (or focus 0))
-                                  :on-click #(answer! letter)}]))]))]]
+                                  :on-click #(answer! letter)}]))]
+               (countdown-row deadline tick)))]]
       [:vbox {}])))
 
 (defn- picker-view
@@ -3990,6 +4003,12 @@
                           ;; moving between its choices — left to the loop,
                           ;; which moves the focus with them (byj-gly.272)
                           (and (#{:tab :back-tab} (:type e)) @(:gate c)) false
+                          ;; ← and →, with an ask up, move the focused button as
+                          ;; Shift+Tab and Tab do — the same ring, so they always
+                          ;; agree — and are taken before ← on an empty line opens
+                          ;; the session list under the ask (byj-e4fx)
+                          (and (k/match? e ["left" "right"]) @(:gate c))
+                          (do (tui/press! (if (k/match? e "left") shift-tab tab-key)) true)
                           ;; the permission mode, for the next tool call on
                           ;; Tab completes, and never moves the focus off the input
                           (and (= :tab (:type e)) (= :tools (:kind @(:picker c))))
@@ -4932,9 +4951,28 @@
               (let [lines (remove str/blank? (str/split-lines (str prompt)))
                     menu (str (last lines))]
                 (attention! c)
-                ((asking (:gate c) pending :gate)
-                 {:prompt (vec (butlast lines))     ; the last line is the menu the buttons are
-                  :choices (filterv #(str/includes? menu (str "[" (second %) "]")) gate-choices)}))))}))
+                (let [ms (get opts :permission-ask-timeout-ms 120000)
+                      deadline (when (and (integer? ms) (pos? ms)) (+ (System/currentTimeMillis) ms))
+                      p (promise)]
+                  (swap! pending assoc :gate p)
+                  (reset! (:gate c)
+                          {:prompt (vec (butlast lines))     ; the last line is the menu the buttons are
+                           :choices (filterv #(str/includes? menu (str "[" (second %) "]")) gate-choices)
+                           :deadline deadline})
+                  (let [r (if deadline
+                            (deref p (max 0 (- deadline (System/currentTimeMillis))) ::expired)
+                            @p)]
+                    (if (= ::expired r)
+                      ;; nobody answered (RFC-012): take the ask down under the lock
+                      ;; and say so. An answer delivered as the deadline passes stands.
+                      (let [mine? (locking gate-lock
+                                    (when (identical? p (get @pending :gate))
+                                      (swap! pending dissoc :gate)
+                                      (reset! (:gate c) nil)
+                                      true))
+                            late (if mine? ::expired (deref p 1000 ::expired))]
+                        (if (= ::expired late) :permission/expired late))
+                      r))))))}))
 
 (defn seams
   "What `session/run` takes from a renderer. `:permission-fn` is not here: it is

@@ -2957,10 +2957,12 @@
           (is (= 25 (- (at "file-25.py") (at "file-0.py")))))))
     (testing "on a smaller one, as many as fit and how many more"
       (is (= prompt (tui/gate-lines prompt 40)))
+      ;; the modal's chrome grew a row for the ask's countdown (byj-e4fx), so a
+      ;; screen this high shows one line fewer than it did
       (let [shown (tui/gate-lines prompt 20)]
-        (is (= 11 (count shown)))
-        (is (= (take 10 prompt) (butlast shown)))
-        (is (= "… 17 more lines" (last shown))))
+        (is (= 10 (count shown)))
+        (is (= (take 9 prompt) (butlast shown)))
+        (is (= "… 18 more lines" (last shown))))
       (is (= 2 (count (tui/gate-lines prompt 4))) "a line and the count, however small"))))
 
 (deftest a-denied-gate-answers-the-turn-too
@@ -4022,3 +4024,69 @@
       (g/press! 7) (g/frame!)
       (is (= #{:bash :explore} (set @released)))
       (is (= "moved bash, agent$explore to the background · /task lists it" @(:flash c))))))
+
+(defn- ask-in-thread
+  "Ask `req` of a renderer's gate on a thread of its own, as the kernel does.
+  Returns {:answer atom :said atom :thread t}."
+  [r req]
+  (let [answer (atom nil) said (atom [])
+        permission-fn (permission/asking-permission-fn (:ask r) nil #(swap! said conj %))
+        t (Thread. (fn [] (reset! answer (permission-fn req))))]
+    (.start t)
+    {:answer answer :said said :thread t}))
+
+(deftest a-permission-ask-takes-left-and-right
+  ;; byj-e4fx: left and right move the focused button as Shift+Tab and Tab do,
+  ;; wrapping, and neither reaches the input
+  (let [r (mounted {:cols 70 :rows 20})
+        req {:display "change the profile" :pattern "profile$edit" :every-time? true}
+        ask! (fn [keys-to-press]
+               (let [k (ask-in-thread r req)]
+                 (is (awaited #(some? @(:gate (:cells r)))))
+                 (is (gate-painted? r))
+                 (doseq [e keys-to-press] (g/press! e) (g/frame!))
+                 (g/press! 10)
+                 (is (awaited #(some? @(:answer k))))
+                 (.join (:thread k) 2000)
+                 @(:answer k)))]
+    (testing "right moves from yes to no, and Enter presses it"
+      (is (:denied (ask! [{:type :right}]))))
+    (testing "left from the first wraps to the last, as Shift+Tab does"
+      (is (:denied (ask! [{:type :left}]))))
+    (testing "right then left is back on the first"
+      (is (:allowed (ask! [{:type :right} {:type :left}]))))))
+
+(deftest an-unanswered-ask-expires-and-says-so
+  (let [r (mounted {:cols 70 :rows 20 :permission-ask-timeout-ms 300})
+        k (ask-in-thread r {:display "run rm -rf build" :pattern "bash"})]
+    (is (awaited #(some? @(:answer k))))
+    (.join (:thread k) 2000)
+    (testing "a refusal that says it expired"
+      (is (:denied @(:answer k)))
+      (is (:expired @(:answer k))))
+    (testing "the ask is down, and the transcript says no one answered"
+      (is (nil? @(:gate (:cells r))))
+      (is (some #(str/includes? % "no one answered") @(:said k))))))
+
+(deftest the-ask-counts-down
+  (testing "with a timeout, the modal shows how long is left"
+    (let [r (mounted {:cols 80 :rows 20 :permission-ask-timeout-ms 60000})
+          k (ask-in-thread r {:display "run ls" :pattern "bash" :every-time? true})]
+      (is (awaited #(some? @(:gate (:cells r)))))
+      (is (some? (:deadline @(:gate (:cells r)))))
+      (is (gate-painted? r "refuses this call"))
+      (is (str/includes? (screen-text r) "no answer in"))
+      (g/press! (int \y))
+      (is (awaited #(some? @(:answer k))))
+      (.join (:thread k) 2000)
+      (is (:allowed @(:answer k)) "an answer inside the window stands")))
+  (testing "with 0, it waits for ever and shows no clock"
+    (let [r (mounted {:cols 80 :rows 20 :permission-ask-timeout-ms 0})
+          k (ask-in-thread r {:display "run ls" :pattern "bash" :every-time? true})]
+      (is (awaited #(some? @(:gate (:cells r)))))
+      (is (nil? (:deadline @(:gate (:cells r)))))
+      (is (gate-painted? r))
+      (is (not (str/includes? (screen-text r) "no answer in")))
+      (g/press! (int \n))
+      (is (awaited #(some? @(:answer k))))
+      (.join (:thread k) 2000))))

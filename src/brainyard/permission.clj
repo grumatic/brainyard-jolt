@@ -188,7 +188,8 @@
           resp (try (pfn request)
                     (catch Throwable e
                       {:denied true :reason (str "permission prompt error: " (ex-message e))}))]
-      (events/emit! ctx :permission/decided {:id id :tool tool :decision (if (:allowed resp) :allow :deny)})
+      (events/emit! ctx :permission/decided (cond-> {:id id :tool tool :decision (if (:allowed resp) :allow :deny)}
+                                              (:expired resp) (assoc :expired true)))
       (when-not (:allowed resp)
         (refuse (or (:reason resp) "denied by user"))))
     (refuse headless)))
@@ -206,7 +207,10 @@
       (= :block verdict) (refuse (str "blocked by auto mode: " reason ". " (classifier-hint)))
       (and (= :unsure verdict) (= :deny (config ctx :auto-mode-on-unsure :ask)))
       (refuse (str "the auto-mode classifier was unsure (" reason ") and :auto-mode-on-unsure is :deny"))
-      :else (ask-person ctx request refuse headless))))
+      :else (ask-person ctx (cond-> request
+                              (= :unsure verdict)
+                              (update :why #(str/join "; " (remove str/blank? [% (said :why-unsure {:reason reason})]))))
+                        refuse headless))))
 
 (defn- refuse-approval [display reason]
   (deny-replace {:by "tool-permission-gate" :display display :reason reason
@@ -301,7 +305,10 @@
                       :pattern (or pattern effect) :display tool-name
                       ;; brainyard sends the name alone; a human
                       ;; deciding about `bash` needs the command
-                      :args args :effects (effects-of ctx tool-name)}
+                      :args args :effects (effects-of ctx tool-name)
+                      :why (if pattern
+                             (said :why-tool-pattern {:pattern (pr-str pattern)})
+                             (said :why-tool-effect {:effect effect}))}
                  #(refuse-approval tool-name %)
                  "no interactive permission channel (headless)")))))))
 
@@ -696,7 +703,9 @@
       :never (refuse (str axis " is :never in the project's profile"))
       (if (= :deny-by-default (resolve-mode (mode ctx)))
         (refuse (said :hold-deny-by-default {:axis axis}))
-        (let [r (ask-person ctx (assoc request :profile/axis axis) refuse
+        (let [r (ask-person ctx (assoc request :profile/axis axis
+                                    :why (said :why-profile {:axis axis :level level}))
+                            refuse
                             (said :hold-headless {:axis axis}))]
           ;; the person's yes, said to the model: a simulation's turn took
           ;; a commit the person allowed for one made without them (byj-71w.7)
@@ -809,7 +818,8 @@
             :auto-approve nil
             :deny-by-default (refuse "outside the allowed directories")
             (ask ctx {:type :file-access :action action :path p :paths (vec outside)
-                      :tool tool-name :display p :args args :effects effects}
+                      :tool tool-name :display p :args args :effects effects
+                      :why (said :why-path {:dirs (str/join ", " dirs)})}
                  refuse
                  "outside the allowed directories, and there is no interactive permission channel (headless)"))))))))
 
@@ -1040,7 +1050,8 @@
              (refuse (said :refused-profile-deny-by-default))
              (ask-person ctx {:type :command :action :run :tool tool-name
                               :display (str "change the project's profile (.brainyard/profile.edn) with:\n" profile-line)
-                              :every-time? true}
+                              :every-time? true
+                              :why (said :why-profile-write)}
                          refuse
                          (said :refused-profile-headless)))))
        ;; and the directory holding either, taken away whole (byj-cst)
@@ -1090,6 +1101,9 @@
              :auto-approve nil
              :deny-by-default (refuse "permission mode is :deny-by-default")
              (ask ctx {:type :command :action :run :tool tool-name :display seg :pattern glob
+                       :why (if glob
+                              (said :why-command-glob {:glob (pr-str glob)})
+                              (said :why-command-classified))
                        :command (first commands)}
                   refuse
                   "it asks first, and there is no interactive permission channel (headless)"))))
@@ -1150,7 +1164,8 @@
                  :auto-approve nil
                  :deny-by-default (refuse (str "the command names " p ", outside the allowed directories"))
                  (ask ctx {:type :file-access :action :bash :path p :paths (vec outside)
-                           :tool tool-name :display p :command (first commands)}
+                           :tool tool-name :display p :command (first commands)
+                          :why (said :why-path {:dirs (str/join ", " dirs)})}
                       refuse
                       (str "the command names " p
                            ", outside the allowed directories, and there is no interactive permission channel")))))))))))
@@ -1176,6 +1191,38 @@
     (when-let [g (or pattern display)]
       [:tool-allow-tools g])))
 
+(defn- ask-question
+  "What `asking-permission-fn` puts to its ask channel (byj-e4fx, RFC-012): what
+  runs, its arguments one to a line, why it is asked (`:why`, filled by the gate
+  that asks), what each offered answer does — and last the menu, which a
+  renderer makes its buttons from. Every word is `prompts/permission.edn`'s."
+  [{:keys [display args effects type action why every-time?] :as req} key can-remember? config]
+  (let [what (str (when (and (= :file-access type) action) (str (name action) " ")) display)
+        arg-lines (cond
+                    (map? args) (vec (for [[k v] args]
+                                       (said :ask-arg {:name (if (keyword? k) (name k) (str k))
+                                                       :value (str/replace (if (string? v) v (pr-str v)) "\n" "\n    ")})))
+                    (seq args) [(said :ask-arg {:name "args" :value (pr-str args)})])
+        grant (when (and can-remember? (not every-time?)) (grant-for req))
+        legend (if every-time?
+                 [(said :ask-yes-every) (said :ask-no)]
+                 (cond-> [(said :ask-yes) (said :ask-no) (said :ask-always {:key key})]
+                   grant (conj (said :ask-remember {:grant (str (name (first grant)) " " (pr-str (second grant)))
+                                                    :file (str (configbox/scope-file config :auto))}))
+                   true (conj (said :ask-deny-always {:key key}))))
+        menu (if every-time?
+               "[y]es / [n]o > "
+               (str "[y]es once / [n]o / [a]lways"
+                    (when grant " / [r]emember (writes config)")
+                    " / [d]eny always > "))]
+    (str "\n"
+         (str/join "\n" (concat [(said :ask-heading {:what what})]
+                                (when (seq effects) [(said :ask-effects {:effects (str/join ", " (map #(if (keyword? %) (name %) (str %)) (sort effects)))})])
+                                arg-lines
+                                (when (seq why) [(said :ask-why {:why why})])
+                                legend
+                                [menu])))))
+
 (defn asking-permission-fn
   "A `:permission-fn` over a terminal: `ask` is (fn [prompt] line-or-nil) — the
   session's own reader — and answers are remembered for the session, keyed by
@@ -1190,7 +1237,8 @@
   `say` reports what was written, because a config file changed quietly by
   answering a prompt is the thing worth not doing.
 
-  `nil` (end of input) denies. There is no timeout: the prompt blocks until it
+  `nil` (end of input) denies. A channel that can time out answers `:permission/expired`, which refuses and says no one
+  answered (byj-e4fx, RFC-012); the terminal prompt blocks until it
   is answered, and Ctrl-C cancels the turn (divergence `permission-prompt-cli`).
 
   A request with `:every-time?` — a write of the project's profile, an
@@ -1208,20 +1256,19 @@
                    (or pattern display))]
          (if-let [r (when-not every-time? (get @remembered key))]
            r
-           (let [answer (str/trim (str (ask (str "\npermission: "
-                                                 (when (= :file-access type) (str (name action) " "))
-                                                 display
-                                                 (when (seq args) (str " " (pr-str args)))
-                                                 (when (seq effects) (str " — effects " (str/join ", " (sort effects))))
-                                                 (if every-time?
-                                                   "\n[y]es / [n]o > "
-                                                   (str "\n[y]es once / [n]o / [a]lways"
-                                                        (when (and can-remember? (grant-for req)) " / [r]emember (writes config)")
-                                                        " / [d]eny always > "))))))
+           (let [raw (ask (ask-question req key can-remember? config))
+                 answer (str/trim (str (when-not (= :permission/expired raw) raw)))
                  allow {:allowed true}
                  deny {:denied true :reason "denied by user"}
                  note (fn [msg] (when say (say msg)))
-                 answer (if (and every-time? (not (#{"y" "yes"} answer))) "n" answer)]
+                 answer (if (and every-time? (not (#{"y" "yes"} answer))) "n" answer)
+                 expired {:denied true :expired true
+                          :reason (said :ask-expired {:display display
+                                                      :seconds (quot (or (:permission-ask-timeout-ms config) 120000) 1000)})}]
+             (if (= :permission/expired raw)
+               (do (note (said :ask-expired-note {:display display
+                                                  :seconds (quot (or (:permission-ask-timeout-ms config) 120000) 1000)}))
+                   expired)
              (case answer
                ("y" "yes") allow
                ("a" "always") (do (swap! remembered assoc key allow) allow)
@@ -1238,4 +1285,4 @@
                ("d" "deny") (let [r {:denied true :reason (str "denied for this session (" key ")")}]
                               (swap! remembered assoc key r)
                               r)
-               deny))))))))
+               deny)))))))))

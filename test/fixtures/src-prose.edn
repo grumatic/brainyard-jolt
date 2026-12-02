@@ -13,7 +13,7 @@
   ["auth.clj" "instructions"              1 :cli]
   ["bt.clj" "slot-problem"                1 :cli]
   ["channel.clj" "not-ported"             3 :cli]
-  ["config.clj" "config-items"            119 :doc]
+  ["config.clj" "config-items"            120 :doc]
   ["emacs.clj" "install-el-text"          1 :cli]
   ["events.clj" "catalogue"               38 :doc]
   ["loop_eval.clj" "containment"            1 :cli]
