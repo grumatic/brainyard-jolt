@@ -564,6 +564,44 @@
            @seen)
         "a switch takes the level in force, an edit is put on the model in force — dropped, and said, where a model takes none — and unset gives the person's own back")))
 
+(deftest effort-is-set-for-this-session-alone
+  ;; byj-zyuf: /effort is the session's, as /model is: the files are not
+  ;; written, an edit of them does not move it, a switch keeps it
+  (let [dir (str "target/session-test/slash-effort-" (System/currentTimeMillis))
+        home (str dir "/home")
+        _ (.mkdirs (java.io.File. (str home "/.brainyard")))
+        _ (spit (str home "/.brainyard/config.edn") (pr-str {:agent {:config {:effort :medium}}}))
+        load #(let [{:keys [config sources]} (config/load-config {:working-dir dir :project-dir dir :user-dir home})]
+                {:config (assoc config :config-sources sources :persist-session? false)})
+        box (atom nil)
+        seen (atom [])
+        _ (add-watch box ::seen (fn [_ _ _ lm] (swap! seen conj (select-keys lm [:model :effort]))))
+        {:keys [out]} (run-session ["/model claude-code/opus" "/effort low" "/config effort high" "/model claude-code/sonnet"
+                                    "/effort" "/effort auto" "/effort reset" "/effort huge"]
+                                   (answer "unused")
+                                   :config (:config (load))
+                                   :config-loaded (:config (load))
+                                   :reload-config load
+                                   :lm-box box)
+        said (mapv second (filter #(= :info (first %)) out))
+        project (java.io.File. dir ".brainyard/config.edn")]
+    (is (some #(= "effort low for this session · claude-code/opus takes low, medium, high, xhigh, max — from the next turn" %) said))
+    (is (= {:model "opus" :effort :low} (nth @seen 1)) "on the model in force")
+    (testing "an edit of the files does not move it while it holds, and says so"
+      (is (str/includes? (slurp project) ":effort :high") "/config still writes the file")
+      (is (some #(= "this session keeps effort low, which /effort set — /effort reset takes the config's" %) said))
+      (is (every? #(= :low (:effort %)) (take 2 (drop 1 @seen)))))
+    (testing "a /model switch keeps it"
+      (is (some #(= {:model "sonnet" :effort :low} %) @seen)))
+    (testing "/effort alone says what is in force and where it comes from"
+      (is (some #(str/starts-with? % "effort low for this session · claude-code/sonnet takes ") said)))
+    (testing "auto is the model's own default, and reset the config's level back"
+      (is (some #(str/starts-with? % "effort auto (the model's own) for this session") said))
+      (is (some #(str/starts-with? % "effort high from the config") said))
+      (is (= {:model "sonnet" :effort :high} (last @seen))))
+    (testing "a level there is none of is refused"
+      (is (some #(str/starts-with? % "not an effort level: huge") said)))))
+
 (deftest config-key-value-writes-the-project-file
   ;; byj-gly.142: /config KEY VALUE writes as config$set does, and a permission
   ;; key is refused here as it is to the agent (RFC-012)

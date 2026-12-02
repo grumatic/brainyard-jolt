@@ -434,6 +434,16 @@ N` switches to the Nth, and `/model NAME` takes `provider/model`, or a bare id
 the list knows (`/model sonnet` is `claude-code/sonnet`, `/model gemma4:12b`
 is ollama's).
 
+**`/effort` sets how hard the model thinks, for this session alone**
+(byj-zyuf), as `/model` sets the model: `/effort LEVEL` (`low` … `max`) or
+`auto`, the model's own default, is put on the model in force from the next
+turn and kept with the session (`:effort`, a resume asks it again);
+`/effort reset` gives the config's level back; `/effort` alone says the
+level, where it comes from and the levels the model takes. While it holds,
+an edit of the files' `:effort` does not move it, and says so; a `/model`
+switch keeps it. `/config effort` is the one that writes `config.edn`
+(RFC-006 "Effort").
+
 **`:output-style` sets how much every viewer shows, from the next event.**
 It is a config key, not a command — Claude Code's output style, with the three
 of its styles that are a question of what is SHOWN here: `default` (the answer
@@ -534,6 +544,7 @@ drift the moment one of them is edited.
 | `/config KEY VALUE` writes the project file typed by the schema, refuses a value the key cannot take, and refuses a permission key. | `session-test/config-key-value-writes-the-project-file` |
 | A session that runs out of `:max-turns` says so when it closes; one that was ended does not. | `session-test/a-session-at-its-turn-limit-says-so` |
 | `/model` switches the model for later calls and refuses a label naming no provider. | `session-test/model-switches-for-the-next-turn` |
+| `/effort` sets the level for this session alone, on the model in force; an edit of the files does not move it while it holds, a `/model` switch keeps it, `auto` is the model's default, `reset` the config's. | `session-test/effort-is-set-for-this-session-alone` |
 | The transcript and the per-call records are windows, not ledgers. | the transcript, `:transcript-max-lines` (10000): `session-test/the-transcript-keeps-its-configured-window`; the call records, `agent/max-usage-calls`: nothing asserts that bound |
 | Every command is in `session/commands`, and the help text is that list rendered. | `session/help-text` is built from `commands`, so it cannot omit one |
 | A long turn ends with a recap that reads the history and the turn just ended; the recap is counted as a call and leaves the answers alone. | `session-test/a-long-turn-ends-with-a-recap` |

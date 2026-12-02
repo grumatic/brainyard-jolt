@@ -254,6 +254,8 @@
    [:conversation-title {:optional true} [:maybe :string]]
    [:brainyard-version {:optional true} [:maybe :string]]
    [:model {:optional true} [:maybe :string]]
+   ;; the level /effort set for this session alone, a name or "auto" (byj-zyuf)
+   [:effort {:optional true} [:maybe :string]]
    [:next-user-prompt {:optional true} [:maybe :string]]
    ;; each turn's recap, by its number, the last `recaps-kept`: a client
    ;; loading the session shows them under their turns (byj-s5h)
@@ -328,7 +330,7 @@
   "Write the session's snapshot. Returns the file, or nil when it could not be
   written — persistence must never take a session down with it. `on-error`,
   when given, is handed what stopped it, so the report can say why."
-  [config id {:keys [turn-count usage previous-turns question transcript conversation-title model last-result recaps]}
+  [config id {:keys [turn-count usage previous-turns question transcript conversation-title model effort last-result recaps]}
    & [{:keys [on-error]}]]
   (try
     (let [f (session-file config id)
@@ -357,6 +359,9 @@
                      ;; resume asks the same one — brainyard's save-meta! of
                      ;; :model and :provider on a switch. nil: the run's own
                      :model model
+                     ;; the level /effort set for this session alone, so a
+                     ;; resume asks it again (byj-zyuf). nil: the config's
+                     :effort effort
                      ;; what the model thought would be asked next, so a
                      ;; resume offers it again (byj-gly.280.4) — the last
                      ;; turn's; a save with no turn since the resume keeps
@@ -979,7 +984,8 @@
 
 (defn empty-session?
   "Has session `id` nothing to bring back? Its snapshot says no turn, and
-  nothing the person chose in it — a model switched to, a name — or it has
+  nothing the person chose in it — a model switched to, a level /effort set
+  (byj-zyuf), a name — or it has
   no snapshot and nothing but what a live session keeps. Never the record a
   one-shot `ask` leaves (a trajectory), which `prune!` budgets."
   [config id]
@@ -991,7 +997,7 @@
           (if (contains? names "session.edn")
             (let [snap (read-session config id)]
               (and (not (:problem snap)) (zero? (or (:turn-count snap) 0))
-                   (nil? (:model snap)) (str/blank? (str (:conversation-title snap)))))
+                   (nil? (:model snap)) (nil? (:effort snap)) (str/blank? (str (:conversation-title snap)))))
             true)))))
 
 (defn- held-by-a-live-process?
@@ -1037,13 +1043,14 @@
 
 (defn restore
   "The session memory a snapshot restores: the turns, the counts, the usage and
-  the transcript, the conversation's name and a switched model's label.
+  the transcript, the conversation's name, a switched model's label and the
+  level `/effort` set.
   `:history-context` is NOT restored — it is rendered from the
   turns, and re-deriving it means one source of truth (RFC-004). A snapshot
   written before the transcript was kept restores with none."
   [snapshot]
   (merge {:transcript []}
-         (select-keys snapshot [:previous-turns :turn-count :usage :transcript :conversation-title :model :recaps])))
+         (select-keys snapshot [:previous-turns :turn-count :usage :transcript :conversation-title :model :effort :recaps])))
 
 (defn describe
   "One line for the user: what was resumed, and how far it got.

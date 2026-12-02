@@ -555,7 +555,8 @@ file) is in force from the next turn, not the next session —
 drops a level the model does not take as `create-lm` does — and a `/model`
 switch or a resume's model takes the level in force, which the new model may
 not take. The TUI's footer names it beside the model
-(`claude-code/opus · high`, `llm/lm-status`).
+(`claude-code/opus · high`, `llm/lm-status`). `/effort LEVEL` sets it for
+the session alone, outranking the files while it holds (RFC-004, byj-zyuf).
 
 ### `claude -p` takes no sampling parameters
 

@@ -428,6 +428,23 @@
                     :read-input (fn [_] nil) :emit (fn [_ _])})
       (is (nil? @box)))))
 
+(deftest an-effort-set-for-the-session-is-resumed
+  ;; byj-zyuf: /effort is this session's, kept with it as a /model switch is
+  (let [dir (fresh-dir "resume-effort")
+        run (fn [cfg lines box]
+              (session/run {:lm {:provider :claude-code :format :claude-code :model "opus"}
+                            :config cfg
+                            :lm-box box
+                            :read-input (let [in (atom lines)]
+                                          (fn [_] (let [[x] (swap-vals! in #(vec (rest %)))] (first x))))
+                            :emit (fn [_ _])}))
+        _ (run (config dir) ["/effort max" "/quit"] (atom nil))
+        box (atom nil)]
+    (is (= "max" (:effort (persist/read-session (config dir) "s1"))))
+    (testing "a resume asks it again, on the model it resumes on"
+      (run (config dir :resume "s1") ["/quit"] box)
+      (is (= {:model "opus" :effort :max} (select-keys @box [:model :effort]))))))
+
 (deftest a-suggestion-outlives-a-save-with-no-turn
   ;; byj-gly.280.4: resumed and closed without asking, the session is saved
   ;; again with no turn of its own — it keeps what it resumed with

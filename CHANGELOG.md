@@ -11,6 +11,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   dropped the level until then. Now an edit is in force from the next turn,
   a switch keeps the level (where the new model takes one), and the rule
   under the input reads `claude-code/opus · high`.
+- **`/effort` sets the effort for this session only.** `/effort high` (or
+  `low` … `max`, or `auto` for the model's own default) applies from the
+  next turn without touching `config.edn`, and a resumed session keeps it;
+  `/effort reset` goes back to the configured level, and `/effort` says
+  which level is in use and which levels the model takes.
 - **`/config` says what waits for the next session.** A setting read only
   when a session starts — the permission keys, prompt caching, `max-turns`
   and a few more — keeps its value when the file changes, and the editor

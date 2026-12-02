@@ -155,6 +155,7 @@
    ["/task" "background work; [list | ID | cancel ID]"]
    ["/todo" "the checklist that outlives a turn; [SLUG]"]
    ["/model" "what this session asks, and a picker to change it; [N | NAME | PROVIDER/MODEL]"]
+   ["/effort" "how hard the model thinks, for this session only; [LEVEL | auto | reset]"]
    ["/proposals" "what self-improvement proposed — skills, tools, params; [KIND | show ID | accept ID [user] | reject ID]"]
    ["/mcp" "the MCP servers: find, add, remove, start, stop, enable, hide or show their tools; [NAME [ACTION]]"]
    ["/tools" "every tool, with its arguments, effects and how to call it; [FILTER | NAME]"]
@@ -192,7 +193,7 @@
   [ctx event]
   (hooks/fire! ctx event {:session-id (:session-id (:config ctx)) :session (session-view ctx)}))
 
-(declare restore-or-start! snapshot!)
+(declare restore-or-start! snapshot! with-effort-in-force put-effort!)
 
 (defn ^{:reads #{} :writes #{:ended :history-context :previous-turns :transcript :turn-count :usage
                               :skill-distill-tally :skill-distill-candidates :console-activity :resumed-from}}
@@ -260,9 +261,11 @@
                                    (some-> (llm/parse-lm-label label (or (:env-fn ctx) #(System/getenv %)))
                                            (llm/with-max-tokens (:max-output-tokens config))
                                            ;; and the level in force (byj-fzrc)
-                                           (cond-> (contains? config :effort) (llm/with-effort (:effort config)))))]
+                                           (with-effort-in-force ctx)))]
                     (reset! (:lm-box ctx) lm)
                     (note :error (str "could not ask " label " again — keeping " (llm/lm-label (agent/current-lm ctx)))))))
+              ;; the level /effort set for it, on whichever model it asks (byj-zyuf)
+              (when (:effort @st-memory) (put-effort! ctx))
               (note :info (persist/describe snap)))
             ;; a team it led is still open, its members gone with the process
             ;; that ran them (RFC-032)
@@ -819,6 +822,72 @@
                             line)
                           [(str (count hits) " tool(s) · /tools NAME shows one's arguments and how to call it")])))))))
 
+(defn- effort-in-force
+  "The effort this session asks: the level `/effort` set for it alone — a
+  name, or \"auto\", the model's own default, which is nil — else the
+  config's (byj-zyuf). `[level where]`, `where` `:session` or `:config`."
+  [ctx]
+  (if-let [pin (some-> (:st-memory ctx) deref :effort not-empty)]
+    [(when-not (= "auto" pin) (keyword pin)) :session]
+    [(:effort (config-now ctx)) :config]))
+
+(defn- with-effort-in-force
+  "`lm` asking the effort in force (`effort-in-force`), where anything says
+  one: a bare config that names no :effort leaves `lm` as it was."
+  [lm ctx]
+  (let [[level where] (effort-in-force ctx)]
+    (if (or (= :session where) (contains? (config-now ctx) :effort))
+      (llm/with-effort lm level)
+      lm)))
+
+(defn- put-effort!
+  "The effort in force put on the model in force, as `/model` puts a model
+  there: the lm-box, else the ctx-box's `:lm`, which every later call reads
+  (byj-fzrc)."
+  [ctx]
+  (let [lm (with-effort-in-force (agent/current-lm (merge ctx (some-> (:ctx-box ctx) deref))) ctx)]
+    (cond (:lm-box ctx) (reset! (:lm-box ctx) lm)
+          (:ctx-box ctx) (swap! (:ctx-box ctx) assoc :lm lm))
+    lm))
+
+(defn- effort-report
+  "`/effort`: with nothing, the level this session asks, where it comes from
+  and the levels its model takes; with a level, that level for this session
+  alone, from the next turn, kept with the session so a resume asks it again
+  — `auto` the model's own default — as `/model` sets the model; `reset` the
+  config's level back. `/config effort` is the one that writes the file
+  (byj-zyuf)."
+  [{:keys [st-memory] :as ctx} [arg]]
+  (let [arg (some-> arg str/trim str/lower-case not-empty)
+        levels (get-in config/config-items [:effort :enum])
+        takes (fn [lm] (llm/model-efforts (:provider lm) (:model lm)))
+        said (fn [lm]
+               (let [[level where] (effort-in-force ctx)
+                     dropped (get-in lm [:ignored-params :effort])]
+                 (str "effort " (if level (name level) "auto (the model's own)")
+                      (if (= :session where) " for this session" " from the config")
+                      (when dropped (str " — " (llm/lm-label lm) " takes none, so it runs at its own"))
+                      (let [t (takes lm)]
+                        (str " · " (llm/lm-label lm) " takes "
+                             (if (seq t) (str/join ", " (map name t)) "no effort level"))))))]
+    (cond
+      (nil? arg)
+      (str (said (agent/current-lm (merge ctx (some-> (:ctx-box ctx) deref))))
+           "\n/effort " (str/join "|" (map name levels)) "|auto sets it for this session · /effort reset gives the config's back")
+
+      (= "reset" arg)
+      (do (swap! st-memory dissoc :effort)
+          (snapshot! ctx)
+          (str (said (put-effort! ctx)) " — from the next turn"))
+
+      (or (= "auto" arg) (some #{(keyword arg)} levels))
+      (do (swap! st-memory assoc :effort arg)
+          (snapshot! ctx)
+          (str (said (put-effort! ctx)) " — from the next turn"))
+
+      :else
+      (str "not an effort level: " arg " — " (str/join ", " (map name levels)) ", auto or reset"))))
+
 (defn- model-report
   "brainyard's `/model`: with nothing, what this session is asking — and, where
   the front end has one, a picker of the curated models (`llm/curated-models`,
@@ -858,8 +927,9 @@
       (if-let [lm (some-> label (llm/parse-lm-label (or (:env-fn ctx) #(System/getenv %)))
                           ;; the person's reply size holds across a switch (byj-3dr)
                           (llm/with-max-tokens (:max-output-tokens (config-now ctx)))
-                          ;; and the effort in force, which the new model may not take (byj-fzrc)
-                          (cond-> (contains? (config-now ctx) :effort) (llm/with-effort (:effort (config-now ctx)))))]
+                          ;; and the effort in force, which the new model may not take
+                          ;; (byj-fzrc) — this session's own when /effort set one (byj-zyuf)
+                          (with-effort-in-force ctx))]
         (do (reset! lm-box lm)
             ;; kept with the session, so a resume asks it too
             (swap! (:st-memory ctx) assoc :model (lm-label lm))
@@ -919,10 +989,12 @@
               nil
               ["Model" (lm-label lm)]
               ;; the level the model is asked at, or why none is (byj-fzrc)
-              ["Effort" (cond (:effort lm) (name (:effort lm))
-                              (get-in lm [:ignored-params :effort])
-                              (str "the model's own — it takes no " (name (get-in lm [:ignored-params :effort])))
-                              :else "the model's own")]
+              ["Effort" (str (cond (:effort lm) (name (:effort lm))
+                                   (get-in lm [:ignored-params :effort])
+                                   (str "the model's own — it takes no " (name (get-in lm [:ignored-params :effort])))
+                                   :else "the model's own")
+                             ;; set for this session alone (byj-zyuf)
+                             (when (= :session (second (effort-in-force ctx))) " · this session's (/effort)"))]
               ["Credentials" (credential-source lm env)]
               ["Permission mode" (name (permission/mode ctx))]
               ["Output style" (name (:output-style config :default))]
@@ -2383,6 +2455,7 @@
       "/todo" (emit ctx :info (todo-report ctx (rest (str/split (:input @st-memory) #"\s+"))))
       "/proposals" (emit ctx :info (proposals-report ctx (rest (str/split (:input @st-memory) #"\s+"))))
       "/model" (some->> (model-report ctx (rest (str/split (:input @st-memory) #"\s+"))) (emit ctx :info))
+      "/effort" (emit ctx :info (effort-report ctx (rest (str/split (str/trim (:input @st-memory)) #"\s+"))))
       "/mcp" (let [args (str/trim (subs (str/trim (:input @st-memory)) 4))]
                (some->> (mcp-command ctx args) (emit ctx :info))
                ;; an open picker shows what the command changed
@@ -2633,9 +2706,11 @@
                                        (select-keys fresh [:config-sources])))
               ;; an edited effort is put on the model in force, as /model
               ;; puts a model there: every later call reads it (byj-fzrc)
-              (when-let [[_ _ effort] (first (filter #(= :effort (first %)) applied))]
-                (let [lm (llm/with-effort (agent/current-lm (merge ctx @ctx-box)) effort)]
-                  (if (:lm-box ctx) (reset! (:lm-box ctx) lm) (swap! ctx-box assoc :lm lm))))
+              ;; — unless /effort set this session's own, which holds (byj-zyuf)
+              (when (some #(= :effort (first %)) applied)
+                (put-effort! ctx)
+                (when-let [pin (:effort @st-memory)]
+                  (emit ctx :info (str "this session keeps effort " pin ", which /effort set — /effort reset takes the config's"))))
               ;; how much every viewer shows follows an edited :output-style
               (when-let [[_ _ style] (first (filter #(= :output-style (first %)) applied))]
                 (some-> (:display-box ctx) (reset! (get config/output-styles style :normal))))
