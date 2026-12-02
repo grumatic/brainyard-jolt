@@ -751,7 +751,9 @@
     :event-log? :event-log-keep :event-log-max-bytes
     :prune-sessions? :keep-sessions :session-ttl-days :keep-ask-records
     :scrollback-max-entries
-    :prompt-cache? :prompt-cache-key :cache-ttl :max-output-tokens :effort
+    :prompt-cache? :prompt-cache-key :cache-ttl :max-output-tokens
+    ;; not :effort, which is put on the LM in force from the next turn, as a
+    ;; /model switch is (byj-fzrc)
     :max-turns})
 
 (defn applies-next-session?

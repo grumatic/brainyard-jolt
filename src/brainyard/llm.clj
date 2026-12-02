@@ -243,6 +243,29 @@
         narrow (some (fn [[re levels]] (when (re-find re (str model)) levels)) @efforts-by-model)]
     (if narrow (filterv narrow all) all)))
 
+(defn with-effort
+  "`lm` asking `effort` — a level name, or nil for the model's own default —
+  as `create-lm` would have built it: a level the model does not take
+  (`model-efforts`) is left off and named under `:ignored-params`, so the
+  call says it was dropped (byj-225h). What `lm` asked before is replaced, so
+  an edit or a `/model` switch mid-session gives the level in force to the LM
+  in force (byj-fzrc)."
+  [lm effort]
+  (let [effort (some-> effort name keyword)
+        ignored (dissoc (:ignored-params lm) :effort)
+        base (cond-> (dissoc lm :effort :ignored-params) (seq ignored) (assoc :ignored-params ignored))]
+    (cond
+      (nil? effort) base
+      (some #{effort} (model-efforts (:provider lm) (:model lm))) (assoc base :effort effort)
+      :else (assoc-in base [:ignored-params :effort] effort))))
+
+(defn lm-status
+  "An LM as the footer shows it: its label, then the effort it asks when it
+  asks one — `claude-code/opus · high` (byj-fzrc)."
+  [lm]
+  (when-let [label (not-empty (lm-label lm))]
+    (str label (some->> (:effort lm) name (str " · ")))))
+
 (defn model-label
   "What `/model` switches to for `s`: `provider/model` as written, or a bare
   model id (`sonnet`) as the first curated entry of that id — brainyard's

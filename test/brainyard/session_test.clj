@@ -389,6 +389,7 @@
     (is (= "inline" (field "Session kind")))
     (is (= "mock" (field "Model")))
     (is (= "none (the mock provider)" (field "Credentials")))
+    (is (= "the model's own" (field "Effort")) "the level the model is asked at (byj-fzrc)")
     (is (= "concise" (field "Output style")))
     (is (= "project (.brainyard/config.edn), command-line flags" (field "Setting sources")))
     (is (= "none configured" (field "MCP servers")))
@@ -503,35 +504,65 @@
       (is (some #(str/starts-with? % "  1. claude-code/opus — ") said)))))
 
 (deftest the-config-editor-says-what-waits-for-the-next-session
-  ;; byj-byjs: a session that started with the person's :effort :medium kept
-  ;; it when the project's file was given :high, as a key read only at the
-  ;; start does — and /config showed :medium alone, as if the write had not
-  ;; landed
+  ;; byj-byjs: a session that started with the person's :max-turns 30 kept it
+  ;; when the project's file was given 50, as a key read only at the start
+  ;; does — and /config showed 30 alone, as if the write had not landed
+  ;; (it was :effort, which byj-fzrc then made a turn's)
   (let [dir (str "target/session-test/pending-" (System/currentTimeMillis))
         home (str dir "/home")
         _ (.mkdirs (java.io.File. (str home "/.brainyard")))
-        _ (spit (str home "/.brainyard/config.edn") (pr-str {:agent {:config {:effort :medium}}}))
+        _ (spit (str home "/.brainyard/config.edn") (pr-str {:agent {:config {:max-turns 30}}}))
         load #(let [{:keys [config sources]} (config/load-config {:working-dir dir :project-dir dir :user-dir home})]
                 {:config (assoc config :config-sources sources :persist-session? false)})
         shown (atom [])
-        {:keys [out]} (run-session ["/config effort high" "/config effort" "/config"]
+        {:keys [out]} (run-session ["/config max-turns 50" "/config max-turns" "/config"]
                                    (answer "unused")
                                    :config (:config (load))
                                    :config-loaded (:config (load))
                                    :reload-config load
                                    :present (fn [kind data] (when (= :config kind) (swap! shown conj data)) (= :config kind)))
         said (mapv second (filter #(= :info (first %)) out))
-        row (fn [d] (some #(when (= :effort (:key %)) %) (:rows d)))]
-    (is (some #(str/starts-with? % "effort: nil → :high in ") said) "written to the project's file")
-    (is (some #(= "config changed, applies from the next session: effort :medium → :high" %) said))
+        row (fn [d] (some #(when (= :max-turns (:key %)) %) (:rows d)))]
+    (is (some #(str/starts-with? % "max-turns: nil → 50 in ") said) "written to the project's file")
+    (is (some #(= "config changed, applies from the next session: max-turns 30 → 50" %) said))
     (testing "the open editor's row keeps the value in force and says what waits"
-      (is (= :medium (:value (row (first @shown)))))
-      (is (= ":high" (:pending (row (first @shown))))))
+      (is (= 30 (:value (row (first @shown)))))
+      (is (= "50" (:pending (row (first @shown))))))
     (testing "and so does the editor opened again, and /config KEY"
-      (is (= ":high" (:pending (row (last @shown)))))
-      (is (some #(str/includes? % "the files say :high: in force from the next session") said)))
+      (is (= "50" (:pending (row (last @shown)))))
+      (is (some #(str/includes? % "the files say 50: in force from the next session") said)))
     (testing "a key that is not waiting says nothing of the kind"
       (is (nil? (:pending (some #(when (= :max-iterations (:key %)) %) (:rows (last @shown)))))))))
+
+(deftest effort-is-changed-within-a-session-as-the-model-is
+  ;; byj-fzrc: :effort waited for the next session, put on the LM once at
+  ;; the start, and a /model switch dropped it
+  (let [dir (str "target/session-test/effort-" (System/currentTimeMillis))
+        home (str dir "/home")
+        _ (.mkdirs (java.io.File. (str home "/.brainyard")))
+        _ (spit (str home "/.brainyard/config.edn") (pr-str {:agent {:config {:effort :medium}}}))
+        load #(let [{:keys [config sources]} (config/load-config {:working-dir dir :project-dir dir :user-dir home})]
+                {:config (assoc config :config-sources sources :persist-session? false)})
+        box (atom nil)
+        seen (atom [])
+        _ (add-watch box ::seen (fn [_ _ _ lm] (swap! seen conj (select-keys lm [:model :effort :ignored-params]))))
+        {:keys [out]} (run-session ["/model claude-code/opus" "/config effort high" "/model claude-code/claude-haiku-4-5"
+                                    "/model claude-code/sonnet" "/config unset effort"]
+                                   (answer "unused")
+                                   :config (:config (load))
+                                   :config-loaded (:config (load))
+                                   :reload-config load
+                                   :lm-box box)
+        said (mapv second (filter #(= :info (first %)) out))]
+    (is (some #(= "config changed, in force from this turn: effort :medium → :high" %) said)
+        "in force at once, not from the next session")
+    (is (= [{:model "opus" :effort :medium}
+            {:model "opus" :effort :high}
+            {:model "claude-haiku-4-5" :ignored-params {:effort :high}}
+            {:model "sonnet" :effort :high}
+            {:model "sonnet" :effort :medium}]
+           @seen)
+        "a switch takes the level in force, an edit is put on the model in force — dropped, and said, where a model takes none — and unset gives the person's own back")))
 
 (deftest config-key-value-writes-the-project-file
   ;; byj-gly.142: /config KEY VALUE writes as config$set does, and a permission

@@ -6,12 +6,16 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **Effort changes within a session, and the footer shows it.** `/config
+  effort high` used to wait for the next session, and a `/model` switch
+  dropped the level until then. Now an edit is in force from the next turn,
+  a switch keeps the level (where the new model takes one), and the rule
+  under the input reads `claude-code/opus · high`.
 - **`/config` says what waits for the next session.** A setting read only
-  when a session starts — `effort`, the permission keys, prompt caching and
-  a few more — keeps its value when the file changes, and the editor showed
-  only that value: set `effort` to `high` and it still read `:medium`, as if
-  the write had not landed. Its row now reads `:medium → :high next
-  session`.
+  when a session starts — the permission keys, prompt caching, `max-turns`
+  and a few more — keeps its value when the file changes, and the editor
+  showed only that value, as if the write had not landed. Its row now reads
+  `30 → 50 next session`.
 - **A project's config snapshots are kept in your home.** `/config` and
   `config$set` copy a project's `config.edn` aside before changing it, into
   `.brainyard/config-snapshots/` beside it, where git saw them as the

@@ -21,7 +21,23 @@
   (is (= {:effort :xhigh} (config/from-json {"effort" "xhigh"})) "a client's JSON, as the key's keyword")
   (is (m/validate (config/key-schema :effort) :max))
   (is (not (m/validate (config/key-schema :effort) :huge)) "a level no provider takes is refused")
-  (is (config/applies-next-session? :effort) "read when the LM is made, as the cache keys are"))
+  (is (not (config/applies-next-session? :effort))
+      "a model setting, changed within a session as the model is (byj-fzrc)"))
+
+(deftest with-effort-gives-an-lm-the-level-in-force
+  ;; byj-fzrc: an edit or a /model switch mid-session puts the level on the
+  ;; LM in force, as create-lm would have built it
+  (let [opus (launch/make-lm :anthropic "claude-opus-5-5" {:effort :low} no-env)]
+    (is (= :high (:effort (llm/with-effort opus :high))))
+    (is (= :high (:effort (llm/with-effort opus "high"))) "a name, as a client writes it")
+    (is (nil? (:effort (llm/with-effort opus nil))) "nil: the model's own default"))
+  (let [old (llm/with-effort (launch/make-lm :anthropic "claude-sonnet-4-5" {} no-env) :high)]
+    (is (nil? (:effort old)) "a model that takes none is not sent it")
+    (is (= {:effort :high} (:ignored-params old)) "and the call says it was dropped")
+    (is (nil? (:ignored-params (llm/with-effort old nil))) "unset, nothing is left to say"))
+  (testing "the footer's words"
+    (is (= "anthropic/claude-opus-5-5 · high" (llm/lm-status {:provider :anthropic :model "claude-opus-5-5" :effort :high})))
+    (is (= "claude-code/opus" (llm/lm-status {:provider :claude-code :model "opus"})))))
 
 (deftest make-lm-carries-effort-and-a-provider-that-takes-none-drops-it
   (is (= :high (:effort (launch/make-lm :anthropic "claude-opus-5-5" {:effort :high} no-env))))

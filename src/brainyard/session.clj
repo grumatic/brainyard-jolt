@@ -258,7 +258,9 @@
                   :else
                   (if-let [lm (and (:lm-box ctx)
                                    (some-> (llm/parse-lm-label label (or (:env-fn ctx) #(System/getenv %)))
-                                           (llm/with-max-tokens (:max-output-tokens config))))]
+                                           (llm/with-max-tokens (:max-output-tokens config))
+                                           ;; and the level in force (byj-fzrc)
+                                           (cond-> (contains? config :effort) (llm/with-effort (:effort config)))))]
                     (reset! (:lm-box ctx) lm)
                     (note :error (str "could not ask " label " again — keeping " (llm/lm-label (agent/current-lm ctx)))))))
               (note :info (persist/describe snap)))
@@ -838,7 +840,8 @@
       (when-not (and lm-box (some-> (:present ctx)
                                     (apply [:model {:current (lm-label current) :models models}])))
         (str "model " (lm-label current)
-             (when (and lm-box @lm-box) " (switched this session)")
+             ;; an edited effort puts the same model back in the box (byj-fzrc)
+             (when (and lm-box @lm-box (not= (lm-label @lm-box) (some-> (:lm ctx) lm-label))) " (switched this session)")
              "\n/model list shows the " (count models) " curated models · /model N or /model NAME switches"))
 
       (= "list" arg)
@@ -854,7 +857,9 @@
       :else
       (if-let [lm (some-> label (llm/parse-lm-label (or (:env-fn ctx) #(System/getenv %)))
                           ;; the person's reply size holds across a switch (byj-3dr)
-                          (llm/with-max-tokens (:max-output-tokens (:config ctx))))]
+                          (llm/with-max-tokens (:max-output-tokens (config-now ctx)))
+                          ;; and the effort in force, which the new model may not take (byj-fzrc)
+                          (cond-> (contains? (config-now ctx) :effort) (llm/with-effort (:effort (config-now ctx)))))]
         (do (reset! lm-box lm)
             ;; kept with the session, so a resume asks it too
             (swap! (:st-memory ctx) assoc :model (lm-label lm))
@@ -913,6 +918,11 @@
               ["Project" (str (:project-dir config))]
               nil
               ["Model" (lm-label lm)]
+              ;; the level the model is asked at, or why none is (byj-fzrc)
+              ["Effort" (cond (:effort lm) (name (:effort lm))
+                              (get-in lm [:ignored-params :effort])
+                              (str "the model's own — it takes no " (name (get-in lm [:ignored-params :effort])))
+                              :else "the model's own")]
               ["Credentials" (credential-source lm env)]
               ["Permission mode" (name (permission/mode ctx))]
               ["Output style" (name (:output-style config :default))]
@@ -2621,6 +2631,11 @@
               ;; start stays worked out
               (rebuild-ctx! ctx (merge config (into {} (for [[k _ v] applied] [k v]))
                                        (select-keys fresh [:config-sources])))
+              ;; an edited effort is put on the model in force, as /model
+              ;; puts a model there: every later call reads it (byj-fzrc)
+              (when-let [[_ _ effort] (first (filter #(= :effort (first %)) applied))]
+                (let [lm (llm/with-effort (agent/current-lm (merge ctx @ctx-box)) effort)]
+                  (if (:lm-box ctx) (reset! (:lm-box ctx) lm) (swap! ctx-box assoc :lm lm))))
               ;; how much every viewer shows follows an edited :output-style
               (when-let [[_ _ style] (first (filter #(= :output-style (first %)) applied))]
                 (some-> (:display-box ctx) (reset! (get config/output-styles style :normal))))

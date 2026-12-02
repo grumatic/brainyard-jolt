@@ -1906,12 +1906,12 @@
   ;; byj-byjs: the editor said :medium alone while the files said :high from
   ;; the next session, as if the write had not landed
   (let [r (mounted {:cols 100 :rows 24})
-        rows [{:key :effort :family :provider :type "keyword" :value :medium :default nil
-               :source :user :changed? true :shown ":medium" :edit "medium" :writable? true
-               :enum [:low :medium :high] :pending ":high" :doc "How hard the model thinks."}]]
+        rows [{:key :cache-ttl :family :provider :type "string" :value "5m" :default "5m"
+               :source :default :shown "\"5m\"" :edit "5m" :writable? true
+               :pending "\"1h\"" :doc "Cache lifetime for the marked zones."}]]
     ((:present r) :config {:rows rows}) (g/frame!)
-    (is (re-find #"effort +:medium → :high next session" (screen-text r)))
-    (is (str/includes? (screen-text r) "the files say :high, in force from the next session · set in user"))))
+    (is (re-find #"cache-ttl +\"5m\" → \"1h\" next session" (screen-text r)))
+    (is (str/includes? (screen-text r) "the files say \"1h\", in force from the next session · the default"))))
 
 (deftest a-set-key-opens-a-picker-of-its-members
   ;; byj-vnec: a set was raw EDN in the input line, hard to edit; each
@@ -2139,7 +2139,7 @@
         (is (str/starts-with? (ls 1) "  ⎿  path: ."))
         (is (str/starts-with? (ls 2) "     entries:")) "one key a line, a long value under it"))))
 
-(deftest the-model-is-named-on-the-footers-rule
+(deftest the-model-and-its-effort-are-named-on-the-footers-rule
   (let [box (atom nil)
         r (mounted {:cols 60 :rows 10 :lm {:provider :claude-code :model "opus"} :lm-box box})
         rule #(let [lines (vec (scr/lines (:screen r)))] (lines (- (count lines) 2)))]
@@ -2148,7 +2148,12 @@
       (is (str/ends-with? (str/trimr (rule)) " claude-code/opus ──")))
     (testing "a /model switch shows at once"
       (reset! box {:provider :anthropic :model "claude-sonnet-5"}) (g/frame!)
-      (is (str/ends-with? (str/trimr (rule)) " anthropic/claude-sonnet-5 ──"))))
+      (is (str/ends-with? (str/trimr (rule)) " anthropic/claude-sonnet-5 ──")))
+    (testing "with the effort it is asked at, beside it, and an edit shows at once too (byj-fzrc)"
+      (reset! box {:provider :anthropic :model "claude-sonnet-5" :effort :high}) (g/frame!)
+      (is (str/ends-with? (str/trimr (rule)) " anthropic/claude-sonnet-5 · high ──"))
+      (reset! box {:provider :anthropic :model "claude-sonnet-5" :ignored-params {:effort :max}}) (g/frame!)
+      (is (str/ends-with? (str/trimr (rule)) " anthropic/claude-sonnet-5 ──") "a level the model does not take is not said to be in use")))
   (testing "no model known, a plain rule"
     (let [r (mounted {:cols 60 :rows 10})
           lines (vec (scr/lines (:screen r)))]

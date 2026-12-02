@@ -865,7 +865,7 @@
    :mode      (r/atom (some-> permission-mode-box deref))
    ;; the model the session is asking: the run's, until /model writes the box
    :lm-box    lm-box
-   :model     (r/atom (some-> (or (some-> lm-box deref) lm) llm/lm-label not-empty))
+   :model     (r/atom (some-> (or (some-> lm-box deref) lm) llm/lm-status))
    :suggestions? (not (false? suggestions?))
    :copier    (or copier clipboard/copy!)
    :menu      (r/atom nil)      ; {:items [[text doc]…] :from idx :at n} while completing
@@ -3470,9 +3470,10 @@
       [:vbox {}])))
 
 (defn- footer-rule-view
-  "The rule under the input: at its right, the model the session is asking —
-  `── claude-code/opus ──` — as the rule over it carries the conversation's
-  name, so what a turn will run on is on the screen, not a /model away."
+  "The rule under the input: at its right, the model the session is asking
+  and the effort it asks it at — `── claude-code/opus · high ──` (byj-fzrc) —
+  as the rule over it carries the conversation's name, so what a turn will run
+  on is on the screen, not a /model away."
   [{:keys [size model]}]
   (fn []
     (if-let [label (some->> @model (str " ") (#(str % " ")))]
@@ -4095,7 +4096,7 @@
                                            (try (f k) (catch Throwable _ nil))))))))
         ;; a /model switch shows on the footer's rule as soon as it is made
         _ (when-let [b (:lm-box c)]
-            (add-watch b ::model (fn [_ _ _ lm] (when lm (reset! (:model c) (llm/lm-label lm))))))
+            (add-watch b ::model (fn [_ _ _ lm] (when lm (reset! (:model c) (llm/lm-status lm))))))
         ;; what a half-typed line could become. The default completes the
         ;; commands this renderer was handed; a caller with more to offer —
         ;; paths, model names — passes its own (RFC-001: the renderer does not
