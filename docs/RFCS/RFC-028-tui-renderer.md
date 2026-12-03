@@ -1283,7 +1283,10 @@ shows them and takes the keys.
   builds: what runs, its arguments in full, why, and what each button does.
   Lines wider than the frame wrap to its width; `gate-lines` still cuts to the
   screen's height and says how many more there are, and `gate-chrome-rows` grows
-  by the countdown's row. The legend is the question's own line, not a tooltip.
+  by the countdown's row. The legend is the question's own line, not a tooltip. A line that wraps
+  hangs under its own text (`wrap-hanging`, byj-mcbr): a menu line's `  y  `
+  marker stays blank beside its continuation rows and any other indented line
+  keeps its indent, so a wrapped description never reads as a line of its own.
 - **← and →.** With an ask up they move the focused button one step, as Shift+Tab
   and Tab do, and wrap as the focus ring does, so the arrows and Tab always agree
   on which button is focused; Enter or Space presses it. The ask's branch of

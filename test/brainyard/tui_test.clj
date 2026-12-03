@@ -2965,6 +2965,27 @@
         (is (= "… 18 more lines" (last shown))))
       (is (= 2 (count (tui/gate-lines prompt 4))) "a line and the count, however small"))))
 
+;; a menu line that wrapped went back to column 0 and read as a line of its own (byj-mcbr)
+(deftest a-wrapped-ask-line-hangs-under-its-own-text
+  (testing "a menu line's continuation sits under its description, not under the marker"
+    (let [line "  a  always: run it, and every call matching bash for the rest of this session"
+          rows (tui/wrap-hanging line 40)]
+      (is (< 1 (count rows)))
+      (is (str/starts-with? (first rows) "  a  always: run it"))
+      (is (every? #(str/starts-with? % "     ") (rest rows)) "under the description: five cells, the width of `  a  `")
+      (is (every? #(not (str/starts-with? % "      ")) (rest rows)) "and no deeper")
+      (is (every? #(<= (count %) 40) rows))))
+  (testing "an indented line keeps its own indent"
+    (let [rows (tui/wrap-hanging "  command: rm -rf some very long path to a directory" 24)]
+      (is (< 1 (count rows)))
+      (is (every? #(str/starts-with? % "  ") (rest rows)))
+      (is (every? #(<= (count %) 24) rows))))
+  (testing "a line with no indent wraps as `wrap` does, and a short one is left alone"
+    (is (= (tui/wrap "permission: one two three four five six" 20)
+           (tui/wrap-hanging "permission: one two three four five six" 20)))
+    (is (= ["  n  deny: refuse this call, this once"]
+           (tui/wrap-hanging "  n  deny: refuse this call, this once" 60)))))
+
 (deftest a-denied-gate-answers-the-turn-too
   (let [r (mounted {:cols 46 :rows 14})
         permission-fn (permission/asking-permission-fn (:ask r))

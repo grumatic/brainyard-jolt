@@ -412,6 +412,27 @@
                     (cond-> out cur (conj cur))))))]
     (vec (mapcat fit (str/split-lines (str s))))))
 
+(defn wrap-hanging
+  "`s` wrapped as `wrap` does, but each line's continuation rows are indented
+  under where that line's text starts: a menu line's `  y  ` marker is kept
+  blank beside the wrapped words, and any other indented line keeps its own
+  indent. A permission ask's menu lines wrapped to column 0 and read as lines
+  of their own (byj-mcbr). A line whose marker leaves under 8 cells is wrapped
+  flat."
+  [s width]
+  (let [width (max 8 width)]
+    (vec (mapcat (fn [l]
+                   (let [prefix (or (re-find #"^\s*\S  " l) (re-find #"^\s*" l) "")
+                         n (count prefix)]
+                     (if (or (<= (text/width l) width) (> n (- width 8)))
+                       (wrap l width)
+                       (let [rows (wrap (subs l n) (- width n))
+                             pad (apply str (repeat n \space))]
+                         (if (empty? rows)
+                           [l]
+                           (into [(str prefix (first rows))] (map #(str pad %) (rest rows))))))))
+                 (str/split-lines (str s))))))
+
 (def ^:private emphasis
   "The inline markers, longest first so `**` is never read as two `*`.
   glimmer-tui paints bold, dim and underline but has no italic attribute, so
@@ -3456,7 +3477,7 @@
         (into [:vbox {:spacing 1}]
               (concat
                ;; the question's lines together, a row between them and the buttons
-               [(into [:vbox {}] (for [line (gate-lines (vec (mapcat #(wrap % (max 20 (- (:w @size) 8))) prompt)) (:h @size))] [:label {:label line}]))]
+               [(into [:vbox {}] (for [line (gate-lines (vec (mapcat #(wrap-hanging % (max 20 (- (:w @size) 8))) prompt)) (:h @size))] [:label {:label line}]))]
                [(into [:hbox {:spacing 2 :halign :center}]
                       (for [[i [label letter]] (map-indexed vector choices)]
                         [:button {:label label
