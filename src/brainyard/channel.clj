@@ -22,6 +22,10 @@
   port's, and named as such:
 
     :ask     {:question :timeout-ms}   → {:status :ok :answer :usage :provider :model :agent}
+             {… :lm :effort}           — the port's (byj-1wp1): the model, as provider/model,
+                                         and the effort the turn asks, each blank for the
+                                         session's own, applied as the turn is taken
+                                         (`open!`'s `:ask-lm!`)
     :inject  {:as :turn :text :await?} → {:status :ok :injected :turn :answer} or, with
                                          :await? false, {:status :ok :injected :turn :queued true}
     :status                            → {:status :ok :state :idle|:running :pending-turns
@@ -193,7 +197,7 @@
   awaited `:inject`, until the turn it became has ended or the timeout."
   [{:keys [queue running? session-id describe cancel!] :as ch} {:keys [op] :as msg}]
   (case op
-    :ask (ask! ch (:question msg) (:timeout-ms msg) (:from msg))
+    :ask (ask! ch (:question msg) (:timeout-ms msg) (:from msg) (select-keys msg [:lm :effort]))
 
     :inject
     (case (:as msg)
@@ -320,11 +324,16 @@
   "The next request, as `{:text :from}`, for a front end to hand the session
   while it waits for input — or nil. From here until the turn ends it is the
   request being answered."
-  [{:keys [queue in-flight closed?]}]
+  [{:keys [queue in-flight closed? ask-lm!]}]
   (when-not @closed?
     (let [[before] (swap-vals! queue #(if (seq %) (subvec % 1) %))]
       (when-let [e (first before)]
         (reset! in-flight e)
+        ;; an ask that names a model and effort has them put on the session
+        ;; for its turn, and for the turns after until another names its own
+        ;; (byj-1wp1): a workflow's stages, each asked on their role's
+        (when (and ask-lm! (= :ask (:op e)) (or (contains? e :lm) (contains? e :effort)))
+          (try (ask-lm! (:lm e) (:effort e)) (catch Throwable _ nil)))
         (select-keys e [:text :from :approval])))))
 
 (defn injected-by
@@ -433,11 +442,14 @@
   the session in `sessions`; `:permission-fn`, the session's own gate, answers
   a member's forwarded prompt (`:permission`); `:tmux-pane`, the terminal the
   session draws in as `[SOCKET,]PANE`, lets a share of it show its screen
-  (RFC-043)."
-  [config session-id {:keys [cancel! describe close! label permission-fn tmux-pane]}]
+  (RFC-043); `:ask-lm!`, `(f label effort)`, puts on the session the model
+  and effort an `:ask` that names them asks, as `next-turn!` takes it
+  (byj-1wp1) — a session without one answers on its own."
+  [config session-id {:keys [cancel! describe close! label permission-fn tmux-pane ask-lm!]}]
   (let [ch {:config config :session-id session-id
             :queue (atom []) :in-flight (atom nil) :running? (atom false) :closed? (atom false)
             :cancel! cancel! :describe describe :close! close! :permission-fn permission-fn
+            :ask-lm! ask-lm!
             :subscribers (atom {})
             ;; what the session running on this channel lends it (`attach!`)
             :hooks (atom {})
@@ -637,6 +649,28 @@
             (let [x (codex-reach/find-session config session (codex-opts config))]
               (if (:error x) s {:codex x}))))))))
 
+(defn ask-session
+  "`session$ask`: `question` asked of `session` — a byj session over its
+  channel, or a live Claude Code or Codex one — waited for up to
+  `timeout-ms`, what it spent counted as `ctx`'s session's. `:lm` and
+  `:effort` (byj-1wp1), a workflow's: the model and effort a byj session
+  asks for the turn, each blank for its own (`open!`'s `:ask-lm!`); a Claude
+  Code or Codex session answers on its own."
+  [config ctx {:keys [session question timeout-ms] :as args}]
+  (let [timeout (:ask-timeout-ms config 120000)
+        t (target-of config session)]
+    (cond
+      (:error t) (assoc t :status :error)
+      (:claude t) (fx/run-value!! (claude-reach/ask-task config (:claude t) question (or timeout-ms timeout)
+                                                         (claude-opts config)))
+      (:codex t) (fx/run-value!! (codex-reach/ask-task config (:codex t) question (or timeout-ms timeout)
+                                                       (codex-opts config)))
+      :else (let [r (ask-over config session (merge {:op :ask :question question :timeout-ms (or timeout-ms timeout)}
+                                                    (select-keys args [:lm :effort]))
+                              (+ 5000 (or timeout-ms timeout)))]
+              (spent! ctx session r)
+              r))))
+
 (defn commands
   "The session tools (the port's; brainyard's senders are its CLI and scripts):
   find the live sessions of this project, and ask one — waiting for the
@@ -683,18 +717,7 @@
                      [:timeout-ms {:optional true} [:int {:desc (tool-words/description "session$ask :timeout-ms")}]]]
       :output-schema [:or [:map [:status :keyword] [:answer :string]] [:map [:status :keyword] [:error :string]]]
       :effects #{:session/send}
-      :fn (fn [{:keys [session question timeout-ms]} ctx]
-            (let [t (target-of config session)]
-              (cond
-                (:error t) (assoc t :status :error)
-                (:claude t) (fx/run-value!! (claude-reach/ask-task config (:claude t) question (or timeout-ms timeout)
-                                                                   (claude-opts config)))
-                (:codex t) (fx/run-value!! (codex-reach/ask-task config (:codex t) question (or timeout-ms timeout)
-                                                                 (codex-opts config)))
-                :else (let [r (ask-over config session {:op :ask :question question :timeout-ms (or timeout-ms timeout)}
-                                        (+ 5000 (or timeout-ms timeout)))]
-                        (spent! ctx session r)
-                        r))))}
+      :fn (fn [args ctx] (ask-session config ctx (select-keys args [:session :question :timeout-ms])))}
      {:name "session$send" :kind :command
       :description (tool-words/description "session$send")
       :input-schema [:map (session-param)

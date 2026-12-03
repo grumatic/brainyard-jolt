@@ -97,7 +97,7 @@ Kept as brainyard has it:
 
   | op | request | reply |
   |---|---|---|
-  | `:ask` | `{:question :timeout-ms}` | `{:status :ok :answer :usage :provider :model}` |
+  | `:ask` | `{:question :timeout-ms}`, and the port's `:lm :effort` | `{:status :ok :answer :usage :provider :model}` |
   | `:inject` | `{:as :turn :text :await? :from? :approval?}` | `{:status :ok :injected :turn :answer}`, or with `:await? false` `{… :queued true}` at once |
   | `:inject` | `{:as :note :text :from?}` | `{:status :ok :injected :note}` — for people only (RFC-043, below) |
   | `:status` | — | `{:status :ok :state :idle\|:running :pending-turns :session-id :pid :frame-version :provider :model}` |
@@ -375,14 +375,16 @@ connection's descriptor handed over, `byj hook serve`'s HTTP, RFC-012),
 listen), `close!`, `handle` (one request's reply), `next-turn!`, `pending?`,
 `turn-started!`, `turn-ended!`, `settle-unanswered!`, `request!`,
 `socket-path`, `read-meta`, `ops`, `max-queue`; the senders' side:
-`sessions`, `find-session`, `commands` (the `session$*` tools), `publish!`,
+`sessions`, `find-session`, `commands` (the `session$*` tools), `ask-session`
+(`session$ask`'s, taking a workflow's `:lm` and `:effort`, byj-1wp1), `publish!`,
 `subscribe!`, `spent!`, `forwarding-permission-fn`, `frame-version`,
 `brainyard.claude-reach`: `sessions`, `find-session`, `claude-target?`,
 `brief-line`, `ask-task`, `status`; `claude-host/target`;
 `brainyard.codex-reach`: `sessions`, `find-session`, `codex-target?`,
 `queue!`, `ask-task`, `status`;
 `sender-label`, `injected-by`, `approval-ms`; `open!` also
-takes `:close!` and `:label` for a headless session. `session/run` takes
+takes `:close!` and `:label` for a headless session, and `:ask-lm!` (`(f label
+effort)`) for one whose asks may name a model. `session/run` takes
 `:channel`.
 
 `byj session delegates` and `byj session attach ID` list and open a
@@ -397,6 +399,7 @@ channel; RFC-039 "For a program" (`byj-oer`).
 | A request gets one reply, a UTF-8 character intact; the file is `0600`; a failure or an empty request is a reply and the listener carries on; a second owner is refused while the first answers; stopping removes the file; a stale file is replaced. | `channel-test/a-unix-socket-answers-one-line-per-connection` |
 | An interactive session's `meta.edn` names its tmux pane; one opened without a pane names none. | `channel-test/a-session-on-a-terminal-says-its-tmux-pane` |
 | `:ask` and an awaited `:inject` become a turn and return its answer with the session's model; a cancelled or failed turn is `no answer`; `meta.edn` names the socket and the ops. | `channel-test/a-request-becomes-a-turn-and-its-answer-comes-back` |
+| An `:ask` naming `:lm` or `:effort` has them put on the session as its turn is taken (`open!`'s `:ask-lm!`; a headless session's `lm-box`), blank for its own; one naming neither, and an injected turn, leave it. | `channel-test/an-ask-that-names-a-model-puts-it-on-the-session-as-its-turn-is-taken` |
 | An answer is sent only once its turn is in the session's snapshot: an asker that settles on it may end the answering process at once (a team leader closing), and the turn must survive that (provenance P-26). | `channel-test/an-answer-is-sent-only-once-its-turn-is-saved` |
 | A request that times out stays queued; the queue holds ten; `:status` reports idle/running and what waits; `:cancel` reaches the running turn; a blank question, an unknown op and an unsupported `:inject` are refused; a request handed over that never became a turn is `no answer`. | `channel-test/the-queue-is-bounded-and-a-timeout-does-not-withdraw` |
 | Closing answers everyone waiting with `target session closed` and removes the socket; a second owner of one session gets a channel with a `:problem`. | `channel-test/closing-answers-everyone-still-waiting` |

@@ -24,6 +24,10 @@
                                   back, {outer-key inner-key}, with :* meaning
                                   the whole inner memory. The outer memory is
                                   visible to the child as :parent-memory.
+                                  (:lm-from opts), {:lm outer-key :effort
+                                  outer-key}, runs the child on the model
+                                  and effort those name (byj-1wp1), as the
+                                  registry's :lm/scoped resolves them.
     [:include  opts]              (:tree opts) names another tree — a resource
                                   path or a file — spliced in by `expand`
                                   before the tree runs. This is how the ReAct
@@ -189,17 +193,34 @@
        (finally
          (swap! cancellers dissoc key))))))
 
-(defn- scope-task [ctx {:keys [in out cancellable on-cancel id] :as opts} child]
+(defn- scoped-lm
+  "The LM a scope's `:lm-from` names (byj-1wp1): the model and effort its
+  keys hold in the outer memory — labels, never an LM, which carries
+  credentials a memory must not keep — resolved by the registry's
+  `:lm/scoped`, `(f ctx label effort)`. nil when the scope names none, the
+  keys hold nothing, or no fn resolves them: the child runs on what is in
+  force."
+  [ctx outer {:keys [lm effort]}]
+  (let [c (if-let [b (:ctx-box ctx)] (merge ctx @b) ctx)]
+    (when-let [f (get (:registry c) :lm/scoped)]
+      (f c (when lm (get outer lm)) (when effort (get outer effort))))))
+
+(defn- scope-task [ctx {:keys [in out cancellable on-cancel id lm-from] :as opts} child]
   (m/sp
    (let [outer (:st-memory ctx)
          inner (atom (into {} (for [[ik ok] in
                                     :let [v (get @outer ok)]
                                     :when (some? v)]
                                 [ik v])))
+         ;; the model the child asks, in a box of its own: what is in force is
+         ;; read through the `:lm-box` first (agent/current-lm), and this
+         ;; scope's choice ends with it
+         lm (when lm-from (scoped-lm ctx @outer lm-from))
          ;; what runs in a slot knows which (`:attached-to`, RFC-072), so a
          ;; call it makes is recorded as the slot's and not the model's
          child-task (tick-task (cond-> (assoc ctx :st-memory inner :parent-memory outer)
-                                 (:attached-to opts) (assoc :attached-to (:attached-to opts)))
+                                 (:attached-to opts) (assoc :attached-to (:attached-to opts))
+                                 lm (assoc :lm-box (atom lm)))
                                child)
          cancellers (:cancellers ctx)]
      (try

@@ -42,7 +42,8 @@
  [:action {:id :workflow/seed :fn :mem/set
            :set {:workflows "" :typed "" :intent "" :workflow "" :work "" :isolate "" :from "" :by-hand "" :of "" :note "" :master "" :managing false :elsewhere false
                  :stop false :stopped "" :run "" :stage "" :brief "" :work-answer "" :stage-usage {}
-                 :check "" :status "" :ask-question "" :summary ""}}]
+                 :check "" :status "" :ask-question "" :summary ""
+                 :stage-lm "" :stage-effort "" :master-lm "" :master-effort ""}}]
  [:action {:id :workflow/known :fn :tool/run :tool "workflow$list" :out {:workflows :text}}]
  ;; the line the person typed for /workflow, word for word, when they typed it
  [:action {:id :workflow/typed :fn :mem/join :in {:a :person-words} :out {:typed :joined}}]
@@ -55,20 +56,23 @@
    [:condition {:id :workflow/run? :fn :mem/match? :key :intent :pattern "^\\s*[Rr][Uu][Nn]\\s*$"}]
    [:action {:id :workflow/start :fn :tool/run :tool "workflow$start"
              :in {:workflow :workflow :work :work :worktree :isolate :from :from :by-hand :by-hand}
-             :out {:stop :stop :stopped :stopped :run :run :brief :brief :master :master :elsewhere :elsewhere}}]]
+             :out {:stop :stop :stopped :stopped :run :run :brief :brief :master :master :elsewhere :elsewhere
+                   :stage-lm :lm :stage-effort :effort :master-lm :master-lm :master-effort :master-effort}}]]
   ;; a run waiting to be handed on, or stopped with a stage left, goes on
   ;; from its stage (byj-cm4.1)
   [:sequence {:id :workflow/resume}
    [:condition {:id :workflow/resume? :fn :mem/match? :key :intent :pattern "^\\s*[Rr][Ee][Ss][Uu][Mm][Ee]\\s*$"}]
    [:action {:id :workflow/resumed :fn :tool/run :tool "workflow$resume"
              :in {:run :of :note :note}
-             :out {:stop :stop :stopped :stopped :run :run :brief :brief :master :master :elsewhere :elsewhere}}]]
+             :out {:stop :stop :stopped :stopped :run :run :brief :brief :master :master :elsewhere :elsewhere
+                   :stage-lm :lm :stage-effort :effort :master-lm :master-lm :master-effort :master-effort}}]]
   ;; an ended run run again, where it worked, told what to change (byj-cm4.2)
   [:sequence {:id :workflow/again}
    [:condition {:id :workflow/again? :fn :mem/match? :key :intent :pattern "^\\s*[Aa][Gg][Aa][Ii][Nn]\\s*$"}]
    [:action {:id :workflow/again-start :fn :tool/run :tool "workflow$again"
              :in {:run :of :note :note}
-             :out {:stop :stop :stopped :stopped :run :run :brief :brief :master :master :elsewhere :elsewhere}}]]
+             :out {:stop :stop :stopped :stopped :run :run :brief :brief :master :master :elsewhere :elsewhere
+                   :stage-lm :lm :stage-effort :effort :master-lm :master-lm :master-effort :master-effort}}]]
   ;; anything else: one turn over the workflow$* commands, asked what was asked
   [:sequence {:id :workflow/manage}
    [:action {:id :workflow/managing :fn :mem/set :set {:managing true}}]
@@ -86,9 +90,12 @@
       [:action {:id :workflow/delegate :fn :tool/run :tool "workflow$delegate"
                 :in {:run :run :brief :brief}
                 :out {:work-answer :answer :stage-usage :usage}}]]
+     ;; on the model and effort the stage's role asks, else the session's
+     ;; (byj-1wp1)
      [:scope {:id :workflow/turn-of
               :in {:question :brief}
-              :out {:work-answer :answer :stage-usage :usage}}
+              :out {:work-answer :answer :stage-usage :usage}
+              :lm-from {:lm :stage-lm :effort :stage-effort}}
       [:include {:tree "brainyard/loops/react.edn"}]]]
     [:fallback {:id :workflow/after}
      [:sequence {:id :workflow/managed}
@@ -98,13 +105,22 @@
       [:action {:id :workflow/check :fn :tool/run :tool "workflow$check"
                 :in {:run :run :answer :work-answer}
                 :out {:check :text}}]
-      [:action {:id :workflow/judge :fn :predictor/run :predictor "workflow/judge"
-                :in {:master :master :brief :brief :answer :work-answer :check :check}
-                :out {:status :status :ask-question :question :summary :summary}}]
+      ;; the master's judgement on the model and effort its role asks, else
+      ;; the session's (byj-1wp1); what it spent carried out, as a slot's is
+      [:scope {:id :workflow/judging
+               :in {:master :master :brief :brief :work-answer :work-answer :check :check
+                    :usage :usage :usage-calls :usage-calls}
+               :out {:status :status :ask-question :ask-question :summary :summary
+                     :usage :usage :usage-calls :usage-calls}
+               :lm-from {:lm :master-lm :effort :master-effort}}
+       [:action {:id :workflow/judge :fn :predictor/run :predictor "workflow/judge"
+                 :in {:master :master :brief :brief :answer :work-answer :check :check}
+                 :out {:status :status :ask-question :question :summary :summary}}]]
       [:action {:id :workflow/settle :fn :tool/run :tool "workflow$settle"
                 :in {:run :run :status :status :question :ask-question :summary :summary :answer :work-answer
                      :usage :usage :stage-usage :stage-usage}
-                :out {:stop :stop :stopped :stopped :brief :brief :stage :stage :elsewhere :elsewhere}}]]]]]]
+                :out {:stop :stop :stopped :stopped :brief :brief :stage :stage :elsewhere :elsewhere
+                      :stage-lm :lm :stage-effort :effort :master-lm :master-lm :master-effort :master-effort}}]]]]]]
  [:action {:id :workflow/report :fn :tool/run :tool "workflow$report"
            :in {:run :run :stopped :stopped :managing :managing :answer :work-answer :stage-usage :stage-usage}
            :out {:answer :text}}]

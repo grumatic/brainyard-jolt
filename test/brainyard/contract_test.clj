@@ -17,12 +17,13 @@
     sets a key and holds one byj does not know, with a home of its own
     (byj-d9q);
   - `deps/deps.json`: `byj deps --json` in a project that depends on one
-    found by its path and one found nowhere, with two roles, a session bound
-    to one and one gone, and a handoff whose gives are ready but its branch,
+    found by its path and one found nowhere, with two roles (one asking a
+    model and effort, byj-1wp1), a session bound to one and one gone, and a handoff whose gives are ready but its branch,
     bd's answer given (byj-9dv);
   - `workflow/runs.json`: `byj workflow runs --json` in a project outside
     git whose run of a two-stage workflow handed its first stage on, stopped
-    on its second's question, and has the person's verdict (byj-edw.4);
+    on its second's question, and has the person's verdict (byj-edw.4), each
+    stage keeping the model and effort it asked (byj-1wp1);
   - `doctor/doctor.json`: `byj doctor --json` in a project with AGENTS.md
     alone, two copies of byj on PATH and a signed-in account, the machine's
     tools all said missing so that the file is not the machine's (byj-mmd);
@@ -222,7 +223,8 @@
                                               {:id :tool :kind :binary :command "no-such-tool" :version ">= 1.0"}]
                                    :affects ["src/a.clj"]}
                               :lost {:git "git@github.com:o/lost.git" :kind :reference}}
-                   :roles {:design {:title "설계" :does "decisions and beads" :bogus 1} :implement {:worktree true :session :own}}
+                   :roles {:design {:title "설계" :does "decisions and beads" :bogus 1 :lm "claude-code/opus" :effort :xhigh}
+                           :implement {:worktree true :session :own}}
                    :handoffs [{:from :design :to :implement
                                :gives [{:kind :file :paths ["docs/*.md"]} {:kind :bead :id "x-1"} {:kind :branch} {:kind :note}
                                        ;; an issue in a tracker the profile names (byj-ykq, #3)
@@ -249,8 +251,9 @@
           (pr-str {:profile/version 1 :preset :collaborator :goal "A parser." :scope {:in ["the parser"]}}))
     (put! (deps/spec-file top)
           (pr-str {:schema-version 1
-                   :roles {:ci {:title "CI" :does "Supervises runs."} :implement {:does "Implements it."} :review {:does "Reviews it."}}
-                   :workflows {:fix {:title "Fix" :master :ci :stages {:implement {} :review {}}
+                   :roles {:ci {:title "CI" :does "Supervises runs."} :implement {:does "Implements it." :lm "claude-code/sonnet" :effort :high}
+                           :review {:does "Reviews it."}}
+                   :workflows {:fix {:title "Fix" :master :ci :stages {:implement {} :review {:lm "claude-code/opus"}}
                                      :links [{:from :implement :to :review :gives [{:kind :note}]}]}}}))
     (let [{:keys [run]} (workflow/start-run cfg {} {:workflow "fix" :work "make it fast"})]
       (workflow/check-stage cfg {:run run :answer "Made it fast."})

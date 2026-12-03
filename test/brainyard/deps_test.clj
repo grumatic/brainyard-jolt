@@ -378,6 +378,26 @@
                  (mapv (fn [x] [(:id x) (mapv (juxt :from :to :ready) (:links x))]) (:workflows r))))
           (is (empty? (filter #(= "error" (:level %)) (:checks r)))))))))
 
+(deftest a-role-and-a-stage-name-the-model-and-effort-their-turns-ask
+  ;; byj-1wp1: a role's :lm and :effort, a stage's own over them
+  (let [dir (tmp "role-lm")
+        js #(clojure.walk/keywordize-keys %)
+        spec {"roles" {"lead" {} "design" {"lm" "claude-code/opus" "effort" "xhigh"} "implement" {"effort" "high"}}
+              "workflows" {"feature" {"master" "lead"
+                                      "stages" {"design" {} "scaffold" {"role" "implement" "lm" "claude-code/sonnet" "effort" "medium"}}
+                                      "links" [{"from" "design" "to" "scaffold"}]}}}
+        write (fn [m] (deps/write! dir :spec (js m) {:registry []}))]
+    (testing "refused: a model that is not provider/model of a provider byj knows, a level that is none"
+      (is (str/includes? (:error (write (assoc-in spec ["roles" "design" "lm"] "opus"))) "role design's :lm \"opus\" is not provider/model"))
+      (is (str/includes? (:error (write (assoc-in spec ["workflows" "feature" "stages" "design" "lm"] "acme/x")))
+                         "workflow feature's stage design's :lm \"acme/x\" names no provider byj knows"))
+      (is (= :schema (:stage (write (assoc-in spec ["roles" "implement" "effort"] "huge"))))))
+    (testing "written and read back"
+      (is (:ok (write spec)))
+      (let [{v :value} (deps/read-spec dir)]
+        (is (= {:lm "claude-code/opus" :effort :xhigh} (select-keys (get-in v [:roles :design]) [:lm :effort])))
+        (is (= {:role :implement :lm "claude-code/sonnet" :effort :medium} (get-in v [:workflows :feature :stages :scaffold])))))))
+
 (deftest a-write-is-held-to-the-schema-refuses-a-cycle-and-keeps-the-old-file
   (let [dir (tmp "write")
         other (tmp "other")

@@ -15,6 +15,7 @@
             [brainyard.effect :as fx]
             [brainyard.flow :as flow]
             [brainyard.json :as json]
+            [brainyard.llm :as llm]
             [brainyard.persist :as persist]
             [brainyard.tasks :as tasks]
             [brainyard.teams :as teams]
@@ -323,6 +324,78 @@
       (is (str/includes? (:text (workflow/list-workflows cfg {})) "last run #1 fix — done, pass — t-2 keep it small"))
       (is (= "A verdict is pass, changes or fail." (:text (workflow/record-verdict cfg {:run 1 :verdict "meh"})))))))
 
+(defn- with-models
+  "`dir`'s deps.edn with role `:implement` asking model mock/coder at :high,
+  stage `:review` mock/reviewer, and master `:ci` mock/judge (byj-1wp1)."
+  [dir]
+  (spit (deps/spec-file dir)
+        (pr-str (-> run-spec
+                    (assoc-in [:roles :implement :lm] "mock/coder")
+                    (assoc-in [:roles :implement :effort] :high)
+                    (assoc-in [:workflows :fix :stages :review :lm] "mock/reviewer")
+                    (assoc-in [:roles :ci :lm] "mock/judge")))))
+
+(deftest each-stage-and-the-masters-judgement-run-on-the-model-their-role-asks
+  ;; byj-1wp1: a stage worked in this turn runs its scope on its role's model,
+  ;; its stage's own over it, and the master judges on its role's; the rest of
+  ;; the turn on the session's
+  (let [{:keys [dir cfg]} (run-setup "loop-models" {:preset :collaborator :issues [{:tracker :beads}]})
+        _ (with-models dir)
+        calls (atom [])
+        chat llm/chat]
+    (with-redefs [llm/chat (fn [lm messages & more]
+                             (let [sys (str (:content (first messages)))]
+                               (swap! calls conj [(cond (str/includes? sys "A person asked /workflow") :route
+                                                        (str/includes? sys "You supervise a run") :judge
+                                                        :else :turn)
+                                                  ;; the mock takes no level: said dropped
+                                                  (:model lm) (or (:effort lm) (get-in lm [:ignored-params :effort]))]))
+                             (apply chat lm messages more))]
+      (ask-loop cfg {:intent "run" :workflow "fix" :work "x"} (fn [_] {:status "done" :summary "ok"}) (fn [_] "Done.") (atom [])))
+    (is (= [[:route nil nil] [:turn "coder" :high] [:judge "judge" nil] [:turn "reviewer" nil] [:judge "judge" nil]]
+           (mapv (fn [[k m e]] [k m (when (not= :judge k) e)]) @calls))
+        "implement on its role's, review on its stage's, each judgement on the master's")
+    (is (= [{:lm "mock/coder" :effort :high} {:lm "mock/reviewer"}]
+           (mapv #(select-keys % [:lm :effort]) (:stages (workflow/read-run dir 1))))
+        "the run keeps what each stage asked")))
+
+(deftest a-stage-worked-elsewhere-is-asked-on-its-roles-model
+  ;; byj-1wp1: its session started on it, and each ask naming it, as one
+  ;; session works every stage keyed alike
+  (let [{:keys [dir cfg]} (run-setup "delegate-models" {:preset :collaborator :issues [{:tracker :beads}]})
+        _ (with-models dir)
+        {:keys [run]} (workflow/start-run cfg {} {:workflow "fix" :work "x"})
+        _ (#'workflow/write-run! dir (assoc (workflow/read-run dir run) :sessions {:here {:session-id "1790000000800-wfstage3"}}))
+        asked (atom nil)]
+    (with-redefs [channel/find-session (fn [_ sid & _] {:session-id sid})
+                  channel/ask-session (fn [_ _ args] (reset! asked args) {:status :ok :answer "fixed"})]
+      (workflow/delegate-stage cfg {:lm {:provider :mock :format :mock :model "lead"}} {:run run :brief "fix it"})
+      (is (= {:lm "mock/coder" :effort "high"} (select-keys @asked [:lm :effort])))
+      (#'workflow/write-run! dir (let [r (workflow/read-run dir run)]
+                                  (-> r (assoc :at 1) (assoc-in [:stages 1 :place] (get-in r [:stages 0 :place])))))
+      (workflow/delegate-stage cfg {:lm {:provider :mock :format :mock :model "lead"}} {:run run :brief "review it"})
+      (is (= {:lm "mock/reviewer" :effort nil} (select-keys @asked [:lm :effort])) "review's role asks no level")))
+  (testing "a stage that names none is asked on the leader's, not the last stage's"
+    (let [{:keys [dir cfg]} (run-setup "delegate-models-none" {:preset :collaborator :issues [{:tracker :beads}]})
+          {:keys [run]} (workflow/start-run cfg {} {:workflow "fix" :work "x"})
+          _ (#'workflow/write-run! dir (assoc (workflow/read-run dir run) :sessions {:here {:session-id "1790000000801-wfstage4"}}))
+          asked (atom nil)]
+      (with-redefs [channel/find-session (fn [_ sid & _] {:session-id sid})
+                    channel/ask-session (fn [_ _ args] (reset! asked args) {:status :ok :answer "fixed"})]
+        (workflow/delegate-stage cfg {:lm {:provider :mock :format :mock :model "lead"}} {:run run :brief "fix it"})
+        (is (= {:lm "mock/lead" :effort nil} (select-keys @asked [:lm :effort])))))))
+
+(deftest a-run-command-says-what-the-next-turn-asks
+  (let [{:keys [dir cfg]} (run-setup "asks-out" {:preset :collaborator :issues [{:tracker :beads}]})
+        _ (with-models dir)
+        start (some #(when (= "workflow$start" (:name %)) %) (workflow/commands cfg))
+        r ((:fn start) {:workflow "fix" :work "x"} {})]
+    (is (= {:lm "mock/coder" :effort "high" :master-lm "mock/judge" :master-effort ""}
+           (select-keys r [:lm :effort :master-lm :master-effort])))
+    (is (= {:lm "" :effort "" :master-lm "" :master-effort ""}
+           (select-keys ((:fn start) {:workflow "nope" :work "x"} {}) [:lm :effort :master-lm :master-effort]))
+        "an answer that stops asks nothing")))
+
 (deftest a-stage-goes-again-until-its-turns-are-spent
   (let [{:keys [bin dir cfg]} (run-setup "loop-retry" {:preset :collaborator :issues [{:tracker :beads}]})
         briefs (atom [])
@@ -552,7 +625,7 @@
         _ (#'workflow/write-run! dir (assoc (workflow/read-run dir run) :sessions {:here {:session-id "1790000000500-wfstage1"}}))
         stub {:name "session$ask" :fn (fn [_ _] {:status :ok :answer "fixed" :usage {:cost 0.25}})}]
     (with-redefs [channel/find-session (fn [_ sid & _] {:session-id sid})
-                  channel/commands (fn [_] [stub])]
+                  channel/ask-session (fn [_ ctx args] ((:fn stub) args ctx))]
       (let [r (workflow/delegate-stage cfg {} {:run run :brief "fix it"})]
         (is (= "fixed" (:answer r)))
         (is (= {} (:usage r)) "not said as this tool's spend: session$ask counted it already")
@@ -573,7 +646,7 @@
                     {:status :ok :answer "fixed" :usage {:cost 0.25}})}]
     (with-redefs [channel/find-session (fn [_ sid & _] {:session-id sid :ask-socket-path "/nowhere/stage.sock"})
                   channel/subscribe! (fn [_ _ on-frame] (reset! frame on-frame) {:stop! (fn [] nil)})
-                  channel/commands (fn [_] [stub])]
+                  channel/ask-session (fn [_ ctx args] ((:fn stub) args ctx))]
       (workflow/delegate-stage cfg {} {:run run :brief "fix it"})
       (is (= 0.1 (:usd @mid)) "what the model calls spent, while it works")
       (is (= 1 (:steps @mid)))

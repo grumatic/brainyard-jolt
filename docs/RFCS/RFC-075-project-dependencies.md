@@ -47,7 +47,8 @@ Two files under the project's `.brainyard/`:
                               {:id :api :kind :files :paths ["contract/api.json"]}]
                    :affects ["src/client.clj"]           ; paths here; information only
                    :seen "91fe655"}}                     ; its commit last reviewed; optional
- :roles {:design {:title "Design" :does "decisions and issues"}   ; each key optional
+ :roles {:design {:title "Design" :does "decisions and issues"   ; each key optional
+                  :lm "claude-code/opus" :effort :xhigh}         ; the model and effort its turns ask
          :implement {:session :own :worktree true}}   ; :upstream (the default) | :own
  :handoffs [{:from :design :to :implement
              :gives [{:kind :file :paths ["docs/decisions/*.md"]}   ; globs
@@ -58,7 +59,8 @@ Two files under the project's `.brainyard/`:
  :workflows {:feature {:title "Feature" :master :lead                ; each key optional
                        :stages {:design {}                          ; plays the role design
                                 :fix {:role :implement :title "Fix"
-                                      :check "scripts/gate.sh"}}   ; run after each of its turns
+                                      :check "scripts/gate.sh"     ; run after each of its turns
+                                      :effort :medium}}            ; over its role's
                        :links [{:from :design :to :fix :gives [{:kind :note}]}]}}}
 ```
 
@@ -83,6 +85,14 @@ it, so one session can play design, implement and review one after another;
 `:own`, a session of its own, in a new worktree when `:worktree`. Like
 `:worktree`, it is for that runner (the workbench's runs, or `/workflow`'s,
 which act on both, RFC-076); nothing here acts on it.
+
+A role's `:lm` and `:effort` (byj-1wp1) are the model, as `provider/model`,
+and the effort (`low`, `medium`, `high`, `xhigh`, `max`, config's `:effort`
+levels) its stages' turns ask; a stage's own are over its role's, and the
+session's are used where neither names one (RFC-076). `write` refuses an
+`:lm` that is not `provider/model` of a provider byj knows
+(`deps/lm-problem`); which levels a model takes, and whether this machine
+reaches it, is the run's to find and say.
 
 `deps-local.edn`, this machine's, not committed: kept in the project's
 folder of the home, `~/.brainyard/projects/<slug>/deps-local.edn`, beside
@@ -263,6 +273,7 @@ The shape is byj's contract, `contract/deps/deps.json` (RFC-070).
 | What does not fit is dropped and said, a key at a time; an unreadable file is `{}` and a problem | `deps-test/what-does-not-fit-is-dropped-and-said` |
 | A write is held to the schema, refuses a cycle (a handoff's, or through another project's spec) and a dangling role, keeps the old file as a snapshot, and writes a stable order | `deps-test/a-write-is-held-to-the-schema-refuses-a-cycle-and-keeps-the-old-file` |
 | A workflow's stage plays a role, its links name stages and make no cycle, its master is a role, or it is not written; its links' gives are reported as a handoff's | `deps-test/workflows-are-checked-written-and-reported` |
+| A role and a stage may name `:lm` and `:effort`; an `:lm` that is not `provider/model` of a provider byj knows, or a level that is none, is not written | `deps-test/a-role-and-a-stage-name-the-model-and-effort-their-turns-ask` |
 | An issue give is checked in the tracker of the profile's that holds it — its own, GitHub's for a number, the profile's only one, Linear's or Jira's for a key, else beads — beads through bd and GitHub through gh in the profile's repository; Linear and Jira, and a tracker that cannot be reached, are not ready and say why; it is written with its tracker (`byj-ykq`, #3) | `deps-test/an-issue-give-is-checked-in-the-tracker-that-holds-it` |
 | A registered project is found by its origin as its git config says it now, not the one its record holds | `deps-test/a-registered-project-is-found-by-its-origin-as-it-is-now` |
 | An origin through an SSH host alias is the forge's repository it resolves to, for the registry and for `remote-mismatch`; where ssh cannot say, owner and name match when one host is no known forge, never across two forges | `deps-test/an-ssh-host-alias-names-the-forge-it-stands-for` |

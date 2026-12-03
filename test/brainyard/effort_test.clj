@@ -10,6 +10,8 @@
             [clojure.test :refer [deftest is testing]]
             [malli.core :as m]
             [brainyard.acp :as acp]
+            [brainyard.agent :as agent]
+            [brainyard.bt :as bt]
             [brainyard.config :as config]
             [brainyard.launch :as launch]
             [brainyard.llm :as llm]
@@ -101,3 +103,35 @@
     (is (not (contains? (lm-json (launch/make-lm :claude-code "opus" {} no-env)) :effort)) "absent: the model's default")
     (is (not (contains? (lm-json (launch/make-lm :anthropic "claude-haiku-4-5" {:effort :high} no-env)) :effort))
         "a level dropped is not one it runs at")))
+
+(deftest a-turn-asks-a-model-and-effort-on-top-of-the-one-in-force
+  ;; byj-1wp1: a workflow stage's role naming them
+  (let [base (llm/create-lm :anthropic no-env {:model "claude-sonnet-5" :effort :medium})
+        opus (llm/asked-lm base "anthropic/claude-opus-5" "xhigh" no-env)]
+    (is (= ["claude-opus-5" :xhigh] [(:model opus) (:effort opus)]) "the label's model, at the level asked")
+    (is (= :medium (:effort (llm/asked-lm base "anthropic/claude-opus-5" nil no-env)))
+        "no effort asked: the one in force, on the model asked")
+    (is (= ["claude-sonnet-5" :high] ((juxt :model :effort) (llm/asked-lm base "" :high no-env)))
+        "no model asked: the one in force, at the level asked")
+    (is (= "claude-sonnet-5" (:model (llm/asked-lm base "nowhere/x" nil no-env))) "a provider byj does not know leaves the model")
+    (is (= {:effort :max} (:ignored-params (llm/asked-lm (llm/create-lm :codex no-env {}) "" :max no-env)))
+        "a level the model does not take is said dropped")
+    (testing "a stand-in is never left for a live model"
+      (let [mock {:provider :mock :format :mock :model "mock" :responses ["x"]}]
+        (is (= mock (dissoc (llm/asked-lm mock "anthropic/claude-opus-5" nil no-env) :effort)))
+        (is (= ["opus" ["x"]] ((juxt :model :responses) (llm/asked-lm mock "mock/opus" nil no-env)))
+            "one of its own provider takes the model, and keeps what it answers")))))
+
+(deftest a-scope-runs-its-child-on-the-model-its-keys-name
+  ;; byj-1wp1: bt's :lm-from, resolved by the registry's :lm/scoped
+  (let [seen (atom [])
+        reg (assoc agent/registry :t/see (fn [ctx] (swap! seen conj (:model (agent/current-lm ctx))) :success))
+        mem (atom {:m "mock/opus" :e ""})
+        ctx {:registry reg :st-memory mem :lm {:provider :mock :format :mock :model "mock"} :lm-box (atom nil)}
+        tree [:sequence {}
+              [:scope {:lm-from {:lm :m :effort :e}} [:action {:fn :t/see}]]
+              [:action {:fn :t/see}]
+              [:scope {:lm-from {:lm :none :effort :e}} [:action {:fn :t/see}]]]]
+    (is (= :success (bt/tick ctx tree)))
+    (is (= ["opus" "mock" "mock"] @seen) "the scope's model, then what is in force again; blank keys: what is in force")))
+

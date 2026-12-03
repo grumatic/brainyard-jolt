@@ -45,6 +45,7 @@
             [brainyard.drive :as drive]
             [brainyard.effect :as fx]
             [brainyard.json :as json]
+            [brainyard.llm :as llm]
             [brainyard.permission :as permission]
             [brainyard.persist :as persist]
             [brainyard.profile :as profile]
@@ -249,7 +250,7 @@
   "`workflow$save`: workflow `:id` added, or changed — the fields given
   replace its own, the rest kept. `:stages` and `:links` are its whole
   stages and links when given (EDN or JSON); `:roles` adds or changes roles
-  (a map of id to `{:title :does}`), and a role a stage or the master names
+  (a map of id to `{:title :does :lm :effort}`), and a role a stage or the master names
   that the spec has not is added bare. A `:bead` give in its links, which
   is deprecated, is written as the `:issue` give that says the same
   (`deps/bead-as-issue`), and said. Held to what `byj deps write` holds a
@@ -566,13 +567,48 @@
         {:key s :dir (place-dir dir upstream)})
       upstream)))
 
+(defn stage-asks
+  "The model and effort stage `i` of `run` asks (byj-1wp1): its workflow's
+  stage's `:lm` and `:effort`, each over its role's as the run took them at
+  its start; nil for one neither names, which is the session's."
+  [run i]
+  (let [{s :stage r :role} (nth (:stages run) i)
+        st (get-in run [:def :stages s])
+        role (get-in run [:roles r])]
+    {:lm (or (given (:lm st)) (given (:lm role)))
+     :effort (or (given (:effort st)) (given (:effort role)))}))
+
+(defn master-asks
+  "The model and effort run `run`'s master role asks for its judgement of
+  each stage (byj-1wp1); nil for one it does not name."
+  [run]
+  (let [role (get-in run [:roles (get-in run [:def :master])])]
+    {:lm (given (:lm role)) :effort (given (:effort role))}))
+
+(defn- asks-out
+  "What a run command hands the loop of what the next turn asks (byj-1wp1):
+  `:lm` and `:effort`, the stage's the run is at, and `:master-lm` and
+  `:master-effort`, its master's; each blank for the session's, and all of them
+  for an answer that stops or a run not kept."
+  [dir n out]
+  (let [run (when (and n (not (:stop out))) (read-run dir n))
+        i (:at run)
+        {:keys [lm effort]} (when (and run i (< i (count (:stages run)))) (stage-asks run i))
+        m (when run (master-asks run))
+        s #(if (keyword? %) (name %) (str (or % "")))]
+    (assoc out :lm (s lm) :effort (s effort) :master-lm (s (:lm m)) :master-effort (s (:effort m)))))
+
 (defn- begin-stage
   "`run` with stage `i` begun: where it works, the HEAD it began at there,
-  and its brief."
+  its brief, and the model and effort it asks when it names them
+  (`stage-asks`)."
   [w p dir run i]
   (let [place (place-of dir run i)
         head (or (git-out (or (:dir place) (:from place) dir) "rev-parse" "HEAD") "")
-        run (update-in run [:stages i] merge {:status :working :started-at (now) :place place :head head})]
+        asks (into {} (remove (comp nil? val)) (stage-asks run i))
+        run (update-in run [:stages i] #(merge (apply dissoc % [:lm :effort])
+                                               {:status :working :started-at (now) :place place :head head}
+                                               asks))]
     (assoc-in run [:stages i :brief] (brief-of w p run i))))
 
 (defn- update-local!
@@ -1143,10 +1179,18 @@
             ;; the run went on after waiting: its session, closed then, continued (byj-6q15)
             resume (when (and (not live?) (kept-session? config (:dir place) (:session-id known)))
                      (:session-id known))
+            ;; the model and effort the stage asks, else this turn's (byj-1wp1):
+            ;; its session started on them, and each of its turns asked on
+            ;; them, as one session works every stage keyed alike
+            {asked-effort :effort :as asks} (stage-asks run i)
+            lm (llm/asked-lm (or (some-> (:lm-box ctx) deref) (:lm ctx)) (:lm asks) asked-effort
+                             (or (:env-fn ctx) #(System/getenv %)))
+            ;; the level as asked, which the stage's session puts on its own
+            ;; model: this one's may not take it
+            effort (some-> (or asked-effort (:effort lm) (get-in lm [:ignored-params :effort])) name)
             sess (or (when live? known)
                      (when-not (:error wt)
-                       (let [lm (:lm ctx)
-                             label (str "workflow-" n "/" (id-name k))
+                       (let [label (str "workflow-" n "/" (id-name k))
                              r (teams/start-session! ctx {:label label :working-dir (:dir place)
                                                           :resume resume
                                                           :provider (some-> (:provider lm) id-name)
@@ -1172,11 +1216,11 @@
         (if why
           {:answer (str "(the stage could not be worked in a session of its own: " why ")") :usage {}}
           (do (note-begun! dir run i (:session-id sess))
-              (let [ask (some #(when (= "session$ask" (:name %)) %) (channel/commands config))
-                    t (stage-timeout-ms config)
+              (let [t (stage-timeout-ms config)
                     ;; what the stage does while it does it, kept with it (byj-cm4.7)
                     stop-progress (watch-progress! config dir n i (:session-id sess))
-                    r (try ((:fn ask) {:session (:session-id sess) :question (:brief args) :timeout-ms t} ctx)
+                    r (try (channel/ask-session config ctx {:session (:session-id sess) :question (:brief args) :timeout-ms t
+                                                            :lm (llm/lm-label lm) :effort effort})
                            (catch Throwable e (stop-progress) (throw e)))
                     cost (some-> r :usage :cost)
                     _ (stop-progress cost)]
@@ -1518,21 +1562,27 @@
                      (opt :worktree (tool-words/description "workflow$start :worktree"))
                      (opt :from (tool-words/description "workflow$start :from"))
                      (opt :by-hand (tool-words/description "workflow$start :by-hand"))]
-      :output-schema [:map [:stop :any] [:stopped :any] [:run :any] [:brief :any] [:master :any] [:elsewhere {:optional true} :any]]
+      :output-schema [:map [:stop :any] [:stopped :any] [:run :any] [:brief :any] [:master :any] [:elsewhere {:optional true} :any]
+                      [:lm {:optional true} :any] [:effort {:optional true} :any]
+                      [:master-lm {:optional true} :any] [:master-effort {:optional true} :any]]
       :effects #{:fs/read :fs/write :process}
-      :fn (fn [args ctx] (start-run config ctx args))}
+      :fn (fn [args ctx] (let [out (start-run config ctx args)] (asks-out (dir-of config args) (num-of (:run out)) out)))}
      {:name "workflow$again" :kind :command
       :description (tool-words/description "workflow$again")
       :input-schema [:map dir (opt :run (tool-words/description "workflow$again :run")) (opt :note (tool-words/description "workflow$again :note"))]
-      :output-schema [:map [:stop :any] [:stopped :any] [:run :any] [:brief :any] [:master :any] [:elsewhere {:optional true} :any]]
+      :output-schema [:map [:stop :any] [:stopped :any] [:run :any] [:brief :any] [:master :any] [:elsewhere {:optional true} :any]
+                      [:lm {:optional true} :any] [:effort {:optional true} :any]
+                      [:master-lm {:optional true} :any] [:master-effort {:optional true} :any]]
       :effects #{:fs/read :fs/write :process}
-      :fn (fn [args ctx] (again-run config ctx args))}
+      :fn (fn [args ctx] (let [out (again-run config ctx args)] (asks-out (dir-of config args) (num-of (:run out)) out)))}
      {:name "workflow$resume" :kind :command
       :description (tool-words/description "workflow$resume")
       :input-schema [:map dir (opt :run (tool-words/description "workflow$resume :run")) (opt :note (tool-words/description "workflow$resume :note"))]
-      :output-schema [:map [:stop :any] [:stopped :any] [:run :any] [:brief :any] [:master :any] [:elsewhere {:optional true} :any]]
+      :output-schema [:map [:stop :any] [:stopped :any] [:run :any] [:brief :any] [:master :any] [:elsewhere {:optional true} :any]
+                      [:lm {:optional true} :any] [:effort {:optional true} :any]
+                      [:master-lm {:optional true} :any] [:master-effort {:optional true} :any]]
       :effects #{:fs/read :fs/write :process}
-      :fn (fn [args ctx] (resume-run config ctx args))}
+      :fn (fn [args ctx] (let [out (resume-run config ctx args)] (asks-out (dir-of config args) (num-of (:run out)) out)))}
      {:name "workflow$check" :kind :command
       :description (tool-words/description "workflow$check")
       :input-schema [:map dir (opt :run (tool-words/description "workflow$check :run")) (opt :answer (tool-words/description "workflow$check :answer"))]
@@ -1547,9 +1597,11 @@
                      (opt :answer (tool-words/description "workflow$settle :answer"))
                      (opt :usage (tool-words/description "workflow$settle :usage")) (opt :stage-usage (tool-words/description "workflow$settle :stage-usage"))]
       :output-schema [:map [:stop :any] [:stopped :any] [:brief :any] [:stage :any] [:elsewhere {:optional true} :any]
+                      [:lm {:optional true} :any] [:effort {:optional true} :any]
+                      [:master-lm {:optional true} :any] [:master-effort {:optional true} :any]
                       [:usage-cost-usd {:optional true} :any]]
       :effects #{:fs/read :fs/write :process}
-      :fn (fn [args ctx] (settle-stage config ctx args))}
+      :fn (fn [args ctx] (asks-out (dir-of config args) (num-of (:run args)) (settle-stage config ctx args)))}
      {:name "workflow$report" :kind :command
       :description (tool-words/description "workflow$report")
       :input-schema [:map dir (opt :run (tool-words/description "workflow$report :run")) (opt :stopped (tool-words/description "workflow$report :stopped"))

@@ -96,6 +96,16 @@ the child still fails the scope. Without `:cancellers` in ctx the opt is inert. 
 runs a complete ReAct loop per turn without either loop's `:answer` or
 `:terminated` leaking into the other (RFC-004).
 
+A scope with `:lm-from {:lm outer-key :effort outer-key}` runs its child on
+the model and effort those keys of the outer memory name (byj-1wp1): labels
+(`provider/model`, a level), never an LM, which carries credentials a memory
+must not keep. The registry's `:lm/scoped`, `(f ctx label effort)`, resolves
+them (`agent/scoped-lm`: `llm/asked-lm` on top of the model in force); the
+child gets its answer in an `:lm-box` of its own, which `agent/current-lm`
+reads first, so the choice ends with the scope. Keys holding nothing, or a
+registry without `:lm/scoped`, leave the child on what is in force. A
+workflow stage's turn and its master's judgement run so (RFC-076).
+
 ### `:include` — trees built from trees
 
 `[:include {:tree "brainyard/loops/react.edn" …}]` is replaced by the named
@@ -161,6 +171,7 @@ emits: `:bt.node/error`, `:bt.repeat/exhausted`, `:bt.scope/cancelled`.
 | A project's own loop is found before the bundled one, for a bare name and the bundled resource path alike, includes too, and a turn runs it; without one, or for another project, the bundled loop. | `agent-test/a-project-loop-is-found-before-the-bundled-one` |
 | `--print-tree` says where each loop of the tree was found. | `main-test/print-tree-says-where-each-loop-was-found` |
 | Sequence, fallback, repeat, condition and action semantics as above; a throwing leaf is a failure recorded as `:bt/error`. | `agent-test/bt-semantics`. |
+| A scope's `:lm-from` runs its child on the model its keys name, and only its child; keys holding nothing leave it on what is in force. | `effort-test/a-scope-runs-its-child-on-the-model-its-keys-name` |
 | A scope's child cannot see or overwrite outer keys except through `:in` / `:out`. | `session-test/scope-isolates-memory`. |
 | Includes expand recursively, re-`:id` from include opts, and a cycle throws. | `session-test/include-expansion`. |
 | A slot expands to what is attached to it or to nothing, and an unexpanded one does not tick. | `extension-test/a-slot-with-nothing-attached-is-a-node-that-does-nothing`, `extension-test/an-unexpanded-slot-does-not-run` |

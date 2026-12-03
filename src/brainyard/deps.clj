@@ -11,8 +11,10 @@
   - `deps.edn`, the spec, committed: `{:schema-version 1 :projects {id
     project} :roles {id role} :handoffs [handoff …] :workflows {id
     workflow}}`, a workflow `{:title :does :master role :stages {id {:role
-    :title :does :check}} :links [handoff …]}` (byj-dls; a stage's `:check`,
-    the command its turns are held to, byj-ijm7);
+    :title :does :check :lm :effort}} :links [handoff …]}` (byj-dls; a
+    stage's `:check`, the command its turns are held to, byj-ijm7; a role's
+    or a stage's `:lm` and `:effort`, the model and effort its turns ask,
+    byj-1wp1);
   - `deps-local.edn`, this machine's: `{:bindings {role [session-id …]}
     :handed [{:from :to :session :turn :at} …]}`.
 
@@ -33,6 +35,7 @@
             [brainyard.changes :as changes]
             [brainyard.effect :as fx]
             [brainyard.json :as json]
+            [brainyard.llm :as llm]
             [brainyard.persist :as persist]
             [brainyard.profile :as profile]
             [brainyard.projects :as projects]
@@ -78,8 +81,16 @@
    [:name :string] [:git :string] [:path :string] [:kind [:enum :upstream :reference]]
    [:provides [:vec provide-schema]] [:affects [:vec :string]] [:seen :string]])
 
+(def ^:private effort-schema
+  "The levels config's `:effort` takes; which of them a model takes is the
+  model's (`llm/model-efforts`), said when a run asks it."
+  [:enum :low :medium :high :xhigh :max])
+
+;; a role's :lm and :effort (byj-1wp1): the model, as provider/model, and the effort its stages'
+;; turns ask, each over the session's; a stage's own over its role's
 (def ^:private role-schema
-  [:map {} [:title :string] [:does :string] [:worktree :bool] [:session [:enum :upstream :own]]])
+  [:map {} [:title :string] [:does :string] [:worktree :bool] [:session [:enum :upstream :own]]
+   [:lm :string] [:effort effort-schema]])
 
 (def ^:private give-schema
   [:map {:required #{:kind}}
@@ -93,7 +104,8 @@
 ;; what one stage hands the next; :master the role supervising its runs. A stage's :check is a
 ;; command run in its work tree after each of its turns: one that fails has it go again (byj-ijm7)
 (def ^:private stage-schema
-  [:map {} [:role :kw] [:title :string] [:does :string] [:check :string]])
+  [:map {} [:role :kw] [:title :string] [:does :string] [:check :string]
+   [:lm :string] [:effort effort-schema]])
 
 (def ^:private workflow-schema
   [:map {} [:title :string] [:does :string] [:master :kw]
@@ -588,14 +600,40 @@
        [{:kind :cycle :target {:workflow w :link [(first c) (second c)]}
          :message (str "workflow " wname "'s links go round: " (str/join " → " (map id-name c)))}]))))
 
+(defn lm-problem
+  "Why `label`, a role's or a stage's `:lm` (byj-1wp1), names no model a run
+  could ask, or nil: it is `provider/model`, of a provider byj knows. Whether
+  this machine can reach it is the run's to find, and say."
+  [label]
+  (let [[p m] (llm/split-lm-label label)]
+    (cond
+      (not (and p m)) (str (pr-str label) " is not provider/model")
+      (not (contains? llm/providers (keyword p)))
+      (str (pr-str label) " names no provider byj knows (" (str/join ", " (sort (map name (keys llm/providers)))) ")"))))
+
+(defn- lm-errors
+  "Each role's and workflow stage's `:lm` that names no model (byj-1wp1)."
+  [spec]
+  (concat
+   (for [[r {:keys [lm]}] (sort-by key (:roles spec))
+         :let [why (when lm (lm-problem lm))] :when why]
+     {:kind :invalid :target {:role r} :message (str "role " (id-name r) "'s :lm " why)})
+   (for [[w {:keys [stages]}] (sort-by key (:workflows spec))
+         [s {:keys [lm]}] (sort-by key stages)
+         :let [why (when lm (lm-problem lm))] :when why]
+     {:kind :invalid :target {:workflow w :stage s}
+      :message (str "workflow " (id-name w) "'s stage " (id-name s) "'s :lm " why)})))
+
 (defn structural-errors
   "What a spec cannot be written with: a cycle of handoffs or of projects,
-  a handoff naming a role not in `:roles`, and a workflow's own (byj-dls).
-  Each `{:kind :target :message}`."
+  a handoff naming a role not in `:roles`, a workflow's own (byj-dls), and
+  a role's or a stage's `:lm` naming no model (byj-1wp1). Each `{:kind
+  :target :message}`."
   [dir spec registry]
   (let [roles (set (keys (:roles spec)))]
     (concat
      (mapcat #(workflow-errors roles %) (sort-by key (:workflows spec)))
+     (lm-errors spec)
      (when-let [c (handoff-cycle spec)]
        [{:kind :cycle :target {:handoff [(first c) (second c)]}
          :message (str "the handoffs go round: " (str/join " → " (map id-name c)))}])
@@ -971,7 +1009,7 @@
 
 (def ^:private key-order
   [:schema-version :projects :roles :handoffs :workflows :bindings :handed
-   :name :id :kind :git :path :title :does :worktree :master :role :check :stages :from :to
+   :name :id :kind :git :path :title :does :worktree :master :role :check :lm :effort :stages :from :to
    :command :version :paths :parent :provides :affects :seen :gives :links :session :turn :at])
 
 (defn- key-rank [k] (let [i (.indexOf ^java.util.List key-order k)] (if (neg? i) (count key-order) i)))

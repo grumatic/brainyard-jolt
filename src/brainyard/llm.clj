@@ -259,6 +259,29 @@
       (some #{effort} (model-efforts (:provider lm) (:model lm))) (assoc base :effort effort)
       :else (assoc-in base [:ignored-params :effort] effort))))
 
+(defn asked-lm
+  "The LM a turn runs on when it asks for model `label` (`provider/model`)
+  and `effort` (a level name), each blank for what is in force (byj-1wp1): a
+  workflow stage or its master asking their role's. On top of `base`, the LM
+  in force: `label`'s model, else `base`'s; `effort`, else what `base` asks
+  (or asked and its model dropped), put on that model as `with-effort` puts
+  it, a level it does not take said dropped. A label naming no provider byj
+  knows leaves `base`'s model. A stand-in `base` (the mock, or a CLI a test
+  swapped in) is kept for any label but one of its own provider, whose model
+  it takes, so no test or offline run reaches a live model. `env` gives the
+  credentials, never the label."
+  [base label effort env]
+  (let [label (some-> label str str/trim not-empty)
+        effort (some-> effort name str/trim not-empty keyword)
+        stand-in? (or (= :mock (:provider base)) (:cli-command base))
+        named (when label (parse-lm-label label env))
+        lm (cond
+             (nil? named) base
+             (not stand-in?) named
+             (= (:provider named) (:provider base)) (assoc base :model (:model named))
+             :else base)]
+    (with-effort lm (or effort (:effort base) (get-in base [:ignored-params :effort])))))
+
 (defn lm-status
   "An LM as the footer shows it: its label, then the effort it asks when it
   asks one — `claude-code/opus · high` (byj-fzrc)."

@@ -259,6 +259,39 @@ opens with the run it is again of, its verdict and what to change. Its issue
 is claimed again unless it was closed; a run handed on by hand is again. A
 run still running or waiting is refused (`/workflow resume`).
 
+### The model and effort a stage asks (`byj-1wp1`)
+
+A role, and a workflow's stage, may name the model its turns ask, `:lm`
+(`provider/model`), and the effort, `:effort` (`low` … `max`; RFC-075). A
+stage asks its own, else its role's, else the session's: the model in force
+and config's `:effort`. The master's judgement asks the master role's.
+
+- **A stage worked in this turn** runs its scope on them: the run commands
+  (`workflow$start`, `$resume`, `$again`, `$settle`) hand the loop `:lm`
+  and `:effort` of the stage the run is at, and `:master-lm` and
+  `:master-effort`, as labels (`""` for the session's), never an LM, which
+  carries credentials a memory must not keep. The loop's
+  `:workflow/turn-of` scope, and the `:workflow/judging` scope around the
+  judge, name them in `:lm-from` (RFC-002); `agent/scoped-lm`, the
+  registry's `:lm/scoped`, resolves them with `llm/asked-lm` on top of the
+  model in force. The rest of the turn — the route, `workflow$*`, the
+  report — runs on the session's. A stage's turn starts from a fresh memory
+  anyway, so another model there costs no prompt cache worth keeping.
+- **A stage worked in a session of its own** has it started on the model
+  its stage asks, and every ask of it names the model and effort
+  (`channel/ask-session`'s `:lm` and `:effort`, RFC-031): one session works
+  every stage keyed alike, so a stage that names none asks this turn's, not
+  the last stage's.
+- `llm/asked-lm`: the label's model, else the one in force; the effort, else
+  the one in force, put on that model as `with-effort` puts it — a level the
+  model does not take is dropped and said (`:ignored-params`). A label of a
+  provider byj does not know leaves the model; `byj deps write` refuses one.
+  A stand-in model (the mock, a CLI a test swapped in) is never left for a
+  live one: a label of its own provider gives it the model, any other is
+  ignored.
+- Each stage the run begins keeps the `:lm` and `:effort` it asked;
+  `byj workflow runs --json` gives them.
+
 ### Where a stage works
 
 A stage works in a place.
@@ -269,8 +302,8 @@ A stage works in a place.
   ends with it. The run's report closes it as a team's member is closed
   (`teams/close-sessions!`): asked over its channel, its task cancelled only
   if it has not ended within `:team-close-grace-ms`, so it ends as a session
-  ends, its lock released (`byj-974`). It is labelled `workflow-<n>/<key>`, runs on this turn's
-  provider and model, and its permission prompts go to this session's
+  ends, its lock released (`byj-974`). It is labelled `workflow-<n>/<key>`, runs on its
+  stage's model, else this turn's (§"The model and effort a stage asks"), and its permission prompts go to this session's
   person. `:ask-timeout-ms` is raised to `:workflow-stage-timeout-ms` (an
   hour) so its turn may be the stage's whole work. In a worktree, the
   worktree is its project (`byj-9f8`, RFC-032): its branch's `.brainyard/`,
@@ -352,6 +385,10 @@ or remove, and lists the commits in each.
 - `report-run [config ctx args]` → `{:text :usage-cost-usd?}`.
 - `delegate-stage [config ctx args]` → `{:answer :usage}`;
   `stage-timeout-ms [config]`.
+- `stage-asks [run i]`, `master-asks [run]` → `{:lm :effort}`, each nil for
+  the session's (`byj-1wp1`). The commands `workflow$start`, `$resume`,
+  `$again` and `$settle` add `:lm :effort :master-lm :master-effort` to
+  what those fns answer, as labels, `""` for the session's.
 - `commands [config]`: `workflow$list`, `workflow$show`, `workflow$save`,
   `workflow$remove`, `workflow$runs`, `workflow$verdict`, `workflow$start`,
   `workflow$resume`, `workflow$again`, `workflow$check`, `workflow$settle`, `workflow$report`,
@@ -379,6 +416,7 @@ A run's record:
  :stages [{:stage :implement :role :implement :status :done   ; :pending | :working | :done
            :attempts 1 :head "<HEAD when it began>" :brief "…" :answer "…" :summary "…"
            :place {:key :here}               ; where it works
+           :lm "claude-code/opus" :effort :xhigh  ; only what it asked (byj-1wp1)
            :progress {:steps 4 :last "bash {…}" :thought "…" :usd 0.12 :at "…"}  ; worked elsewhere (byj-cm4.7)
            :question "…" :gives [{:to :review :ready true :gives [{:kind :note :ready true :detail "…"}]}]}]
  :log ["✓ implement — …"] :stopped "Every stage is done."
@@ -457,6 +495,10 @@ Config:
 | `byj workflow stop` stops a running run from outside its session, its claim released; its session ends the run at its next step, writing nothing over the record | `workflow-test/a-run-stopped-from-outside-ends-at-its-next-step`, `main-test/byj-workflow-gives-the-runs-as-data-and-keeps-a-verdict` |
 | `byj workflow remove` removes an ended run's record, refused while it runs, leaving its sessions, branch and worktree; the next run's number stays above it (`.last-n`) | `workflow-test/an-ended-run-is-removed-and-its-number-never-given-again` |
 | The runs' shape is byj's contract | `contract-test/a-workflows-runs-are-byjs-contract` |
+| A stage worked in this turn runs on its stage's `:lm` and `:effort`, else its role's, else the session's; the master judges on its role's; the rest of the turn on the session's; the run keeps what each stage asked | `workflow-test/each-stage-and-the-masters-judgement-run-on-the-model-their-role-asks` |
+| A stage worked in a session of its own is asked on its stage's model and effort, and one that names none on this turn's, not the last stage's | `workflow-test/a-stage-worked-elsewhere-is-asked-on-its-roles-model` |
+| The run commands hand the loop what the next turn asks, as labels, nothing for an answer that stops | `workflow-test/a-run-command-says-what-the-next-turn-asks` |
+| A stand-in model is never left for a live one; a level a model does not take is said dropped | `effort-test/a-turn-asks-a-model-and-effort-on-top-of-the-one-in-force` |
 
 ## Known gaps
 

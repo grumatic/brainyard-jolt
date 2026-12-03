@@ -518,6 +518,16 @@
     (when (:ask-channel-enabled? config true)
       (let [ch (channel/open! config (:session-id config)
                               {:close! close! :label label :permission-fn permission-fn
+                               ;; an ask naming a model and effort has them put
+                               ;; on this session, as /model and /effort would
+                               ;; (byj-1wp1): a workflow's stage asked on its
+                               ;; role's; both blank, its own again
+                               :ask-lm! (when lm-box
+                                          (fn [label effort]
+                                            (reset! lm-box
+                                                    (when (or (seq (str/trim (str label))) (seq (str/trim (str (some-> effort name)))))
+                                                      (llm/asked-lm (:lm base) label effort
+                                                                    (or (:env-fn base) #(System/getenv %)))))))
                                :tmux-pane (when terminal? (tmux-pane #(System/getenv %)))
                                :cancel! #(session/cancel-turn! cancellers)
                                :describe (fn []
@@ -1891,7 +1901,9 @@
         task-registry (tasks/registry)
         cancellers (atom {})
         closing? (atom false)
-        ch (open-channel (assoc-in base [:config :ask-channel-enabled?] true) cancellers nil err-println
+        ;; what an ask names puts a model on it (byj-1wp1): a workflow's stage
+        lm-box (atom nil)
+        ch (open-channel (assoc-in base [:config :ask-channel-enabled?] true) cancellers lm-box err-println
                          {:close! #(reset! closing? true) :label (or label agent)})
         _ (when (or (nil? ch) (:problem ch))
             (err-println "error: a headless session needs its channel, and it could not listen")
@@ -1924,6 +1936,7 @@
                                             ;; headless: no one approves an
                                             ;; injected turn, so none is lent
                                             :share (:share opts)
+                                            :lm-box lm-box
                                             :channel ch :cancellers cancellers))
                         (finally (some-> stop-watch (apply []))
                                  (channel/close! ch))))]

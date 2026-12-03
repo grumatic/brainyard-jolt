@@ -262,6 +262,16 @@
   [{:keys [lm lm-box]}]
   (or (some-> lm-box deref) lm))
 
+(defn scoped-lm
+  "The registry's `:lm/scoped` (byj-1wp1): the LM a `:scope` whose
+  `:lm-from` names a model `label` and an `effort` runs its child on — a
+  workflow stage's turn, or its master's judgement, on their role's —
+  `llm/asked-lm` on top of the one in force; nil when both are blank, and
+  the child runs on what is in force."
+  [ctx label effort]
+  (when (or (seq (str/trim (str label))) (seq (str/trim (str (some-> effort name)))))
+    (llm/asked-lm (current-lm ctx) label effort (or (:env-fn ctx) #(System/getenv %)))))
+
 
 (defn llm-dir
   "Where a model that runs as a process (`claude -p`) is started: the
@@ -1246,6 +1256,7 @@
    :react/loop-fallback #'loop-fallback-action
    :react/ensure-answer #'ensure-answer-action
    :predictor/run #'predictor-run-action
+   :lm/scoped #'scoped-lm
    :tool/run #'tool-run-action
    :mem/true? #'mem-true?-condition
    :mem/set #'mem-set-action

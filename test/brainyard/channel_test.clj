@@ -118,6 +118,22 @@
           (reset! stop2 true)))
       (finally (reset! stop? true) (channel/close! ch)))))
 
+(deftest an-ask-that-names-a-model-puts-it-on-the-session-as-its-turn-is-taken
+  ;; byj-1wp1: a workflow's stage asked on its role's model and effort
+  (let [dir (fresh-dir "ask-lm")
+        put (atom [])
+        ch (open dir {:ask-lm! (fn [label effort] (swap! put conj [label effort]))})
+        stop? (atom false)]
+    (try
+      (fake-session ch (fn [q] {:answer q :terminated-by :answer-channel}) stop?)
+      (is (= "a" (:answer (channel/request! (:path ch) {:op :ask :question "a" :lm "mock/opus" :effort "high"} 10000))))
+      (is (= "b" (:answer (channel/request! (:path ch) {:op :ask :question "b" :lm "" :effort nil} 10000))))
+      (is (= "c" (:answer (channel/request! (:path ch) {:op :ask :question "c"} 10000))))
+      (is (= "d" (:answer (channel/request! (:path ch) {:op :inject :as :turn :text "d" :lm "mock/x"} 10000))))
+      (is (= [["mock/opus" "high"] ["" nil]] @put)
+          "each ask that names them, blank for the session's own; one naming neither, and an injected turn, leave it")
+      (finally (reset! stop? true) (channel/close! ch)))))
+
 (deftest the-queue-is-bounded-and-a-timeout-does-not-withdraw
   (let [dir (fresh-dir "queue")
         cancelled (atom 0)
