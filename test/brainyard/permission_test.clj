@@ -846,7 +846,14 @@
       (is (= 2 @asked)))
     (testing "an every-time request is refused too"
       (let [pfn (permission/asking-permission-fn (fn [_] :permission/expired))]
-        (is (:expired (pfn {:display "change the profile" :pattern "profile$edit" :every-time? true})))))))
+        (is (:expired (pfn {:display "change the profile" :pattern "profile$edit" :every-time? true})))))
+    (testing "the seconds the channel says it waited win over the config's, which can differ (byj-jakb)"
+      (let [pfn (permission/asking-permission-fn (fn [_] {:permission/expired 3000})
+                                                 {:permission-ask-timeout-ms 120000} nil)
+            r (pfn {:display "bash" :pattern "bash"})]
+        (is (:expired r))
+        (is (str/includes? (:reason r) "within 3 s"))
+        (is (not (str/includes? (:reason r) "120 s")))))))
 
 (deftest a-request-asked-every-time-is-never-answered-from-before
   ;; byj-8b3: an always given once to init$profile let a later profile

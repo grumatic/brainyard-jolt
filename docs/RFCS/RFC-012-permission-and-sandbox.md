@@ -528,7 +528,7 @@ it. `:permission/asked`'s `:summary` is unchanged.
 **An ask nobody answers is a refusal that says so.** `:permission-ask-timeout-ms`
 (integer, family `:session`, default 120000, `0` waits for ever, as before). A
 channel that can time out — the TUI now, ACP later — answers its ask with the
-sentinel `:permission/expired`, not a letter. `asking-permission-fn` turns it
+sentinel `:permission/expired` — or `{:permission/expired ms}`, which also carries the ms it waited, so the words say what the channel counted and not a second copy of the config value (byj-jakb) — not a letter. `asking-permission-fn` turns it
 into `{:denied true :expired true :reason …}` where the reason is
 `:ask-expired`'s words: no one answered in N s, so the call was not run, and the
 model should say what it needs in its reply rather than retry the same call at

@@ -1223,6 +1223,27 @@
                                 legend
                                 [menu])))))
 
+(defn- ask-expired?
+  "Whether an ask channel's answer says no one answered: the bare sentinel
+  `:permission/expired`, or `{:permission/expired ms}`, which also carries how
+  long the ask waited (byj-jakb)."
+  [raw]
+  (or (= :permission/expired raw)
+      (and (map? raw) (contains? raw :permission/expired))))
+
+(defn- ask-expired-seconds
+  "How many seconds an expired ask waited, for the words that say so: what the
+  channel reported in its answer, which is the value it really waited on, and
+  only for a bare sentinel `:permission-ask-timeout-ms` of `config` (default
+  120000). The two can differ for a caller that gives them separately, which is
+  why the answer wins (byj-jakb)."
+  [raw config]
+  (let [waited (when (map? raw) (:permission/expired raw))
+        ms (if (and (integer? waited) (pos? waited))
+             waited
+             (or (:permission-ask-timeout-ms config) 120000))]
+    (quot ms 1000)))
+
 (defn asking-permission-fn
   "A `:permission-fn` over a terminal: `ask` is (fn [prompt] line-or-nil) — the
   session's own reader — and answers are remembered for the session, keyed by
@@ -1257,17 +1278,18 @@
          (if-let [r (when-not every-time? (get @remembered key))]
            r
            (let [raw (ask (ask-question req key can-remember? config))
-                 answer (str/trim (str (when-not (= :permission/expired raw) raw)))
+                 expired? (ask-expired? raw)
+                 answer (str/trim (str (when-not expired? raw)))
                  allow {:allowed true}
                  deny {:denied true :reason "denied by user"}
                  note (fn [msg] (when say (say msg)))
                  answer (if (and every-time? (not (#{"y" "yes"} answer))) "n" answer)
                  expired {:denied true :expired true
                           :reason (said :ask-expired {:display display
-                                                      :seconds (quot (or (:permission-ask-timeout-ms config) 120000) 1000)})}]
-             (if (= :permission/expired raw)
+                                                      :seconds (ask-expired-seconds raw config)})}]
+             (if expired?
                (do (note (said :ask-expired-note {:display display
-                                                  :seconds (quot (or (:permission-ask-timeout-ms config) 120000) 1000)}))
+                                                  :seconds (ask-expired-seconds raw config)}))
                    expired)
              (case answer
                ("y" "yes") allow

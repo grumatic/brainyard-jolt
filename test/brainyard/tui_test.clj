@@ -4068,6 +4068,18 @@
       (is (nil? @(:gate (:cells r))))
       (is (some #(str/includes? % "no one answered") @(:said k))))))
 
+(deftest an-expired-ask-says-the-seconds-the-countdown-counted
+  ;; byj-jakb: ask-in-thread gives the permission fn no config (a 120 s fallback)
+  ;; while the renderer waits 1.2 s: the words must carry what was waited
+  (let [r (mounted {:cols 70 :rows 20 :permission-ask-timeout-ms 1200})
+        k (ask-in-thread r {:display "run rm -rf build" :pattern "bash"})]
+    (is (awaited #(some? @(:answer k))))
+    (.join (:thread k) 3000)
+    (is (:expired @(:answer k)))
+    (is (str/includes? (:reason @(:answer k)) "within 1 s"))
+    (is (not (str/includes? (:reason @(:answer k)) "120 s")))
+    (is (some #(str/includes? % "within 1 s") @(:said k)))))
+
 (deftest the-ask-counts-down
   (testing "with a timeout, the modal shows how long is left"
     (let [r (mounted {:cols 80 :rows 20 :permission-ask-timeout-ms 60000})

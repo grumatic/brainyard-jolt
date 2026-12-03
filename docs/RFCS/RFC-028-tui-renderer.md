@@ -1295,7 +1295,7 @@ shows them and takes the keys.
   it — dim, yellow in the last 30 s — and says the call is refused at zero; the
   tick repaints it. With `0` there is no row.
 - **Giving up.** `:ask` derefs its promise to the deadline as `:approve` does,
-  clears the gate under `gate-lock`, and returns `:permission/expired` (an answer
+  clears the gate under `gate-lock`, and returns `{:permission/expired ms}` — the ms it waited, which the refusal's words use (byj-jakb) — (an answer
   delivered as the deadline passes stands). The transcript gets one line saying
   what was refused and that no one answered. The attention signal stays once per
   ask. The injected turn's approval keeps its own `:share-inject-approval-ms`.

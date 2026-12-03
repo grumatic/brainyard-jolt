@@ -4971,7 +4971,9 @@
                                       (reset! (:gate c) nil)
                                       true))
                             late (if mine? ::expired (deref p 1000 ::expired))]
-                        (if (= ::expired late) :permission/expired late))
+                        ;; the answer carries the ms this ask waited, so what the
+                        ;; refusal says is what the countdown counted (byj-jakb)
+                        (if (= ::expired late) {:permission/expired ms} late))
                       r))))))}))
 
 (defn seams
