@@ -64,6 +64,30 @@
         (is (= "" @at-mode-change) "nothing written before the mode changed")
         (is (str/starts-with? (str out) "you> ok"))))))
 
+(deftest a-read-with-a-timeout-gives-up-when-no-key-comes
+  ;; byj-hph6: a permission ask at the terminal's prompt is abandoned after
+  ;; :timeout-ms, between keys, where the poll already looks
+  (let [out (java.io.StringWriter.)
+        t0 (System/currentTimeMillis)]
+    (with-redefs-fn {#'li/stty! (fn [& _] "saved")
+                     #'li/key-waiting? (fn [_] (Thread/sleep 10) false)
+                     #'li/read-key (fn [] (throw (ex-info "no read may be started with no key waiting" {})))}
+      (fn []
+        (is (= {:expired 150} (li/read-terminal-line out {:prompt "ask> " :timeout-ms 150})))
+        (is (>= (- (System/currentTimeMillis) t0) 150) "it waited the time")))
+    (testing "what was typed so far is dropped with the read"
+      (let [ks (atom ["a" "b"])]
+        (with-redefs-fn {#'li/stty! (fn [& _] "saved")
+                         #'li/key-waiting? (fn [_] (boolean (seq @ks)))
+                         #'li/read-key (fn [] (let [k (first @ks)] (swap! ks rest) k))}
+          (fn [] (is (= {:expired 40} (li/read-terminal-line (java.io.StringWriter.) {:timeout-ms 40})))))))
+    (testing "a key waiting as the deadline passes is read, and the line it ends stands"
+      (let [ks (atom ["y" "\r"])]
+        (with-redefs-fn {#'li/stty! (fn [& _] "saved")
+                         #'li/key-waiting? (fn [_] (boolean (seq @ks)))
+                         #'li/read-key (fn [] (Thread/sleep 60) (let [k (first @ks)] (swap! ks rest) k))}
+          (fn [] (is (= "y" (li/read-terminal-line (java.io.StringWriter.) {:timeout-ms 30})))))))))
+
 (deftest a-parked-turn-wakes-an-idle-prompt
   ;; byj-gly.315.15: through a reader, .ready was true before anything was
   ;; typed, so the prompt never polled, and a timer's turn waited for the

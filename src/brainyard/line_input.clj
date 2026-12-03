@@ -118,7 +118,16 @@
   between keys — while nothing has been typed — `poll` is asked whether a
   parked turn or a channel's is ready, and is answered by a real test of
   whether a key is waiting (`key-waiting?`). The line, nil at the end of
-  input, or `{:polled x}`.
+  input, `{:polled x}`, or `{:expired ms}`.
+
+  `:timeout-ms` (above 0) bounds the wait: when that long has passed since the
+  read began and no key is waiting, the read is abandoned — what was typed so
+  far is dropped — and `{:expired ms}` is returned (byj-hph6, RFC-012). The
+  deadline is looked at only between keys, where `key-waiting?` already
+  looks, so a key typed as it passes is read and the line it ends stands;
+  nothing here can leave a blocking `read` started, since one is started only
+  once a key is known to be waiting. Without `:timeout-ms` the read waits as it
+  always did.
 
   `:prompt` is written once the terminal is out of canonical mode, never
   before: a line typed between a prompt and the mode change is the driver's,
@@ -126,8 +135,10 @@
   lost. Setting the mode is a process (stty), so under load that window was
   seconds wide, and the simulation's 1025-character line, typed the moment
   the prompt showed, fell into it (byj-98m)."
-  [^java.io.Writer out & [{:keys [poll prompt]}]]
-  (let [saved (stty! "-g")]
+  [^java.io.Writer out & [{:keys [poll prompt timeout-ms]}]]
+  (let [saved (stty! "-g")
+        deadline (when (and (integer? timeout-ms) (pos? timeout-ms))
+                   (+ (System/currentTimeMillis) timeout-ms))]
     (try
       (stty! "-icanon" "-echo" "-ixon" "min" "1" "time" "0")
       (when prompt (.write out (str prompt)) (.flush out))
@@ -135,8 +146,11 @@
         (cond
           (:line st) (:line st)
           (:eof st) nil
-          (and poll (empty? (:buf st)) (not (key-waiting? 60)))
-          (if-let [x (poll)] {:polled x} (recur st))
+          (and (or poll deadline) (not (key-waiting? 60)))
+          (cond
+            (and deadline (>= (System/currentTimeMillis) deadline)) {:expired timeout-ms}
+            (and poll (empty? (:buf st))) (if-let [x (poll)] {:polled x} (recur st))
+            :else (recur st))
           :else
           (if-let [c (read-key)]
             (let [[st' echo] (step st c)]

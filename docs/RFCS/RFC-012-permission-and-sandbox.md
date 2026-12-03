@@ -542,8 +542,17 @@ once. Rules:
 - A team member's request waits `:team-permission-timeout-ms` (300000) on its
   leader; the leader's ask expires first, at the default, so the member gets the
   refusal with its reason rather than its own bare timeout.
-- The terminal prompt of `byj run` cannot abandon a blocking read of the
-  session's reader and still waits (`byj-hph6`).
+- The terminal prompt of `byj run` gives up too (byj-hph6): the gate's
+  `:timeout-ms` reaches `asking-permission-fn`'s fourth argument `ask-timed`,
+  `(fn [question ms])`, which `main.clj` makes a read of the session's reader
+  with `{:timeout-ms ms}`. On a terminal that is `line-input/read-terminal-line`
+  with a deadline, looked at between keys — where it already polls with
+  `key-waiting?` — so no blocking `read` is ever started and none has to be
+  abandoned; what was typed so far is dropped, and the answer is
+  `{:permission/expired ms}`. A key waiting as the deadline passes is read and
+  the line it ends stands. A piped stdin, or queued questions, is read as it
+  always was and does not time out (`line-input-test/a-read-with-a-timeout-gives-up-when-no-key-comes`,
+  `permission-test/a-terminal-that-can-abandon-its-read-is-asked-with-the-gates-wait`).
 - ACP's `session/request_permission` keeps its own time (byj-fyuj): the gate
   hands every ask `:timeout-ms` (`:permission-ask-timeout-ms`, `0` for ever);
   `acp/permission-fn` waits that long on the client's answer, then withdraws
@@ -885,6 +894,3 @@ takes `:permission-mode-box`, and a subagent inherits both.
 - The sandbox is macOS-only, as brainyard's is: on Linux `--sandbox` says so
   and runs unsandboxed. A Linux sandbox (bubblewrap or landlock) has not been
   attempted (`byj-kkc`).
-- The terminal prompt of `byj run` has no timeout: a blocking read of the
-  session's reader cannot be abandoned, so `:permission-ask-timeout-ms` is the
-  terminal's no more than ACP's (`byj-hph6`).

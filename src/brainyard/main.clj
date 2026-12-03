@@ -1198,7 +1198,7 @@
         ;; (byj-gly.315.12); a pipe is read as it always was
         tty? (stdin-tty?)
         out (java.io.OutputStreamWriter. System/out "UTF-8")]
-    (fn [prompt]
+    (fn [prompt & [{:keys [timeout-ms]}]]
       (flush)
       (if tty?
         ;; fd 0 itself, so that whether a key is waiting can be known and a
@@ -1209,10 +1209,14 @@
         ;; long line (byj-98m)
         (let [r (line-input/read-terminal-line out
                                                {:prompt prompt
+                                                :timeout-ms timeout-ms
                                                 :poll #(ready-turn wakeups task-registry ch println config)})]
-          (if (map? r)
-            (do (println (:polled r)) (:polled r))
-            r))
+          (cond
+            ;; a permission ask nobody answered in `timeout-ms` (byj-hph6,
+            ;; RFC-012): the prompt line is left, and the gate refuses
+            (and (map? r) (:expired r)) (do (println) {:permission/expired (:expired r)})
+            (map? r) (do (println (:polled r)) (:polled r))
+            :else r))
       (do
         (print prompt)
         (flush)
@@ -1944,19 +1948,22 @@
         ;; an injected turn's approval, asked here and answered at the prompt
         ;; with /share allow|refuse (RFC-043, byj-1wv.3.12)
         approver (share/inline-approver println)
-        read-input (fn [prompt]
+        ;; `opts` `{:timeout-ms}` is a permission ask's: a terminal read gives
+        ;; up after that long (byj-hph6); a pipe is read as it always was
+        read-input (fn [prompt & [opts]]
                      (if-let [q (first @queued)]
                        (do (swap! queued #(vec (rest %)))
                            (println (str prompt q))
                            q)
-                       (wait prompt)))]
+                       (wait prompt opts)))]
     (println "brainyard-jolt session — /help for commands, Ctrl-C cancels a turn, /quit or Ctrl-D to exit")
     (let [;; the gate's ask channel: the session's own reader, so a prompt
           ;; shares the terminal with the turn (RFC-012)
           ;; …and its `remember` answer writes the grant to config.edn, which is
           ;; the only route by which a permission key is ever persisted (RFC-012)
           base (assoc base
-                      :permission-fn (permission/asking-permission-fn read-input (:config base) err-println)
+                      :permission-fn (permission/asking-permission-fn read-input (:config base) err-println
+                                                                         (fn [question ms] (read-input question {:timeout-ms ms})))
                       :on-event (replaying-resume (:on-event base) (tui/usable-terminal?) println))
           final (with-sigint (fn []
                                (when-not (session/cancel-turn! cancellers)

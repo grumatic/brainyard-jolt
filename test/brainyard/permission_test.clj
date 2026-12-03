@@ -857,6 +857,26 @@
         (is (str/includes? (:reason r) "within 3 s"))
         (is (not (str/includes? (:reason r) "120 s")))))))
 
+(deftest a-terminal-that-can-abandon-its-read-is-asked-with-the-gates-wait
+  ;; byj-hph6: `ask-timed` (fn [question ms]) is used in place of `ask` when the
+  ;; request carries a positive :timeout-ms; a request without one is asked as ever
+  (let [timed (atom []) plain (atom 0)
+        answers (atom [{:permission/expired 5000} "y"])
+        next! #(first (first (swap-vals! answers (fn [a] (vec (rest a))))))
+        pfn (permission/asking-permission-fn (fn [_] (swap! plain inc) (next!))
+                                             {:permission-ask-timeout-ms 120000} nil
+                                             (fn [q ms] (swap! timed conj [q ms]) (next!)))
+        req {:display "bash" :pattern "bash"}
+        r (pfn (assoc req :timeout-ms 5000))]
+    (is (= [5000] (map second @timed)) "asked with the gate's wait")
+    (is (zero? @plain))
+    (is (:expired r))
+    (is (str/includes? (:reason r) "within 5 s"))
+    (testing "no :timeout-ms (0 waits for ever), no timed read"
+      (is (= {:allowed true} (pfn (assoc req :timeout-ms 0))))
+      (is (= 1 @plain))
+      (is (= 1 (count @timed))))))
+
 (deftest a-request-asked-every-time-is-never-answered-from-before
   ;; byj-8b3: an always given once to init$profile let a later profile
   ;; through unasked; a profile write is asked every time

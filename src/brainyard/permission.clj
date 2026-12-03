@@ -1284,25 +1284,34 @@
   answering a prompt is the thing worth not doing.
 
   `nil` (end of input) denies. A channel that can time out answers `:permission/expired`, which refuses and says no one
-  answered (byj-e4fx, RFC-012); the terminal prompt blocks until it
-  is answered, and Ctrl-C cancels the turn (divergence `permission-prompt-cli`).
+  answered (byj-e4fx, RFC-012). `byj run`'s terminal is one (byj-hph6): its
+  fourth argument `ask-timed`, (fn [prompt ms] line-or-expired), is used in
+  place of `ask` when the request carries a positive `:timeout-ms`, and
+  Ctrl-C cancels the turn (divergence `permission-prompt-cli`).
 
   A request with `:every-time?` — a write of the project's profile, an
   install — is asked each time and its answer kept for nothing: the menu is
   yes or no, and any other answer is a no (byj-8b3). An always given once to
   `init$profile` let a later profile through unasked."
-  ([ask] (asking-permission-fn ask nil nil))
-  ([ask config say]
+  ([ask] (asking-permission-fn ask nil nil nil))
+  ([ask config say] (asking-permission-fn ask config say nil))
+  ([ask config say ask-timed]
    (let [remembered (atom {})
          can-remember? (boolean (and config (configbox/scope-file config :auto)))]
-     (fn [{:keys [display pattern args effects type action path every-time?] :as req}]
+     (fn [{:keys [display pattern args effects type action path every-time? timeout-ms] :as req}]
        (let [key (if (= :file-access type)
                    ;; remembered per parent directory, as brainyard does
                    (str action " " (or (some-> path io/file .getParent) path))
                    (or pattern display))]
          (if-let [r (when-not every-time? (get @remembered key))]
            r
-           (let [raw (ask (ask-question req key can-remember? config))
+           (let [question (ask-question req key can-remember? config)
+                 ;; a channel that can abandon its read (`ask-timed`, (fn [question
+                 ;; ms])) is handed the gate's `:timeout-ms`; one that cannot is
+                 ;; asked as ever (byj-hph6)
+                 raw (if (and ask-timed (integer? timeout-ms) (pos? timeout-ms))
+                       (ask-timed question timeout-ms)
+                       (ask question))
                  expired? (ask-expired? raw)
                  answer (str/trim (str (when-not expired? raw)))
                  allow {:allowed true}

@@ -227,10 +227,10 @@ arguments are no paths the gate sees: an agent with a shell reads anywhere,
 and says so (byj-1wv.115.39).
 
 <!-- divergence: permission-prompt-cli -->
-**The permission prompt is the session's own reader, with no timeout.**
-brainyard prompts through its TUI and denies after 30 s; here the TUI's ask refuses after `:permission-ask-timeout-ms` (120 s, `0` waits), saying no one answered (RFC-012, byj-e4fx), while the terminal prompt still waits (byj-hph6); ACP's `session/request_permission` refuses after the same wait, withdrawing the request with `$/cancel_request` and carrying the described question (byj-fyuj). Here `byj run`
+**The permission prompt is the session's own reader, which gives up after a wait of its own.**
+brainyard prompts through its TUI and denies after 30 s; here the TUI's ask refuses after `:permission-ask-timeout-ms` (120 s, `0` waits), saying no one answered (RFC-012, byj-e4fx), and so does `byj run`'s terminal prompt, whose read of fd 0 is bounded between keys (byj-hph6); ACP's `session/request_permission` refuses after the same wait, withdrawing the request with `$/cancel_request` and carrying the described question (byj-fyuj). Here `byj run`
 asks on the terminal it already reads from (`y`/`n`/`a`/`d`, remembered for the
-session under the matching pattern) and waits: Ctrl-C cancels the turn, which
+session under the matching pattern) and waits that long: Ctrl-C cancels the turn, which
 the port has and brainyard's prompt path does not. The request also carries
 `:args` and `:effects`, which brainyard omits — a human judging `bash` needs
 the command.
