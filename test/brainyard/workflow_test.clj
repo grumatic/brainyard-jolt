@@ -647,7 +647,10 @@
     (with-redefs [channel/find-session (fn [_ sid & _] {:session-id sid :ask-socket-path "/nowhere/stage.sock"})
                   channel/subscribe! (fn [_ _ on-frame] (reset! frame on-frame) {:stop! (fn [] nil)})
                   channel/ask-session (fn [_ ctx args] ((:fn stub) args ctx))]
-      (workflow/delegate-stage cfg {} {:run run :brief "fix it"})
+      (let [said (atom [])]
+        (workflow/delegate-stage cfg {:on-event (fn [e d] (when (= :agent.tree/step-progress e) (swap! said conj (:line d))))}
+                                 {:run run :brief "fix it"})
+        (is (= ["→ bash {:command \"ls\"}"] @said) "each call said as the step's progress while it works (byj-hzfq)"))
       (is (= 0.1 (:usd @mid)) "what the model calls spent, while it works")
       (is (= 1 (:steps @mid)))
       (is (= 0.25 (get-in (workflow/read-run dir run) [:stages 0 :progress :usd])) "the turn's own at the end"))))

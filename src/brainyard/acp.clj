@@ -403,6 +403,10 @@
   [s]
   (str/starts-with? no-thought (str/lower-case (str/triml (str s)))))
 
+(def ^:private step-lines
+  "How many of the last lines a running step said its call shows (byj-hzfq)."
+  20)
+
 (defn- on-event
   "The session's events as `session/update`s: the answer field's chunks as
   the agent's message, the reasoning as its thoughts, a batch of tool calls
@@ -526,6 +530,35 @@
               ;; only when some of it was sent: a held one is simply dropped
               "reasoning" (when (= :open held) (thought! "\n\n"))
               nil))
+          ;; a loop's own step, a :tool/run or :predictor/run node (agent$workflow's
+          ;; workflow$start, $delegate and $settle, its route and judge): a call,
+          ;; as the TUI draws one (byj-gly.299), a subagent's under its agent$
+          ;; call as its calls are; what it says while it works is the call's
+          ;; content, its last lines, and its end the call's result (byj-hzfq)
+          :agent.tree/step-start
+          (let [_ (when-not who (flush!))
+                n (get-in (swap! st update-in [:steps sid] (fnil inc 0)) [:steps sid])
+                id (str (if who (str "step-" who "-") "step-") n)
+                nm (str (:name data))
+                tool? (= :tool (:kind data))]
+            (swap! st assoc-in [:step sid who] {:id id :lines []})
+            (live! {:sessionUpdate "tool_call" :toolCallId id
+                    :title (if tool? (call-title nm (:args data)) nm)
+                    :kind (if tool? (tool-kind (effects-of nm) nm) "think")
+                    :status "in_progress"
+                    :rawInput (or (json-safe (:args data)) {})}))
+          :agent.tree/step-progress
+          (when-let [{:keys [id lines]} (get-in @st [:step sid who])]
+            (let [lines (vec (take-last step-lines (conj lines (clip (:line data) 300))))]
+              (swap! st assoc-in [:step sid who :lines] lines)
+              (live! {:sessionUpdate "tool_call_update" :toolCallId id :status "in_progress"
+                      :content [{:type "content" :content (text-block (str/join "\n" lines))}]})))
+          :agent.tree/step-end
+          (when-let [{:keys [id]} (get-in @st [:step sid who])]
+            (swap! st update-in [:step sid] dissoc who)
+            (live! {:sessionUpdate "tool_call_update" :toolCallId id
+                    :status (if (:error data) "failed" "completed")
+                    :content [{:type "content" :content (text-block (clip (:result data) 4000))}]}))
           :agent.tools/calls
           (let [_ (when-not who (flush!))
                 n (get-in (swap! st update-in [:batches sid] (fnil inc 0)) [:batches sid])

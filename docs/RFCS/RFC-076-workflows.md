@@ -227,7 +227,11 @@ written to the stage's
 and once at the end. Only `:progress` is written, over the record as it is
 then, and only while the run is running, so a stop from outside stands. A
 session that cannot be watched is not. `byj workflow runs --json` says it.
-(A stage worked in this turn is the session's own turn: its client sees it.)
+Each call it makes and each thought it has is also said, as it comes, as the
+`workflow$delegate` step's progress (`:agent.tree/step-progress`): the TUI
+shows it under the step, and an ACP client as the step's call's content
+(RFC-053, `byj-hzfq`). (A stage worked in this turn is the session's own
+turn: its client sees it, and the loop's steps around it as calls.)
 
 ### Going on with a run (`byj-cm4.1`)
 
@@ -481,7 +485,7 @@ Config:
 | An ended run is run again: the same workflow and work, where it worked (its worktree while there), each stage told the verdict and what to change — the person's words now over the verdict's note; its issue claimed again unless closed; a run not ended is refused | `workflow-test/an-ended-run-is-run-again-where-it-worked` |
 | The session bound to the master role is told the start, each handoff and the end, each queued as its own turn and not waited for, and logged; with none bound and live, no one is | `workflow-test/the-masters-session-is-told-how-the-run-goes` |
 | By default the master's session is told the start and the handoffs in notes, never a turn, and the end as a turn; `:note` makes every one a note | `workflow-test/the-masters-session-is-told-in-notes-but-the-end` |
-| A stage worked in a session of its own keeps what it does, watched there, as its `:progress`: its spend as each model call comes, its turn's own at the end | `workflow-test/a-stage-in-a-session-of-its-own-is-asked-there`, `workflow-test/a-stage-worked-elsewhere-says-what-it-spent-as-it-works` |
+| A stage worked in a session of its own keeps what it does, watched there, as its `:progress`: its spend as each model call comes, its turn's own at the end; each of its calls is said as the `workflow$delegate` step's progress while it works (byj-hzfq) | `workflow-test/a-stage-in-a-session-of-its-own-is-asked-there`, `workflow-test/a-stage-worked-elsewhere-says-what-it-spent-as-it-works` |
 | A run handed on by hand waits after each stage judged done, the next brief kept, its claim held, left as it is by the next run's start; resumed, it goes on from that stage with what the person adds; a run that is done, or that another live session runs, is not resumed; one stopped with a stage left is | `workflow-test/a-run-handed-on-by-hand-waits-and-is-resumed` |
 | Any other request is one turn, asked what was asked | `workflow-test/any-other-request-is-a-turn-over-the-workflow-commands` |
 | The profile's `:usd` and `:failures` end a run, a stage's spend counted | `workflow-test/the-profiles-limits-end-a-run` |

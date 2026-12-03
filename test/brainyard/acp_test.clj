@@ -1621,6 +1621,47 @@
             (is (= 1 (get-in c2-child [:_meta :brainyard :turn]))))))
       (finally (acp/end! (:conn c))))))
 
+(deftest a-loops-steps-reach-the-client-as-calls
+  ;; byj-hzfq: agent$workflow's workflow$* steps, its route and judge, were the
+  ;; TUI's to draw (byj-gly.299) and never a client's
+  (let [dir (fresh-dir "steps")
+        c (client)
+        _ (call c "initialize" {:protocolVersion 1})
+        model (script! dir [{:answer "hi" :goal-achieved true}])
+        {:keys [sessionId]} (new-session c dir model)
+        on-event (#'acp/on-event (:conn c) (atom sessionId) (constantly #{}) false dir)
+        of (fn [id] (filter #(= id (:toolCallId %)) (updates c sessionId)))]
+    (try
+      (testing "a tool step is a call, its progress its content, its end its result"
+        (on-event :agent.tree/step-start {:node :workflow/delegate :kind :tool :name "workflow$delegate" :args {:run 3}})
+        (on-event :agent.tree/step-progress {:line "→ bash {:command \"ls\"}"})
+        (on-event :agent.tree/step-progress {:line "· reading the brief"})
+        (on-event :agent.tree/step-end {:node :workflow/delegate :kind :tool :name "workflow$delegate" :result "done"})
+        (let [[start p1 p2 end] (of "step-1")]
+          (is (= ["tool_call" "workflow$delegate" "in_progress" {:run 3}] ((juxt :sessionUpdate :title :status :rawInput) start)))
+          (is (= "→ bash {:command \"ls\"}" (get-in p1 [:content 0 :content :text])))
+          (is (= "→ bash {:command \"ls\"}\n· reading the brief" (get-in p2 [:content 0 :content :text])) "its last lines, as they come")
+          (is (= ["tool_call_update" "completed" "done"] [(:sessionUpdate end) (:status end) (get-in end [:content 0 :content :text])]))))
+      (testing "a predictor step is a think call; one that failed says so"
+        (on-event :agent.tree/step-start {:node :workflow/judge :kind :predictor :name "workflow/judge" :args {}})
+        (on-event :agent.tree/step-end {:node :workflow/judge :kind :predictor :name "workflow/judge" :result "no reply" :error true})
+        (let [[start end] (of "step-2")]
+          (is (= ["workflow/judge" "think"] ((juxt :title :kind) start)))
+          (is (= "failed" (:status end)))))
+      (testing "a subagent's step is under the agent$ call that started it"
+        (on-event :agent.tools/calls {:tool-calls [{:tool-name "agent$workflow" :tool-args {:question "run fix"}}]})
+        (on-event :agent.subagent/dispatch {:agent "workflow" :id "workflow/1"})
+        (on-event :agent.tree/step-start {:node :workflow/start :kind :tool :name "workflow$start" :args {} :subagent-id "workflow/1" :subagent "workflow"})
+        (let [parent (some #(when (= "agent$workflow" (:title %)) %) (updates c sessionId))
+              [start] (of "step-workflow/1-3")]
+          (is (= (:toolCallId parent) (get-in start [:_meta :brainyard :parentToolCallId])))
+          (is (= {:id "workflow/1" :name "workflow"} (get-in start [:_meta :brainyard :subagent])))))
+      (testing "progress with no step running says nothing"
+        (let [n (count (updates c sessionId))]
+          (on-event :agent.tree/step-progress {:line "stray"})
+          (is (= n (count (updates c sessionId))))))
+      (finally (acp/end! (:conn c))))))
+
 ;; byj-s5h: the full-screen UI shows a turn's recap under it and offers the
 ;; next prompt in the empty input; over ACP neither reached the client
 (deftest a-recap-and-the-next-prompt-reach-the-client-live-and-on-load

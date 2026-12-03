@@ -44,6 +44,7 @@
             [brainyard.deps :as deps]
             [brainyard.drive :as drive]
             [brainyard.effect :as fx]
+            [brainyard.events :as events]
             [brainyard.json :as json]
             [brainyard.llm :as llm]
             [brainyard.permission :as permission]
@@ -1098,10 +1099,12 @@
   `:progress` at most every `progress-every-ms` and once at the end — so
   `byj workflow runs` says what a stage worked elsewhere is doing while it
   does it, not only when it ends (byj-cm4.7). Only `:progress` is written,
-  over the record as it is then, and only while the run is running. Returns
-  the fn that stops it; a session that cannot be watched is not, and stops
-  nothing."
-  [config dir n i sid]
+  over the record as it is then, and only while the run is running. `say`,
+  given, is told a line for each call and thought as they come — the
+  `workflow$delegate` step's progress, what a client shows under the call
+  while it waits (byj-hzfq). Returns the fn that stops it; a session that
+  cannot be watched is not, and stops nothing."
+  [config dir n i sid & [say]]
   (let [s (channel/find-session (dissoc config :session-id) sid)]
     (if (or (:error s) (not (given (:ask-socket-path s))))
       (fn [& _] nil)
@@ -1121,9 +1124,16 @@
                                c (last cs)]
                            (swap! prog #(cond-> (update % :steps + (count cs))
                                           c (assoc :last (clip (str (:tool-name c) " " (pr-str (or (:tool-args c) {}))) 200))))
+                           (when say
+                             (doseq [c cs]
+                               (try (say (str "→ " (:tool-name c) " " (clip (pr-str (or (:tool-args c) {})) 160)))
+                                    (catch Throwable _ nil))))
                            (write! false))
                          :agent.think/reasoning
-                         (when (given (:reasoning payload)) (swap! prog assoc :thought (clip (:reasoning payload) 300)))
+                         (when (given (:reasoning payload))
+                           (swap! prog assoc :thought (clip (:reasoning payload) 300))
+                           (when say (try (say (str "· " (clip (str/replace (str (:reasoning payload)) #"\s+" " ") 200)))
+                                          (catch Throwable _ nil))))
                          ;; each model call's spend as it comes: the turn's own
                          ;; end is told after the stage's ask is answered,
                          ;; when the watch has stopped (byj-cm4.11)
@@ -1218,7 +1228,9 @@
           (do (note-begun! dir run i (:session-id sess))
               (let [t (stage-timeout-ms config)
                     ;; what the stage does while it does it, kept with it (byj-cm4.7)
-                    stop-progress (watch-progress! config dir n i (:session-id sess))
+                    ;; and what it does said as this step's progress, live (byj-hzfq)
+                    stop-progress (watch-progress! config dir n i (:session-id sess)
+                                                   #(events/emit! ctx :agent.tree/step-progress {:line %}))
                     r (try (channel/ask-session config ctx {:session (:session-id sess) :question (:brief args) :timeout-ms t
                                                             :lm (llm/lm-label lm) :effort effort})
                            (catch Throwable e (stop-progress) (throw e)))
