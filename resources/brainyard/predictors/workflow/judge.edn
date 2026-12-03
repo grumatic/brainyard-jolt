@@ -13,7 +13,7 @@
 - ask: the answer puts a question to the person, or says the work needs a decision or permission the person must give — a scope change, a push, something the profile says to ask about. Put the question, in a sentence the person can answer, in question.
 - stop: the run cannot go on, with or without another turn: something outside the project is missing or broken, or the stage did work that is not its part and the person should see it first.
 
-A question in the answer about committing, closing or filing an issue is not a reason to ask: those ask the person themselves when they run. A stage doing the next stage's part is not done: say so. Never call it done when the check shows the profile's expectation unmet. Summary: what the stage did, one line under twenty words."
+A question in the answer about committing, closing or filing an issue is not a reason to ask: those ask the person themselves when they run. A stage doing the next stage's part is not done: say so. Never call it done when the check shows the profile's expectation unmet. Never call it done when the check says the stage's own check failed or was not run: a failed one is retry, its output saying what to fix. Summary: what the stage did, one line under twenty words."
  :inputs
  [[:master {:desc "The role you play: its id, title and what it does"} :string]
   [:brief {:desc "What the stage was asked"} :string]

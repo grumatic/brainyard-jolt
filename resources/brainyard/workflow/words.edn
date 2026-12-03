@@ -50,6 +50,16 @@
  :check-head "Stage {stage} ({role}) of run #{n}, turn {k} of {max}."
  :check-gives "Hands to stage {to}: {gives}"
  :check-last "It is the run's last stage: nothing is handed on; judge the run's result."
+ ;; the stage's own check, a command its workflow names (byj-ijm7)
+ :check-ran {:passed "Its check `{command}` passed (exit 0, {s} s)."
+             :failed "Its check `{command}` FAILED (exit {exit}, {s} s): the stage is not done until it passes. The last lines it printed:\n{tail}"
+             :timeout "Its check `{command}` did not end within {s} s: the stage is not done until it passes. The last lines it printed:\n{tail}"
+             :refused "Its check `{command}` was not run: {why}."}
+ :ask-check "/workflow: run stage {stage}'s check of run #{n}, `{command}`, in {dir}?"
+ ;; a turn again because the stage's check failed, after :retry's words
+ :retry-check "Its check `{command}` failed (exit {exit}): make it pass. The last lines it printed:\n\n{tail}"
+ :check-failed "its check {command} failed (exit {exit})"
+ :check-not-run "its check {command} was not run: {why}"
  :expect {:act "the profile has an agent commit its own work: a finished stage leaves its work committed"
           :ask "the profile has the person decide each commit: a finished stage's turn runs git commit for its work, and byj asks the person then; its work is left uncommitted only when the person said no"
           :never "the profile has no agent commit: uncommitted work is expected"}

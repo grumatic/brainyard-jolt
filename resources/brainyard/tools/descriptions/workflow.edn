@@ -20,7 +20,7 @@
  "workflow$resume"
   "/workflow's resume: go on with a run waiting to be handed on, or stopped with a stage left, from the stage it is at — or why it cannot."
  "workflow$check"
-  "What a run's stage's turn left: uncommitted files, commits since the stage began, whether what it hands on is ready, and what the profile expects."
+  "What a run's stage's turn left: uncommitted files, commits since the stage began, whether what it hands on is ready, and what the profile expects; and the stage's own check, when its workflow names one, run in its work tree."
  "workflow$settle"
   "Act on the master's judgement of a run's stage: hand on to the next stage, have it go again, or end the run."
  "workflow$report"

@@ -338,6 +338,48 @@
     (is (some #(= "unclaim t-2" %) (bd-calls bin)))
     (is (= :stopped (:status (workflow/read-run dir 1))))))
 
+(defn- with-check
+  "Run-setup's project, its fix workflow's implement stage held to `cmd`."
+  [{:keys [dir] :as setup} cmd]
+  (spit (deps/spec-file dir) (pr-str (assoc-in run-spec [:workflows :fix :stages :implement :check] cmd)))
+  setup)
+
+(deftest a-stage-whose-check-fails-goes-again-until-it-passes
+  (let [{:keys [dir cfg]} (with-check (run-setup "loop-check" {:preset :collaborator :issues [{:tracker :beads}]})
+                                      "echo checking; test -f ok || { echo ok is missing; exit 3; }")
+        briefs (atom [])
+        r (ask-loop cfg {:intent "run" :workflow "fix" :work "t-2"}
+                    ;; the master calls every turn done: the check holds the stage
+                    (fn [_] {:status "done" :summary "did its part"})
+                    (fn [b]
+                      ;; the second turn of implement makes what the check looks for
+                      (when (str/includes? b "Its check") (spit (io/file dir "ok") "yes\n"))
+                      "Did it.")
+                    briefs)
+        kept (workflow/read-run dir 1)]
+    (is (= 3 (count @briefs)) "implement twice, its check failing the first time; then review")
+    (is (str/includes? (second @briefs) "Stage implement of run #1 is not finished: its check echo checking; test -f ok || { echo ok is missing; exit 3; } failed (exit 3)"))
+    (is (str/includes? (second @briefs) "make it pass. The last lines it printed:\n\nchecking\nok is missing"))
+    (is (str/includes? (:answer r) "↻ implement — its check echo checking; test -f ok || { echo ok is missing; exit 3; } failed (exit 3)\n✓ implement — did its part\n✓ review — did its part"))
+    (is (= :done (:status kept)))
+    (is (= {:exit 0 :attempt 1} (select-keys (get-in kept [:stages 0 :check]) [:exit :attempt])) "kept with the stage, marked with the turn it checked")
+    (is (nil? (get-in kept [:stages 1 :check])) "a stage its workflow names no check for runs none")))
+
+(deftest a-stage-whose-check-may-not-run-is-not-done
+  (let [{:keys [dir cfg]} (with-check (run-setup "loop-check-refused" {:preset :collaborator :issues [{:tracker :beads}]})
+                                      "rm -rf build")
+        cfg (assoc cfg :bash-deny-commands ["*rm -rf*"])
+        r (ask-loop cfg {:intent "run" :workflow "fix" :work "t-2"}
+                    (fn [_] {:status "done" :summary "did its part"})
+                    (fn [_] "Did it.")
+                    (atom []))
+        kept (workflow/read-run dir 1)]
+    (is (str/includes? (:answer r) "Ended: Stage implement cannot go on: its check rm -rf build was not run: "))
+    (is (= :stopped (:status kept)))
+    (is (string? (get-in kept [:stages 0 :check :refused])))
+    (is (str/includes? (:text (workflow/check-stage cfg {:run 1})) "Its check `rm -rf build` was not run: ")
+        "the check says why")))
+
 (deftest a-stage-that-needs-the-person-ends-the-run-with-the-question
   (let [{:keys [dir cfg]} (run-setup "loop-ask" {:preset :collaborator :issues [{:tracker :beads}]})
         r (ask-loop cfg {:intent "run" :workflow "fix" :work "make it fast"}

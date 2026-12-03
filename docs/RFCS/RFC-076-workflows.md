@@ -134,7 +134,23 @@ person's word on one — `pass`, `changes` or `fail`, and a note.
    - `:issue`: as a handoff's, in the tracker that holds it; a `:bead`
      give, deprecated, as the issue in beads it is (RFC-075).
 
+   When the stage names a `:check` (RFC-075; `byj-ijm7`), a command line,
+   it runs it in the stage's own work tree — the project's, or its
+   worktree's — by bash, its output and errors as one, for at most
+   `:workflow-check-timeout-ms`, its process tree ended then. The check is
+   held to what a command a session runs is held to: refused by
+   `:bash-deny-commands` or outside `:bash-allow-commands`, and as
+   `task$run` would be — refused, or asked through the turn's permission
+   channel, once a run, the yes kept with the run as `:checks-allowed`. Its
+   exit, how long it took and its last 60 lines are said and kept as the
+   stage's `:check`, marked with the turn it checked.
+
    The result is kept with the stage.
+
+   A check is the stage's own exit criterion, not a stage: a gate stage that
+   only runs a script changes nothing, so another turn of it finds the same,
+   and the run could only stop. On the stage that does the work, a failure
+   is fixed where it is made, in the same session while it is live.
 4. **`workflow/judge`**, a predictor playing the master role, says `done`,
    `retry`, `ask` or `stop`.
 5. **`workflow$settle`** acts on it:
@@ -143,7 +159,10 @@ person's word on one — `pass`, `changes` or `fail`, and a note.
      profile's `:issue/close` says: on its own at `act`, on the person's yes
      at `ask`, never at `never`.
    - `retry`: has the stage go again. The brief carries what was missing,
-     what the turn ended saying, and the stage's own brief. This repeats
+     what the turn ended saying, and the stage's own brief. A stage whose
+     check failed on this turn goes again whatever the judgement, the
+     check's last lines in its brief; one whose check was not run cannot be
+     called done, and the run stops, saying why. This repeats
      until the stage has had `:workflow-stage-attempts` turns (3), when the
      run stops.
    - `ask` and `stop`: end the run with the question or why.
@@ -396,6 +415,8 @@ Config:
 - `:workflow-stage-attempts` (3) caps the turns one stage gets.
 - `:workflow-stage-timeout-ms` (3600000) is how long a stage in a session of
   its own is waited for.
+- `:workflow-check-timeout-ms` (1800000) is how long a stage's check runs
+  before it is stopped and taken as failed.
 - `:workflow-master-tell` (`:end`; `:note`, `:turn`) is how the master's
   session is told (`byj-cm4.8`).
 
@@ -415,6 +436,9 @@ Config:
 | A stage's gives are checked from what it left — files changed, commits, its answer — and kept with it | `workflow-test/the-check-says-what-a-stage-hands-on` |
 | Each stage is a turn of its own, handed what the last one said; a bead the work names is claimed, and closed when the run is done as the profile allows | `workflow-test/a-run-works-each-stage-and-hands-on` |
 | A stage judged unfinished goes again with what it got to, until its turns are spent; then the run stops and releases its claim | `workflow-test/a-stage-goes-again-until-its-turns-are-spent` |
+| A stage whose check fails goes again, whatever the judgement, the check's last lines in its brief, until it passes; the check, its exit and the turn it checked are kept with the stage; a stage with no check runs none | `workflow-test/a-stage-whose-check-fails-goes-again-until-it-passes` |
+| A stage's check is held to the session's command rules: one refused is not run, the check says why, and the stage cannot be called done | `workflow-test/a-stage-whose-check-may-not-run-is-not-done` |
+| A stage's `:check` is a command line, kept as written | `deps-test/workflows-are-checked-written-and-reported` |
 | A stage that needs the person ends the run with the question | `workflow-test/a-stage-that-needs-the-person-ends-the-run-with-the-question` |
 | An ended run is run again: the same workflow and work, where it worked (its worktree while there), each stage told the verdict and what to change — the person's words now over the verdict's note; its issue claimed again unless closed; a run not ended is refused | `workflow-test/an-ended-run-is-run-again-where-it-worked` |
 | The session bound to the master role is told the start, each handoff and the end, each queued as its own turn and not waited for, and logged; with none bound and live, no one is | `workflow-test/the-masters-session-is-told-how-the-run-goes` |

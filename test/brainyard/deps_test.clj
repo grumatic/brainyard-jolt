@@ -348,7 +348,8 @@
         js #(clojure.walk/keywordize-keys %)
         spec {"roles" {"lead" {} "design" {} "implement" {} "review" {}}
               "workflows" {"feature" {"title" "Feature" "master" "lead"
-                                      "stages" {"design" {} "fix" {"role" "implement" "title" "Fix"} "review" {}}
+                                      ;; a stage's :check, the command its turns are held to (byj-ijm7)
+                                      "stages" {"design" {} "fix" {"role" "implement" "title" "Fix" "check" "scripts/gate.sh"} "review" {}}
                                       "links" [{"from" "design" "to" "fix" "gives" [{"kind" "note"}]}
                                                {"from" "fix" "to" "review"}]}
                            "docs" {"stages" {"design" {}}}}}
@@ -362,13 +363,14 @@
       (is (str/includes? (:error (refused (update-in spec ["workflows" "feature" "links"] conj {"from" "review" "to" "design"})))
                          "feature's links go round"))
       (is (= :schema (:stage (refused (assoc-in spec ["workflows" "docs" "stages" "design" "bogus"] 1)))))
+      (is (= :schema (:stage (refused (assoc-in spec ["workflows" "docs" "stages" "design" "check"] 1)))) "a check is a command line")
       (is (not (.exists (deps/spec-file dir)))))
     (testing "written in a stable order, read back, each link's gives reported"
       (is (:ok (refused spec)))
       (let [text (slurp (deps/spec-file dir))
             w (get-in (edn/read-string text) [:workflows :feature])]
         (is (< (str/index-of text ":roles") (str/index-of text ":workflows")) "after the roles")
-        (is (= {:title "Feature" :master :lead :stages {:design {} :fix {:role :implement :title "Fix"} :review {}}
+        (is (= {:title "Feature" :master :lead :stages {:design {} :fix {:role :implement :title "Fix" :check "scripts/gate.sh"} :review {}}
                 :links [{:from :design :to :fix :gives [{:kind :note}]} {:from :fix :to :review}]}
                w))
         (let [r (deps/report dir {:registry []})]

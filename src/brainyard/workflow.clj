@@ -45,6 +45,7 @@
             [brainyard.drive :as drive]
             [brainyard.effect :as fx]
             [brainyard.json :as json]
+            [brainyard.permission :as permission]
             [brainyard.persist :as persist]
             [brainyard.profile :as profile]
             [brainyard.tasks :as tasks]
@@ -740,13 +741,91 @@
             {:stop false :stopped "" :run n :brief (get-in run [:stages 0 :brief]) :master (master-words w run)
              :elsewhere (elsewhere? place)}))))))
 
+(defn check-timeout-ms
+  "How long a stage's own check runs before it is stopped and taken as
+  failed: config's `:workflow-check-timeout-ms` (byj-ijm7)."
+  [config]
+  (or (num-of (:workflow-check-timeout-ms config)) 1800000))
+
+(def ^:private check-tail-lines
+  "How many of the last lines a check printed are kept with the stage, and
+  handed to its next turn."
+  60)
+
+(defn- tail-of [out]
+  (let [t (str/join "\n" (take-last check-tail-lines (str/split-lines (str/trimr (str out)))))]
+    (if (> (count t) answer-max-chars) (str "…" (subs t (- (count t) answer-max-chars))) t)))
+
+(defn stage-check
+  "The command stage `st` of run `run` is held to, its workflow's stage
+  `:check` as the run took it at its start, or nil (byj-ijm7)."
+  [run st]
+  (given (some-> (get-in run [:def :stages (:stage st) :check]) str str/trim)))
+
+(defn- check-refusal
+  "Why stage `st`'s check `cmd` may not run now, nil when it may, or
+  `::asked` when the person just said yes. It is held to what a command a
+  session runs is held to: `:bash-deny-commands` and `:bash-allow-commands`
+  (`permission/command-problem`), and `task$run`'s verdict — refused, or
+  asked through the turn's permission channel once a run, the yes kept with
+  the run as `:checks-allowed`."
+  [config ctx run st cmd pdir]
+  (let [ctx (update ctx :config #(or % config))]
+    (or (:reason (permission/command-problem (:config ctx) cmd))
+        (let [{:keys [verdict why]} (permission/tool-verdict "task$run" ctx)]
+          (case verdict
+            :deny why
+            :ask (when-not (some #{cmd} (:checks-allowed run))
+                   (or (ask-person ctx {:type :command :action :run :tool "workflow$check" :pattern "workflow$check"
+                                        :display (fill (:ask-check (words)) {:stage (id-name (:stage st)) :n (:n run)
+                                                                             :command cmd :dir pdir})
+                                        :args {:command cmd}})
+                       ::asked))
+            nil)))))
+
+(defn- run-check
+  "Command `cmd` run in `pdir` by bash, its output and errors as one, for at
+  most `timeout` ms, its process tree ended then: `{:exit :tail :s}`, or
+  `{:timeout true :tail :s}`. A cancelled turn ends it and is not taken as
+  its result."
+  [cmd pdir timeout]
+  (let [t0 (System/currentTimeMillis)
+        r (fx/run!! (fx/process-task {:dir (str pdir) :in "" :out :string :err :out} "bash" "-c" cmd) timeout)
+        s (quot (- (System/currentTimeMillis) t0) 1000)]
+    (cond
+      (:interrupted r) (throw (InterruptedException. "interrupted while a stage's check ran"))
+      (contains? r :ok) {:exit (:exit (:ok r)) :tail (tail-of (:out (:ok r))) :s s}
+      (:timeout r) {:timeout true :tail "" :s s}
+      :else {:exit -1 :tail (str (or (some-> (:err r) ex-message) (:err r))) :s s})))
+
+(defn check-failed?
+  "Did stage `st`'s check fail on its current turn — ran and did not end
+  with 0, or ran out of time? A check not run (refused) is not failed here."
+  [st]
+  (let [c (:check st)]
+    (boolean (and c (= (:attempt c) (:attempts st 0)) (not (:refused c))
+                  (or (:timeout c) (not= 0 (:exit c)))))))
+
+(defn- check-said [w {:keys [command exit timeout refused tail s]}]
+  (let [tail (or (not-empty tail) (:no-progress w))]
+    (cond
+      refused (fill (get-in w [:check-ran :refused]) {:command command :why refused})
+      timeout (fill (get-in w [:check-ran :timeout]) {:command command :s s :tail tail})
+      (= 0 exit) (fill (get-in w [:check-ran :passed]) {:command command :s s})
+      :else (fill (get-in w [:check-ran :failed]) {:command command :exit exit :s s :tail tail}))))
+
 (defn check-stage
   "`workflow$check`: what the current stage's turn of run `:run` left —
   the work tree's uncommitted files, the commits since the stage began —
   each give of the links it hands on by, checked from that and from its
   `:answer` (`deps/run-give-row`), and what the profile expects of finished
-  work. Kept with the stage. Reads the project only. `{:text}`."
-  [config args]
+  work; and the stage's own check, when its workflow names one
+  (`stage-check`, byj-ijm7): run in that work tree, held to what a command a
+  session runs is held to (`check-refusal`), its exit and last lines kept as
+  the stage's `:check`, marked with the turn it checked. Kept with the stage.
+  Changes the project only as the check does. `{:text}`."
+  ([config args] (check-stage config {} args))
+  ([config ctx args]
   (let [dir (dir-of config args)
         w (words)
         n (num-of (:run args))
@@ -755,7 +834,7 @@
       {:text (str "No run " (:run args) " to check.")}
       (let [p (profile/read-profile dir)
             i (:at run)
-            {s :stage r :role head :head k :attempts place :place} (nth (:stages run) i)
+            {s :stage r :role head :head k :attempts place :place :as st} (nth (:stages run) i)
             ;; the stage's own work tree: the project's, or its worktree's
             pdir (place-dir dir place)
             dirty (git-lines pdir "status" "--porcelain" "--" "." ":!.beads" ":!.brainyard" ":!.claude")
@@ -769,10 +848,20 @@
             outs (out-links run s)
             rows (vec (for [{:keys [to gives]} outs]
                         {:to to :gives (mapv #(deps/run-give-row pdir % ev opts) gives)}))
-            gw (fn [g row] (str (give-words w g) " — " (if (:ready row) "ready" "not ready") " (" (:detail row) ")"))]
-        (write-run! dir (assoc-in run [:stages i :gives]
-                                  (vec (for [{:keys [to gives]} rows]
-                                         {:to to :ready (every? :ready gives) :gives (mapv #(select-keys % [:kind :ready :detail]) gives)}))))
+            gw (fn [g row] (str (give-words w g) " — " (if (:ready row) "ready" "not ready") " (" (:detail row) ")"))
+            ;; the stage's own check (byj-ijm7), after what the turn left is read
+            cmd (stage-check run st)
+            refusal (when cmd (check-refusal config ctx run st cmd pdir))
+            ck (when cmd
+                 (merge {:command cmd :attempt (or k 0) :at (now)}
+                        (if (string? refusal)
+                          {:refused refusal}
+                          (run-check cmd pdir (check-timeout-ms config)))))]
+        (write-run! dir (cond-> (assoc-in run [:stages i :gives]
+                                          (vec (for [{:keys [to gives]} rows]
+                                                 {:to to :ready (every? :ready gives) :gives (mapv #(select-keys % [:kind :ready :detail]) gives)})))
+                          ck (assoc-in [:stages i :check] ck)
+                          (= ::asked refusal) (update :checks-allowed (fnil conj []) cmd)))
         {:text (str/join "\n"
                          (remove nil?
                          (concat
@@ -786,7 +875,8 @@
                               (fill (:check-gives w) {:to (id-name to)
                                                       :gives (if (seq gives) (str/join "; " (map gw gives (:gives row))) (:no-gives w))}))
                             [(:check-last w)])
-                          [(str "Expected: " (get-in w [:expect (or (profile/level p :git/commit) :ask)]))])))}))))
+                          (when ck [(check-said w ck)])
+                          [(str "Expected: " (get-in w [:expect (or (profile/level p :git/commit) :ask)]))])))})))))
 
 (defn- close-item!
   "The run's bead or issue closed, its stages done, as the profile's
@@ -816,8 +906,11 @@
   the last stage done — ends the run, closing its bead or issue as the
   profile says; `retry` has the stage go again, with what was missing and
   what its turn ended saying, until it has had `stage-attempts` turns;
-  `ask` and `stop` end the run with the question or why. The profile's
-  `:failures` and `:usd` limits stop it too. A run that ends unfinished
+  `ask` and `stop` end the run with the question or why. A stage whose own
+  check failed on this turn is not done, whatever the judgement: it goes
+  again, the check's last lines in its brief; one whose check was not run
+  cannot be called done, and the run stops saying why (byj-ijm7). The
+  profile's `:failures` and `:usd` limits stop it too. A run that ends unfinished
   releases its claim. Every step is a line of the run's log, and what the
   stage's turn spent is said as this tool's spend.
   `{:stop :stopped :brief :stage :elsewhere}`, `:elsewhere` whether the
@@ -840,8 +933,20 @@
             i (:at run)
             st (nth (:stages run) i)
             sname (id-name (:stage st))
-            status (keyword (str/lower-case (str/trim (str (:status args)))))
-            summary (str/trim (str (:summary args)))
+            judged (keyword (str/lower-case (str/trim (str (:status args)))))
+            ;; the stage's own check on this turn (byj-ijm7): failed, the
+            ;; stage is not done whatever the judgement — it goes again with
+            ;; what the check printed; not run, it cannot be called done
+            ck (let [c (:check st)] (when (and c (= (:attempt c) (:attempts st 0))) c))
+            failed? (check-failed? st)
+            not-run? (boolean (:refused ck))
+            exit-said (if (:timeout ck) "timeout" (:exit ck))
+            status (cond (and failed? (= :done judged)) :retry
+                         (and not-run? (= :done judged)) :stop
+                         :else judged)
+            summary (cond (and failed? (= :done judged)) (fill (:check-failed w) {:command (:command ck) :exit exit-said})
+                          (and not-run? (= :done judged)) (fill (:check-not-run w) {:command (:command ck) :why (:refused ck)})
+                          :else (str/trim (str (:summary args))))
             answer (clip (:answer args) answer-max-chars)
             k (inc (:attempts st 0))
             cost (let [c (some-> (:stage-usage args) :cost)] (when (and (number? c) (pos? c)) c))
@@ -908,7 +1013,11 @@
                 (>= k (stage-attempts config))
                 (end run (fill (get-in w [:stops :stage-spent]) {:stage sname :k k :why summary}))
                 :else
-                (let [b (fill (:retry w) {:stage sname :n n :why summary :k (inc k) :max (stage-attempts config)
+                (let [why (if failed?
+                            (str summary "\n\n" (fill (:retry-check w) {:command (:command ck) :exit exit-said
+                                                                          :tail (or (not-empty (:tail ck)) (:no-progress w))}))
+                            summary)
+                      b (fill (:retry w) {:stage sname :n n :why why :k (inc k) :max (stage-attempts config)
                                           :progress (or (not-empty answer) (:no-progress w)) :brief (:brief st)})]
                   (write-run! dir run)
                   {:stop false :stopped "" :brief b :stage sname :elsewhere (elsewhere? (:place st))})))
@@ -1429,7 +1538,7 @@
       :input-schema [:map dir (opt :run (tool-words/description "workflow$check :run")) (opt :answer (tool-words/description "workflow$check :answer"))]
       :output-schema [:map [:text :string]]
       :effects #{:fs/read :fs/write :process}
-      :fn (fn [args _] (check-stage config args))}
+      :fn (fn [args ctx] (check-stage config ctx args))}
      {:name "workflow$settle" :kind :command
       :description (tool-words/description "workflow$settle")
       :input-schema [:map dir (opt :run (tool-words/description "workflow$settle :run")) (opt :status (tool-words/description "workflow$settle :status"))

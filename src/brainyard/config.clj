@@ -373,6 +373,8 @@
                         :doc "How many stage turns — a stage, or another go at one — one /workflow run takes at most, whatever the profile's own limits (RFC-076)."}
    :workflow-stage-attempts {:type "integer" :default 3 :family :agents
                              :doc "How many turns one stage of a /workflow run gets: one its master judges unfinished after its last ends the run, for the person (RFC-076)."}
+   :workflow-check-timeout-ms {:type "integer" :default 1800000 :family :agents
+                               :doc "How long a /workflow stage's own check — the command its workflow names as the stage's :check — runs after the stage's turn before it is stopped and taken as failed (RFC-076, byj-ijm7)."}
    :workflow-stage-timeout-ms {:type "integer" :default 3600000 :family :agents
                                :doc "How long a /workflow run waits for a stage worked in a session of its own — a run in a worktree, or a role whose :session is :own — to answer (RFC-076)."}
    :workflow-master-tell {:type "keyword" :default :end :family :agents

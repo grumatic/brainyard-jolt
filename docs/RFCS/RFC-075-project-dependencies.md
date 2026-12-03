@@ -57,7 +57,8 @@ Two files under the project's `.brainyard/`:
                      {:kind :note}]}]
  :workflows {:feature {:title "Feature" :master :lead                ; each key optional
                        :stages {:design {}                          ; plays the role design
-                                :fix {:role :implement :title "Fix"}}
+                                :fix {:role :implement :title "Fix"
+                                      :check "scripts/gate.sh"}}   ; run after each of its turns
                        :links [{:from :design :to :fix :gives [{:kind :note}]}]}}}
 ```
 
@@ -68,7 +69,9 @@ take it; a provide's `:id` is unique within its project.
 workbench's runs, or byj's own `/workflow`, RFC-076) takes a piece of work through. A stage plays a role, its
 id unless `:role` names one, so one role may play several stages; a link says
 what one stage hands the next, its gives as a handoff's; `:master` is the
-role that supervises a run. A workflow's links make no cycle, every stage
+role that supervises a run. A stage's `:check` is a command line its turns
+are held to: a runner runs it in the stage's work tree after each turn, and
+a stage whose check fails is not done (RFC-076, byj-ijm7). A workflow's links make no cycle, every stage
 plays a role in `:roles`, every link names two stages, and the master is a
 role: `write` refuses anything else. The report gives each workflow's links
 with their gives checked as a handoff's, from the sessions playing the from

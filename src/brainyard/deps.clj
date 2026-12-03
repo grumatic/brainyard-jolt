@@ -11,7 +11,8 @@
   - `deps.edn`, the spec, committed: `{:schema-version 1 :projects {id
     project} :roles {id role} :handoffs [handoff …] :workflows {id
     workflow}}`, a workflow `{:title :does :master role :stages {id {:role
-    :title :does}} :links [handoff …]}` (byj-dls);
+    :title :does :check}} :links [handoff …]}` (byj-dls; a stage's `:check`,
+    the command its turns are held to, byj-ijm7);
   - `deps-local.edn`, this machine's: `{:bindings {role [session-id …]}
     :handed [{:from :to :session :turn :at} …]}`.
 
@@ -89,9 +90,10 @@
   [:map {:required #{:from :to}} [:from :kw] [:to :kw] [:gives [:vec give-schema]]])
 
 ;; a workflow (byj-dls): a graph of stages, each playing a role (its id, unless :role), linked by
-;; what one stage hands the next; :master the role supervising its runs
+;; what one stage hands the next; :master the role supervising its runs. A stage's :check is a
+;; command run in its work tree after each of its turns: one that fails has it go again (byj-ijm7)
 (def ^:private stage-schema
-  [:map {} [:role :kw] [:title :string] [:does :string]])
+  [:map {} [:role :kw] [:title :string] [:does :string] [:check :string]])
 
 (def ^:private workflow-schema
   [:map {} [:title :string] [:does :string] [:master :kw]
@@ -969,7 +971,7 @@
 
 (def ^:private key-order
   [:schema-version :projects :roles :handoffs :workflows :bindings :handed
-   :name :id :kind :git :path :title :does :worktree :master :role :stages :from :to
+   :name :id :kind :git :path :title :does :worktree :master :role :check :stages :from :to
    :command :version :paths :parent :provides :affects :seen :gives :links :session :turn :at])
 
 (defn- key-rank [k] (let [i (.indexOf ^java.util.List key-order k)] (if (neg? i) (count key-order) i)))
