@@ -185,7 +185,9 @@
     (let [id (str "perm-" (swap! ask-counter inc))
           tool (some-> (or (:tool request) (some-> (:action request) name)) str)
           _ (events/emit! ctx :permission/asked {:id id :tool tool :summary (ask-summary request)})
-          resp (try (pfn request)
+          ;; the ask carries how long it may wait (`:permission-ask-timeout-ms`,
+          ;; 0 for ever), for a channel that keeps its own time (byj-fyuj)
+          resp (try (pfn (assoc request :timeout-ms (get-in ctx [:config :permission-ask-timeout-ms] 120000)))
                     (catch Throwable e
                       {:denied true :reason (str "permission prompt error: " (ex-message e))}))]
       (events/emit! ctx :permission/decided (cond-> {:id id :tool tool :decision (if (:allowed resp) :allow :deny)}
@@ -1191,19 +1193,47 @@
     (when-let [g (or pattern display)]
       [:tool-allow-tools g])))
 
-(defn- ask-question
-  "What `asking-permission-fn` puts to its ask channel (byj-e4fx, RFC-012): what
-  runs, its arguments one to a line, why it is asked (`:why`, filled by the gate
-  that asks), what each offered answer does — and last the menu, which a
-  renderer makes its buttons from. Every word is `prompts/permission.edn`'s."
-  [{:keys [display args effects type action why every-time?] :as req} key can-remember? config]
+(defn- ask-description-lines
+  "The lines of a permission ask that say what it is about: what runs, its
+  effects, its arguments one to a line, and why it is asked (byj-e4fx,
+  RFC-012). A terminal's ask puts its menu after them; ACP's
+  `session/request_permission` carries them as the tool call's content, the
+  client's own buttons being its menu (byj-fyuj)."
+  [{:keys [display args effects type action why]}]
   (let [what (str (when (and (= :file-access type) action) (str (name action) " ")) display)
         arg-lines (cond
                     (map? args) (vec (for [[k v] args]
                                        (said :ask-arg {:name (if (keyword? k) (name k) (str k))
                                                        :value (str/replace (if (string? v) v (pr-str v)) "\n" "\n    ")})))
-                    (seq args) [(said :ask-arg {:name "args" :value (pr-str args)})])
-        grant (when (and can-remember? (not every-time?)) (grant-for req))
+                    (seq args) [(said :ask-arg {:name "args" :value (pr-str args)})])]
+    (vec (concat [(said :ask-heading {:what what})]
+                 (when (seq effects) [(said :ask-effects {:effects (str/join ", " (map #(if (keyword? %) (name %) (str %)) (sort effects)))})])
+                 arg-lines
+                 (when (seq why) [(said :ask-why {:why why})])))))
+
+(defn ask-description
+  "What a permission request is about, as the text a person is asked over: the
+  lines the terminal's ask opens with, without its menu — for a channel with
+  buttons of its own, as ACP's `session/request_permission` (byj-fyuj)."
+  [req]
+  (str/join "\n" (ask-description-lines req)))
+
+(defn ask-expired-refusal
+  "The refusal an ask nobody answered becomes: `:expired`, with the words that
+  tell the model no one answered in `seconds` s (byj-e4fx). Every channel that
+  can time out answers with it, the TUI's through `asking-permission-fn` and
+  ACP's as it is (byj-fyuj)."
+  [display seconds]
+  {:denied true :expired true
+   :reason (said :ask-expired {:display display :seconds seconds})})
+
+(defn- ask-question
+  "What `asking-permission-fn` puts to its ask channel (byj-e4fx, RFC-012): what
+  runs, its arguments one to a line, why it is asked (`:why`, filled by the gate
+  that asks), what each offered answer does — and last the menu, which a
+  renderer makes its buttons from. Every word is `prompts/permission.edn`'s."
+  [{:keys [every-time?] :as req} key can-remember? config]
+  (let [grant (when (and can-remember? (not every-time?)) (grant-for req))
         legend (if every-time?
                  [(said :ask-yes-every) (said :ask-no)]
                  (cond-> [(said :ask-yes) (said :ask-no) (said :ask-always {:key key})]
@@ -1216,12 +1246,7 @@
                     (when grant " / [r]emember (writes config)")
                     " / [d]eny always > "))]
     (str "\n"
-         (str/join "\n" (concat [(said :ask-heading {:what what})]
-                                (when (seq effects) [(said :ask-effects {:effects (str/join ", " (map #(if (keyword? %) (name %) (str %)) (sort effects)))})])
-                                arg-lines
-                                (when (seq why) [(said :ask-why {:why why})])
-                                legend
-                                [menu])))))
+         (str/join "\n" (concat (ask-description-lines req) legend [menu])))))
 
 (defn- ask-expired?
   "Whether an ask channel's answer says no one answered: the bare sentinel
@@ -1284,9 +1309,7 @@
                  deny {:denied true :reason "denied by user"}
                  note (fn [msg] (when say (say msg)))
                  answer (if (and every-time? (not (#{"y" "yes"} answer))) "n" answer)
-                 expired {:denied true :expired true
-                          :reason (said :ask-expired {:display display
-                                                      :seconds (ask-expired-seconds raw config)})}]
+                 expired (ask-expired-refusal display (ask-expired-seconds raw config))]
              (if expired?
                (do (note (said :ask-expired-note {:display display
                                                   :seconds (ask-expired-seconds raw config)}))

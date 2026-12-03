@@ -98,6 +98,15 @@
           (send! conn {:id id :method method :params params})))
     p))
 
+(defn cancel-request!
+  "Withdraw a request of ours whose promise `p` the client has not answered:
+  forget it, and tell the client with `$/cancel_request` so it takes its
+  dialog down (byj-fyuj). An answer that comes late finds nothing waiting."
+  [conn p]
+  (when-let [id (some (fn [[id q]] (when (identical? q p) id)) (some-> (:pending conn) deref))]
+    (swap! (:pending conn) dissoc id)
+    (notify! conn "$/cancel_request" {:requestId id})))
+
 (defn- answer-request [conn id method params]
   (try
     (if-let [h (get (:handlers conn) method)]
@@ -567,8 +576,12 @@
   "A session's `:permission-fn` (RFC-012) as ACP's `session/request_permission`:
   the client chooses allow once, allow always, reject once or reject always;
   an always is remembered for the session by the pattern that matched, as the
-  terminal remembers one. No timeout, as the terminal has none (divergence
-  `permission-prompt-cli`): the client closing its end answers it. A
+  terminal remembers one. It waits `:permission-ask-timeout-ms` (the gate's
+  `:timeout-ms`, `0` for ever): then it withdraws the request with
+  `$/cancel_request` and refuses, saying no one answered, as the TUI's ask does
+  (RFC-012, byj-fyuj); the client closing its end answers it sooner. The
+  content is the described question — what runs, its arguments, why it is asked
+  (`permission/ask-description`) — not the display alone. A
   request asked every time (`:every-time?`, a profile write) offers allow
   once and reject alone, and nothing is remembered of it (byj-8b3). What the
   person is asked about — the request's `:display`, a drafted profile and
@@ -577,20 +590,21 @@
   (byj-ci6)."
   [conn sid-box effects-of]
   (let [remembered (atom {})]
-    (fn [{:keys [tool display pattern args type action path every-time?] :as req}]
+    (fn [{:keys [tool display pattern args type action path every-time? timeout-ms] :as req}]
       (let [key (if (= :file-access type) (str (some-> action name) " " path) (or pattern display))]
         (or (when-not every-time? (get @remembered key))
             (let [sid @sid-box
                   title (if (= :file-access type)
                           (str (some-> action name) " " path)
                           (call-title (or tool display) args))
-                  answer @(request! conn "session/request_permission"
+                  p (request! conn "session/request_permission"
                                     {:sessionId sid
                                      :toolCall {:toolCallId (pending-call-id conn sid tool)
                                                 :title title
-                                                :content (if (and (not (str/blank? (str display))) (not= (str/trim (str display)) title))
-                                                           [{:type "content" :content {:type "text" :text (str display)}}]
-                                                           [])
+                                                :content (let [text (permission/ask-description req)]
+                                                           (if (str/blank? text)
+                                                             []
+                                                             [{:type "content" :content {:type "text" :text text}}]))
                                                 :kind (if (= :file-access type)
                                                         (if (= :write action) "edit" "read")
                                                         (tool-kind (effects-of tool) tool))
@@ -603,6 +617,13 @@
                                                  {:optionId "allow-always" :name "Always allow" :kind "allow_always"}
                                                  {:optionId "reject-once" :name "Reject" :kind "reject_once"}
                                                  {:optionId "reject-always" :name "Always reject" :kind "reject_always"}])})
+                  ;; no one answered within :permission-ask-timeout-ms (the
+                  ;; gate's `:timeout-ms`, 0 for ever): the request is
+                  ;; withdrawn and the call refused, as the TUI's ask is
+                  ms (if (and (integer? timeout-ms) (pos? timeout-ms)) timeout-ms 0)
+                  answer (if (pos? ms) (deref p ms ::expired) @p)
+                  expired? (= ::expired answer)
+                  _ (when expired? (cancel-request! conn p))
                   outcome (get-in answer [:result :outcome])
                   chosen (when (= "selected" (:outcome outcome)) (:optionId outcome))
                   allow {:allowed true}
@@ -612,7 +633,9 @@
                 "allow-always" (do (swap! remembered assoc key allow) allow)
                 "reject-always" (do (swap! remembered assoc key deny) deny)
                 "reject-once" deny
-                {:denied true :reason (if (:closed answer) "the client is gone" "the request was cancelled")})))))))
+                (if expired?
+                  (permission/ask-expired-refusal (or display tool) (quot ms 1000))
+                  {:denied true :reason (if (:closed answer) "the client is gone" "the request was cancelled")}))))))))
 
 (defn- mcp-servers
   "ACP's stdio MCP servers as byj's `:mcp-servers` (RFC-024)."

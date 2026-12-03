@@ -115,8 +115,10 @@
       (is (= "hi\n" (:output (call c "bash" {:command "echo hi"}))))
       (is (= [{:type :tool-use :action :call :tool "bash" :pattern "bash" :display "bash"
                :args {:command "echo hi"} :effects #{:process}
-               :why "the tool matches :tool-approval-patterns \"bash\""}]
-             @asked))))
+               :why "the tool matches :tool-approval-patterns \"bash\""
+               :timeout-ms 120000}]
+             @asked)
+          "the ask carries how long it may wait, for a channel that keeps its own time (byj-fyuj)")))
   (testing "the modes"
     (let [refusal (str "Tool call refused (permission): bash. permission mode is :deny-by-default. " (permission/approval-hint))]
       (is (= "hi\n" (:output (call (ctx {:tool-approval-patterns ["bash"] :permission-mode :auto-approve})

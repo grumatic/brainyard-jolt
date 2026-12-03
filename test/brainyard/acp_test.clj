@@ -302,12 +302,37 @@
                                  (doto (promise) (deliver {:result {:outcome {:outcome "selected" :optionId @pick}}})))]
       (is (:denied (pfn req)) "an always it was not offered is a no")
       (is (= ["allow_once" "reject_once"] (mapv :kind (:options (first @asked)))))
-      (is (= [{:type "content" :content {:type "text" :text "change the profile"}}] (get-in (first @asked) [:toolCall :content]))
-          "what the person is asked about goes with it, not the title alone (byj-ci6)")
+      (is (= [{:type "content" :content {:type "text" :text "permission: change the profile"}}] (get-in (first @asked) [:toolCall :content]))
+          "what the person is asked about goes with it, not the title alone (byj-ci6), as the terminal's ask opens (byj-fyuj)")
       (reset! pick "allow-once")
       (is (= {:allowed true} (pfn req)))
       (is (= {:allowed true} (pfn req)))
       (is (= 3 (count @asked)) "every one asked"))))
+
+(deftest an-unanswered-permission-request-is-withdrawn-and-refused
+  ;; byj-fyuj: the gate's :timeout-ms (:permission-ask-timeout-ms) bounds the
+  ;; wait; the request is withdrawn with $/cancel_request and the call refused
+  (let [sent (atom [])
+        conn (acp/connection #(swap! sent conj (json/read-str %)) {} {})
+        pfn (acp/permission-fn conn (atom "s1") (constantly #{:process}))
+        req {:tool "bash" :display "bash" :pattern "bash" :args {:command "rm -rf build"}
+             :effects #{:process} :why "the command matches :bash-ask-commands \"rm *\"" :timeout-ms 1000}
+        r (pfn req)
+        asked (first (filter #(= "session/request_permission" (:method %)) @sent))
+        text (get-in asked [:params :toolCall :content 0 :content :text])]
+    (testing "it carries the described question, not the display alone"
+      (is (clojure.string/includes? (str text) "rm -rf build") "the arguments")
+      (is (clojure.string/includes? (str text) "why it is asked") "and why"))
+    (testing "no answer within the timeout is a refusal that says so"
+      (is (:denied r))
+      (is (:expired r))
+      (is (clojure.string/includes? (:reason r) "No one answered the permission ask for bash within 1 s")))
+    (testing "the request is withdrawn, so the client takes its dialog down"
+      (is (= (:id asked) (some #(when (= "$/cancel_request" (:method %)) (get-in % [:params :requestId])) @sent)))
+      (is (empty? @(:pending conn))))
+    (testing "an answer that comes late finds nothing waiting"
+      (acp/receive! conn (json/write-str {:jsonrpc "2.0" :id (:id asked) :result {:outcome {:outcome "selected" :optionId "allow-once"}}}))
+      (is (empty? @(:pending conn))))))
 
 (deftest a-cancel-ends-the-turn-cancelled
   (let [dir (fresh-dir "cancel")
