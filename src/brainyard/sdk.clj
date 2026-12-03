@@ -307,6 +307,12 @@
         ch (when (and (:channel? opts) (:ask-channel-enabled? config true) persist?)
              (let [c (channel/open! config id
                                     {:label (:label opts)
+                                     ;; a member it leads — a workflow stage, a team's
+                                     ;; member — asks its person through it, as a
+                                     ;; terminal session's members do: without it, an
+                                     ;; editor's session (ACP) could not ask, and every
+                                     ;; member call that asks was refused (byj-v4hj)
+                                     :permission-fn (:permission-fn b)
                                      :cancel! #(session/cancel-turn! cancellers)
                                      :describe (fn []
                                                  (let [lm (or @lm-box (:lm b))]

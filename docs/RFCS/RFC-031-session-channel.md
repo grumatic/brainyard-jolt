@@ -279,8 +279,10 @@ Port-only, each with its own divergence entry when built:
 - **A prompt asked for another session** (`:permission`): a session with a
   person at its gate answers `{:op :permission :from :from-label :request}`
   with that gate, the asker's name in front. It is how an agent team's member
-  asks its leader (RFC-032), and a session with no one to ask does not
-  advertise it.
+  asks its leader (RFC-032), and a workflow stage the session it runs in
+  (RFC-076), and a session with no one to ask does not advertise it. An
+  editor's session (ACP, RFC-053) that listens answers with its own gate,
+  `session/request_permission`, as a terminal session does (byj-v4hj).
 - **Agent teams** are RFC-032: a leader runs members, which are headless
   sessions of this layer, and hands them work with `session$send`.
 - **An injected turn names its sender** on the screen, from the request's

@@ -1504,6 +1504,36 @@
           (is (= [2 2] (mapv :turn (turns))))))
       (finally (acp/end! (:conn c))))))
 
+(deftest a-member-asks-the-person-of-an-editors-session-that-leads-it
+  ;; byj-v4hj: a member's prompt (a workflow stage's, a team member's),
+  ;; forwarded to the session leading it, reaches the editor as
+  ;; session/request_permission and is answered from there; before, an editor's
+  ;; session listened with no gate of its own and refused every one
+  (let [dir (fresh-dir "channel-member-permission")
+        choice (atom "allow-once")
+        asked (atom [])
+        c (with-ext (client :answer (fn [m]
+                                       (when (= "session/request_permission" (:method m))
+                                         (swap! asked conj (:params m))
+                                         {:outcome {:outcome "selected" :optionId @choice}}))))
+        {:keys [sessionId]} (new-session c dir (script! dir [{:answer "x" :goal-achieved true}])
+                                         {:channel true})
+        config {:project-dir dir :working-dir dir}
+        ask (channel/forwarding-permission-fn (assoc config :session-id "1790000000401-member01") sessionId "workflow-1/root")]
+    (try
+      (testing "it says it answers members' prompts"
+        (is (some #{:permission} (:ops (channel/read-meta config sessionId)))))
+      (testing "allowed in the editor, the member's call is allowed"
+        (is (:allowed (ask {:type :tool-use :tool "bash" :display "bash git commit -m x" :args {:command "git commit -m x"}})))
+        (let [q (first @asked)]
+          (is (= sessionId (:sessionId q)))
+          (is (str/includes? (str (get-in q [:toolCall :title]) (pr-str (get-in q [:toolCall :content]))) "workflow-1/root")
+              "and the person sees which member asks")))
+      (testing "rejected there, it is refused"
+        (reset! choice "reject-once")
+        (is (:denied (ask {:type :tool-use :tool "bash" :display "bash rm -rf build" :args {:command "rm -rf build"}}))))
+      (finally (acp/end! (:conn c))))))
+
 (deftest a-turn-a-viewer-puts-in-runs-once-the-owner-allows-it
   ;; byj-p2q: RFC-043's :approval :owner, the owner being the client, asked
   ;; through session/request_permission: allowed, the turn runs; rejected, the
