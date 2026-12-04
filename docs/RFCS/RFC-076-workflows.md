@@ -303,7 +303,12 @@ A stage works in a place.
 - **This turn, in the project** (`{:key :here}`). This is the default.
 - **A headless session of its own** (`{:key k :dir d}`), started for it by
   `teams/start-session!`. It is a background task of this session's, so it
-  ends with it. The run's report first takes back what the run still has
+  ends with it. It is the run's only while that task runs: a session the
+  run had that another process holds — an ACP server that took it over when
+  the person opened it, the person's own byj — is left to its holder, whose
+  config is not the stage's, and the stage works in a headless session of
+  its own, the other kept under `:earlier` and the log saying so
+  (`byj-ilrq`, `workflow-test/a-stage-session-another-process-holds-is-left-to-it`). The run's report first takes back what the run still has
   queued there and cancels a turn of the run's it still runs (`:withdraw`,
   RFC-031, `byj-ohyx`): a session an ACP server took over when the person
   opened it has no `:close-session` and no task of the run's. Then it closes

@@ -359,30 +359,36 @@
            (mapv #(select-keys % [:lm :effort]) (:stages (workflow/read-run dir 1))))
         "the run keeps what each stage asked")))
 
+(defn- owned
+  "A task registry in which the headless task a run started for its stage
+  session, `t-stage`, still runs: that session is the run's (byj-ilrq)."
+  []
+  (doto (tasks/registry) (swap! assoc "t-stage" {:id "t-stage" :status :running})))
+
 (deftest a-stage-worked-elsewhere-is-asked-on-its-roles-model
   ;; byj-1wp1: its session started on it, and each ask naming it, as one
   ;; session works every stage keyed alike
   (let [{:keys [dir cfg]} (run-setup "delegate-models" {:preset :collaborator :issues [{:tracker :beads}]})
         _ (with-models dir)
         {:keys [run]} (workflow/start-run cfg {} {:workflow "fix" :work "x"})
-        _ (#'workflow/write-run! dir (assoc (workflow/read-run dir run) :sessions {:here {:session-id "1790000000800-wfstage3"}}))
+        _ (#'workflow/write-run! dir (assoc (workflow/read-run dir run) :sessions {:here {:session-id "1790000000800-wfstage3" :task-id "t-stage"}}))
         asked (atom nil)]
     (with-redefs [channel/find-session (fn [_ sid & _] {:session-id sid})
                   channel/ask-session (fn [_ _ args] (reset! asked args) {:status :ok :answer "fixed"})]
-      (workflow/delegate-stage cfg {:lm {:provider :mock :format :mock :model "lead"}} {:run run :brief "fix it"})
+      (workflow/delegate-stage cfg {:task-registry (owned) :lm {:provider :mock :format :mock :model "lead"}} {:run run :brief "fix it"})
       (is (= {:lm "mock/coder" :effort "high"} (select-keys @asked [:lm :effort])))
       (#'workflow/write-run! dir (let [r (workflow/read-run dir run)]
                                   (-> r (assoc :at 1) (assoc-in [:stages 1 :place] (get-in r [:stages 0 :place])))))
-      (workflow/delegate-stage cfg {:lm {:provider :mock :format :mock :model "lead"}} {:run run :brief "review it"})
+      (workflow/delegate-stage cfg {:task-registry (owned) :lm {:provider :mock :format :mock :model "lead"}} {:run run :brief "review it"})
       (is (= {:lm "mock/reviewer" :effort nil} (select-keys @asked [:lm :effort])) "review's role asks no level")))
   (testing "a stage that names none is asked on the leader's, not the last stage's"
     (let [{:keys [dir cfg]} (run-setup "delegate-models-none" {:preset :collaborator :issues [{:tracker :beads}]})
           {:keys [run]} (workflow/start-run cfg {} {:workflow "fix" :work "x"})
-          _ (#'workflow/write-run! dir (assoc (workflow/read-run dir run) :sessions {:here {:session-id "1790000000801-wfstage4"}}))
+          _ (#'workflow/write-run! dir (assoc (workflow/read-run dir run) :sessions {:here {:session-id "1790000000801-wfstage4" :task-id "t-stage"}}))
           asked (atom nil)]
       (with-redefs [channel/find-session (fn [_ sid & _] {:session-id sid})
                     channel/ask-session (fn [_ _ args] (reset! asked args) {:status :ok :answer "fixed"})]
-        (workflow/delegate-stage cfg {:lm {:provider :mock :format :mock :model "lead"}} {:run run :brief "fix it"})
+        (workflow/delegate-stage cfg {:task-registry (owned) :lm {:provider :mock :format :mock :model "lead"}} {:run run :brief "fix it"})
         (is (= {:lm "mock/lead" :effort nil} (select-keys @asked [:lm :effort])))))))
 
 (deftest a-run-command-says-what-the-next-turn-asks
@@ -592,6 +598,42 @@
         (is (= ["1790000000701-wfnew001" kept-id] (workflow/stage-sessions-of dir (:session-id cfg)))
             "a leader deleted with its members takes the earlier too")))))
 
+(deftest a-stage-session-another-process-holds-is-left-to-it
+  ;; byj-ilrq: live in the task the run started, it is asked; live in another
+  ;; process (an ACP server took it over), a session of the stage's own is
+  ;; started, the other kept under :earlier and the log saying so
+  (let [{:keys [dir cfg]} (run-setup "delegate-held" {:preset :collaborator :issues [{:tracker :beads}]})
+        cfg (assoc cfg :session-id "1790000000722-wfleadr3")
+        {:keys [run]} (workflow/start-run cfg {} {:workflow "fix" :work "x"})
+        kept-id "1790000000720-wfkept02"
+        _ (#'workflow/write-run! dir (assoc (workflow/read-run dir run) :sessions {:here {:session-id kept-id :task-id "t-run" :label "workflow-1/here"}}))
+        reg (tasks/registry)
+        started (atom [])
+        asked (atom [])
+        stub {:name "session$ask" :fn (fn [_ _] {:status :ok :answer "fixed" :usage {}})}]
+    (with-redefs [channel/find-session (fn [_ sid & _] (if (= sid kept-id)
+                                                         {:session-id kept-id :live? true :owner-pid "4242"}
+                                                         {:error (str "no live session " sid)}))
+                  channel/ask-session (fn [_ _ a] (swap! asked conj (:session a)) {:status :ok :answer "fixed" :usage {}})
+                  channel/commands (fn [_] [stub])
+                  teams/start-session! (fn [_ opts]
+                                         (swap! started conj opts)
+                                         {:session-id "1790000000721-wfnew002" :task-id "t-new" :label (:label opts)})]
+      (testing "live in the task the run started, it is asked there"
+        (swap! reg assoc "t-run" {:id "t-run" :status :running})
+        (workflow/delegate-stage cfg {:task-registry reg} {:run run :brief "fix it"})
+        (is (empty? @started))
+        (is (= [kept-id] @asked)))
+      (testing "held by another process, the stage works in a session of its own"
+        (swap! reg dissoc "t-run")
+        (workflow/delegate-stage cfg {:task-registry reg} {:run run :brief "fix it"})
+        (is (= 1 (count @started)))
+        (is (nil? (:resume (first @started))) "it cannot be continued while another holds it")
+        (is (= "1790000000721-wfnew002" (last @asked)))
+        (let [kept (workflow/read-run dir run)]
+          (is (= [kept-id] (get-in kept [:sessions :here :earlier])))
+          (is (some #(and (str/includes? % kept-id) (str/includes? % "pid 4242")) (:log kept)) (pr-str (:log kept))))))))
+
 (deftest a-run-gone-on-in-another-session-leaves-the-earlier-leader-its-members
   ;; byj-7wlv: resumed in session B, the run is B's, but the stage sessions A
   ;; started, which their snapshots say A leads, stay A's when a leader is
@@ -622,11 +664,11 @@
   ;; whose stages work elsewhere — found by a live run (byj-edw)
   (let [{:keys [dir cfg]} (run-setup "delegate-usd" {:preset :collaborator :issues [{:tracker :beads}]})
         {:keys [run]} (workflow/start-run cfg {} {:workflow "fix" :work "x"})
-        _ (#'workflow/write-run! dir (assoc (workflow/read-run dir run) :sessions {:here {:session-id "1790000000500-wfstage1"}}))
+        _ (#'workflow/write-run! dir (assoc (workflow/read-run dir run) :sessions {:here {:session-id "1790000000500-wfstage1" :task-id "t-stage"}}))
         stub {:name "session$ask" :fn (fn [_ _] {:status :ok :answer "fixed" :usage {:cost 0.25}})}]
     (with-redefs [channel/find-session (fn [_ sid & _] {:session-id sid})
                   channel/ask-session (fn [_ ctx args] ((:fn stub) args ctx))]
-      (let [r (workflow/delegate-stage cfg {} {:run run :brief "fix it"})]
+      (let [r (workflow/delegate-stage cfg {:task-registry (owned)} {:run run :brief "fix it"})]
         (is (= "fixed" (:answer r)))
         (is (= {} (:usage r)) "not said as this tool's spend: session$ask counted it already")
         (is (= 0.25 (:usd (workflow/read-run dir run))))))))
@@ -635,7 +677,7 @@
   ;; byj-cm4.11: each model call's spend as it comes, the turn's own at the end
   (let [{:keys [dir cfg]} (run-setup "delegate-progress" {:preset :collaborator :issues [{:tracker :beads}]})
         {:keys [run]} (workflow/start-run cfg {} {:workflow "fix" :work "x"})
-        _ (#'workflow/write-run! dir (assoc (workflow/read-run dir run) :sessions {:here {:session-id "1790000000600-wfstage2"}}))
+        _ (#'workflow/write-run! dir (assoc (workflow/read-run dir run) :sessions {:here {:session-id "1790000000600-wfstage2" :task-id "t-stage"}}))
         frame (atom nil)
         mid (atom nil)
         stub {:name "session$ask"
@@ -648,7 +690,7 @@
                   channel/subscribe! (fn [_ _ on-frame] (reset! frame on-frame) {:stop! (fn [] nil)})
                   channel/ask-session (fn [_ ctx args] ((:fn stub) args ctx))]
       (let [said (atom [])]
-        (workflow/delegate-stage cfg {:on-event (fn [e d] (when (= :agent.tree/step-progress e) (swap! said conj (:line d))))}
+        (workflow/delegate-stage cfg {:task-registry (owned) :on-event (fn [e d] (when (= :agent.tree/step-progress e) (swap! said conj (:line d))))}
                                  {:run run :brief "fix it"})
         (is (= ["→ bash {:command \"ls\"}"] @said) "each call said as the step's progress while it works (byj-hzfq)"))
       (is (= 0.1 (:usd @mid)) "what the model calls spent, while it works")

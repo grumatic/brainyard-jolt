@@ -1155,7 +1155,8 @@
 (defn delegate-stage
   "`workflow$delegate`: the current stage of run `:run` worked in the
   session its place names (`place-of`): the one it already has when it is
-  live, else a headless session started for it (`teams/start-session!`),
+  live in the headless task the run started (another process holding it,
+  it is left to that one, byj-ilrq), else a headless session started for it (`teams/start-session!`),
   in a new worktree first when the place asks for one — labelled
   `workflow-<n>/<key>`, on this turn's provider and model, its permission
   prompts this session's person's. It is bound to the stage's role, asked
@@ -1185,9 +1186,16 @@
                  (worktree/add! dir (io/file (runs-dir dir) (str n) (id-name k)) (:branch place) (given (:head st))))
             place (cond-> place (:dir wt) (assoc :dir (:dir wt)))
             known (get-in run [:sessions k])
-            live? (live-session config (:session-id known))
+            found (live-session config (:session-id known))
+            ;; live, it is the run's only while the headless task the run
+            ;; started for it runs (byj-ilrq); held by another process — an
+            ;; ACP server that took it over when the person opened it, the
+            ;; person's own byj — it is left to its holder, whose config is not
+            ;; the stage's, and the stage works in a session of its own
+            live? (and found (= :running (some-> (:task-registry ctx) (tasks/snapshot (:task-id known)) :status)))
+            held (when (and found (not live?)) found)
             ;; the run went on after waiting: its session, closed then, continued (byj-6q15)
-            resume (when (and (not live?) (kept-session? config (:dir place) (:session-id known)))
+            resume (when (and (not found) (kept-session? config (:dir place) (:session-id known)))
                      (:session-id known))
             ;; the model and effort the stage asks, else this turn's (byj-1wp1):
             ;; its session started on them, and each of its turns asked on
@@ -1219,7 +1227,12 @@
             run (cond-> (assoc-in run [:stages i :place] place)
                   (and sess (not why)) (assoc-in [:sessions k] (cond-> (select-keys sess [:session-id :task-id :label :dir])
                                                                  (seq earlier) (assoc :earlier earlier)))
-                  (:unshared wt) (update :log (fnil conj []) (fill (:unshared (words)) {:paths (unshared-words (:unshared wt))})))]
+                  (:unshared wt) (update :log (fnil conj []) (fill (:unshared (words)) {:paths (unshared-words (:unshared wt))}))
+                  (and held sess (not why)) (update :log (fnil conj []) (fill (:held-elsewhere (words))
+                                                                              {:session (:session-id known)
+                                                                               :pid (or (:owner-pid held) "?")
+                                                                               :stage (id-name (:stage st))
+                                                                               :new (:session-id sess)})))]
         ;; every stage keyed alike works where this one does
         (write-run! dir (update run :stages
                                 (fn [ss] (mapv #(if (and (= k (get-in % [:place :key])) (:dir place)) (assoc-in % [:place :dir] (:dir place)) %) ss))))
