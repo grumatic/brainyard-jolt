@@ -29,6 +29,9 @@
              {… :stage}                — the port's (byj-it5v): a workflow's stage, asked
                                          by its run, waits its own :timeout-ms over the
                                          session's :ask-timeout-ms
+    :withdraw {}                       → {:status :ok :withdrawn :cancelled} — the port's
+                                         (byj-ohyx): the sender's queued requests taken back,
+                                         its running one cancelled
     :inject  {:as :turn :text :await?} → {:status :ok :injected :turn :answer} or, with
                                          :await? false, {:status :ok :injected :turn :queued true}
     :status                            → {:status :ok :state :idle|:running :pending-turns
@@ -57,7 +60,7 @@
 
 (def ops
   "What this channel answers, advertised in `meta.edn`."
-  [:ask :inject :status :cancel :subscribe :config :emit :mcp :rename-session])
+  [:ask :inject :status :cancel :withdraw :subscribe :config :emit :mcp :rename-session])
 
 (def not-ported
   "brainyard's ops that have no counterpart here, each with why — asked for,
@@ -248,6 +251,19 @@
                    (when describe (describe)))
 
     :cancel {:status :ok :cancelled (boolean (when cancel! (cancel!)))}
+
+    ;; the port's (byj-ohyx): what the sender queued, taken back — each asker
+    ;; still waiting told so — and the running turn cancelled when it is the
+    ;; sender's request; nothing of anyone else's. A workflow run that ends
+    ;; sends it to its stage sessions, which an ACP server may hold
+    :withdraw (let [from (:from msg)
+                    mine? (fn [e] (and (some? from) (= from (:from e))))
+                    [before] (swap-vals! queue #(vec (remove mine? %)))
+                    gone (filter mine? before)]
+                (doseq [e gone]
+                  (when-let [r (:reply e)] (deliver r {:status :error :error "withdrawn by its sender"})))
+                {:status :ok :withdrawn (count gone)
+                 :cancelled (boolean (and @running? (mine? @(:in-flight ch)) cancel! (cancel!)))})
 
     ;; the session's effective config, secrets redacted: brainyard's read-only
     ;; `:config`, with each key's layer as this port records it (RFC-013)
@@ -683,6 +699,14 @@
   `{:status :ok :cancelled}`, or `{:status :error :error}`."
   [config session]
   (ask-over config session {:op :cancel} 10000))
+
+(defn withdraw
+  "What this session (`config`'s) asked of byj session `session` and is
+  still queued there, taken back, and the turn it runs cancelled when it is
+  this session's request (`:withdraw`, byj-ohyx): `{:status :ok :withdrawn
+  :cancelled}`, or `{:status :error :error}`."
+  [config session]
+  (ask-over config session {:op :withdraw} 10000))
 
 (defn commands
   "The session tools (the port's; brainyard's senders are its CLI and scripts):

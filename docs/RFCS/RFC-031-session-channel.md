@@ -102,6 +102,7 @@ Kept as brainyard has it:
   | `:inject` | `{:as :note :text :from?}` | `{:status :ok :injected :note}` — for people only (RFC-043, below) |
   | `:status` | — | `{:status :ok :state :idle\|:running :pending-turns :session-id :pid :frame-version :provider :model}` |
   | `:cancel` | — | `{:status :ok :cancelled bool}` (the running turn, whoever started it) |
+  | `:withdraw` | — | `{:status :ok :withdrawn n :cancelled bool}` — the port's (byj-ohyx): the requests the sender queued taken back, each asker still waiting told `withdrawn by its sender`, and the running turn cancelled only when it is the sender's |
   | `:config` | `{:query?}` | `{:status :ok :overrides {k {:value :source}} :total}` (what differs from the defaults), or with `:query` `{:matches [{:key :value :source :doc}]}`; values redacted |
   | `:emit` | `{:event :payload}` | `{:status :ok :emitted :subscribers}` — on the session's own bus: its hooks, subscribers and event log see it |
   | `:mcp` | `{:action :list}` | `{:status :ok :servers […]}`, as `/mcp` shows them; changing a server is `/mcp`'s |
@@ -403,6 +404,7 @@ channel; RFC-039 "For a program" (`byj-oer`).
 | An `:ask` naming `:lm` or `:effort` has them put on the session as its turn is taken (`open!`'s `:ask-lm!`; a headless session's `lm-box`), blank for its own; one naming neither, and an injected turn, leave it. | `channel-test/an-ask-that-names-a-model-puts-it-on-the-session-as-its-turn-is-taken` |
 | An answer is sent only once its turn is in the session's snapshot: an asker that settles on it may end the answering process at once (a team leader closing), and the turn must survive that (provenance P-26). | `channel-test/an-answer-is-sent-only-once-its-turn-is-saved` |
 | A request that times out stays queued; the queue holds ten; `:status` reports idle/running and what waits; `:cancel` reaches the running turn; a blank question, an unknown op and an unsupported `:inject` are refused; a request handed over that never became a turn is `no answer`. | `channel-test/the-queue-is-bounded-and-a-timeout-does-not-withdraw` |
+| `:withdraw` takes back only what its sender queued, tells each of its askers, and cancels the running turn only when it is the sender's request. | `channel-test/withdraw-takes-back-what-its-sender-queued` |
 | A workflow stage's `:ask` (`:stage`) waits its own `:timeout-ms` over the session's `:ask-timeout-ms`, so a stage session another process took over (an ACP server, when the person opened it) is not cut at that process's cap. | `channel-test/a-workflow-stage-waits-its-own-timeout-over-the-cap` |
 | Closing answers everyone waiting with `target session closed` and removes the socket; a second owner of one session gets a channel with a `:problem`. | `channel-test/closing-answers-everyone-still-waiting` |
 | A socket path longer than `sun_path` falls back to the same `<tmpdir>/by-<16 hex>.sock` on both sides. | `channel-test/a-long-session-dir-falls-back-to-tmpdir` |

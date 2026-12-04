@@ -303,7 +303,11 @@ A stage works in a place.
 - **This turn, in the project** (`{:key :here}`). This is the default.
 - **A headless session of its own** (`{:key k :dir d}`), started for it by
   `teams/start-session!`. It is a background task of this session's, so it
-  ends with it. The run's report closes it as a team's member is closed
+  ends with it. The run's report first takes back what the run still has
+  queued there and cancels a turn of the run's it still runs (`:withdraw`,
+  RFC-031, `byj-ohyx`): a session an ACP server took over when the person
+  opened it has no `:close-session` and no task of the run's. Then it closes
+  it as a team's member is closed
   (`teams/close-sessions!`): asked over its channel, its task cancelled only
   if it has not ended within `:team-close-grace-ms`, so it ends as a session
   ends, its lock released (`byj-974`). It is labelled `workflow-<n>/<key>`, runs on its

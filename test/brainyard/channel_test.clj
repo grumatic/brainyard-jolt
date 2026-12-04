@@ -97,7 +97,7 @@
       (is (nil? (:problem ch)))
       (testing "meta.edn names the socket and what it answers"
         (is (= {:ask-socket-path (:path ch) :frame-version channel/frame-version
-                :ops [:ask :inject :status :cancel :subscribe :config :emit :mcp :rename-session]}
+                :ops [:ask :inject :status :cancel :withdraw :subscribe :config :emit :mcp :rename-session]}
                (select-keys (channel/read-meta (:config ch) (:session-id ch)) [:ask-socket-path :frame-version :ops])))
         (is (= (.getCanonicalPath (io/file dir)) (:project-dir (channel/read-meta (:config ch) (:session-id ch))))
             "and whose session it is (byj-7sp.1)"))
@@ -186,6 +186,39 @@
       (testing "a stage's ask waits its own"
         (is (= {:status :error :error "timed out after 400ms"}
                (channel/request! (:path ch) {:op :ask :question "q" :timeout-ms 400 :stage "domain"} 5000))))
+      (finally (channel/close! ch)))))
+
+(deftest withdraw-takes-back-what-its-sender-queued
+  ;; byj-ohyx: a workflow run that ends takes back what it asked of a stage
+  ;; session, even one an ACP server holds, and cancels its turn there
+  (let [dir (fresh-dir "withdraw")
+        cancelled (atom 0)
+        ch (open dir {:cancel! #(do (swap! cancelled inc) true)})
+        ask (fn [from] (in-background #(channel/request! (:path ch) {:op :ask :question "q" :from from} 5000)))]
+    (try
+      (let [a (ask "lead") b (ask "lead")]
+        (channel/request! (:path ch) {:op :inject :as :turn :text "mine" :from "person" :await? false} 5000)
+        (loop [] (when (< (:pending-turns (channel/request! (:path ch) {:op :status} 5000)) 3) (Thread/sleep 10) (recur)))
+        (testing "the sender's queued requests are taken back, its askers told; another's stays"
+          (is (= {:status :ok :withdrawn 2 :cancelled false}
+                 (channel/request! (:path ch) {:op :withdraw :from "lead"} 5000)))
+          (is (= {:status :error :error "withdrawn by its sender"} (deref a 5000 :hung)))
+          (is (= {:status :error :error "withdrawn by its sender"} (deref b 5000 :hung)))
+          (is (= 1 (:pending-turns (channel/request! (:path ch) {:op :status} 5000))))))
+      (testing "the running turn is cancelled only when it is the sender's"
+        (loop [] (when (channel/next-turn! ch) (channel/settle-unanswered! ch) (recur)))
+        (let [c (ask "lead")]
+          (loop [] (when-not (channel/pending? ch) (Thread/sleep 10) (recur)))
+          (channel/next-turn! ch)
+          (channel/turn-started! ch)
+          (is (= {:status :ok :withdrawn 0 :cancelled false}
+                 (channel/request! (:path ch) {:op :withdraw :from "person"} 5000)))
+          (is (= 0 @cancelled))
+          (is (= {:status :ok :withdrawn 0 :cancelled true}
+                 (channel/request! (:path ch) {:op :withdraw :from "lead"} 5000)))
+          (is (= 1 @cancelled))
+          (channel/settle-unanswered! ch)
+          (deref c 5000 :hung)))
       (finally (channel/close! ch)))))
 
 (deftest closing-answers-everyone-still-waiting
@@ -423,7 +456,7 @@
         tui (channel/open! config "1790000000004-dddd4444" {})]
     (try
       (testing "a headless session advertises :close-session and is found by its label"
-        (is (= [:ask :inject :status :cancel :subscribe :config :emit :mcp :rename-session :close-session]
+        (is (= [:ask :inject :status :cancel :withdraw :subscribe :config :emit :mcp :rename-session :close-session]
                (:ops (channel/read-meta config "1790000000003-cccc3333"))))
         (is (= "1790000000003-cccc3333" (:session-id (channel/find-session config "tester")))))
       (testing ":close-session ends a headless session"

@@ -1284,10 +1284,17 @@
   "The sessions `run` started for its stages closed as a team's members are
   (`teams/close-sessions!`): asked over their channel, their tasks cancelled
   only if they have not ended within the grace, so each ends as a session
-  ends, its lock released (byj-974); their worktrees and branches stay. Lines
+  ends, its lock released (byj-974); their worktrees and branches stay.
+  First what the run asked of each and is still queued there is taken back,
+  and a turn of the run's it still runs cancelled (`channel/withdraw`,
+  byj-ohyx): a session an ACP server holds — one the person opened — has no
+  `:close-session` and no task of the run's, and would go on with them. Lines
   for the report."
-  [ctx run]
+  [config ctx run]
   (let [ss (sort-by (comp id-name key) (:sessions run))]
+    (when config
+      (doseq [sid (distinct (mapcat (fn [[_ s]] (remove nil? (cons (:session-id s) (:earlier s)))) ss))]
+        (try (channel/withdraw config sid) (catch Throwable _ nil))))
     (try (teams/close-sessions! ctx (map val ss)) (catch Throwable _ nil))
     (vec (for [[_ {:keys [label dir]}] ss]
            (str "  " label " — closed" (when dir (str "; its work is in " dir)))))))
@@ -1324,7 +1331,7 @@
                                                                    :log (if (seq (:log run)) (str/join "\n" (:log run)) "nothing was done.")})
                                  true))
             run (if told (write-run! dir (update run :log (fnil conj []) told)) run)
-            closed (close-sessions! ctx run)
+            closed (close-sessions! config ctx run)
             ;; where its work is: the project, or the worktrees its stages worked in
             places (distinct (for [st (:stages run) :let [pl (:place st)] :when (and (:dir pl) (not= (str dir) (:dir pl)))] (:dir pl)))
             commits (when (given (:base run))
