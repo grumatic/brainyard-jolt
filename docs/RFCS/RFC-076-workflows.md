@@ -309,7 +309,12 @@ A stage works in a place.
   ends, its lock released (`byj-974`). It is labelled `workflow-<n>/<key>`, runs on its
   stage's model, else this turn's (§"The model and effort a stage asks"), and its permission prompts go to this session's
   person. `:ask-timeout-ms` is raised to `:workflow-stage-timeout-ms` (an
-  hour) so its turn may be the stage's whole work. In a worktree, the
+  hour) so its turn may be the stage's whole work, and each ask names its
+  stage (`:stage`, RFC-031), so it waits that long in whatever process holds
+  the session: an ACP server that took it over when the person opened it
+  keeps its own cap (`byj-it5v`). An ask that runs out of time has the turn
+  it started cancelled, so the stage's check reads the work as it was left
+  and its next turn does not queue behind that one. In a worktree, the
   worktree is its project (`byj-9f8`, RFC-032): its branch's `.brainyard/`,
   its own records and turns, found by the run among the repository's other
   checkouts. Its worktree is given the ignored files `.worktreeinclude`

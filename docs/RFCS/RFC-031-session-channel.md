@@ -97,7 +97,7 @@ Kept as brainyard has it:
 
   | op | request | reply |
   |---|---|---|
-  | `:ask` | `{:question :timeout-ms}`, and the port's `:lm :effort` | `{:status :ok :answer :usage :provider :model}` |
+  | `:ask` | `{:question :timeout-ms}`, and the port's `:lm :effort :stage` | `{:status :ok :answer :usage :provider :model}` |
   | `:inject` | `{:as :turn :text :await? :from? :approval?}` | `{:status :ok :injected :turn :answer}`, or with `:await? false` `{… :queued true}` at once |
   | `:inject` | `{:as :note :text :from?}` | `{:status :ok :injected :note}` — for people only (RFC-043, below) |
   | `:status` | — | `{:status :ok :state :idle\|:running :pending-turns :session-id :pid :frame-version :provider :model}` |
@@ -197,7 +197,8 @@ Kept as brainyard has it:
   request is still a turn that asks the model to call the tool, whose calls
   are gated as any turn's (divergence `channel-requests-are-questions`).
 - **Config:** `:ask-channel-enabled?` (true) and `:ask-timeout-ms` (120000,
-  the cap on any request's wait), brainyard's keys; `:share-inject-approval-ms`
+  the cap on any request's wait but a workflow stage's: an `:ask` naming its
+  `:stage`, the port's, waits its own `:timeout-ms`, byj-it5v), brainyard's keys; `:share-inject-approval-ms`
   (120000), the port's (RFC-043).
 - **Trust** is the socket's `0600` and the `.brainyard` directory. It is a
   local channel, not a network API.
@@ -402,6 +403,7 @@ channel; RFC-039 "For a program" (`byj-oer`).
 | An `:ask` naming `:lm` or `:effort` has them put on the session as its turn is taken (`open!`'s `:ask-lm!`; a headless session's `lm-box`), blank for its own; one naming neither, and an injected turn, leave it. | `channel-test/an-ask-that-names-a-model-puts-it-on-the-session-as-its-turn-is-taken` |
 | An answer is sent only once its turn is in the session's snapshot: an asker that settles on it may end the answering process at once (a team leader closing), and the turn must survive that (provenance P-26). | `channel-test/an-answer-is-sent-only-once-its-turn-is-saved` |
 | A request that times out stays queued; the queue holds ten; `:status` reports idle/running and what waits; `:cancel` reaches the running turn; a blank question, an unknown op and an unsupported `:inject` are refused; a request handed over that never became a turn is `no answer`. | `channel-test/the-queue-is-bounded-and-a-timeout-does-not-withdraw` |
+| A workflow stage's `:ask` (`:stage`) waits its own `:timeout-ms` over the session's `:ask-timeout-ms`, so a stage session another process took over (an ACP server, when the person opened it) is not cut at that process's cap. | `channel-test/a-workflow-stage-waits-its-own-timeout-over-the-cap` |
 | Closing answers everyone waiting with `target session closed` and removes the socket; a second owner of one session gets a channel with a `:problem`. | `channel-test/closing-answers-everyone-still-waiting` |
 | A socket path longer than `sun_path` falls back to the same `<tmpdir>/by-<16 hex>.sock` on both sides. | `channel-test/a-long-session-dir-falls-back-to-tmpdir` |
 | A real session answers over its socket: the question is one of its turns; a slash command or a `:<tool>` call is refused with why, runs nothing — `/mcp add` adds no server — and the person is told; a `/<tool> args` request is a turn. | `channel-test/a-session-answers-over-its-own-socket` |

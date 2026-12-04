@@ -1232,8 +1232,16 @@
                     stop-progress (watch-progress! config dir n i (:session-id sess)
                                                    #(events/emit! ctx :agent.tree/step-progress {:line %}))
                     r (try (channel/ask-session config ctx {:session (:session-id sess) :question (:brief args) :timeout-ms t
-                                                            :lm (llm/lm-label lm) :effort effort})
+                                                            :lm (llm/lm-label lm) :effort effort
+                                                            ;; waited for t wherever the session is held (byj-it5v)
+                                                            :stage (id-name (:stage st))})
                            (catch Throwable e (stop-progress) (throw e)))
+                    ;; its time is up and its turn may still run (a request that
+                    ;; times out is not withdrawn): that turn is cancelled, so the
+                    ;; stage's check reads the work as it was left and its next
+                    ;; turn does not queue behind this one (byj-it5v)
+                    _ (when (some->> (:error r) str (re-find #"^timed out"))
+                        (try (channel/cancel-turn config (:session-id sess)) (catch Throwable _ nil)))
                     cost (some-> r :usage :cost)
                     _ (stop-progress cost)]
                 ;; session$ask counted it as this session's spend already; the

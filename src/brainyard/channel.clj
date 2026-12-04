@@ -26,6 +26,9 @@
                                          and the effort the turn asks, each blank for the
                                          session's own, applied as the turn is taken
                                          (`open!`'s `:ask-lm!`)
+             {… :stage}                — the port's (byj-it5v): a workflow's stage, asked
+                                         by its run, waits its own :timeout-ms over the
+                                         session's :ask-timeout-ms
     :inject  {:as :turn :text :await?} → {:status :ok :injected :turn :answer} or, with
                                          :await? false, {:status :ok :injected :turn :queued true}
     :status                            → {:status :ok :state :idle|:running :pending-turns
@@ -146,7 +149,10 @@
     {:status :error :error "empty question"}
     (let [reply (promise)
           cap (:ask-timeout-ms config 120000)
-          timeout (min cap (or timeout-ms cap))]
+          ;; a workflow's stage waits as long as its run says (byj-it5v): the
+          ;; session may be held by a process that never raised its cap to the
+          ;; stage's, as an ACP server holds a stage session the person opened
+          timeout (if (and (:stage entry) timeout-ms) timeout-ms (min cap (or timeout-ms cap)))]
       (or (enqueue! ch (merge {:op :ask} entry {:text (str text) :from from :reply reply}))
           (wait-reply reply timeout)))))
 
@@ -197,7 +203,7 @@
   awaited `:inject`, until the turn it became has ended or the timeout."
   [{:keys [queue running? session-id describe cancel!] :as ch} {:keys [op] :as msg}]
   (case op
-    :ask (ask! ch (:question msg) (:timeout-ms msg) (:from msg) (select-keys msg [:lm :effort]))
+    :ask (ask! ch (:question msg) (:timeout-ms msg) (:from msg) (select-keys msg [:lm :effort :stage]))
 
     :inject
     (case (:as msg)
@@ -655,7 +661,8 @@
   `timeout-ms`, what it spent counted as `ctx`'s session's. `:lm` and
   `:effort` (byj-1wp1), a workflow's: the model and effort a byj session
   asks for the turn, each blank for its own (`open!`'s `:ask-lm!`); a Claude
-  Code or Codex session answers on its own."
+  Code or Codex session answers on its own. `:stage` (byj-it5v), a workflow's
+  stage: a byj session waits `timeout-ms` whatever its own cap."
   [config ctx {:keys [session question timeout-ms] :as args}]
   (let [timeout (:ask-timeout-ms config 120000)
         t (target-of config session)]
@@ -666,10 +673,16 @@
       (:codex t) (fx/run-value!! (codex-reach/ask-task config (:codex t) question (or timeout-ms timeout)
                                                        (codex-opts config)))
       :else (let [r (ask-over config session (merge {:op :ask :question question :timeout-ms (or timeout-ms timeout)}
-                                                    (select-keys args [:lm :effort]))
+                                                    (select-keys args [:lm :effort :stage]))
                               (+ 5000 (or timeout-ms timeout)))]
               (spent! ctx session r)
               r))))
+
+(defn cancel-turn
+  "The turn byj session `session` runs, cancelled over its channel:
+  `{:status :ok :cancelled}`, or `{:status :error :error}`."
+  [config session]
+  (ask-over config session {:op :cancel} 10000))
 
 (defn commands
   "The session tools (the port's; brainyard's senders are its CLI and scripts):

@@ -173,6 +173,21 @@
           (is (= {:status :error :error "no answer (turn cancelled or failed)"} (deref waiting 5000 :hung)))))
       (finally (channel/close! ch)))))
 
+(deftest a-workflow-stage-waits-its-own-timeout-over-the-cap
+  ;; byj-it5v: a stage session an ACP server took over keeps that server's
+  ;; cap; the run's ask, naming its stage, waits as long as the run says
+  (let [dir (fresh-dir "stage-wait")
+        ch (channel/open! {:project-dir dir :working-dir dir :ask-timeout-ms 100}
+                          (str "s-" (System/currentTimeMillis)) {:cancel! (constantly true)})]
+    (try
+      (testing "a plain ask is cut to the session's cap"
+        (is (= {:status :error :error "timed out after 100ms"}
+               (channel/request! (:path ch) {:op :ask :question "q" :timeout-ms 400} 5000))))
+      (testing "a stage's ask waits its own"
+        (is (= {:status :error :error "timed out after 400ms"}
+               (channel/request! (:path ch) {:op :ask :question "q" :timeout-ms 400 :stage "domain"} 5000))))
+      (finally (channel/close! ch)))))
+
 (deftest closing-answers-everyone-still-waiting
   (let [dir (fresh-dir "close")
         ch (open dir)
