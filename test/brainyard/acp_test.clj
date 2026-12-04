@@ -763,6 +763,37 @@
         (is (not (.exists (persist/session-dir cfg sid)))))
       (finally (acp/end! (:conn c))))))
 
+(deftest a-sessions-own-env-is-written-read-and-in-force-from-its-next-turn
+  ;; byj-tbku: _byj/session/env writes the session's own .env, says each key
+  ;; its files give with its layer and its value masked, and the session's
+  ;; next turn runs with it: the bash tool sees it, the session says so
+  (let [dir (fresh-dir "session-env")
+        c (client)
+        _ (call c "initialize" {:protocolVersion 1})
+        model (script! dir [{:tool-calls [{:tool-name "bash" :tool-args {:command "printf %s \"$BYJT_ACP\" > seen.txt"}}]}
+                            {:answer "done"}])
+        sid (:sessionId (new-session c dir model {:permissionMode "auto-approve"}))
+        env! (fn [params] (call c "_byj/session/env" (merge {:sessionId sid :cwd dir} params)))]
+    (try
+      (testing "written, and said back masked, a key it may not set refused"
+        (let [{:keys [path keys text]} (:result (env! {:text "BYJT_ACP=from-the-session\nBY_PERMISSION_MODE=bypass-permissions\n"}))]
+          (is (str/ends-with? path (str "/sessions.env/" sid "/.env")))
+          (is (nil? text) "the file's text only when asked to reveal it")
+          (is (= {:name "BYJT_ACP" :layer "session" :value "••••••••sion"} (first (filter #(= "BYJT_ACP" (:name %)) keys))))
+          (is (= {:name "BY_PERMISSION_MODE" :layer "session" :refused true}
+                 (first (filter #(= "BY_PERMISSION_MODE" (:name %)) keys))))))
+      (is (str/includes? (:text (:result (env! {:reveal true}))) "BYJT_ACP=from-the-session"))
+      (testing "the next turn runs with it"
+        (call c "session/prompt" {:sessionId sid :prompt [{:type "text" :text "q"}]} 40000)
+        (is (= "from-the-session" (slurp (io/file dir "seen.txt"))))
+        (let [said (str/join "\n" (keep #(when (get-in % [:_meta :brainyard :notice]) (get-in % [:content :text])) (updates c sid)))]
+          (is (str/includes? said "environment changed, in force from this turn: BYJT_ACP") said)
+          (is (not (str/includes? said "from-the-session")) "by name, never by value")))
+      (testing "an empty text removes it"
+        (is (= [] (filterv #(= "session" (:layer %)) (:keys (:result (env! {:text ""}))))))
+        (is (not (.exists (persist/session-env-file {:project-dir dir} sid)))))
+      (finally (acp/end! (:conn c))))))
+
 (deftest a-leader-is-deleted-with-its-members-when-asked
   ;; byj-a9d: team members by their snapshot's leader, a run's stage sessions
   ;; by its record; another leader's left, and none without the ask

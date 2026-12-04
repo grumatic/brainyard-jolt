@@ -311,6 +311,17 @@ words. A prompt that is a slash command is still refused without
 `commands`: the methods are not a way to type one. The extension is
 `turns`; a client library does not require it.
 
+**A session's environment** (built, `byj-tbku`): `_byj/session/env
+{sessionId cwd? text? reveal?}` writes the session's own `.env` when `text`
+is given (empty removes it), readable by its owner alone, and answers
+`{path keys text?}`: each key its `.env` files give — the person's, the
+project's, its own (RFC-013 "The environment") — as `{name layer value
+overridden? refused?}`, the value masked, `overridden` when the process's own
+variable wins over the file's, `refused` for a permission or sandbox key its
+own file named; `text` its own file's text when `reveal` asks. The session
+need not be open: an open one takes it at its next turn's start, and says
+which names changed. The extension is `env`.
+
 **A session read, not opened** (built, `byj-cm4.9`): `_byj/session/history
 {sessionId cwd}` sends a saved session's finished turns as `session/update`s,
 as `session/load` replays them, and answers `{turnCount heldBy?}` — without
@@ -712,6 +723,7 @@ Planned:
 | `session/load` replays every turn from the first, not only the snapshot's window, each update naming its turn | `acp-test/a-loaded-session-replays-every-turn-not-only-the-snapshots-window`, `session-history-test/every-turn-is-put-together-from-what-the-session-left` |
 | A record written before records carried `:turn` is numbered by its question among the turn refs, else by position | `session-history-test/a-record-is-numbered-by-its-turn-or-by-the-turn-refs-question` |
 | A note for people put in over the channel is told a client with byj's extensions as it comes, marked `note` with who put it in, and replayed after the turn it came after; a client with none is told none. | `acp-test/a-note-for-people-reaches-the-client-and-its-replay` |
+| `_byj/session/env` writes a session's `.env`, answers its keys masked (its text only when asked), and its next turn runs with it. | `acp-test/a-sessions-own-env-is-written-read-and-in-force-from-its-next-turn` |
 | `_byj/session/history` replays a saved session's finished turns whoever holds it, writing nothing — its files and lock as they were, no socket made — and answers its turn count and holder; `session/load` still refuses a held one; one not there is refused. | `acp-test/a-session-another-process-holds-is-read-not-opened` |
 | `session/list` gives the project's saved sessions that ran a turn, newest first, as `SessionInfo`, a page at a time; a cursor it did not give is refused; a listed session loads; one kept here that worked elsewhere says where (`workingDir`). | `acp-test/saved-sessions-are-listed-for-an-editor-to-import`; `dev/acp-interop.sh`'s official client |
 | `session/resume` opens a saved session with nothing of its history sent, and its next turn goes on from it; one already open is refused. | `acp-test/a-saved-session-is-resumed-without-its-history`; `dev/acp-interop.sh`'s official client |

@@ -368,6 +368,16 @@
   (let [d (str d)]
     (if (and home (or (= "~" d) (str/starts-with? d "~/"))) (str home (subs d 1)) d)))
 
+(defn denied-list
+  "The `:denied-paths` a call is held to: the config's, and the folder that
+  keeps the project's sessions' own `.env` files (`persist/session-env-dir`)
+  — a session that wrote its own would have it read at its next turn
+  (byj-tbku). Not a setting: no config lets a tool reach it."
+  [ctx]
+  (let [own (try (str (persist/session-env-dir (:config ctx))) (catch Throwable _ nil))]
+    (cond-> (vec (config ctx :denied-paths (get-in config/config-items [:denied-paths :default])))
+      own (conj own))))
+
 (defn denied-path
   "The `:denied-paths` entry a call's `paths` reach, or nil: a path under one,
   or a directory holding one, which a recursive read would open
@@ -775,7 +785,7 @@
    (let [tool (some-> (:tools ctx) deref (get tool-name))
          paths (call-paths tool args (config ctx :working-dir "."))
          home (System/getenv "HOME")
-         denied (config ctx :denied-paths (get-in config/config-items [:denied-paths :default]))]
+         denied (denied-list ctx)]
      (when-let [[d p] (first (for [p paths
                                    :let [d (denied-path denied [p] home)]
                                    :when (and d (not (and (:names-only? tool) (holds-only? d p home))))]
@@ -1114,7 +1124,7 @@
        ;; a segment that only lists names (ls, find, du, …) may name a
        ;; directory holding one; never the entry, nor what is under it (byj-all)
        (let [home (System/getenv "HOME")
-             denied (config ctx :denied-paths (get-in config/config-items [:denied-paths :default]))]
+             denied (denied-list ctx)]
          (when-let [[d p] (first (for [c commands
                                        seg (command-segments c)
                                        p (concat (command-paths seg) (home-paths seg home))

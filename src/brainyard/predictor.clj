@@ -52,6 +52,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.json :as json]
+            [brainyard.env-files :as env-files]
             [brainyard.events :as events]
             [brainyard.llm :as llm]
             [brainyard.schema :as schema]
@@ -399,10 +400,17 @@
   layer's error for a failed call."
   [{id :predictor/id :as p} inputs {:keys [zones on-event on-chunk on-stream-restart images] :as opts}]
   (let [{:keys [params source skipped]} (resolve-params p opts)
+        env (:env-fn opts)
+        proc-env (some-> env env-files/process-env)
         lm (cond-> (resolve-lm p params opts)
              ;; the directory a process-run model starts in (byj-gly.338),
              ;; for whichever model the call resolved to
-             (:dir opts) (assoc :dir (:dir opts)))
+             (:dir opts) (assoc :dir (:dir opts))
+             ;; its key as the run's environment says it now — a session's
+             ;; .env is read again at each turn's start — and, for a model
+             ;; run as a process, what the .env files give it (byj-tbku)
+             env (llm/with-env-creds env)
+             proc-env (assoc :proc-env proc-env))
         signature (apply-params (:signature p) params)
         demos (prepare-demos params)
         messages (sig/build-messages signature inputs zones {:demos demos :images images})

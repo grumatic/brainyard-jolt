@@ -29,6 +29,7 @@
             [brainyard.cost :as cost]
             [brainyard.context :as context]
             [brainyard.effect :as fx]
+            [brainyard.env-files :as env-files]
             [brainyard.launch :as launch]
             [brainyard.mcp :as mcp]
             [brainyard.persist :as persist]
@@ -215,6 +216,11 @@
         resume (if fork (:id fork) resume)
         config (cond-> (assoc config :session-id (or resume (:session-id wt) (:session-id opts) (context/session-id)))
                  resume (assoc :resume resume))
+        ;; its own .env from the start, so its MCP servers start with it; each
+        ;; turn's start reads it again (byj-tbku)
+        _ (when-let [bx (env-files/box-of env)]
+            (when (:persist-session? config true)
+              (env-files/refresh! bx (persist/session-env-file config (:session-id config)))))
         tree-name (or loop session/session-loop)
         b {:lm lm
            :env-fn env

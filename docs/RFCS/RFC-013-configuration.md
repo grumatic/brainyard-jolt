@@ -110,9 +110,49 @@ declared type (`"process,fs/write"` → `#{:process :fs/write}`). brainyard
 writes one `:env-fn` per key by hand and derives nothing; the convention it
 follows is exactly this rule (divergence `config-env-from-type`).
 
-The CLI's `env-fn` reads `.env` files first (nearest up from the working
-directory, then `~/.brainyard/.env`), so `.env` sets config keys as well as
-provider credentials.
+A run's `env-fn` reads its `.env` files too (`brainyard.env-files`,
+`byj-tbku`), so a `.env` sets config keys as well as provider credentials.
+Three files, merged, each filling what the one below it left unset:
+
+```
+~/.brainyard/.env  <  the project's .env  <  <project-home>/sessions.env/<id>/.env
+                   <  the process's own environment
+```
+
+- **The project's `.env`** is its directory's own; for a linked worktree with
+  none, its main checkout's; else the nearest walking up. The person's file is
+  never the project's: a folder under `~/.brainyard` (a chat's home) walks
+  past it.
+- **The session's own `.env`** (`persist/session-env-file`) is kept beside its
+  folder in the home, not in it, so nothing that copies, shares or exports a
+  session's folder carries it. A fork copies it, deleting the session removes
+  it, `prune!` removes one whose session is gone. It never sets a
+  `:permissions` key's variable nor a `BY_SANDBOX*` one (`:refused`): it is
+  the file an agent could reach, and what it wrote would loosen its own
+  permissions from its next turn. Its folder is in every call's
+  `:denied-paths` (`permission/denied-list`), whatever the config says. A
+  project's `.env` sets them as its config.edn does, as it always has.
+- **The process's own variables win**, a blank one falling through, as before.
+- **Read again at each turn's start**, with the config (`session/refresh-env!`
+  before `refresh-config!` reloads): the names that changed are said, never
+  their values, and an MCP server whose spec names one (`${VAR}`, `:needs`)
+  is started again (`mcp/spec-vars`, `mcp/reconcile!`). A key a provider takes
+  from the environment is read again at each call (`llm/with-env-creds`), so a
+  key written after the session opened reaches its next call; one the caller
+  gave explicitly stays.
+- **What a session starts gets what the files give**
+  (`env-files/process-env`): the bash tool, a task, a team member or a
+  workflow stage, an MCP server, a model run as a process (claude, codex).
+  The keys that came from the person's or the project's file are named in
+  the child's `BY_ENV_FILE_KEYS`, which a byj child reads as unset and takes
+  from its own files — a byj started for another project gets that
+  project's values. The session's own keys are not named: they reach a child
+  byj as its environment and win there as in the parent.
+
+An env-fn made by `launch/env-fn` carries its box as metadata
+(`env-files/box-of`), so whatever holds it — a ctx, a subagent's, an MCP box —
+reads the files as they stand. `_byj/session/env` (RFC-053) writes a session's
+file and says each key its files give, with its layer and its value masked.
 
 ### Per-entry keys
 
@@ -367,6 +407,10 @@ a config map by hand cannot store a relative path either.
 | default < user < project < caller < env, and a blank variable is not a layer. | `config-test/layers` |
 | The file is brainyard's shape, permissions are bridged, a persisted `false` shadows a `true` default; misplaced, unknown, wrong-typed and unreadable files are problems, not exceptions. | `config-test/the-file-is-brainyards-shape` |
 | A key's variable is `BY_` + its name, coerced by type. | `config-test/environment` |
+| A run's `.env` files are the person's, the project's and the session's own, merged in that order, the process's variables winning; the session's file sets no permission or sandbox key; read again, the names that changed are said. | `env-files-test/the-files-are-layered-and-the-process-wins`, `env-files-test/the-persons-file-is-never-the-projects` |
+| What a session starts runs with what its files give: the bash tool, an MCP server (started again when a variable its spec names changes), a byj child (told which keys to read from its own files); a provider's key is read again at each call, one given explicitly kept. | `env-files-test/the-bash-tool-runs-with-what-the-files-give`, `env-files-test/a-server-starts-with-the-files-and-again-when-a-variable-it-names-changes`, `env-files-test/a-childs-environment-says-which-keys-came-from-the-shared-files`, `env-files-test/a-key-the-environment-gave-is-read-again-one-given-is-kept` |
+| A session's own `.env` is its owner's alone, copied by a fork, removed with its session or once its session is gone, and out of its tools' reach. | `env-files-test/a-session-env-file-is-written-for-its-owner-alone`, `env-files-test/a-sessions-own-env-goes-with-a-fork-and-out-with-the-session`, `env-files-test/a-sessions-tools-cannot-reach-the-sessions-own-env-files` |
+| `_byj/session/env` writes a session's `.env`, answers its keys masked (its text only when asked), and its next turn runs with it. | `acp-test/a-sessions-own-env-is-written-read-and-in-force-from-its-next-turn` |
 | The project root is the git root above the working dir (a worktree file counts), else outside git the nearest directory whose `.brainyard/` the project shares (never one only a run left, nor byj's home), an explicit dir wins, and the config file, `.brainyard` roots and allowed dirs follow it. | `config-test/the-project-root-is-the-git-root` |
 | Features are a view over the schema; an unknown feature is off; every key has a family, the families listed are the ones used, and every switch is a feature. | `config-test/features-are-a-view-over-the-schema` |
 | A project's config.edn reaches a turn: it can switch a command off and set the iteration ceiling. | `config-test/a-project-config-file-reaches-the-loop` |
@@ -411,10 +455,10 @@ view of those keys, not a second source. `agent/default-config` has always been
   as a divergence (`byj-xhyx`).
   brainyard's `core/env_files.clj` has two consumers and this port has neither:
   `env-policy`, which merges an agent's file into the environment of child
-  PROCESSES it spawns — there is no `:env-vars`/`:env-allow`/`:env-deny` here,
-  the bash tool sets no `:env`, and MCP's `:env` is per server and resolved in
-  `main` before any agent exists (RFC-024) — and `resolve-for`, whose only
-  callers there are a telegram token and some email commands.
+  PROCESSES it spawns — there is no `:env-vars`/`:env-allow`/`:env-deny` here;
+  what a session's children get is its `.env` files' ("The environment",
+  divergence `session-env-file`) — and `resolve-for`, whose only callers
+  there are a telegram token and some email commands.
 
   It is also not what it looks like: a per-agent `.env` does **not** supply an
   agent's API key even in brainyard, whose design rejects the overlay because
@@ -427,6 +471,8 @@ view of those keys, not a second source. `agent/default-config` has always been
 - No feature profiles (`:minimal`, `:full`), family master switches,
   lifecycles or `requires`/`implies` closure; the port's features are flat
   (`byj-dqz`).
-- No session layer, as brainyard has: a session has one agent and one config,
-  re-read at each turn's start rather than swapped mid-turn. A difference to
+- No session layer of the config, as brainyard has: a session has one agent
+  and one config, re-read at each turn's start rather than swapped mid-turn.
+  Its environment has one, its own `.env` ("The environment"), whose `BY_*`
+  keys it may set but the permission and sandbox ones. A difference to
   record as a divergence — `byj-xhyx`.

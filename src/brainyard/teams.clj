@@ -30,6 +30,7 @@
             [clojure.string :as str]
             [brainyard.channel :as channel]
             [brainyard.effect :as fx]
+            [brainyard.env-files :as env-files]
             [brainyard.tasks :as tasks]
             [brainyard.version :as version]
             [brainyard.worktree :as worktree]))
@@ -148,7 +149,12 @@
                                    :task-fn (fn [append!]
                                               (tasks/bash-task {:command cmd
                                                                 :timeout (* 24 3600 1000)
-                                                                :working-dir (or (version/source-root) project)}
+                                                                :working-dir (or (version/source-root) project)
+                                                                ;; what this session's .env files give: its
+                                                                ;; own as the member's environment, the
+                                                                ;; person's and project's read again by it
+                                                                ;; from its own files (byj-tbku)
+                                                                :env (some-> (:env-fn ctx) env-files/process-env)}
                                                                append!))})
         live (await-live config label (:team-spawn-timeout-ms config 60000))]
     (if live

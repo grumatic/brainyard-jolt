@@ -39,6 +39,7 @@
             [brainyard.configbox :as configbox]
             [brainyard.context :as context]
             [brainyard.effect :as fx]
+            [brainyard.env-files :as env-files]
             [brainyard.events :as events]
             [brainyard.history :as history]
             [brainyard.hooks :as hooks]
@@ -2666,6 +2667,29 @@
   (when mcp-box
     (mcp/reconcile! mcp-box (server-specs {:mcp-servers after}))))
 
+(defn- refresh-env!
+  "The session's environment read again at a turn's start, as its config is
+  (RFC-013, byj-tbku): the person's and the project's `.env`, and the
+  session's own (`persist/session-env-file`), through the box its env-fn
+  carries. What changed is said by name, never by value, and an MCP server
+  that names a changed variable is started again (`mcp/reconcile!`). The
+  names that changed."
+  [{:keys [env-fn mcp-box] :as ctx}]
+  (when-let [b (env-files/box-of env-fn)]
+    (let [config (config-now ctx)
+          id (:session-id config)
+          changed (try (env-files/refresh! b (when (and id (:persist-session? config true))
+                                               (persist/session-env-file config id)))
+                       (catch Throwable e (emit ctx :error (str "environment: " (ex-message e))) []))
+          refused (keys (get-in @b [:snapshot :refused]))]
+      (when (seq changed)
+        (emit ctx :info (str "environment changed, in force from this turn: " (str/join ", " changed)))
+        (when mcp-box (mcp/reconcile! mcp-box (server-specs config))))
+      (when (and (seq changed) (seq refused))
+        (emit ctx :info (str "the session's .env cannot set " (str/join ", " (sort refused))
+                             ": permission and sandbox settings come from the process, the project or ~/.brainyard/.env")))
+      changed)))
+
 (defn- refresh-config!
   "Read the config layers again, as the run first read them, and put what they
   now say in force from this turn: the config, and the tools, hooks and prompt
@@ -2679,6 +2703,8 @@
   session. What changed is said either way — a setting that silently took
   effect, or silently did not, is the thing this exists to stop."
   [{:keys [st-memory ctx-box reload-config config config-loaded] :as ctx}]
+  ;; the environment first: a BY_* key a .env sets is read by the load below
+  (refresh-env! ctx)
   (when (and ctx-box reload-config)
    (let [{fresh :config problems :problems} (try (reload-config) (catch Throwable e {:problems [(ex-message e)]}))]
       (doseq [p problems] (emit ctx :error (str "config: " p)))

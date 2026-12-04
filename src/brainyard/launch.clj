@@ -12,37 +12,32 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.json :as json]
+            [brainyard.env-files :as env-files]
             [brainyard.eventlog :as eventlog]
             [brainyard.llm :as llm]
             [brainyard.predictions :as predictions]))
 
 ;; --- the environment -------------------------------------------------------------
 
-(defn parse-dotenv [text]
-  (into {}
-        (for [line (str/split-lines text)
-              :let [line (str/trim line)
-                    [_ k v] (re-matches #"(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)" line)]
-              :when (and k (not (str/starts-with? line "#")))]
-          [k (-> v str/trim (str/replace #"^\"(.*)\"$" "$1") (str/replace #"^'(.*)'$" "$1"))])))
+(def parse-dotenv env-files/parse)
 
 (defn find-dotenv
-  "Nearest .env walking up from dir, then ~/.brainyard/.env (brainyard's order)."
+  "The project's `.env` for `dir` (`env-files/project-file`), else the
+  person's `~/.brainyard/.env`: the one file a run read before the files were
+  layered (byj-tbku)."
   [dir]
-  (or (loop [d (.getAbsoluteFile (io/file dir))]
-        (when d
-          (let [f (io/file d ".env")]
-            (if (.isFile f) f (recur (.getParentFile d))))))
-      (let [f (io/file (System/getenv "HOME") ".brainyard" ".env")]
-        (when (.isFile f) f))))
+  (or (env-files/project-file dir)
+      (let [f (env-files/user-file)] (when (.isFile f) f))))
 
 (defn env-fn
-  "Real environment first, then .env values."
-  [dir]
-  (let [dotenv (some-> (find-dotenv dir) slurp parse-dotenv)]
-    (fn [k]
-      (let [v (System/getenv k)]
-        (if (str/blank? v) (get dotenv k) v)))))
+  "How a run in `dir` reads a name: the process's own value, else what its
+  `.env` files say — the person's `~/.brainyard/.env` under the project's,
+  and with `session-file` the session's own over both (`env-files`,
+  RFC-013). Carries its box: `env-files/refresh!` reads the files again,
+  `env-files/process-env` gives a child what they say."
+  ([dir] (env-fn dir nil))
+  ([dir session-file]
+   (env-files/env-fn (env-files/box dir session-file))))
 
 ;; --- the model -------------------------------------------------------------------
 

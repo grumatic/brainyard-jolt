@@ -31,7 +31,7 @@
 ;; The schema
 ;; ============================================================================
 
-(defn- env-name
+(defn env-name
   "The BY_* variable a key reads, derived from its name: brainyard writes one
   `:env-fn` per key by hand, but its convention is exactly this."
   [k]

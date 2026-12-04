@@ -28,6 +28,7 @@
             [clojure.pprint]
             [clojure.string :as str]
             [brainyard.effect :as fx]
+            [brainyard.env-files :as env-files]
             [brainyard.events :as events]
             [brainyard.persist :as persist]
             [brainyard.tools :as tools]
@@ -227,11 +228,13 @@
   `on-line` receives each line AS IT IS PRINTED, so a turn can see what a task
   is doing before it ends — brainyard streams the same way, into a 500-line ring
   and an `output.log` it appends to per line."
-  [{:keys [command timeout working-dir]} & [on-line]]
+  [{:keys [command timeout working-dir env]} & [on-line]]
   (m/sp
    ;; the bash tool's own opts (:err :out folds stderr in, :in "" so a command
-   ;; that reads stdin cannot block forever)
-   (let [opts {:dir (or working-dir ".") :in "" :out :string :err :out}
+   ;; that reads stdin cannot block forever); `env` the whole environment
+   ;; when given, as the bash tool's (`env-files/process-env`, byj-tbku)
+   (let [opts (cond-> {:dir (or working-dir ".") :in "" :out :string :err :out}
+                env (assoc :env env))
          proc (if on-line
                 (fx/streaming-process opts on-line "bash" "-c" command)
                 (fx/process-task opts "bash" "-c" command))
@@ -615,7 +618,8 @@
                                       :job-type :bash
                                       :task-fn (fn [append!]
                                                  (bash-task {:command command :timeout timeout
-                                                             :working-dir (:working-dir config)}
+                                                             :working-dir (:working-dir config)
+                                                             :env (some-> (:env-fn ctx) env-files/process-env)}
                                                             append!))})]
                   {:task-id id :name (:name (snapshot (:task-registry ctx) id))
                    :job-type "bash" :status "running"}))

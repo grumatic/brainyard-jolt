@@ -2009,3 +2009,18 @@ a resume — and a subagent's record names the session turn it was dispatched
 in. `session$analytics` names a turn by it, `{:session :turn}`, where it
 had named one by its position among every record read, subagents' and every
 session's among them (RFC-025, `byj-pzb`).
+
+<!-- divergence: session-env-file -->
+**A session has a `.env` of its own, and the `.env` files are layered.**
+brainyard reads one `.env` for a run, the nearest up from its directory else
+`~/.brainyard/.env`, and its `core/env_files.clj` overlays an agent's own file
+on the processes that agent spawns. byj has no agent's file (RFC-013 "Known
+gaps"); it merges the person's `~/.brainyard/.env`, the project's `.env` and a
+session's own (`<project-home>/sessions.env/<id>/.env`), each filling what the
+one below left unset, the process's own variables winning over all three, and
+reads them again at each turn's start. What they give reaches the processes a
+session starts — the bash tool, a task, a team member, an MCP server, a model
+run as a process — so a program on byj (the workbench's chats and their
+connectors) sets a token for one session. The session's file never sets a
+permission or sandbox key, and its folder is closed to the session's tools
+(RFC-013 "The environment", `byj-tbku`).

@@ -32,6 +32,7 @@
             [brainyard.json :as json]
             [brainyard.llm :as llm]
             [brainyard.permission :as permission]
+            [brainyard.env-files :as env-files]
             [brainyard.persist :as persist]
             [brainyard.schema :as schema]
             [brainyard.sdk :as sdk]
@@ -47,7 +48,7 @@
 (def extensions
   "byj's extensions (RFC-053 'byj's extensions'), advertised at `initialize`
   and used only with a client that asked for them there."
-  ["tools" "hooks" "events" "predict" "live" "turns" "share" "history" "undelete"])
+  ["tools" "hooks" "events" "predict" "live" "turns" "share" "history" "undelete" "env"])
 
 (def default-hook-timeout-ms
   "How long a client's hook is waited for before its entry's failure rule
@@ -1359,6 +1360,27 @@
            r (persist/undelete! {:project-dir cwd} sessionId)]
        (when (:problem r) (throw (rpc-error -32602 (:problem r))))
        {}))
+   ;; a session's environment (RFC-013, byj-tbku): `{sessionId cwd? text?
+   ;; reveal?}` — `text` writes the session's own .env (empty removes it),
+   ;; read at its next turn's start; answered with each key its .env files
+   ;; give, its layer and its value masked, and the session's own file's
+   ;; text when `reveal` asks for it
+   "_byj/session/env"
+   (fn [conn {:keys [sessionId cwd text reveal]}]
+     (when-not (re-matches #"\d{13}-[0-9a-f]{8}" (str sessionId))
+       (throw (rpc-error -32602 (str "a session id is <millis>-<8 hex>, not " sessionId))))
+     (let [cwd (or (get-in @(:state conn) [:listed sessionId]) cwd (System/getProperty "user.dir"))
+           ;; an open session's own config: a worktree session keeps its
+           ;; records, and its .env, in the worktree's folder of the home
+           config (or (some-> (get-in @(:state conn) [:sessions sessionId]) :config)
+                      {:project-dir cwd :working-dir cwd})
+           f (persist/session-env-file config sessionId)]
+       (when (some? text)
+         (when (str/includes? (str text) "\u0000") (throw (rpc-error -32602 "the text has a NUL")))
+         (env-files/write! f text))
+       (cond-> {:path (str f)
+                :keys (env-files/describe (:project-dir config) f env-files/mask)}
+         reveal (assoc :text (if (.isFile f) (slurp f) "")))))
    "session/prompt" prompt!
    "session/list" list-sessions
    "_byj/turns/list" turns-list

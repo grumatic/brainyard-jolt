@@ -611,6 +611,15 @@ contract writes the folder `<sessions>`.
 6. The path gate closing other projects' sessions to an agent (`byj-7sp.6`, built: RFC-012).
 7. The docs, the contract recorded again, the divergence (`byj-7sp.7`).
 
+## A session's own `.env` (`byj-tbku`)
+
+A session's own `.env`, the last of its environment's files (RFC-013 "The environment"), is kept beside the
+sessions' folders, not in its own: `<project-home>/sessions.env/<id>/.env` (`persist/session-env-file`), so nothing
+that copies, shares or exports a session's folder — a fork's snapshot, a share, a trajectory export — carries a
+token. `persist/fork!` copies it to the fork; `persist/delete!` and `remove-empty!` remove it with the session;
+`prune!` removes one whose session is gone. Soft deletion leaves it. Its folder is out of every session's tools'
+reach (RFC-012's `:denied-paths`, `permission/denied-list`).
+
 ## Deleted softly, kept until removed (`byj-djq`)
 
 A client's delete is a soft step first: `persist/soft-delete!` marks the session `:deleted true` with `:deleted-at` in

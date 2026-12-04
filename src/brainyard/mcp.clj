@@ -33,6 +33,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.effect :as fx]
+            [brainyard.env-files :as env-files]
             [brainyard.sandbox :as sandbox]
             [brainyard.json :as json]
             [jolt.process :as p]))
@@ -212,13 +213,15 @@
   `{:error …}` — a server that will not start is reported, never thrown: one
   broken entry must not cost a session its other servers. `:on-stderr` is
   called with each line the server writes to stderr, as it writes it."
-  [server-name {:keys [command args env working-dir timeout-ms connect-timeout-ms read-only-tools]} & [{:keys [on-stderr]}]]
+  [server-name {:keys [command args env working-dir timeout-ms connect-timeout-ms read-only-tools]} & [{:keys [on-stderr base-env]}]]
   (if (str/blank? (str command))
     {:error (str "mcp server " server-name ": no :command")}
     (try
       (let [;; jolt's :env REPLACES the environment, so the server's additions
             ;; are merged over the process's own (provenance P-1's neighbour)
-            env* (merge (into {} (System/getenv))
+            ;; `base-env` is the session's, what its .env files give over
+            ;; the process's (`env-files/process-env`, byj-tbku)
+            env* (merge (or base-env (into {} (System/getenv)))
                         ;; under --sandbox, npx's, uvx's and mcp-remote's stores
                         ;; where the sandbox writes (byj-6xl.8); the spec's
                         ;; own variables still win
@@ -519,6 +522,13 @@
   [spec env-fn]
   (vec (remove #(not (str/blank? (str (env-fn %)))) (vars-of spec))))
 
+(defn spec-vars
+  "The values `env-fn` gives the variables `spec` names (`vars-of`), blank
+  for one unset: what a server was started with, compared at a turn's start
+  with what a session's .env says now (byj-tbku)."
+  [spec env-fn]
+  (into {} (for [v (vars-of spec)] [v (str (env-fn v))])))
+
 (defn resolve-spec
   "A spec as it is started: `${VAR}` expanded in `:args` and `:env`, and each
   variable it `:needs` passed into its environment — a wrapper script reads
@@ -690,9 +700,15 @@
   version, rebuilt nothing, and ran its first turn without the user tools
   that call the server (byj-gly.343, provenance P-37)."
   [b server-name spec]
-  (swap! b #(-> % (assoc-in [:specs server-name] spec) (update :failed dissoc server-name)))
-  (let [c (try (connect! server-name (resolve-spec spec (or (:env-fn @b) #(System/getenv %)))
-                         {:on-stderr #(stderr-line! b server-name %)})
+  (let [env-fn (or (:env-fn @b) #(System/getenv %))]
+    ;; the values of the variables it names, which a session's .env read
+    ;; again may change: `reconcile!` restarts it then (byj-tbku)
+    (swap! b #(-> % (assoc-in [:specs server-name] spec) (assoc-in [:vars server-name] (spec-vars spec env-fn))
+                  (update :failed dissoc server-name))))
+  (let [env-fn (or (:env-fn @b) #(System/getenv %))
+        c (try (connect! server-name (resolve-spec spec env-fn)
+                         {:on-stderr #(stderr-line! b server-name %)
+                          :base-env (env-files/process-env env-fn)})
                (catch Throwable e {:error (str "mcp server " server-name ": " (or (ex-message e) e))}))
         [old _] (swap-vals! b #(-> % (update :stop-requested disj server-name)
                                    (update :pending dissoc server-name)))
@@ -706,6 +722,7 @@
           (:error c) (do (swap! b #(-> % (assoc-in [:problems server-name] (:error c))
                                        (update :specs dissoc server-name)
                                        (assoc-in [:failed server-name] spec)
+                                       (assoc-in [:failed-vars server-name] (get-in % [:vars server-name]))
                                        done
                                        changed))
                          {:error (:error c)})
@@ -770,11 +787,16 @@
                      starting? (contains? (:starting m) n)
                      had (get-in m [:specs n])
                      held? (contains? (:held m) n)
+                     ;; what the variables it names are now, against what it
+                     ;; was started (or failed) with: a session's .env read
+                     ;; again at a turn's start (byj-tbku)
+                     vars-now (when w (spec-vars w (or (:env-fn m) #(System/getenv %))))
                      action (cond
                               (and (or running? starting?) (nil? w)) (do (stop-server! b n) :stopped)
-                              (and (or running? starting?) (not= w had)) (do (restart-server! b n w) :restarted)
+                              (and (or running? starting?) (or (not= w had) (not= vars-now (get-in m [:vars n] vars-now))))
+                              (do (restart-server! b n w) :restarted)
                               (or running? starting? (nil? w)) nil
-                              (= w (get-in m [:failed n])) nil
+                              (and (= w (get-in m [:failed n])) (= vars-now (get-in m [:failed-vars n] vars-now))) nil
                               (and held? (= w (get-in m [:held-specs n]))) nil
                               :else (do (start-server! b n w) :started))]
                :when action]

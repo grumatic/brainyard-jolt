@@ -101,6 +101,21 @@
         old (io/file (legacy-dir config "sessions") (str id))]
     (if (or (.exists h) (not (.exists old))) h old)))
 
+(defn session-env-dir
+  "Where the project keeps its sessions' own `.env` files (byj-tbku):
+  `<project-home>/sessions.env/`, beside its sessions' folders and not in
+  them, so nothing that copies, shares or exports a session's folder carries
+  one. Not created."
+  [config]
+  (home-dir config "sessions.env"))
+
+(defn session-env-file
+  "Session `id`'s own `.env`, the last of its environment's files
+  (`env-files`, RFC-013): `<project-home>/sessions.env/<id>/.env`. Not
+  created."
+  [config id]
+  (io/file (session-env-dir config) (str id) ".env"))
+
 (defn session-dirs
   "Every session folder of the project: the home's, then the legacy folder's
   that the home has not — what listing reads, so a session still left in the
@@ -424,7 +439,7 @@
   "A new session `new-id` that starts where `from-id` stands — or stood
   before turn `before-turn` began (`cut-before`, RFC-069): its snapshot,
   copied, with `:forked-from` naming it and times of its own (byj-g5n.12,
-  RFC-053). Nothing else is copied — not its lock, channel, trajectory or
+  RFC-053), and its own `.env` (byj-tbku). Nothing else is copied — not its lock, channel, trajectory or
   transcripts — and `from-id` is not touched, so the two go on apart, each
   resumable. `into`, another project's config, writes the new session
   there — a worktree's (byj-8yt) — rather than beside `from-id`. Returns
@@ -441,6 +456,14 @@
                   f (session-file to new-id)]
               (try (write-edn! f (cond-> (assoc snap :id (str new-id) :forked-from (str from-id) :created-at now :updated-at now)
                                    before-turn (assoc :forked-before-turn before-turn)))
+                   ;; its own .env goes with it: the fork goes on with the
+                   ;; same work (byj-tbku)
+                   (let [e (session-env-file config from-id)]
+                     (when (.isFile e)
+                       (let [to-e (session-env-file to new-id)]
+                         (io/make-parents to-e)
+                         (io/copy e to-e)
+                         (.setReadable to-e false false) (.setReadable to-e true true))))
                    f
                    (catch Throwable e {:problem (str "could not write the fork: " (ex-message e))}))))))
 
@@ -756,6 +779,23 @@
       (doseq [f (reverse (file-seq dir))] (.delete f))
       true)))
 
+
+(defn- delete-session-env!
+  "Session `id`'s own `.env` removed with it (byj-tbku)."
+  [config id]
+  (let [root (session-env-dir config)]
+    (delete-tree! root (io/file root (str id)))))
+
+(defn- prune-session-envs!
+  "The sessions' own `.env` folders whose session is gone (deleted by
+  another byj, pruned, never saved): removed. The ids."
+  [config]
+  (let [root (session-env-dir config)]
+    (vec (for [^java.io.File d (when (.isDirectory root) (.listFiles root))
+               :let [id (.getName d)]
+               :when (and (.isDirectory d) (not (.exists (session-dir config id)))
+                          (delete-tree! root d))]
+           id))))
 (defn resumable?
   "Does this directory hold a session someone could continue? A `session.edn`
   is what `--resume` reads; a directory without one is the record of a run that
@@ -914,11 +954,14 @@
         roots [[(sessions-dir config) session-opts]
                [(transcripts-dir config) opts]
                [(tasks-dir config) task-opts]]]
-    {:removed (into (into (prune-empty! config) (prune-gone! config))
-                    (for [[root o] roots
-                          dir (prunable config root o)
-                          :when (delete-tree! root dir)]
-                      (.getName dir)))}))
+    (let [removed (into (into (prune-empty! config) (prune-gone! config))
+                        (for [[root o] roots
+                              dir (prunable config root o)
+                              :when (delete-tree! root dir)]
+                          (.getName dir)))]
+      ;; and the .env files of the sessions now gone (byj-tbku)
+      (prune-session-envs! config)
+      {:removed removed})))
 
 (defn delete!
   "Delete a saved session at someone's word — its directory and its
@@ -932,6 +975,7 @@
       (holder config id) {:problem (str "session " id " is held by process " (holder config id))}
       :else (do (delete-tree! (sessions-dir config) dir)
                 (delete-tree! (transcripts-dir config) (io/file (transcripts-dir config) (str id)))
+                (delete-session-env! config id)
                 true))))
 
 ;; --- deleted softly, kept until removed (byj-djq) -------------------------------------
@@ -1016,6 +1060,7 @@
   (when (and (empty-session? config id) (nil? (holder config id)))
     (delete-tree! (sessions-dir config) (session-dir config id))
     (delete-tree! (transcripts-dir config) (io/file (transcripts-dir config) (str id)))
+    (delete-session-env! config id)
     true))
 
 (defn prune-empty!

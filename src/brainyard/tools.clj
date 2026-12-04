@@ -22,6 +22,7 @@
             [brainyard.tool-words :as tool-words]
             [brainyard.words :as words]
             [brainyard.effect :as fx]
+            [brainyard.env-files :as env-files]
             [brainyard.hooks :as hooks]
             [brainyard.events :as events]
             [brainyard.schema :as schema]
@@ -123,8 +124,14 @@
         ;; nothing (byj-gly.363). The timeout — or a cancelled turn — kills the
         ;; whole process tree, not just the wait on it (RFC-009 rule 1)
         printed (atom [])
-        r (fx/run-value!! (fx/timeout (apply fx/streaming-process {:dir (get-in ctx [:config :working-dir] ".")
-                                                                   :in "" :err :out}
+        r (fx/run-value!! (fx/timeout (apply fx/streaming-process (cond-> {:dir (get-in ctx [:config :working-dir] ".")
+                                                                           :in "" :err :out}
+                                                                    ;; what the run's .env files give,
+                                                                    ;; a session's own over the project's
+                                                                    ;; (`env-files/process-env`, byj-tbku)
+                                                                    (:env-fn ctx) (as-> o (if-let [e (env-files/process-env (:env-fn ctx))]
+                                                                                            (assoc o :env e)
+                                                                                            o)))
                                              ;; and said as it comes, so the person
                                              ;; sees it while the call runs (byj-gly.364)
                                              (fn [line]

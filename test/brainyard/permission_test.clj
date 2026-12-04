@@ -433,7 +433,9 @@
     (is (not (str/includes? (why (call (c) "read-file" {:path (.getPath (io/file mine "session.edn"))}))
                             "another project's"))
         "its own are its to read")
-    (is (str/includes? (why (call (c) "grep" {:pattern "secret" :path root})) "another project's sessions")
+    ;; it holds this project's sessions' own .env files too (byj-tbku), the
+    ;; refusal that names them coming first
+    (is (re-find #"another project's sessions|sessions\.env" (why (call (c) "grep" {:pattern "secret" :path root})))
         "a folder holding them all: a recursive read would open them")
     (is (not (str/includes? (why (call (c) "list-dir" {:path root})) "another project's"))
         "listing their names opens nothing of them")

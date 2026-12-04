@@ -150,6 +150,35 @@
 
 (declare model-efforts)
 
+(defn- env-creds
+  "What a provider `spec` takes from the environment `env` (a fn of a
+  name): its base URL, key, token, region and AWS profile, those `env` has."
+  [spec env]
+  (let [blank->nil #(when-not (str/blank? %) %)
+        {:keys [base-url-env api-key-env auth-token-env region-env]} spec]
+    (into {} (remove (comp nil? val)
+                     {:base-url (some-> base-url-env env blank->nil (merge-base-url-path (:base-url spec)))
+                      :api-key (some-> api-key-env env blank->nil)
+                      :auth-token (some-> auth-token-env env blank->nil)
+                      :region (some-> region-env env blank->nil)
+                      :profile (some-> (env "AWS_PROFILE") blank->nil)}))))
+
+(defn with-env-creds
+  "`lm` with what its provider takes from the environment read again from
+  `env`: each such value `create-lm` took from the environment, or that
+  `lm` lacks, set to what `env` says now; one given explicitly is kept. A
+  session's own `.env` is read again at each turn's start, so a key written
+  there after the session opened reaches its next call (byj-tbku). `lm`
+  as it is for a provider not in the registry (the mock, a test's)."
+  [lm env]
+  (if-let [spec (and env (get providers (:provider lm)))]
+    (let [owned (:env-creds lm #{})
+          now (env-creds spec env)
+          take (into {} (filter (fn [[k _]] (or (contains? owned k) (nil? (get lm k)))) now))]
+      (cond-> (merge lm take)
+        (seq take) (assoc :env-creds (into owned (keys take)))))
+    lm))
+
 (defn create-lm
   "Resolve an LM config for provider from the registry and `env` (a fn of a var
   name), with explicit overrides winning.
@@ -167,17 +196,18 @@
             (throw (ex-info (str "unknown provider " provider
                                  " (known: " (str/join ", " (map name (keys providers))) ")")
                             {:provider provider})))
-        blank->nil #(when-not (str/blank? %) %)
         model (or (:model overrides) (:model spec))
-        lm (merge {:provider provider :temperature 0.0 :max-tokens (default-max-tokens model) :timeout-ms 300000}
-                  (dissoc spec :base-url-env :api-key-env :auth-token-env :region-env)
-                  (into {} (remove (comp nil? val)
-                                   {:base-url (some-> base-url-env env blank->nil (merge-base-url-path (:base-url spec)))
-                                    :api-key (some-> api-key-env env blank->nil)
-                                    :auth-token (some-> auth-token-env env blank->nil)
-                                    :region (some-> (:region-env spec) env blank->nil)
-                                    :profile (some-> (env "AWS_PROFILE") blank->nil)}))
-                  (into {} (remove (comp nil? val) overrides)))
+        from-env (env-creds spec env)
+        given (into {} (remove (comp nil? val) overrides))
+        owned (set (remove #(contains? given %) (keys from-env)))
+        lm (cond-> (merge {:provider provider :temperature 0.0 :max-tokens (default-max-tokens model) :timeout-ms 300000}
+                          (dissoc spec :base-url-env :api-key-env :auth-token-env :region-env)
+                          from-env
+                          given)
+             ;; which of them the environment gave, so a session's .env read
+             ;; again at a turn's start can give them again
+             ;; (`with-env-creds`, byj-tbku)
+             (seq owned) (assoc :env-creds owned))
         unsupported (:unsupported-params lm)
         ;; only what the CALLER asked for is worth reporting; the defaults
         ;; above were never honoured on such a provider and never could be
@@ -1626,9 +1656,11 @@
         ;; a credential in Claude Code's settings, which the flags make it
         ;; skip, given as its environment — what the environment already
         ;; says winning (byj-1wv.115.20)
+        ;; what the session's .env files give, when its call carries them
+        ;; (:proc-env, `env-files/process-env`, byj-tbku)
         env (merge (claude-settings-credentials (or (not-empty (System/getenv "CLAUDE_CONFIG_DIR"))
                                                     (str (System/getProperty "user.home") "/.claude")))
-                   (dissoc (into {} (System/getenv)) "CLAUDECODE"))
+                   (dissoc (or (:proc-env lm) (into {} (System/getenv))) "CLAUDECODE"))
         ;; jolt's process shim does not flatten a command vector the way
         ;; babashka.process does — spread it (provenance P-1).
         ;; a process-task, so a cancelled turn or the timeout kills the CLI and
@@ -1747,7 +1779,9 @@
               ;; :cli-command swaps the executable (tests stand a script in)
               (:cli-command lm) (assoc 0 (:cli-command lm)))
         opts (cond-> {:in user :out :string :err :string}
-               (and (:dir lm) (.isDirectory (java.io.File. (str (:dir lm))))) (assoc :dir (str (:dir lm))))
+               (and (:dir lm) (.isDirectory (java.io.File. (str (:dir lm))))) (assoc :dir (str (:dir lm)))
+               ;; what the session's .env files give (byj-tbku)
+               (:proc-env lm) (assoc :env (:proc-env lm)))
         t0 (System/currentTimeMillis)
         _ (events/emit! on-event :llm.cli/call {:provider (:provider lm) :model (:model lm) :args cmd :stdin user})
         r (try

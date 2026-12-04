@@ -532,4 +532,7 @@
  {:id "trajectory-records-the-session-turn"
   :brainyard "agent/common/coact_agent.clj build-record (no :turn); analytics/core/trajectory.clj reads :turn and gets nil"
   :test "brainyard.session-test/each-turn-records-the-sessions-turn-number"}
+ {:id "session-env-file"
+  :brainyard "components/agent core/env_files.clj (an agent's .env overlaid on what it spawns); the CLI reads one .env, the nearest up, else ~/.brainyard/.env"
+  :test "brainyard.env-files-test/the-files-are-layered-and-the-process-wins"}
 ]
