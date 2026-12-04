@@ -33,7 +33,10 @@
           "/loops/tasks/*.edn" "!/loops/tasks/*.cases.edn" "/programs/**/datasets/"
           "/programs/**/evals/" "/programs/**/proposals/" "/tools/proposals/" "/skills/proposals/"
           ;; a team's roster, its members' sessions and state (byj-9f8)
-          "/teams/"]}
+          "/teams/"
+          ;; exam kits the share sidecar's exam-kit agent writes here: the
+          ;; author's alone, their hidden answers and reference solutions with them
+          "/exam-kits/"]}
  ;; and the project's .gitignore no longer keeps .brainyard/ from git: the
  ;; lines an earlier /init wrote there are taken out (`:removes`), and
  ;; nothing is written when it has none

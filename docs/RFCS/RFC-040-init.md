@@ -201,7 +201,9 @@ nothing.
   until they are moved to the home or removed, and what byj made beside what
   a person decided (`byj-3p0`): `loops/tasks/*.edn` but for `*.cases.edn`,
   a program's `datasets/`, `evals/` and `proposals/` but not its params,
-  `tools/proposals/`, `skills/proposals/`.
+  `tools/proposals/`, `skills/proposals/`; a team's `teams/`; and
+  `exam-kits/`, the exam kits the share sidecar's exam-kit agent (RFC-043)
+  writes, whose `hidden/` holds their answers.
 - **`.gitignore`:** the lines an earlier `/init` wrote — `.brainyard/` or
   `.brainyard/*`, its exceptions and its header — are taken out (a `:lines`
   entry's `:removes`), the blank lines that leaves run together; the

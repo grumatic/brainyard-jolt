@@ -184,7 +184,8 @@
                    ".brainyard/deps-local.edn" ".brainyard/logs/events.log" ".brainyard/loops/proposals/p.edn"
                    ".brainyard/worktrees/bd-x/a.txt" ".brainyard/loops/tasks/s.edn"
                    ".brainyard/programs/react/think-act/proposals/1/REVIEW.md" ".brainyard/programs/p/datasets/d.edn"
-                   ".brainyard/tools/proposals/x/tool.edn" ".brainyard/skills/proposals/x/SKILL.md"]]
+                   ".brainyard/tools/proposals/x/tool.edn" ".brainyard/skills/proposals/x/SKILL.md"
+                   ".brainyard/exam-kits/k/hidden/brief.md"]]
           (is (ignored? project f) f))
         (is (= :current (init/gitignore-state project)))))
     (testing "an earlier /init's lines are taken out of .gitignore, the person's kept"
