@@ -6,6 +6,68 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+## v0.3.23 — 2026-12-04
+
+- **A permission ask says what is asked and why.** The question is several
+  lines now: what runs, its arguments, why it asks, and what each answer
+  does, with the choices last. With an ask up, ←/→ move between the choices
+  as Tab and Shift+Tab do, and a long line wraps under its own text, not
+  under the menu marker.
+- **A permission ask gives up after a while.** `:permission-ask-timeout-ms`
+  (default 120000; 0 waits for ever) counts down in the full-screen
+  session, in `byj run`'s terminal line, and for an editor over ACP, whose
+  request is withdrawn; each refuses with words that say no one answered.
+- **An editor's session answers a member's permission prompt.** A workflow
+  stage or team member that an editor's session leads asks that session's
+  person, where it was refused with "this session cannot ask a person for
+  permission"; a run started in a worktree from an editor could not commit
+  under a profile that asks.
+- **Workflow roles and stages choose their model and effort.** A role's or
+  stage's `:lm` (`provider/model`) and `:effort` in `deps.edn` rule the
+  stage's own work, over its role's and over the session's; the master
+  judges on its role's. A level a model does not take is said dropped, and
+  `byj deps write` refuses a label of no known provider.
+- **A workflow stage can name a check.** `:check` in `deps.edn` is a
+  command run in the stage's work tree after each turn, held to the
+  session's command rules, its exit and last lines kept with the stage. A
+  stage whose check failed goes again whatever the judgement, with the
+  output in its brief, and one whose check was not run cannot be done.
+- **A run gone on in another session leaves its earlier leader its
+  members.** Resuming a run in session B took the stage sessions that A
+  had started; each stays with the leader its snapshot names.
+- **ACP shows a loop's steps as tool calls.** A step's start, progress and
+  end, which the full-screen session already drew, reach an editor as a
+  tool call in progress, its last 20 progress lines as its content, and a
+  delegated stage's own calls and thoughts as it works. An editor saw
+  `agent$workflow` pending with nothing in it for as long as a stage ran.
+- **ACP no longer shows "Thought: answering" after a turn's last call**,
+  and a call that timed out or exited non-zero is sent as failed, live and
+  when replayed, where it showed as succeeded.
+- **A bash call with no `:timeout` can go to the background.** Its default
+  backstop, 120000 ms, ended a slow command (a whole test suite) with every
+  process it had started before it could be handed over at 180000 ms. The
+  default is now the two thresholds together, and a `:timeout` given holds.
+- **A scrolled-back screen offers the bottom.** The rule over the input
+  counts the rows below the screen, in yellow, beside a `[ ↓ jump to
+  bottom ]` button; a click, or Down, follows the bottom again.
+- **`:tool-result-rows` sets how many rows of a tool's result show under
+  its call** (default 10, where it was 3).
+- **`/config` writes a vector back as it was.** Enter on a writable vector
+  key put `["a" "b"]` in the line, and sending it unchanged wrote
+  `["[\"a\" \"b\"]"]`; a vector written out is now read as one vector.
+- **A session lock whose process number went to another program no longer
+  holds the session.** A live process counts as the holder only when it
+  started before the lock was taken.
+- **An inline session no longer loses a line typed the moment its prompt
+  shows.** The prompt is written once the terminal can take a long line,
+  where on macOS a line past the terminal driver's limit was dropped with
+  its return, and no turn started.
+- **A sidecar that ended by itself is not still sharing.** A `/share`
+  between its end and its task settling said it was still sharing.
+- **`/init` keeps `/exam-kits/` out of the repository.** The exam kits the
+  share sidecar's exam-kit agent writes under `.brainyard/` hold hidden
+  answers and reference solutions; an existing project gets the line on its
+  next `/init`.
 - **Effort changes within a session, and the footer shows it.** `/config
   effort high` used to wait for the next session, and a `/model` switch
   dropped the level until then. Now an edit is in force from the next turn,
