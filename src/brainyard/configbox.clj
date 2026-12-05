@@ -238,7 +238,14 @@
                             :writable (boolean writable?) :changed (boolean changed?)
                             :nextSession (contains? config/next-session-keys key)}
                      enum (assoc :enum (json-value (vec enum)))
-                     why-not (assoc :whyNot why-not))))
+                     why-not (assoc :whyNot why-not)
+                     ;; each file's own value, for a page that shows one scope's
+                     ;; (byj-4t9n), as `shown` shows it
+                     (some #(contains? (get layers %) key) [:user :project :local])
+                     (assoc :scopes (into {} (for [l [:user :project :local] :when (contains? (get layers l) key)]
+                                               [l (json-value (shown key (get-in layers [l key])))])))
+                     ;; a guard combines across the scopes, never replaced
+                     (contains? config/union-keys key) (assoc :combines true))))
      :problems (vec (for [{:keys [file kind key message]} issues]
                       {:file file :kind (name kind) :key (some-> key name) :message message}))}))
 

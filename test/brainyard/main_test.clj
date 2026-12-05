@@ -502,7 +502,9 @@
         (is (= 0 exit))
         (is (= {:path (.getPath f) :exists true} (get-in j [:files :project])))
         (is (= {:key "max-iterations" :family "loop" :type "integer" :default 100 :value 30 :source "project"
-                :doc "Iteration ceiling for one turn." :writable true :changed true :nextSession false}
+                :doc "Iteration ceiling for one turn." :writable true :changed true :nextSession false
+                ;; each scope's own value (byj-4t9n)
+                :scopes {:project 30}}
                (item j "max-iterations")))
         (is (= ["default" "concise" "explanatory"] (:enum (item j "output-style"))))
         (is (= [false "permissions"] ((juxt :writable :family) (item j "permission-mode"))))

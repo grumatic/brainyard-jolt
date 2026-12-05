@@ -343,7 +343,7 @@
    :enable-user-hooks {:type "boolean" :default true :family :hooks :doc "Kill-switch for firing user hooks; the files stay on disk."}
    :permission-mode {:type "keyword" :default :auto :family :permissions
                      :doc ":auto-approve | :ask-each-time | :deny-by-default | :auto (approve in a container; else, where a gate would ask, the auto-mode classifier decides and asks only when unsure)."}
-   :tool-approval-patterns {:type "vector" :default [] :family :permissions :doc "Tool-name globs needing permission."}
+   :tool-approval-patterns {:type "vector" :default [] :merge :union :family :permissions :doc "Tool-name globs needing permission."}
    :claude-command {:type "string" :default "claude" :family :tools
                     :doc "The Claude Code CLI the agent page starts and resumes Claude Code sessions with (byj-gly.287.3, RFC-033)."}
    :codex-command {:type "string" :default "codex" :family :tools
@@ -444,8 +444,8 @@
    :auto-mode-on-unsure {:type "keyword" :default :ask :family :permissions
                          :doc "What :auto does when the classifier is unsure or fails: :ask the person (headless: refuse), or :deny."}
    :tool-allow-tools {:type "vector" :default [] :family :permissions :doc "Tool-name globs exempt from the approval patterns."}
-   :tool-deny-tools {:type "vector" :default [] :family :permissions :doc "Tool-name globs always refused."}
-   :tool-ask-effects {:type "set" :default #{:share/publish :terminal/input :editor/eval :editor/execute :mcp/write} :family :permissions
+   :tool-deny-tools {:type "vector" :default [] :merge :union :family :permissions :doc "Tool-name globs always refused."}
+   :tool-ask-effects {:type "set" :merge :union :default #{:share/publish :terminal/input :editor/eval :editor/execute :mcp/write} :family :permissions
                       :doc "Effects needing permission, e.g. #{:process}. The default asks before a share is started (:share/publish: share$start, byj-gly.362.2), before typing into a terminal program (:terminal/input: terminal$send, byj-gly.417, which in a shell runs commands), before code is run in the person's Emacs (:editor/eval: emacs$eval; :editor/execute: emacs$org-execute, RFC-067) and before an MCP tool its server does not say is read-only is called (:mcp/write, as brainyard's MCP gate asks; byj-n3nj) — :tool-allow-tools [\"mcp$<server>$<tool>\"] lets one through, as brainyard's :mcp-allow-tools does; a set given here replaces it, so keep those in it to go on being asked."}
    :bash-ask-commands {:type "vector" :family :permissions
                        :default ["rm *" "rmdir *" "unlink *" "mv *" "dd *" "shred *" "truncate *" "mkfs*"
@@ -459,13 +459,13 @@
                          :doc "Programs a command line may run, as globs. Empty means anything. Not a sandbox: a line that cannot be segmented is refused."}
    :bash-deny-commands {:type "vector" :default [] :family :permissions
                         :doc "Globs refused anywhere in a command line, whatever the mode."}
-   :tool-deny-effects {:type "set" :default #{} :family :permissions :doc "Effects always refused."}
+   :tool-deny-effects {:type "set" :merge :union :default #{} :family :permissions :doc "Effects always refused."}
    :working-dir {:family :paths :type "string" :default "." :doc "Directory tools resolve relative paths against."}
    :project-dir {:family :paths :type "string" :default nil
                  :doc "Root of the project: where .brainyard/ lives. Unset means the git root above the working dir, else the working dir (BY_PROJECT_DIR overrides)."}
    :allowed-dirs {:type "vector" :default nil :family :permissions
                   :doc "Directories a tool may read and write, beyond the working dir. Unset means /tmp, the system temp dir, the working dir and ~/.brainyard. The system temp dir is $TMPDIR — on macOS a per-user /var/folders/…/T/, where programs put temporary files rather than /tmp."}
-   :denied-paths {:type "vector" :family :permissions
+   :denied-paths {:type "vector" :merge :union :family :permissions
                   :default ["~/.brainyard/share/credentials" "~/.brainyard/.env" "~/.claude/.credentials.json" "~/.claude/settings.json"
                             "~/.claude/settings.local.json" "~/.codex/auth.json" "~/.config/byj-exam" "~/.ssh" "~/.aws"
                             "~/.netrc" "~/.config/gh/hosts.yml" "~/.docker/config.json"]
@@ -802,7 +802,8 @@
 (defn merge-layer
   "`m` layered over `acc`: a key replaces the one below it, except a key
   whose item says `:merge :entries`, which merges entry by entry and each
-  entry's own keys over the one below. `:mcp-servers` is one: a project that
+  entry's own keys over the one below — and a `:merge :union` key, which
+  `load-config` combines across every layer afterwards (`union-keys`). `:mcp-servers` is one: a project that
   adds a server, or disables one, must not have to restate — and copy into a
   committed file — every server, token and all, the user file holds
   (byj-gly.220)."
@@ -813,6 +814,26 @@
                                           (entries (get acc k)) (entries v)))
                  (assoc acc k v)))
              acc m))
+
+(def union-keys
+  "The permission keys that guard: each one the union of every layer that
+  sets it, so a later layer — the person's own for a project, a flag, the
+  environment — adds a refusal or a question and never takes an earlier
+  one's away (byj-4t9n). The default holds only when no layer sets it."
+  (set (for [[k {:keys [merge]}] config-items :when (= :union merge)] k)))
+
+(defn- union-of
+  "The values `layers` ([label m] pairs, the default's first) give union key
+  `k`: every one but the default's that sets it, combined in order, the
+  default's when none does; nil when not even it does."
+  [layers k]
+  (let [set-by (keep (fn [[label m]] (when (and (not= :default label) (contains? m k)) (get m k))) layers)]
+    (if (seq set-by)
+      (let [d (get-in config-items [k :default])]
+        (if (set? d)
+          (reduce into #{} (map set set-by))
+          (vec (distinct (mapcat seq set-by)))))
+      (get (second (first layers)) k))))
 
 (defn load-config
   "The effective config, and where each key came from.
@@ -851,6 +872,8 @@
                 [:user (:config user)] [:project (:config project)] [:local (:config local)]
                 [:caller overrides] [:env env]]]
     {:config (let [c (reduce merge-layer {} (map second layers))
+                   ;; a guard combines across the layers (byj-4t9n)
+                   c (reduce (fn [c k] (let [v (union-of layers k)] (if (some? v) (assoc c k v) c))) c union-keys)
                    ;; lazy defaults, as brainyard's :default-fn keys are
                    c (assoc c :project-dir (resolve-project-dir (:working-dir c) (:project-dir c)))]
                (cond-> c (nil? (:allowed-dirs c))

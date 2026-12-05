@@ -209,6 +209,21 @@ value masked and the MCP servers that need it; `byj env set NAME [--secret]
 argument; `byj env unset NAME`. `_byj/session/env` (RFC-053) does the same for
 an open session.
 
+### Keys that guard combine
+
+A permission key that guards — `:tool-deny-tools`, `:tool-deny-effects`,
+`:denied-paths`, `:tool-approval-patterns`, `:tool-ask-effects`, each
+`:merge :union` (`config/union-keys`, `byj-4t9n`) — is the union of every
+layer that sets it, in layer order, distinct: a later layer adds a refusal or
+a question and never takes an earlier one's away. A person's own config for a
+project cannot drop the team's denies by setting `[]`, nor a flag the
+user's. As Claude Code merges permission rules across its scopes, a deny
+anywhere wins. The default holds only when no layer sets the key, as before;
+a mode (`:permission-mode`) and an allow list still replace. `byj config
+--json` says each scope's own value of a key (`items[].scopes`) and that a
+guard combines (`combines`)
+(`project-connectors-test/a-guard-combines-across-the-layers-and-is-never-taken-away`).
+
 ### Per-entry keys
 
 A key whose item says `:merge :entries` is merged entry by entry across the
@@ -459,7 +474,7 @@ a config map by hand cannot store a relative path either.
 | `:working-dir` and `:project-dir` are absolute and canonical wherever config is resolved, and whatever is written to a snapshot is absolute. | `persist-test/a-stored-directory-is-absolute` |
 | Every key the kernel reads is declared with a type and a doc; `agent/default-config` is the schema's defaults; values are validated against their type. | `config-test/the-schema-declares-what-the-kernel-reads` |
 | Strings are coerced by declared type, and an unparseable value is left alone; an object is one map (or nil) read whole, so anything else is refused as the text it was, not as its first form (`byj-ob0`). | `config-test/strings-are-coerced-by-type`, `main-test/byj-config-gives-the-settings-as-data-and-writes-as-config-set-does` |
-| default < user < project < local (the person's own, in the project's folder of the home) < caller < env, and a blank variable is not a layer. | `config-test/layers`, `project-connectors-test/the-persons-own-config-for-a-project-is-a-layer-over-the-projects` |
+| default < user < project < local (the person's own, in the project's folder of the home) < caller < env, and a blank variable is not a layer; a guard combines across them, never replaced. | `config-test/layers`, `project-connectors-test/the-persons-own-config-for-a-project-is-a-layer-over-the-projects`, `project-connectors-test/a-guard-combines-across-the-layers-and-is-never-taken-away` |
 | The file is brainyard's shape, permissions are bridged, a persisted `false` shadows a `true` default; misplaced, unknown, wrong-typed and unreadable files are problems, not exceptions. | `config-test/the-file-is-brainyards-shape` |
 | A key's variable is `BY_` + its name, coerced by type. | `config-test/environment` |
 | A run's environment files are the person's, the project's (in its home) and the session's own, merged in that order, the process's variables winning; the work tree's `.env` read below the home's for one release; a session's file sets no permission or sandbox key; read again, the names that changed are said. | `env-files-test/the-files-are-layered-and-the-process-wins`, `env-files-test/the-work-trees-env-is-read-below-the-homes-for-one-more-release` |

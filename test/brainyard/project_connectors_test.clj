@@ -88,3 +88,28 @@
     (is (empty? (:mcp-servers (:local (:layers (config/load-config cfg))))))
     (is (:error (run {:questions ["set" "bad"]} "{\"args\":[]}")) "a spec with no command")
     (is (:error (run {:questions ["set" "x"] :scope "everywhere"} "{\"command\":\"a\"}")))))
+
+(deftest a-guard-combines-across-the-layers-and-is-never-taken-away
+  ;; byj-4t9n: the person's own for a project adds a refusal, never removes the team's
+  (let [dir (fresh-dir "union")
+        user-dir (str (fresh-dir "union-home"))
+        local (config/local-config-file (str dir))]
+    (spit (doto (config/config-file user-dir) io/make-parents) "{:agent {:config {:tool-deny-tools [\"rm-*\"]}}}")
+    (spit (doto (config/config-file dir) io/make-parents)
+          "{:agent {:config {:tool-deny-tools [\"bash\"] :denied-paths [\"secrets/\"] :tool-ask-effects #{:fs/write} :permission-mode :ask-each-time}}}")
+    (spit (doto local io/make-parents)
+          "{:agent {:config {:tool-deny-tools [] :denied-paths [\"mine/\"] :tool-ask-effects #{:process} :permission-mode :auto-approve}}}")
+    (let [{c :config} (config/load-config {:working-dir (str dir) :project-dir (str dir) :user-dir user-dir
+                                           :overrides {:tool-deny-tools ["flagged"]}})]
+      (is (= ["rm-*" "bash" "flagged"] (:tool-deny-tools c)) "the person's [] takes nothing away; a flag adds")
+      (is (= ["secrets/" "mine/"] (:denied-paths c)))
+      (is (= #{:fs/write :process} (:tool-ask-effects c)))
+      (is (= :auto-approve (:permission-mode c)) "a mode still replaces"))
+    (testing "the default holds where no layer sets it"
+      (is (= (get-in config/config-items [:tool-approval-patterns :default])
+             (:tool-approval-patterns (:config (config/load-config {:working-dir (str dir) :project-dir (str dir) :user-dir user-dir}))))))
+    (testing "byj config --json says each scope's own value, and that a guard combines"
+      (let [rep (configbox/report (config/load-config {:working-dir (str dir) :project-dir (str dir) :user-dir user-dir}))
+            item (first (filter #(= "tool-deny-tools" (:key %)) (:items rep)))]
+        (is (:combines item))
+        (is (= {:user ["rm-*"] :project ["bash"] :local []} (:scopes item)))))))

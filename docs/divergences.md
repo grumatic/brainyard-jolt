@@ -272,7 +272,11 @@ level deeper, server by server and each spec's keys over the one below
 (`config/merge-layer`, byj-gly.220). So a project that adds a server, or
 disables a user one (`{"github" {:enabled false}}`), writes only that, and the
 user file's servers and their tokens are never copied into a committed project
-file.
+file. A third file, the person's own for the project in its folder of the home
+(`config/local-config-file`, byj-1yz3), is merged over the project's; and a
+permission key that guards combines across all of them rather than replacing
+(`config/union-keys`, byj-4t9n), so no later file takes an earlier one's
+refusal away.
 
 <!-- divergence: config-file-never-throws -->
 **A bad config file is reported, not thrown.** brainyard's `read-edn-config`
