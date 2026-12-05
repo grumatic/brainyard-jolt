@@ -9,6 +9,7 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [brainyard.effect :as fx]
+            [brainyard.env-files :as env-files]
             [brainyard.tools :as tools]
             [brainyard.web :as web]
             [jolt.process :as p]))
@@ -77,7 +78,17 @@
           (is (str/includes? (:error (web/web-search* {:query "jolt"} "wrong" endpoint)) "HTTP 401")))))))
 
 (deftest no-key-says-how-to-give-one
-  (is (= "TAVILY_API_KEY not set (export the env var to enable web-search)"
+  (is (= "TAVILY_API_KEY not set (in the environment, a .env or a .secrets.env)"
          (:error (web/web-search* {:query "x"} nil web/tavily-endpoint))))
-  (is (= "TAVILY_API_KEY not set (export the env var to enable web-search)"
-         (:error (web/web-search* {:query "x"} "" web/tavily-endpoint)))))
+  (is (= web/no-key (:error (web/web-search* {:query "x"} "" web/tavily-endpoint)))))
+
+(deftest the-key-is-read-from-the-runs-env-files-a-sessions-secret-too
+  (let [own (System/getenv "TAVILY_API_KEY")
+        box (atom {:snapshot {:values {} :secrets {"TAVILY_API_KEY" "from-a-secret"}}})]
+    (is (= (or own "from-a-secret") (web/api-key {:env-fn (env-files/env-fn box)}))
+        "a .secrets.env's key reaches web-search, as a provider's does (byj-qvh8)")
+    (is (= (or own "from-a-dotenv")
+           (web/api-key {:env-fn (env-files/env-fn (atom {:snapshot {:values {"TAVILY_API_KEY" "from-a-dotenv"} :secrets {}}}))})))
+    (is (= own (web/api-key {})) "a run with no env files: the process's own")
+    (when-not own
+      (is (= web/no-key (:error (web/web-search-tool {:query "x"} {:env-fn (env-files/env-fn (atom {:snapshot {}}))})))))))

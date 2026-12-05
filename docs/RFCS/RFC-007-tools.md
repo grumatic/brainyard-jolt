@@ -106,7 +106,11 @@ redirects, and returns the body as text, at most `:max-chars`; an error
 status is a result with its body, and a failure an `{:error}`. `web-search`
 asks Tavily, with the key in `TAVILY_API_KEY` and nowhere else: a secret is
 no config key (brainyard's note in its config schema), and without one the
-tool says how to give it. Both requests are made in this process through
+tool says how to give it. The name is read as byj reads a provider's key,
+through the run's env files (RFC-013): the process's value, else a `.env`'s,
+else a `.secrets.env`'s, so a key set as a session's secret reaches it
+(`web-test/the-key-is-read-from-the-runs-env-files-a-sessions-secret-too`,
+byj-qvh8). Both requests are made in this process through
 `jolt.http-client`, so `--sandbox-no-network` denies them with the rest of
 the process and a cancelled turn interrupts the read. Both carry `:network`,
 which `--ask-effects` and `--deny-effects` reach (RFC-012). brainyard falls

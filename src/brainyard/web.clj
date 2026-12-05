@@ -89,17 +89,29 @@
 (defn fetch-url-tool [{:keys [url timeout max-chars]} _ctx]
   (fetch-url url :timeout (or timeout 10000) :max-chars (or max-chars 100000)))
 
+(def no-key
+  "What web-search says without a key, and how to give one."
+  "TAVILY_API_KEY not set (in the environment, a .env or a .secrets.env)")
+
 (defn web-search*
   "web-search with `api-key` given: brainyard reads it from `TAVILY_API_KEY`
   and from nowhere else — a secret is no config key, which a committed
   config.edn could carry."
   [{:keys [query max-results search-depth include-answer]} api-key endpoint]
   (if (str/blank? api-key)
-    {:error "TAVILY_API_KEY not set (export the env var to enable web-search)"}
+    {:error no-key}
     (tavily-search query :api-key api-key :endpoint endpoint
                    :max-results (or max-results 5)
                    :search-depth (or search-depth "basic")
                    :include-answer? (if (some? include-answer) include-answer true))))
 
-(defn web-search-tool [args _ctx]
-  (web-search* args (System/getenv "TAVILY_API_KEY") tavily-endpoint))
+(defn api-key
+  "The run's `TAVILY_API_KEY`, read as byj reads a provider's key: through
+  its env files' reading (`ctx`'s `:env-fn`, RFC-013: the process's value,
+  else a `.env`'s, else a `.secrets.env`'s), else the process's own — where
+  the process's alone missed a key set as a session's secret (byj-qvh8)."
+  [ctx]
+  (if-let [env (:env-fn ctx)] (env "TAVILY_API_KEY") (System/getenv "TAVILY_API_KEY")))
+
+(defn web-search-tool [args ctx]
+  (web-search* args (api-key ctx) tavily-endpoint))
