@@ -222,6 +222,27 @@
                (deps/resolve-project dir {:git "https://github.com/o/reg"} [{:path bare :git-remote "git@github.com:o/reg.git"}]))
             "where there is no git config to read, the record's")))))
 
+;; byj-ptvv: a workflow run's worktree shares the committed deps.edn, whose
+;; :paths are written from the main checkout
+(deftest a-worktree-finds-a-path-from-its-main-checkout
+  (let [parent (tmp "wt-parent")
+        main (str parent "/main")
+        sib (str parent "/sib")
+        wt (str (tmp "wt-elsewhere") "/wt")]
+    (.mkdirs (io/file main))
+    (.mkdirs (io/file sib))
+    (git! main "init" "-q" "-b" "main")
+    (commit! main "README" "x" "init")
+    (git! main "worktree" "add" "-q" "-b" "run" wt)
+    (is (= {:dir sib :resolved-by :path} (deps/resolve-project wt {:path "../sib"} [])))
+    (is (= {:dir sib :resolved-by :path} (deps/resolve-project main {:path "../sib"} [])) "the main checkout's own")
+    (testing "a sibling of the worktree's own comes first"
+      (let [own (str (.getParent (io/file wt)) "/sib")]
+        (.mkdirs (io/file own))
+        (is (= {:dir own :resolved-by :path} (deps/resolve-project wt {:path "../sib"} [])))))
+    (is (= {} (deps/resolve-project wt {:path "../none"} [])) "nowhere from either")
+    (is (= {} (deps/resolve-project (tmp "wt-nogit") {:path "../sib"} [])) "a folder outside git has no main checkout")))
+
 ;; byj-ykq, #3: a give of an issue in whichever of the profile's trackers
 ;; holds it, not only a bead in bd
 (deftest an-issue-give-is-checked-in-the-tracker-that-holds-it

@@ -399,14 +399,22 @@
 (defn resolve-project
   "Where project `p` of the spec in `dir` is on this machine: `{:dir
   :resolved-by}` — by its `:path`, relative to `dir`, when that is a
-  directory; else by the registry (`registry`, `projects/list-projects`'
+  directory, or, `dir` being a linked worktree, relative to its main checkout,
+  which the committed spec's paths are written from (byj-ptvv); else by the
+  registry (`registry`, `projects/list-projects`'
   rows), a project whose origin is `p`'s `:git` — its origin as its git
   config says it now, the one its record holds only where that cannot be
   read (byj-339); else `{}`."
   [dir p registry]
   (let [by-path (when-let [path (not-empty (:path p))]
-                  (let [f (io/file path) f (if (.isAbsolute f) f (io/file (str dir) path))]
-                    (when (.isDirectory f) (canonical f))))
+                  (let [f (io/file path)]
+                    (some #(when (.isDirectory %) (canonical %))
+                          (if (.isAbsolute f)
+                            [f]
+                            ;; a worktree's own sibling first, then the main
+                            ;; checkout's, asked only when the first is none
+                            (concat [(io/file (str dir) path)]
+                                    (lazy-seq (some-> (projects/main-checkout (str dir)) (io/file path) vector)))))))
         ;; a record's origin as its folder's git config says it now: the
         ;; one registration wrote may be nil, or stale (byj-339)
         by-registry (when (and (not by-path) (not (str/blank? (:git p))))

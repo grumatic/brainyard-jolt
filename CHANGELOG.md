@@ -6,6 +6,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **`byj deps` in a workflow run's worktree finds projects by their `:path`.**
+  The worktree shares the committed `.brainyard/deps.edn`, whose paths are
+  written from the main checkout (`../core` beside it), so every project
+  named by `:path` alone read "Not found" there. A path that names no folder
+  from the worktree is now tried from its main checkout.
 - **Esc answers at once.** Every Esc in the full-screen session — closing a
   search, a menu, a picker or the session list — waited a second: ncurses'
   default wait for the rest of an arrow key's sequence. It waits 10 ms now,

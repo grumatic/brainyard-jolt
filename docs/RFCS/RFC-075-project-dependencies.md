@@ -114,7 +114,11 @@ unreadable file reads as `{}` and one problem. An absent file is `{}`.
 
 ### A project on this machine
 
-By its `:path` when that is a directory (`resolvedBy` `path`); else the
+By its `:path` when that is a directory (`resolvedBy` `path`) — relative
+to the spec's folder, or, that folder being a linked worktree (a workflow
+run's) where it names no directory, relative to the worktree's main
+checkout, whose folder the committed spec's paths are written from
+(`byj-ptvv`, `deps-test/a-worktree-finds-a-path-from-its-main-checkout`); else the
 registry's project (RFC-074) whose origin is its `:git`, two spellings of
 one repository being one (`git@host:o/r.git`, `https://host/o/r`;
 `registry`) — its origin as its folder's git config says it now, the
