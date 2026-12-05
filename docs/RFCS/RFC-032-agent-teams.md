@@ -115,7 +115,9 @@ and to RFC-019 as background tasks of the leader's. An assignment is RFC-031's
   dispatcher, so an ask that finished first would otherwise wake it with
   partial answers.
 - **A team is resumed with its leader.** Members die with the leader's
-  process, but their sessions are saved and the roster stays open. A resumed
+  process, but their sessions are saved and the roster stays open — an open
+  team's leader and members are kept though they never ran a turn
+  (`persist/in-open-team?`, RFC-016, `byj-6psj.8`). A resumed
   leader tells its person so, and `team$resume` starts each member again
   with `--resume <its own session>`: the same session, with its history, label,
   role, model and worktree. A member still live is left alone. An assignment

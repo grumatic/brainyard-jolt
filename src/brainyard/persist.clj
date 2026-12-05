@@ -1083,18 +1083,38 @@
   still there to open, and no longer, so they do not pile up."
   (* 24 60 60 1000))
 
+(defn in-open-team?
+  "Is session `id` an open team's leader, or one of its members not closed
+  (RFC-032)? Read from the rosters' files — `teams/<team>/team.edn` in the
+  project's folder of the home, where `brainyard.teams` keeps them — since
+  persist cannot ask teams, which needs it (byj-6psj.8)."
+  [config id]
+  (let [sid (str id)
+        dir (io/file (projects/runtime-path (or (:project-dir config) (:working-dir config) ".") "teams"))]
+    (boolean
+     (some (fn [^java.io.File d]
+             (let [f (io/file d "team.edn")
+                   t (when (.isFile f) (try (edn/read-string (slurp f)) (catch Throwable _ nil)))]
+               (and (map? t) (nil? (:closed-at t))
+                    (or (= sid (str (:leader t)))
+                        (some #(and (= sid (str (:session-id %))) (not (:closed? %))) (:members t))))))
+           (or (.listFiles dir) [])))))
+
 (defn empty-session?
   "Has session `id` nothing to bring back? Its snapshot says no turn, and
   nothing the person chose in it — a model switched to, a level /effort set
   (byj-zyuf), a name — or it has
   no snapshot and nothing but what a live session keeps. Never the record a
-  one-shot `ask` leaves (a trajectory), which `prune!` budgets."
+  one-shot `ask` leaves (a trajectory), which `prune!` budgets, nor an open
+  team's leader or member: its team brings it back as itself (`team$resume`),
+  a member that never worked included (byj-6psj.8)."
   [config id]
   (let [dir (session-dir config id)
         names (set (map #(.getName ^java.io.File %) (or (.listFiles dir) [])))]
     (boolean
      (and (.isDirectory dir)
           (every? empty-session-entries names)
+          (not (in-open-team? config id))
           (if (contains? names "session.edn")
             (let [snap (read-session config id)]
               (and (not (:problem snap)) (zero? (or (:turn-count snap) 0))

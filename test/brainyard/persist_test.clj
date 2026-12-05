@@ -371,6 +371,32 @@
       (persist/save! c "switched" {:turn-count 0 :previous-turns [] :model "anthropic/claude-sonnet-5"})
       (is (not (persist/empty-session? c "switched"))))))
 
+(deftest an-open-teams-sessions-are-kept-though-they-never-ran-a-turn
+  ;; byj-6psj.8: a member that never worked, stopped, and a leader made only
+  ;; of direct calls (no turn), let go, went as any empty session — and
+  ;; team$resume could not start them again as themselves; while their team is
+  ;; open they stay, and its closing lets them go as any other
+  (let [dir (fresh-dir "open-team")
+        c (config dir :session-id "other")
+        roster (io/file (projects/runtime-path dir "teams") "team-x" "team.edn")
+        write! (fn [t] (io/make-parents roster) (spit roster (pr-str t)))]
+    (doseq [id ["the-leader" "the-member" "closed-member" "stranger"]]
+      (persist/save! c id {:turn-count 0 :previous-turns []}))
+    (write! {:id "team-x" :leader "the-leader" :created-at 1
+             :members [{:name "mail" :session-id "the-member"} {:name "old" :session-id "closed-member" :closed? true}]})
+    (is (persist/in-open-team? c "the-leader"))
+    (is (persist/in-open-team? c "the-member"))
+    (is (not (persist/in-open-team? c "closed-member")) "a member closed is no longer the team's")
+    (is (nil? (persist/remove-empty! c "the-member")) "the member stays")
+    (is (nil? (persist/remove-empty! c "the-leader")) "and its leader")
+    (is (persist/remove-empty! c "closed-member"))
+    (is (persist/remove-empty! c "stranger"))
+    (testing "the team closed, they go as any empty session"
+      (write! {:id "team-x" :leader "the-leader" :created-at 1 :closed-at 2
+               :members [{:name "mail" :session-id "the-member"}]})
+      (is (persist/remove-empty! c "the-member"))
+      (is (persist/remove-empty! c "the-leader")))))
+
 (deftest a-resumes-notes-are-said-not-kept
   ;; byj-gly.286: each resume's notes were recorded, so the next resume replayed
   ;; them — "↻ resumed" twice and more; and they were said before the history,
