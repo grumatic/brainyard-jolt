@@ -162,6 +162,28 @@
       (is (str/includes? (:error (s/add-watch! p {})) "give :cmd"))
       (is (str/includes? (:error (s/add-watch! p {:cmd "x" :when {:op :matches}})) ":matches needs :re")))))
 
+;; byj-6psj.15: run-now on a watch answered queued and waited for its next look
+(deftest a-watch-run-now-looks-at-once-and-tells-what-it-sees
+  (let [p (fresh-dir "watch-now")
+        _ (spit (io/file p "state") "same")
+        w (s/add-watch! p {:cmd "cat state" :every "5m" :once false :session "s1" :expires? false})
+        started (atom [])
+        now (System/currentTimeMillis)]
+    ;; its first look, the idle poll's: the baseline, its next look set five minutes on
+    (is (nil? (s/ready-turn! p "s1" now (fn [f] (f)))))
+    (let [next-look (:next-fire (s/read-spec p (:id w)))]
+      (is (nil? (s/ready-turn! p "s1" now #(swap! started conj %))))
+      (is (empty? @started) "not due before its next look")
+      (s/run-now! p (:id w) now)
+      (is (nil? (s/ready-turn! p "s1" now #(swap! started conj %))))
+      (is (= 1 (count @started)) "run now: looked at once")
+      (is (= next-look (:next-fire (s/read-spec p (:id w)))) "its next look as it was")
+      ((first @started))
+      (let [turn (s/ready-turn! p "s1" now (fn [_] nil))]
+        (is (str/includes? turn "fired: it was run now") "though nothing changed")
+        (is (str/includes? turn "Saw: same")))
+      (is (nil? (:run-now (s/read-spec p (:id w)))) "once"))))
+
 (deftest a-program-sets-a-sessions-routines-and-they-do-not-expire
   ;; byj-6psj.2: `byj schedule`, for a program — the workbench's assistants —
   ;; that never writes the store: the job as JSON on stdin, for one of the

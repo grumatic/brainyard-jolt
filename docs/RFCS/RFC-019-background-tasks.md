@@ -351,7 +351,10 @@ by the person, between turns. Each front end asks `schedule/ready-turn!`
 whenever it is idle, in the same chain as a parked turn's wakeup and a
 channel turn (`main/ready-turn`); this replaces brainyard's ticker thread.
 - A job fires only while its session is open. One due longest goes first
-  (run-now first).
+  (run-now first). A watch run now is looked at the session's next idle
+  moment, its next look left as it was, and fires though its condition does
+  not hold, its turn saying it was run now: the person asked to hear what it
+  sees (`byj-6psj.15`; it had waited for its next look).
 - A recurring job advances to its next minute. A one-shot is removed once it
   fires.
 - A recurring job expires after seven days (`:expires-at`, Claude Code's
@@ -515,6 +518,7 @@ Config (RFC-013): `:tasks?` (true), `:max-wakeups-per-session` (20),
 | A cron names its next local minute; an interval becomes a clean cron, rounded and said; a due job is its session's next turn — the one due longest first, a cron advanced, a one-shot removed, another session's not fired, a disabled one not, an expired one removed; the tools refuse where no turn would run. | `schedule-test/a-cron-names-the-next-minute-it-fires`, `schedule-test/an-interval-is-a-clean-cron-as-claude-codes-loop-makes-it`, `schedule-test/a-due-job-is-its-sessions-next-turn`, `schedule-test/the-commands-refuse-where-no-turn-would-run` |
 | A turn that set a `schedule$watch` arms no wakeup for the tasks it leaves running, and says so; a watch from an earlier turn or another session does not count. | `tasks-test/a-turn-that-set-a-watch-is-woken-by-it-not-by-its-tasks` |
 | A watch fires on brainyard's predicates, its first look the baseline; an unchanged look fires nothing, a change waits for the session's next idle moment and is its turn, said in the watch's words, a one-shot then gone; the idle poll starts a due probe in the background and does not wait on it or start it twice. | `schedule-test/a-watch-is-told-what-changed-as-claude-codes-monitor` |
+| A watch run now is looked at once, at the next idle poll, its next look unchanged, and fires though nothing changed, saying it was run now. | `schedule-test/a-watch-run-now-looks-at-once-and-tells-what-it-sees` |
 | The model is shown the schedule tools; a subagent has none. | `schedule-test/the-model-is-shown-the-schedule-tools` |
 | A program adds a job and a watch for one of the project's sessions as JSON on stdin, neither expiring unless it says so; lists the session's; disables, enables, runs now and removes one; is refused a job for no session, one not the project's, no JSON, no time, an id that is no job's. | `schedule-test/a-program-sets-a-sessions-routines-and-they-do-not-expire` |
 | `byj schedule list --json` gives what `contract/schedule/list.json` holds. | `contract-test/a-sessions-routines-are-byjs-contract` |

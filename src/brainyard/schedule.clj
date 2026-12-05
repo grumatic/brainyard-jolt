@@ -460,11 +460,12 @@
     :threshold (str "the number is " (name (or cmp :gt)) " " value) (str op)))
 
 (defn fired-text
-  "The turn a watch that fired wakes its session with (`prompts/watch.edn`)."
-  [{:keys [id title probe note once] :as spec} obs]
+  "The turn a watch that fired wakes its session with (`prompts/watch.edn`);
+  `asked?`, run now though its condition did not hold (byj-6psj.15)."
+  [{:keys [id title probe note once] :as spec} obs & [asked?]]
   (let [t (watch-templates)
         seen (let [v (str (:value obs))] (if (> (count v) 1500) (str "…" (subs v (- (count v) 1500))) v))]
-    (fill (:fired t) {:id id :title (or title id) :why (why-text (:when spec))
+    (fill (:fired t) {:id id :title (or title id) :why (if asked? "it was run now" (why-text (:when spec)))
                       :probe (if (= :file (keyword (or (:type probe) :shell))) (str "file " (:path probe)) (str "$ " (:cmd probe)))
                       :seen (if (str/blank? seen) "(nothing)" (str seen (when (some? (:exit obs)) (str "  [exit " (:exit obs) "]"))))
                       :note (if (str/blank? (str note)) "" (str "\nYour note: " note))
@@ -509,33 +510,38 @@
 (defn run-watch!
   "Probe watch `id` once, now, and keep what it saw: when its predicate holds,
   the turn it fires with waits in `:pending` for the session's next idle
-  moment (`ready-turn!`). Blocks while it probes; run it off the poll."
-  [project id & [now-fn]]
+  moment (`ready-turn!`). `asked?`: it was run now (`run-now!`), and fires
+  though its predicate does not hold, saying so — the person asked to hear
+  what it sees (byj-6psj.15). Blocks while it probes; run it off the poll."
+  [project id & [now-fn asked?]]
   (when-let [s (read-spec project id)]
     (let [obs (probe! project (:probe s))
           now ((or now-fn #(System/currentTimeMillis)))
-          fire? (and (nil? (:error obs)) (predicate-met? (:when s) (:last-observation s) obs))
+          held? (and (nil? (:error obs)) (predicate-met? (:when s) (:last-observation s) obs))
+          fire? (and (nil? (:error obs)) (or held? (boolean asked?)))
           s' (cond-> (-> (read-spec project id)    ; as it is now: removed meanwhile is gone
                          (assoc :probing nil :last-run now
                                 :last-status (cond (:error obs) :error fire? :fired :else :ok)
                                 :last-observation (when-not (:error obs) (select-keys obs [:value :exit]))))
-               fire? (assoc :pending (fired-text s obs) :last-fired now))]
+               fire? (assoc :pending (fired-text s obs (and asked? (not held?))) :last-fired now))]
       (when (read-spec project id) (write-spec! project s'))
       s')))
 
 (defn- watch-due!
   "Start the probe of each due watch of `session` in the background, its next
-  look set first, so the poll that found it never waits on it."
+  look set first, so the poll that found it never waits on it. One run now
+  (`run-now!`) is due at once, its next look left as it was (byj-6psj.15)."
   [project session now run-bg]
   (doseq [s (specs project)
           :when (and (= :watch (:kind s)) (mine? s session) (:enabled s) (not (:pending s))
                      (or (nil? (:probing s)) (> (- now (:probing s)) (* 2 probe-timeout-ms)))
-                     (number? (:next-fire s)) (<= (:next-fire s) now))]
-    (write-spec! project (assoc s :probing now
-                                :next-fire (if (:cron s)
-                                             (some-> (parse-cron (:cron s)) (next-fire-after now))
-                                             (+ now (:every s 30000)))))
-    (run-bg #(run-watch! project (:id s)))))
+                     (or (:run-now s) (and (number? (:next-fire s)) (<= (:next-fire s) now))))]
+    (let [asked? (boolean (:run-now s))]
+      (write-spec! project (cond-> (assoc (dissoc s :run-now) :probing now)
+                             (not asked?) (assoc :next-fire (if (:cron s)
+                                                              (some-> (parse-cron (:cron s)) (next-fire-after now))
+                                                              (+ now (:every s 30000))))))
+      (run-bg #(run-watch! project (:id s) nil asked?)))))
 
 (defn watches-since
   "The enabled watches of `session` in `project` set at or after `since`
