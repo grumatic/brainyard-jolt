@@ -197,6 +197,16 @@
   [cp]
   (if-let [m (main-checkout cp)] {:worktree-of (project-slug m)} {}))
 
+(defn own-home
+  "The folder of the home that keeps what is the person's alone for `dir`'s
+  project — its local config, its skills, its environment: its own, or for a
+  linked worktree its main checkout's, which the worktree reads rather than
+  a copy (byj-o2mg, byj-1yz3). nil with no registry. Not created."
+  [dir]
+  (when-let [root (projects-root)]
+    (let [cp (canonical-path (str (or dir ".")))]
+      (some-> (project-user-dir root (or (main-checkout cp) cp)) io/file))))
+
 ;; --- the registry ---------------------------------------------------------------
 
 (defn- opened-ms

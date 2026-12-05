@@ -1725,7 +1725,7 @@
         ;; An MCP server for the agents that name it alone (`:only-named?`,
         ;; RFC-024) narrows even a turn that sets neither key
         _ (when (or (seq (:visible-tools config)) (seq (:hidden-tools config))
-                    (some #(true? (:only-named? %)) (vals (:mcp-servers config))))
+                    (some #(or (true? (:only-named? %)) (seq (:hide-tools %))) (vals (:mcp-servers config))))
             (swap! reg #(into {} (filter (fn [[n _]] (agents/visible? config n))) %)))
         visible (fn [ts] (filterv #(agents/visible? config (:name %)) ts))
         ;; agents stay OUT of the full-spec listing for the reason skills do

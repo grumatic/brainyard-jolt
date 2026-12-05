@@ -295,6 +295,16 @@ it as it starts (`mcp/connect!`, mcp-remote 0.17's `--header-file`). A
 header's `${VAR}` is one the spec needs (`mcp/vars-of`), so a change starts
 it again (`env-files-test/a-servers-token-header-goes-to-a-file-never-its-arguments`).
 
+**A server's own say over its tools** (`byj-1yz3`): a spec's `:hide-tools`
+and `:ask-tools` are globs over its own tools' names. A hidden one is gone
+from the registry, as `:hidden-tools` hides (`agents/visible?`); an asked one
+needs permission, as `:tool-approval-patterns` asks (`permission/server-asks`,
+said as `mcp$<server>$<glob>`) — and a person's grant (`:tool-allow-tools`)
+still wins over it. A spec only adds a question, never takes one away, so it
+is no permission key: a program writes it with the server's entry, where the
+permission keys stay the person's file's alone
+(`project-connectors-test/a-servers-own-spec-hides-and-asks-about-its-tools-never-allows`).
+
 **For a program** (`byj-59pf`): `byj mcp catalog [WORDS…] [--registry]
 --json` is `/mcp find`'s list as data — each entry with whether the
 project configures it and what it needs that is not set, the registry's hits
@@ -302,6 +312,11 @@ marked `source: registry` — and `byj mcp tools NAME --json` starts a
 configured server once with the folder's environment (and `--session`'s),
 lists its tools and stops it: a check of a connector, which signs a hosted
 one in (`env-files-test/byj-mcp-tools-starts-a-server-once-and-says-its-tools`).
+`byj mcp set NAME [--scope project|local|user]` writes one server's spec
+(JSON on stdin) into one scope's `:mcp-servers`, the scope's others kept,
+through every check `byj config set` makes; `byj mcp remove NAME` takes it
+out (`byj-1yz3`,
+`project-connectors-test/byj-mcp-set-and-remove-write-one-server-into-one-scope`).
 
 A stdio server's environment is the run's own, with the spec's `:env`
 (expanded) and the variables it `:needs` merged over it, a spec's value

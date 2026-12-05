@@ -38,6 +38,7 @@
             [brainyard.permission-test]
             [brainyard.mcp-test]
             [brainyard.env-files-test]
+            [brainyard.project-connectors-test]
             [brainyard.main-test]
             [brainyard.memory-test]
             [brainyard.persist-test]
@@ -148,6 +149,7 @@
     brainyard.permission-test
     brainyard.mcp-test
     brainyard.env-files-test
+    brainyard.project-connectors-test
     brainyard.main-test
     brainyard.memory-test
     brainyard.persist-test

@@ -283,10 +283,23 @@
                      :error-prefix "Tool call refused (denied)"
                      :hint (deny-hint)}))))
 
+(defn- server-asks
+  "The pattern, `mcp$<server>$<glob>`, of the `:ask-tools` glob of
+  `tool-name`'s MCP server's own spec that names it, or nil (RFC-024,
+  byj-1yz3): a server's spec asks about its own tools, more than the config
+  does, never less — it is no permission key, and a spec only adds a
+  question."
+  [ctx tool-name]
+  (when-let [[_ server tool] (re-matches #"mcp\$([^$]+)\$(.+)" (str tool-name))]
+    (let [globs (get-in ctx [:config :mcp-servers server :ask-tools])]
+      (when (seq globs)
+        (some->> (first-match globs tool) (str "mcp$" server "$"))))))
+
 (defn permission-gate
-  "Priority 85. A tool matching `:tool-approval-patterns` (and not
-  `:tool-allow-tools`), or with an effect in `:tool-ask-effects`, needs
-  permission — brainyard's `::tool-permission-gate` with `gate-verdict`:
+  "Priority 85. A tool matching `:tool-approval-patterns` or its MCP
+  server's own `:ask-tools` (and not `:tool-allow-tools`), or with an effect
+  in `:tool-ask-effects`, needs permission — brainyard's
+  `::tool-permission-gate` with `gate-verdict`:
 
   - `:auto-approve` abstains;
   - `:deny-by-default` refuses;
@@ -298,7 +311,8 @@
         ask-fx (config ctx :tool-ask-effects #{})
         allow (config ctx :tool-allow-tools [])]
     (when-not (and (seq allow) (first-match allow tool-name))
-      (let [pattern (when (seq approve) (first-match approve tool-name))
+      (let [pattern (or (when (seq approve) (first-match approve tool-name))
+                        (some->> (server-asks ctx tool-name) pr-str (str ":mcp-servers' :ask-tools ")))
             effect (when (seq ask-fx) (first (sort (filter (set ask-fx) (effects-of ctx tool-name)))))]
         (when (or pattern effect)
           (case (resolve-mode (mode ctx))
@@ -331,6 +345,7 @@
         asked (when-not allowed
                 (or (let [approve (config ctx :tool-approval-patterns [])]
                       (when (seq approve) (some->> (first-match approve tool-name) pr-str (str ":tool-approval-patterns "))))
+                    (some->> (server-asks ctx tool-name) pr-str (str ":mcp-servers' :ask-tools "))
                     (let [ask-fx (config ctx :tool-ask-effects #{})]
                       (when (seq ask-fx) (some->> (first (sort (filter (set ask-fx) fx))) (str ":tool-ask-effects "))))))
         m (resolve-mode (mode ctx))]

@@ -34,7 +34,8 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.agents :as agents]
-            [brainyard.effect :as fx]))
+            [brainyard.effect :as fx]
+            [brainyard.projects :as projects]))
 
 ;; --- roots ------------------------------------------------------------------------
 
@@ -60,6 +61,11 @@
             ;; project too (divergence `project-scope-harness-skills`)
             {:dir (io/file project ".claude" "skills") :backend :claude :scope :project}
             {:dir (io/file project ".agents" "skills") :backend :agents :scope :project}
+            ;; the person's own for this project, in its folder of the home
+            ;; and never the repository's: a connector's of theirs (byj-1yz3)
+            (some-> (try (projects/own-home project) (catch Throwable _ nil))
+                    (io/file "skills")
+                    (#(hash-map :dir % :backend :brainyard :scope :local)))
             (when home {:dir (io/file home ".brainyard" "skills") :backend :brainyard :scope :user})
             (when home {:dir (io/file home ".claude" "skills") :backend :claude :scope :user})
             (when home {:dir (io/file home ".agents" "skills") :backend :agents :scope :user})]

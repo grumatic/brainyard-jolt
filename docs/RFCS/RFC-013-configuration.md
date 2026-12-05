@@ -37,8 +37,21 @@ brainyard's does. brainyard's schema is ~190 keys; the shape is the same.
 
 ```
 schema default  <  ~/.brainyard/config.edn  <  <project-dir>/.brainyard/config.edn
-                <  caller (CLI flags, or :config passed to agent/ask)  <  BY_* environment
+                <  <project-home>/config.edn  <  caller (CLI flags, or :config passed to agent/ask)
+                <  BY_* environment
 ```
+
+**The person's own for a project** (`:local`, `byj-1yz3`) is
+`<project-home>/config.edn`, in the project's folder of the home — a linked
+worktree's, its main checkout's (`projects/own-home`) — over the project's
+`.brainyard/config.edn`, which the repository shares, and never committed:
+what one person wants of a project that is not the team's, a connector of
+theirs above all. It is written only when asked for by name (`byj config set
+--scope local`, `configbox/scope-file`), its snapshots kept apart from the
+project's. `load-config` says each file's own (`:layers`), and `byj config
+--json` each scope's `:mcp-servers` (`layers.mcpServers`, an `:env` value
+masked), for a client that writes one server into one scope (`byj mcp set`,
+RFC-024). `project-connectors-test/the-persons-own-config-for-a-project-is-a-layer-over-the-projects`.
 
 `load-config` returns the merged map, and `:sources` naming the layer each key
 came from (`--print-config` prints both). Environment beats everything, as in
@@ -446,7 +459,7 @@ a config map by hand cannot store a relative path either.
 | `:working-dir` and `:project-dir` are absolute and canonical wherever config is resolved, and whatever is written to a snapshot is absolute. | `persist-test/a-stored-directory-is-absolute` |
 | Every key the kernel reads is declared with a type and a doc; `agent/default-config` is the schema's defaults; values are validated against their type. | `config-test/the-schema-declares-what-the-kernel-reads` |
 | Strings are coerced by declared type, and an unparseable value is left alone; an object is one map (or nil) read whole, so anything else is refused as the text it was, not as its first form (`byj-ob0`). | `config-test/strings-are-coerced-by-type`, `main-test/byj-config-gives-the-settings-as-data-and-writes-as-config-set-does` |
-| default < user < project < caller < env, and a blank variable is not a layer. | `config-test/layers` |
+| default < user < project < local (the person's own, in the project's folder of the home) < caller < env, and a blank variable is not a layer. | `config-test/layers`, `project-connectors-test/the-persons-own-config-for-a-project-is-a-layer-over-the-projects` |
 | The file is brainyard's shape, permissions are bridged, a persisted `false` shadows a `true` default; misplaced, unknown, wrong-typed and unreadable files are problems, not exceptions. | `config-test/the-file-is-brainyards-shape` |
 | A key's variable is `BY_` + its name, coerced by type. | `config-test/environment` |
 | A run's environment files are the person's, the project's (in its home) and the session's own, merged in that order, the process's variables winning; the work tree's `.env` read below the home's for one release; a session's file sets no permission or sandbox key; read again, the names that changed are said. | `env-files-test/the-files-are-layered-and-the-process-wins`, `env-files-test/the-work-trees-env-is-read-below-the-homes-for-one-more-release` |

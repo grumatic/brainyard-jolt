@@ -2381,8 +2381,8 @@
         fail (fn [msg] (if json (out {:error msg}) (err-println (str "config: " msg))) 1)
         scope (some-> scope keyword)]
     (cond
-      (and scope (not (#{:project :user} scope)))
-      (fail (str "--scope is project or user, not " (name scope)))
+      (and scope (not (#{:project :user :local} scope)))
+      (fail (str "--scope is project, local or user, not " (name scope)))
 
       (nil? sub)
       (if json
@@ -2398,7 +2398,7 @@
       (fail (str "no such config command: " sub " — byj config [set KEY VALUE | unset KEY]"))
 
       (or (str/blank? (str k-text)) (and (= "set" sub) (nil? v-text)) (seq more))
-      (fail (if (= "set" sub) "usage: byj config set KEY VALUE [--scope project|user]" "usage: byj config unset KEY [--scope project|user]"))
+      (fail (if (= "set" sub) "usage: byj config set KEY VALUE [--scope project|local|user]" "usage: byj config unset KEY [--scope project|local|user]"))
 
       :else
       (let [k (keyword (str/replace (str k-text) #"^:" ""))
@@ -2513,7 +2513,7 @@
   what it needs that is not set; and one configured server started once with
   the folder's (and a session's) environment, its tools listed and it stopped
   again: a program's check of a connector, which signs a hosted one in."
-  [{:keys [questions json registry session]} config]
+  [{:keys [questions json registry session scope]} config]
   (let [[sub & words] questions
         out (fn [x] (println (json/write-str x)))
         fail (fn [msg & [more]] (if json (out (merge {:error msg} more)) (err-println (str "mcp: " msg))) 1)
@@ -2577,7 +2577,36 @@
                       (doseq [{:keys [name description]} tools] (println (format "%-32s %s" name description))))
                     0)))))))
 
-      :else (fail "byj mcp catalog [WORDS…] [--registry] | byj mcp tools NAME"))))
+      ;; one server written into, or taken out of, one scope's :mcp-servers,
+      ;; the others there kept: a program's connector (byj-1yz3)
+      (#{"set" "remove"} sub)
+      (let [[server & more] words
+            scope (keyword (or scope "project"))]
+        (cond
+          (or (not (re-matches #"[A-Za-z][A-Za-z0-9_-]{0,39}" (str server))) (seq more))
+          (fail (str "usage: byj mcp " sub " NAME [--scope project|local|user]" (when (= "set" sub) " < SPEC.json")))
+          (not (#{:project :local :user} scope)) (fail (str "--scope is project, local or user, not " (name scope)))
+          :else
+          (let [spec (when (= "set" sub)
+                       (try (let [v (json/read-str (slurp *in*))] (when (map? v) v)) (catch Throwable _ nil)))]
+            (if (and (= "set" sub) (or (nil? spec) (str/blank? (str (:command spec)))))
+              (fail "the spec on stdin is a JSON object with a command")
+              (let [servers (into {} (for [[k v] (get-in (configbox/read-scope config scope) [:agent :config :mcp-servers])] [(name k) v]))
+                    servers (if spec
+                              (assoc servers (str server) (cond-> spec
+                                                            (map? (:env spec)) (update :env #(into {} (for [[k v] %] [(name k) v])))
+                                                            (map? (:headers spec)) (update :headers #(into {} (for [[k v] %] [(name k) v])))))
+                              (dissoc servers (str server)))
+                    r (configbox/set-key! config scope :mcp-servers servers
+                                          {:reason (str "byj mcp " sub " " server)})]
+                (if (:ok? r)
+                  (do (if json
+                        (out {:ok true :server (str server) :scope (name scope) :file (:path r) :removed (= "remove" sub)})
+                        (println (str server (if spec " set in " " removed from ") (:path r))))
+                      0)
+                  (fail (str (:error r)))))))))
+
+      :else (fail "usage: byj mcp catalog|tools|set|remove — byj mcp -h"))))
 
 (defn- deps-command
   "`byj deps [--json]` and `byj deps write [--local] [--json]` (byj-9dv,

@@ -63,10 +63,16 @@ the body. A directory without `SKILL.md` is skipped rather than reported.
 | `<project-dir>/.brainyard/skills` | brainyard | project |
 | `<project-dir>/.claude/skills` | claude | project |
 | `<project-dir>/.agents/skills` | agents | project |
+| `<project-home>/skills` | brainyard | local |
 | `~/.brainyard/skills` | brainyard | user |
 | `~/.claude/skills` | claude | user |
 | `~/.agents/skills` | agents | user |
 | `resources/brainyard/skills` (embedded in the binary) | builtin | builtin |
+
+`<project-home>/skills` is the person's own for the project (`byj-1yz3`), in
+its folder of the home — a linked worktree's, its main checkout's
+(`projects/own-home`) — never the repository's: a skill a connector of
+theirs comes with (`project-connectors-test/the-persons-own-skills-for-a-project-are-read-from-its-folder-of-the-home`).
 
 brainyard's backend order, and its reason for reading the other two at all: a
 skill written for another harness is still a procedure. brainyard applies that

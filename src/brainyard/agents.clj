@@ -202,15 +202,20 @@
 
   An MCP server whose spec says `:only-named? true` offers its tools only to
   an agent whose `:tools` names them: an empty allow list, the session's own,
-  does not reach them (RFC-024). Its tools are a specialist's, as a built-in
+  does not reach them (RFC-024); one whose spec's `:hide-tools` names a tool
+  of its own hides it. Its tools are a specialist's, as a built-in
   set once was when its agent's own config turned it on."
   [config name]
-  (let [only-named? (when-let [[_ server] (re-matches #"mcp\$([^$]+)\$.+" (str name))]
-                      (true? (get-in config [:mcp-servers server :only-named?])))]
+  (let [[_ server tool] (re-matches #"mcp\$([^$]+)\$(.+)" (str name))
+        spec (when server (get-in config [:mcp-servers server]))
+        only-named? (true? (:only-named? spec))]
     (and (if (or only-named? (seq (:visible-tools config)))
            (boolean (permission/first-match (:visible-tools config) name))
            true)
-         (not (permission/first-match (:hidden-tools config) name)))))
+         (not (permission/first-match (:hidden-tools config) name))
+         ;; and a server's own `:hide-tools`, globs over its tools' names
+         ;; (RFC-024, byj-1yz3)
+         (not (and (seq (:hide-tools spec)) (permission/first-match (:hide-tools spec) tool))))))
 
 ;; --- instances --------------------------------------------------------------------
 

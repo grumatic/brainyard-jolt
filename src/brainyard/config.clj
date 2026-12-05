@@ -25,6 +25,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [malli.core :as m]
+            [brainyard.projects :as projects]
             [brainyard.schema :as schema]))
 
 ;; ============================================================================
@@ -296,7 +297,7 @@
    :mcp? {:type "boolean" :default true :family :tools
           :doc "Offer mcp$servers when any MCP server is connected."}
    :mcp-servers {:family :tools :type "object" :default {} :merge :entries
-                 :doc "MCP servers to start, {name {:command :args :env :enabled}}; :only-named? true offers a server's tools only to an agent whose :tools names them. stdio only; a remote server is reachable through `npx -y mcp-remote <url>`. Merged per server across the config files: a project entry changes only what it names, e.g. {\"github\" {:enabled false}}."}
+                 :doc "MCP servers to start, {name {:command :args :env :headers :needs :enabled}}; :only-named? true offers a server's tools only to an agent whose :tools names them; :hide-tools and :ask-tools, globs over its own tools' names, hide one or ask before calling it. stdio only; a remote server is reachable through `npx -y mcp-remote <url>`. Merged per server across the config files: a project entry changes only what it names, e.g. {\"github\" {:enabled false}}."}
    :mcp-wait-ms {:type "integer" :default 30000 :family :tools
                  :doc "How long a turn's start waits for an MCP server still starting when a user tool calls one of its tools; past it, the turn goes on without that user tool."}
    ;; work that outlives the turn (RFC-023)
@@ -681,6 +682,16 @@
 
 (defn config-file [dir] (io/file dir ".brainyard" "config.edn"))
 
+(defn local-config-file
+  "The person's own config for `project-dir`'s project, beside what else is
+  theirs alone in its folder of the home: `<project-home>/config.edn`, a
+  linked worktree's its main checkout's (`projects/own-home`). Over the
+  project's `.brainyard/config.edn`, which the repository shares, and never
+  committed: a connector of the person's own (byj-1yz3). nil with no
+  registry."
+  [project-dir]
+  (some-> (projects/own-home project-dir) (io/file "config.edn")))
+
 (defn- bridge
   "brainyard's `bridge-permissions-section`: the file's `[:permissions …]`
   section onto flat schema keys."
@@ -810,8 +821,12 @@
         :user-dir (default $HOME), :project-dir (default: the git root above
         the working dir, else the working dir).
 
-  → {:config {k v} :sources {k :default|:user|:project|:caller|:env}
-     :problems [string] :issues [{:file :kind :key :message}] :files [path]}"
+  → {:config {k v} :sources {k :default|:user|:project|:local|:caller|:env}
+     :problems [string] :issues [{:file :kind :key :message}] :files [path]
+     :layers {:user {k v} :project {k v} :local {k v}}}
+
+  `:local` is the person's own file for the project, in its folder of the
+  home (`local-config-file`, byj-1yz3), over the project's."
   [{:keys [working-dir overrides env-fn user-dir project-dir]
     :or {working-dir "." env-fn (fn [_] nil)}}]
   (let [user-dir (or user-dir (System/getenv "HOME"))
@@ -824,6 +839,8 @@
         project (if (and user-file (= (.getCanonicalPath user-file) (.getCanonicalPath project-file)))
                   {:config {} :problems [] :issues []}
                   (read-file project-file others))
+        local-file (try (local-config-file project-dir) (catch Throwable _ nil))
+        local (if (and local-file (.isFile local-file)) (read-file local-file others) {:config {} :problems [] :issues []})
         env (env-layer env-fn)
         overrides (select-keys overrides config-keys)
         ;; the run's working dir IS the default for the key, so :allowed-dirs
@@ -831,7 +848,7 @@
         layers [[:default (assoc defaults
                                  :working-dir (canonical-dir working-dir)
                                  :project-dir project-dir)]
-                [:user (:config user)] [:project (:config project)]
+                [:user (:config user)] [:project (:config project)] [:local (:config local)]
                 [:caller overrides] [:env env]]]
     {:config (let [c (reduce merge-layer {} (map second layers))
                    ;; lazy defaults, as brainyard's :default-fn keys are
@@ -839,11 +856,13 @@
                (cond-> c (nil? (:allowed-dirs c))
                        (assoc :allowed-dirs (default-allowed-dirs (:project-dir c)))))
      :sources (reduce (fn [acc [label m]] (into acc (for [k (keys m)] [k label]))) {} layers)
-     :problems (vec (concat (:problems user) (:problems project)))
+     :problems (vec (concat (:problems user) (:problems project) (:problems local)))
      ;; the same as data, a key at a time (`read-file`)
-     :issues (vec (concat (:issues user) (:issues project)))
+     :issues (vec (concat (:issues user) (:issues project) (:issues local)))
      :files (vec (keep (fn [[f r]] (when (and f (.isFile f) (seq (:config r))) (.getPath f)))
-                       [[user-file user] [project-file project]]))}))
+                       [[user-file user] [project-file project] [local-file local]]))
+     ;; each file's own, for a client that writes one of them whole (byj-1yz3)
+     :layers {:user (:config user) :project (:config project) :local (:config local)}}))
 
 ;; ============================================================================
 ;; Features — brainyard's `feature.clj` in the small

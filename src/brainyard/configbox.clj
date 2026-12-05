@@ -173,12 +173,18 @@
     (case (or scope :auto)
       :project pf
       :user uf
+      ;; the person's own for the project, in its folder of the home (byj-1yz3):
+      ;; only when asked for by name, as the user's is
+      :local (when project-dir (config/local-config-file project-dir))
       (or pf uf))))
 
 (defn- resolved-scope [config scope]
   (let [f (scope-file config scope)
-        pf (when (:project-dir config) (config/config-file (:project-dir config)))]
-    (when f (if (and pf (= (.getPath pf) (.getPath f))) :project :user))))
+        pf (when (:project-dir config) (config/config-file (:project-dir config)))
+        lf (when (:project-dir config) (config/local-config-file (:project-dir config)))]
+    (when f (cond (and pf (= (.getPath pf) (.getPath f))) :project
+                  (and lf (= (.getPath lf) (.getPath f))) :local
+                  :else :user))))
 
 (defn read-scope
   "The raw map in a scope's file — the whole file, not the bridged view, so a
@@ -212,10 +218,18 @@
   whether a change waits for the next session; a problem what the files
   held that was dropped, a key at a time. Values as `shown` says them, in
   JSON's words."
-  [{:keys [config sources issues]}]
+  [{:keys [config sources issues layers]}]
   (let [c (assoc config :config-sources sources)
         file (fn [scope] (when-let [f (scope-file c scope)] {:path (.getPath f) :exists (.isFile f)}))]
-    {:files {:user (file :user) :project (file :project)}
+    {:files (cond-> {:user (file :user) :project (file :project)}
+              (file :local) (assoc :local (file :local)))
+     ;; each file's own `:mcp-servers`, for a client that writes one scope's
+     ;; whole (byj-1yz3): a key a later layer merges entry by entry
+     :layers {:mcpServers (into {} (for [l [:user :project :local]]
+                                     [l (json-value (into (sorted-map)
+                                                          (for [[k v] (get-in layers [l :mcp-servers])]
+                                                            ;; an :env value shown as `shown` shows one
+                                                            [(name k) (cond-> v (map? (:env v)) (update :env #(into {} (for [[a _] %] [a "••••"]))))])))]))}
      :items (vec (for [{:keys [key value default source doc writable? changed? why-not]} (rows c nil nil)
                        :let [{:keys [family type enum]} (get config/config-items key)]]
                    (cond-> {:key (name key) :family (some-> family name) :type type
@@ -251,8 +265,10 @@
   (byj-kt49)."
   [config scope]
   (when-let [f (scope-file config scope)]
-    (if (= :project (resolved-scope config scope))
-      (projects/runtime-path (:project-dir config) "config-snapshots")
+    (case (resolved-scope config scope)
+      :project (projects/runtime-path (:project-dir config) "config-snapshots")
+      ;; the person's own beside it, apart from the project's
+      :local (io/file (.getParentFile f) "config-snapshots" "local")
       (io/file (.getParentFile f) "config-snapshots"))))
 
 (defn- stamp []
