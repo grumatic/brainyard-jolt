@@ -291,8 +291,7 @@
       (nil? m) {:error (str "no member " (pr-str member) " — team$status names them")}
       (str/blank? (str task)) {:error "an assignment needs a task"}
       :else
-      (let [send (some #(when (= "session$send" (:name %)) %) (channel/commands config))
-            r ((:fn send) {:session (:session-id m) :question task} ctx)]
+      (let [r (channel/assign-task! config ctx (:session-id m) task)]
         (if (:error r)
           r
           (do (update-team! config (:id team) update :assignments (fnil conj [])

@@ -90,6 +90,8 @@
                          :doc "The command that starts a member session (--serve and its flags are appended). Default: `jolt run:byj` from a checkout, else the running binary's `run` (`byj run` when it cannot be found)."}
    :team-spawn-timeout-ms {:type "integer" :default 60000 :family :session
                            :doc "How long team$spawn waits for a member to come up."}
+   :team-assign-timeout-ms {:type "integer" :default 3600000 :family :session
+                            :doc "How long a team's assignment waits for its member's turn to end, over the member's :ask-timeout-ms; past it the leader's task fails and the member's turn still runs."}
    :team-permission-timeout-ms {:type "integer" :default 300000 :family :session
                                 :doc "How long a member waits for its leader's person to answer a forwarded permission prompt before it counts as a refusal."}
    :team-close-grace-ms {:type "integer" :default 10000 :family :session

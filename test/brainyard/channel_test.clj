@@ -188,6 +188,17 @@
                (channel/request! (:path ch) {:op :ask :question "q" :timeout-ms 400 :stage "domain"} 5000))))
       (finally (channel/close! ch)))))
 
+(deftest a-teams-assignment-waits-its-own-timeout-over-the-cap
+  ;; byj-tsd3: a member's work takes minutes, past its channel's cap; its
+  ;; leader's ask, marked an assignment, waits as long as the leader says
+  (let [dir (fresh-dir "assign-wait")
+        ch (channel/open! {:project-dir dir :working-dir dir :ask-timeout-ms 100}
+                          (str "s-" (System/currentTimeMillis)) {:cancel! (constantly true)})]
+    (try
+      (is (= {:status :error :error "timed out after 400ms"}
+             (channel/request! (:path ch) {:op :ask :question "q" :timeout-ms 400 :assignment true} 5000)))
+      (finally (channel/close! ch)))))
+
 (deftest withdraw-takes-back-what-its-sender-queued
   ;; byj-ohyx: a workflow run that ends takes back what it asked of a stage
   ;; session, even one an ACP server holds, and cancels its turn there

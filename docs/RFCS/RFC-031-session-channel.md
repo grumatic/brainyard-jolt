@@ -205,8 +205,9 @@ Kept as brainyard has it:
   request is still a turn that asks the model to call the tool, whose calls
   are gated as any turn's (divergence `channel-requests-are-questions`).
 - **Config:** `:ask-channel-enabled?` (true) and `:ask-timeout-ms` (120000,
-  the cap on any request's wait but a workflow stage's: an `:ask` naming its
-  `:stage`, the port's, waits its own `:timeout-ms`, byj-it5v), brainyard's keys; `:share-inject-approval-ms`
+  the cap on any request's wait but a workflow stage's and a team's
+  assignment: an `:ask` naming its `:stage` (byj-it5v) or marked
+  `:assignment` (byj-tsd3, RFC-032), the port's, waits its own `:timeout-ms`), brainyard's keys; `:share-inject-approval-ms`
   (120000), the port's (RFC-043).
 - **Trust** is the socket's `0600` and the `.brainyard` directory. It is a
   local channel, not a network API.

@@ -69,6 +69,11 @@ and to RFC-019 as background tasks of the leader's. An assignment is RFC-031's
 - **Handing out work.** `team$assign {:member :task}` is `session$send` to
   that member, recorded on the roster, so `task$wakeup` resumes the leader as
   its answer lands. `:question`, the `session$*` word, is taken as `:task`.
+  It waits `:team-assign-timeout-ms` (an hour), not the channel's
+  `:ask-timeout-ms` (two minutes), which a member's work of a few minutes
+  outlasted, failing the leader's task while the member went on; the ask is
+  marked `:assignment`, so the member's channel waits it so long too, as it
+  does a workflow stage's (RFC-031; byj-tsd3).
 - **The board.** `team$assign {:task}` with no `:member` puts the task on the
   team's queue. A **dispatcher** hands each queued task to the next member
   that is up and free. The dispatcher is a background task of the leader's
@@ -188,7 +193,7 @@ turn whose usage walks `prompts/team-lead.md`'s steps with these tools.
 Config (RFC-013): `:team-tools?` (true), `:max-team-members` (4),
 `:team-member-command` (nil: `jolt run:byj`, or the running binary's `run`),
 `:team-spawn-timeout-ms` (60000), `:team-close-grace-ms` (10000),
-`:team-permission-timeout-ms` (300000).
+`:team-permission-timeout-ms` (300000), `:team-assign-timeout-ms` (3600000).
 
 ## Invariants
 
@@ -196,6 +201,7 @@ Config (RFC-013): `:team-tools?` (true), `:max-team-members` (4),
 |---|---|
 | A member keeps the session leading it in its snapshot (`:leader`), which `byj session list` and `session/list` say, so a client lists it under its leader (`byj-cm4.13`) | `workflow-test/a-stage-in-a-session-of-its-own-is-asked-there`, `acp-test/saved-sessions-are-listed-for-an-editor-to-import` |
 | A team hands its leader the protocol; a member is a live session found by its team label; an assignment returns at once and lands as the leader's completed task; status shows members, answers and what each spent; a member in a worktree has its own branch; closing stops every member and leaves the worktree. Members are real `--serve` processes on the mock model. | `teams-test/a-leader-runs-a-team-of-live-sessions` |
+| An assignment waits `:team-assign-timeout-ms`, marked `:assignment`, and a member's channel waits such an ask its own timeout over its `:ask-timeout-ms` (`byj-tsd3`). | `teams-test/an-assignment-waits-the-teams-timeout-not-the-channels`, `channel-test/a-teams-assignment-waits-its-own-timeout-over-the-cap` |
 | Tasks on the board go to the next free member; one dispatcher works them all and lands once every one is answered, with the answers; both members worked. | `teams-test/the-board-hands-each-task-to-the-next-free-member` |
 | A resumed leader sees its member down and what it was waiting on lost; `team$resume` brings the member back as the same session with its history, and leaves a live one alone. | `teams-test/a-resumed-leader-brings-its-team-back` |
 | A team refuses work before it is created, a member past `:max-team-members`, an assignment to no member and an empty one; `question` is taken as the task. | `teams-test/what-a-team-refuses` |

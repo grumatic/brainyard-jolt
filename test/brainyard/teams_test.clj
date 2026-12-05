@@ -10,6 +10,7 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [brainyard.channel :as channel]
+            [brainyard.config :as config]
             [brainyard.persist :as persist]
             [brainyard.schedule :as schedule]
             [brainyard.tasks :as tasks]
@@ -76,6 +77,22 @@
           (is (nil? (teams/current-team leader)) "the team is closed")))
       (finally
         (tasks/cancel-all! (:task-registry ctx))))))
+
+(deftest an-assignment-waits-the-teams-timeout-not-the-channels
+  ;; byj-tsd3: team$assign's ask waits :team-assign-timeout-ms, marked an
+  ;; assignment so the member waits it too, not :ask-timeout-ms (two minutes)
+  (let [sent (atom nil)
+        cfg {:ask-timeout-ms 120000 :team-assign-timeout-ms 3600000}
+        ctx {:config cfg :task-registry (tasks/registry)}]
+    (try
+      (with-redefs-fn {#'channel/target-of (fn [_ s] {:byj {:session-id s}})
+                       #'channel/ask-over (fn [_ _ msg wait] (reset! sent [msg wait]) {:status :ok :answer "done"})}
+        (fn []
+          (let [{:keys [task-id]} (channel/assign-task! cfg ctx "1790000000100-member01" "research it")]
+            (is (= :completed (:status (settled (:task-registry ctx) task-id))))
+            (is (= [{:op :ask :question "research it" :timeout-ms 3600000 :assignment true} 3605000] @sent)))))
+      (is (= 3600000 (get-in config/config-items [:team-assign-timeout-ms :default])) "an hour by default")
+      (finally (tasks/cancel-all! (:task-registry ctx))))))
 
 (deftest what-a-team-refuses
   (let [dir (fresh-project "refuse")
