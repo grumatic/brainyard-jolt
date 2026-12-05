@@ -61,6 +61,11 @@ and to RFC-019 as background tasks of the leader's. An assignment is RFC-031's
   is said with the spawn (`:warning`, `worktree/unshared`). Every worktree
   byj adds is given them, a delegation's and a workflow run's too.
   `team$spawn` waits until the member is live (`:team-spawn-timeout-ms`, 60 s).
+  It lives under the leader's process (`byj-6psj.7`): its shell line
+  (`member-shell-command`) names that process in `BYJ_PARENT_PID`, so the
+  member closes itself within two seconds of the process being gone
+  (`main/watch-parent`, RFC-031) — killed outright as well as ended — where
+  before only the leader's session closing ended it.
 - **Handing out work.** `team$assign {:member :task}` is `session$send` to
   that member, recorded on the roster, so `task$wakeup` resumes the leader as
   its answer lands. `:question`, the `session$*` word, is taken as `:task`.
@@ -140,7 +145,8 @@ report and close), showed no warnings, and left no member process.
 `brainyard.teams`: `commands` (the `team$*` tools: `team$create`, `$spawn`,
 `$assign`, `$status`, `$resume`, `$close`), `spawn!`, `resume!`, `assign!`,
 `enqueue!`, `status`, `close!`, `current-team`, `read-team`, `teams-dir`,
-`member-command`, and `start-session!` — the headless session a member is,
+`member-command`, `member-shell-command` (the line a member runs under its
+leader's process), and `start-session!` — the headless session a member is,
 started as a background task of the caller's and waited for until live,
 which a workflow run's stages use too (RFC-076). From RFC-031: `channel/forwarding-permission-fn`,
 `channel/spent!`. From RFC-018: `agents/persona-config`, `agents/child-lm`,
@@ -169,6 +175,7 @@ Config (RFC-013): `:team-tools?` (true), `:max-team-members` (4),
 | A resumed leader sees its member down and what it was waiting on lost; `team$resume` brings the member back as the same session with its history, and leaves a live one alone. | `teams-test/a-resumed-leader-brings-its-team-back` |
 | A team refuses work before it is created, a member past `:max-team-members`, an assignment to no member and an empty one; `question` is taken as the task. | `teams-test/what-a-team-refuses` |
 | A client opens a team, starts a live member, hands it work answered as the leader's task, reads where it stands and closes the member over ACP, no model turn running. | `acp-test/a-client-drives-a-leaders-team-with-no-model-turn` |
+| A member's shell line names the leader's process in `BYJ_PARENT_PID`, and a served session closes when the process it names is gone. | `teams-test/a-member-lives-under-its-leaders-process`, `main-test/a-served-session-closes-when-its-starter-is-gone` |
 | A member's prompt reaches its leader's gate with the member's name on it; allow and deny come back; a leader that cannot ask, or is gone, is a refusal and not a hang. | `channel-test/a-member-asks-its-leaders-person` |
 | A quiet task — a member, a board's ask — is neither armed for nor named in a wakeup. | `tasks-test/a-quiet-task-is-not-armed` |
 | A member takes its spec's instruction, tools, predictors, model and loop; `-p`/`-m` and `--loop` win. | `channel-test/a-headless-session-takes-an-agents-persona`, `channel-test/a-headless-session-takes-an-agents-model-and-loop` |

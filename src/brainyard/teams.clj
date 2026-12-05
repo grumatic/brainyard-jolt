@@ -31,6 +31,7 @@
             [brainyard.channel :as channel]
             [brainyard.effect :as fx]
             [brainyard.env-files :as env-files]
+            [brainyard.persist :as persist]
             [brainyard.tasks :as tasks]
             [brainyard.version :as version]
             [brainyard.worktree :as worktree]))
@@ -111,6 +112,28 @@
               (> (System/currentTimeMillis) deadline) nil
               :else (do (Thread/sleep 200) (recur)))))))
 
+(defn member-shell-command
+  "The shell line `start-session!` runs: the headless session's project, the
+  process it lives under, its environment `env`, then the member command with
+  its flags. `parent-pid` — the leader's process — goes in as
+  `BYJ_PARENT_PID`, so the session closes itself within two seconds of that
+  process being gone (`main/watch-parent`), killed outright as well as ended;
+  before, only the leader's session closing ended it, and a leader's process
+  killed left its members running with no one to ask (byj-6psj.7)."
+  [config {:keys [project label work-dir resume agent provider model env parent-pid]}]
+  (str "BY_PROJECT_DIR=" (sh-quote project)
+       (when (not (str/blank? (str parent-pid))) (str " BYJ_PARENT_PID=" (sh-quote parent-pid)))
+       (apply str (for [[k v] env] (str " " k "=" (sh-quote v))))
+       " exec " (member-command config) " --serve"
+       " --label " (sh-quote label)
+       ;; its permission prompts go to this session's person
+       " --leader " (sh-quote (:session-id config))
+       " --working-dir " (sh-quote work-dir)
+       (when resume (str " --resume " (sh-quote resume)))
+       (when agent (str " --agent " (sh-quote agent)))
+       (when provider (str " -p " (sh-quote provider)))
+       (when model (str " -m " (sh-quote model)))))
+
 (defn start-session!
   "A headless session (RFC-031) started as a background task of `ctx`'s
   session, so it ends with it, and waited for until it is live: labelled
@@ -131,17 +154,10 @@
         own (when working-dir
               (let [wd (.getCanonicalPath (io/file (str working-dir)))]
                 (some #{wd} (rest (worktree/dirs project)))))
-        cmd (str "BY_PROJECT_DIR=" (sh-quote (or own project))
-                 (apply str (for [[k v] env] (str " " k "=" (sh-quote v))))
-                 " exec " (member-command config) " --serve"
-                 " --label " (sh-quote label)
-                 ;; its permission prompts go to this session's person
-                 " --leader " (sh-quote (:session-id config))
-                 " --working-dir " (sh-quote work-dir)
-                 (when resume (str " --resume " (sh-quote resume)))
-                 (when agent (str " --agent " (sh-quote agent)))
-                 (when provider (str " -p " (sh-quote provider)))
-                 (when model (str " -m " (sh-quote model))))
+        ;; it lives under this process, the leader's (byj-6psj.7)
+        cmd (member-shell-command config {:project (or own project) :label label :work-dir work-dir
+                                          :resume resume :agent agent :provider provider :model model
+                                          :env env :parent-pid (persist/own-pid)})
         task-id (tasks/start! ctx {:name (or task-name (str "session " label))
                                    :job-type :team-member
                                    ;; its ending is its caller closing it, not a result

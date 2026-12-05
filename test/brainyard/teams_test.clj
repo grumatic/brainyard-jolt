@@ -168,3 +168,17 @@
             (is (= 5 (count assignments)))
             (is (every? #(= "completed" (:status %)) assignments)))))
       (finally (call "team$close" {}) (tasks/cancel-all! (:task-registry ctx))))))
+
+(deftest a-member-lives-under-its-leaders-process
+  ;; byj-6psj.7: a leader's process killed outright left its members running
+  ;; with no one to ask; the member is told the process it lives under, and
+  ;; main/watch-parent closes it once that process is gone
+  (let [cfg {:project-dir "/p" :working-dir "/p" :session-id "1790000000100-leader01"}
+        line (teams/member-shell-command cfg {:project "/p" :label "t1/mail" :work-dir "/p/wt"
+                                              :env {"BY_TEAM_TOOLS" "false"} :parent-pid "4242"
+                                              :agent "mail" :provider "mock"})]
+    (is (str/starts-with? line "BY_PROJECT_DIR='/p' BYJ_PARENT_PID='4242' BY_TEAM_TOOLS='false' exec "))
+    (is (str/includes? line " --serve --label 't1/mail' --leader '1790000000100-leader01' --working-dir '/p/wt'"))
+    (is (str/ends-with? line " --agent 'mail' -p 'mock'"))
+    (is (not (str/includes? (teams/member-shell-command cfg {:project "/p" :label "x" :work-dir "/p"}) "BYJ_PARENT_PID"))
+        "none when no process is named")))
