@@ -1414,7 +1414,11 @@ turns on the screen takes 23 ms, held at 30 Hz the screen catches up 15 ms after
 the last key, and a frame's own cost is small: in the dev image, painting forty
 turns' transcript onto a screen that writes nothing takes 1.7 ms — the buffer
 screen the tests use costs 9.5 ms of its own, so in-process paint times overstate
-a terminal's.
+a terminal's. The session list draws a widget per cell, 136 nodes over thirty
+rows, and a tick of it is 0.5 ms of render, 1.4 of layout and 2.9 of paint
+onto a screen that writes nothing (11.3 onto the buffer screen): one widget
+for its rows, as the transcript is (byj-gly.132), would save some 3 ms of a
+terminal's frame, so it stays as it is (`byj-rghg`).
 
 ## Verifying it live
 
@@ -1802,6 +1806,3 @@ comes back while the task lacks the flag.
   `glimmer-tui.text` measures any non-ASCII text ~180x slower than ASCII,
   which the list works around by remembering and the transcript's paint pays
   each frame, ~1.7 ms on a Korean screen (`byj-u8gq`).
-- The session list draws a widget per cell, 136 nodes for thirty rows, so its
-  paint is ~11 ms of each tick while it is open; one widget for its rows, as
-  the transcript is (byj-gly.132), would make it as cheap — `byj-rghg`.
