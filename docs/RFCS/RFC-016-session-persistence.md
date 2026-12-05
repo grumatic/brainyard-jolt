@@ -61,6 +61,7 @@ state, per-tab streams).
  :working-dir "/…" :project-dir "/…"
  :turn-count 2 :usage {:input-tokens 0 :output-tokens 0 :llm-calls 2}
  :last-question "and now?"
+ :last-own-question "and now?"
  :previous-turns [{:question … :answer … :terminated-by … :tool-trail […]}]
  :conversation-title "list-the-project-files"
  :model "anthropic/claude-sonnet-5"
@@ -176,7 +177,12 @@ session, and `--resume-run` there says so.
 
 A snapshot's `:last-question` is its last turn's question. It had been read
 from a key the session memory never has, and so was always nil. A summary of
-an older snapshot takes the question from its turns.
+an older snapshot takes the question from its turns. Its `:last-own-question`
+is the last question no other session put in over the channel (`:inject` from
+a session: a team member's routine reporting to its leader, `session$send`'s
+turn); a person's turn, an `:ask` and a routine's own prompt are its own. A
+client's list names the conversation by it until a recap names it, so a
+leader is not renamed by each report (`byj-6psj.14`).
 
 **At exit the run says how to get back** (`byj-gly.252`), as brainyard's
 `format-resume-hint` does: `Session saved.` — or `N sessions saved.` when the
@@ -367,6 +373,7 @@ someone with three and then shows them one (`byj-gly.75`).
 | An open team's leader and its members not closed are kept though they never ran a turn; a closed member, and every one once the team closes, go as any empty session. | `persist-test/an-open-teams-sessions-are-kept-though-they-never-ran-a-turn` |
 | The directories it stores are absolute and canonical, whatever the caller passed. | `persist-test/a-stored-directory-is-absolute` |
 | A fork is a new id whose turns go on from the original's history and whose snapshot names it; the original's snapshot is unchanged; a session that is not there is no fork. | `sdk-test/a-session-is-forked-and-the-original-left-as-it-was`, `acp-test/a-fork-is-a-new-session-from-a-saved-one` |
+| A turn another session put in is not the session's own question: the last own one is kept beside the last, and names it in a client's list (`byj-6psj.14`). | `persist-test/a-turn-another-session-put-in-is-not-its-own-question`, `acp-test/saved-sessions-are-listed-for-an-editor-to-import` |
 | A fork cut before turn K holds what came before K and names the turn; one that cannot be cut there is refused (RFC-069). | `persist-test/a-fork-is-cut-before-a-turn` |
 | A note is left only for a session there is, handed out oldest first and once, and is not a session (RFC-069). | `persist-test/a-note-is-left-for-a-session-s-next-turn` |
 | A delete removes the session's directory and its transcript tree; one another live process holds is refused and kept. | `acp-test/a-saved-session-is-deleted` |

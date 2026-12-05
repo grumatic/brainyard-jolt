@@ -299,6 +299,8 @@
    [:project-dir {:optional true} [:maybe :string]]
    [:usage {:optional true} [:maybe :map]]
    [:last-question {:optional true} [:maybe :string]]
+   ;; the last question no other session put in (byj-6psj.14)
+   [:last-own-question {:optional true} [:maybe :string]]
    [:transcript {:optional true} [:vector [:tuple :keyword :any]]]
    [:conversation-title {:optional true} [:maybe :string]]
    [:brainyard-version {:optional true} [:maybe :string]]
@@ -379,7 +381,7 @@
   "Write the session's snapshot. Returns the file, or nil when it could not be
   written — persistence must never take a session down with it. `on-error`,
   when given, is handed what stopped it, so the report can say why."
-  [config id {:keys [turn-count usage previous-turns question transcript conversation-title model effort last-result recaps]}
+  [config id {:keys [turn-count usage previous-turns question transcript conversation-title model effort last-result recaps injected-by]}
    & [{:keys [on-error]}]]
   (try
     (let [f (session-file config id)
@@ -397,6 +399,14 @@
                      ;; the session's memory has no :question of its own:
                      ;; its last question is its last turn's (byj-gly.178)
                      :last-question (or question (:question (peek (vec previous-turns))))
+                     ;; and the last one no other session put in over its
+                     ;; channel (a team member's report, session$send's turn):
+                     ;; what names the conversation in a client's list until
+                     ;; a recap does, so a report does not rename its leader
+                     ;; (byj-6psj.14)
+                     :last-own-question (if (:session injected-by)
+                                          (:last-own-question existing)
+                                          (or question (:question (peek (vec previous-turns)))))
                      :previous-turns (vec previous-turns)
                      ;; what was said, so a resume can say it again (RFC-016)
                      :transcript (vec (take-last transcript-entries transcript))
@@ -539,7 +549,7 @@
                     (nil? m) nil
                     (:problem m) {:id id :problem (:problem m)}
                     :else (cond-> (-> (select-keys m [:id :updated-at :created-at :turn-count :usage :last-question
-                                                      :conversation-title :model :working-dir :leader])
+                                                      :last-own-question :conversation-title :model :working-dir :leader])
                                       ;; a snapshot written before :last-question was kept
                                       (update :last-question #(or % (:question (peek (vec (:previous-turns m)))))))
                             gone (assoc :deleted-at gone))))))

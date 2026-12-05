@@ -623,6 +623,15 @@
             (is (= dir (:cwd row)) "listed, and loaded, where it is kept")
             (is (not-any? #(get-in % [:_meta :brainyard :workingDir]) (remove #{row} rows)) "one that worked here says nothing"))
           (persist/delete! {:project-dir dir} "1790000000000-elsewh01")))
+      (testing "a turn another session put in does not name it: a team member's report into its leader (byj-6psj.14)"
+        (let [c' {:project-dir dir :working-dir dir}
+              id "1790000000000-reportd1"
+              turns (fn [& qs] (vec (for [q qs] {:question q :answer "a"})))]
+          (persist/save! c' id {:turn-count 1 :previous-turns (turns "what is new?")})
+          (persist/save! c' id {:turn-count 2 :previous-turns (turns "what is new?" "[routine mail] mail ran its routine")
+                                :injected-by {:session "1790000000000-member01"}})
+          (is (= "what is new?" (:title (some #(when (= id (:sessionId %)) %) (:sessions (:result (call c "session/list" {:cwd dir})))))))
+          (persist/delete! {:project-dir dir} id)))
       (testing "a page at a time, the cursor the next page's"
         (with-redefs [acp/list-page 2]
           (let [p1 (:result (call c "session/list" {:cwd dir}))

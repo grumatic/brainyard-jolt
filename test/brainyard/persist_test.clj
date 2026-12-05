@@ -786,6 +786,26 @@
     (testing "the record is not taken for a session"
       (is (every? #(not= "last-run.edn" (:id %)) (persist/summaries config))))))
 
+(deftest a-turn-another-session-put-in-is-not-its-own-question
+  ;; byj-6psj.14: a team member's routine report, put into its leader as a
+  ;; turn, renamed the leader in a client's list; its last own question
+  ;; names it there until a recap does
+  (let [dir (str (fresh-dir "own-question"))
+        c {:project-dir dir :working-dir dir :persist-session? true}
+        turns (fn [& qs] (vec (for [q qs] {:question q :answer "a"})))]
+    (persist/save! c "s-l" {:turn-count 1 :previous-turns (turns "what is new?")})
+    (persist/save! c "s-l" {:turn-count 2 :previous-turns (turns "what is new?" "[routine mail] mail answered")
+                            :injected-by {:session "s-m"}})
+    (let [s (persist/read-session c "s-l")]
+      (is (= "[routine mail] mail answered" (:last-question s)) "its last question is still its last turn's")
+      (is (= "what is new?" (:last-own-question s)) "a session's turn is not its own"))
+    (testing "a person's turn put in (a share's viewer, a client's send) is its own"
+      (persist/save! c "s-l" {:turn-count 3 :previous-turns (turns "what is new?" "[routine mail] mail answered" "and now?")
+                              :injected-by {:name "the person"}})
+      (is (= "and now?" (:last-own-question (persist/read-session c "s-l")))))
+    (testing "the summary a list reads keeps it"
+      (is (= "and now?" (:last-own-question (first (filter #(= "s-l" (:id %)) (persist/summaries c)))))))))
+
 (deftest a-fork-is-cut-before-a-turn
   ;; RFC-069 (byj-gly.486): the new session's history and transcript stop
   ;; before turn K; the session it came from is not touched

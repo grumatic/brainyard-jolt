@@ -1143,8 +1143,9 @@
 
 (defn- session-info
   "A saved session as ACP's `SessionInfo`: its title the conversation's name,
-  else its last question."
-  [cwd {:keys [id updated-at conversation-title last-question turn-count created-at model working-dir leader deleted-at]}]
+  else the last question no other session put in (a team member's report
+  is not its leader's title, byj-6psj.14), else its last question."
+  [cwd {:keys [id updated-at conversation-title last-own-question last-question turn-count created-at model working-dir leader deleted-at]}]
   (let [held (persist/holder {:project-dir cwd} id)
         ;; where it worked, when not where it is kept: a workflow stage or a
         ;; team member in a worktree of the project (byj-cm4.6); :cwd stays
@@ -1154,7 +1155,7 @@
                     working-dir)]
     {:sessionId id
      :cwd cwd
-     :title (some-> (or conversation-title last-question) str/trim (str/replace #"\s+" " ") (clip 80))
+     :title (some-> (or conversation-title last-own-question last-question) str/trim (str/replace #"\s+" " ") (clip 80))
      :updatedAt (some-> updated-at java.time.Instant/ofEpochMilli str)
      :_meta {:brainyard (cond-> {:turnCount (or turn-count 0)}
                           created-at (assoc :createdAt (str (java.time.Instant/ofEpochMilli created-at)))
