@@ -2262,7 +2262,7 @@
                   :size (atom {:w 90 :h 24}) :header {:title "brainyard" :detail "mock/mock · /tmp"}}
             opened (atom nil)
             view (#'tui/sessions-view host {:open! #(reset! opened %) :start! identity :end! identity
-                                            :back! identity :moved! (fn [_ _])})
+                                            :back! identity})
             root (w/node :window {})
             screen (scr/buffer-screen 90 24)]
         (g/attach! root screen)
@@ -2389,7 +2389,7 @@
               :saved-rows (fn [_] [{:id [:saved "s-1"] :session-id "s-1" :state :saved :title "fix it" :last "" :age ""}])
               :children-of (fn [_] [{:id "explore/x-1" :at 0 :success? true :children []}])}
         view (#'tui/sessions-view host {:open! identity :start! identity :end! identity :resume! identity
-                                        :back! identity :moved! identity :claude! identity
+                                        :back! identity :claude! identity
                                         :open-child! (fn [row] (reset! opened row) nil)})
         root (w/node :window {})
         screen (scr/buffer-screen 90 22)]
@@ -2413,7 +2413,7 @@
               :children-of (fn [_] [{:id "claude/silver-dolphin-1" :at 0 :children []
                                      :claude {:session-id "cc-1" :title "fix the parser" :state "working" :live? true}}])}
         view (#'tui/sessions-view host {:open! identity :start! identity :end! identity :resume! identity
-                                        :back! identity :moved! identity :claude! identity
+                                        :back! identity :claude! identity
                                         :open-child! (fn [row] (reset! viewed row) nil)
                                         :claude-of! (fn [row] (reset! attached row) nil)})
         root (w/node :window {})
@@ -2448,9 +2448,8 @@
               :claude-rows (fn [now] (tui/claude-session-rows {:live [{:id "cc1" :title "live-cc" :status "busy"}]
                                                               :saved (vec (for [i (range 8)] {:id (str "cs" i) :title (str "claude saved " i)}))}
                                                              now (constantly true)))}
-        moved! (fn [d n] (swap! listing update :at #(max 0 (min (dec (max 1 n)) (+ (or % 0) d)))))
         view (#'tui/sessions-view host {:open! identity :start! identity :end! identity :resume! identity
-                                        :back! identity :moved! moved! :claude! #(reset! opened %)})
+                                        :back! identity :claude! #(reset! opened %)})
         root (w/node :window {})
         screen (scr/buffer-screen 90 22)
         text #(str/join "\n" (scr/lines screen))]
@@ -2479,6 +2478,93 @@
       (g/press! 10)
       (is (= :claude-new (:state @opened))))))
 
+(deftest the-list-mark-stays-on-its-row-when-rows-land-above-it
+  ;; byj-2cgo: the list's rows are read off the loop thread and land after it
+  ;; opens, and a session that changes state moves to another group. The mark
+  ;; was an index, so a row arriving above it moved it onto another session.
+  (let [saved (glimmer.ratom/atom ["s1" "s2"])
+        listing (glimmer.ratom/atom {:at 0 :at-id [:saved "s2"] :draft ""})
+        resumed (atom nil)
+        host {:entries (atom []) :listing listing :tick (atom 0)
+              :size (atom {:w 90 :h 22}) :header {:title "brainyard" :detail ""}
+              :saved-rows (fn [_] (vec (for [s @saved] {:id [:saved s] :session-id s :state :saved
+                                                        :title (str "saved " s) :last "" :age "1h"})))}
+        view (#'tui/sessions-view host {:open! identity :start! identity :end! identity :back! identity
+                                        :resume! #(reset! resumed %)})
+        root (w/node :window {})
+        screen (scr/buffer-screen 90 22)
+        text #(str/join "\n" (scr/lines screen))]
+    (g/attach! root screen)
+    (ui/mount root :window [view])
+    (g/frame!)
+    (testing "it opens on the row it was given, wherever that is"
+      (is (str/includes? (text) "›↺ saved s2")))
+    (testing "a row landing above it leaves it on its row"
+      (reset! saved ["s0" "s1" "s2"]) (g/frame!)
+      (is (str/includes? (text) "›↺ saved s2"))
+      (g/press! 10)
+      (is (= "s2" @resumed) "and Enter takes the row it is on"))
+    (testing "a key moves it from where it is, and it stays on its new row"
+      (g/press! {:type :up}) (g/frame!)
+      (is (str/includes? (text) "›↺ saved s1"))
+      (reset! saved ["new" "s0" "s1" "s2"]) (g/frame!)
+      (is (str/includes? (text) "›↺ saved s1")))
+    (testing "where its row is gone, the place it had"
+      (reset! saved ["new" "s0" "s2"]) (g/frame!)
+      (is (str/includes? (text) "›↺ saved s2")))))
+
+(deftest kept-fresh-answers-from-memory-and-reads-elsewhere
+  ;; byj-2cgo: what a page reads while it paints. The session list read its
+  ;; sources on the loop thread when their memos ran out: 57-1037 ms to open,
+  ;; and every key waited behind it
+  (let [gate (promise)
+        calls (atom [])
+        asking (Thread/currentThread)
+        {ask :get stale! :stale!} (tui/kept-fresh (fn [& args]
+                                                    (swap! calls conj [(vec args) (Thread/currentThread)])
+                                                    @gate
+                                                    (str "read " (vec args)))
+                                                  60000 :init :none)]
+    (testing "the first ask answers at once, with init, while the read is held"
+      (let [t0 (System/currentTimeMillis)]
+        (is (= :none (ask)))
+        (is (< (- (System/currentTimeMillis) t0) 200) "it did not wait on the read")))
+    (testing "the read runs elsewhere, and once: asking again does not start another"
+      (is (awaited #(= 1 (count @calls))))
+      (is (= :none (ask)))
+      (is (not (identical? asking (second (first @calls))))))
+    (deliver gate true)
+    (testing "once it lands it is the answer, and a fresh answer reads nothing"
+      (is (awaited #(= "read []" (ask))))
+      (is (= 1 (count @calls))))
+    (testing "stale! reads again, answering with the old one meanwhile"
+      (stale!)
+      (is (= "read []" (ask)))
+      (is (awaited #(= 2 (count @calls)))))
+    (testing "each set of arguments is kept on its own"
+      (is (= :none (ask "a")))
+      (is (awaited #(= "read [\"a\"]" (ask "a"))))))
+  (testing "a read that throws keeps what it had"
+    (let [n (atom 0)
+          {ask :get stale! :stale!} (tui/kept-fresh #(if (= 1 (swap! n inc)) :first (throw (ex-info "gone" {})))
+                                                    60000)]
+      (is (awaited #(= :first (ask))))
+      (stale!)
+      (ask)
+      (is (awaited #(= 2 @n)))
+      (Thread/sleep 20)
+      (is (= :first (ask)))
+      (is (= 2 @n) "and does not read again before its time"))))
+
+(deftest a-lone-escape-waits-briefly
+  ;; byj-2cgo: ncurses held a lone ESC for its default ESCDELAY, 1000 ms, in
+  ;; case an arrow key's sequence followed — every Esc answered in ~1020 ms
+  ;; where any other key took 15 (dev/key_latency.py)
+  (is (= tui/escape-delay-ms (tui/escape-delay nil)) "unset: this renderer's wait")
+  (is (= tui/escape-delay-ms (tui/escape-delay "")))
+  (is (nil? (tui/escape-delay "100")) "a person's own is left as ncurses read it")
+  (is (<= tui/escape-delay-ms 25) "a wait no one sees"))
+
 (deftest ctrl-g-unfolds-what-a-session-changed-under-its-row
   ;; byj-gly.326: every session's row, the brainyard ones and Claude Code's
   (let [listing (glimmer.ratom/atom {:at 0 :draft ""})
@@ -2492,7 +2578,7 @@
                 (swap! listing assoc :diff {:id (:id row) :lines ["worktree /p/wt · bd/x, 1 commit(s) past main · 2 files changed"
                                                                   "  a.js | 3 ++-"]}))
         view (#'tui/sessions-view host {:open! identity :start! identity :end! identity :resume! identity
-                                        :back! identity :moved! (fn [d n] (swap! listing update :at #(max 0 (min (dec n) (+ % d)))))
+                                        :back! identity
                                         :diff! diff!})
         root (w/node :window {})
         screen (scr/buffer-screen 90 22)
@@ -2526,7 +2612,7 @@
                  (swap! shared conj (:session-id row))
                  "sharing live-cc — opening the share…")
         view (#'tui/sessions-view host {:open! identity :start! identity :end! identity :resume! identity
-                                        :back! identity :moved! (fn [d n] (swap! listing update :at #(max 0 (min (dec n) (+ % d)))))
+                                        :back! identity
                                         :share! share! :shared? #(contains? @shared (:session-id %))})
         root (w/node :window {})
         screen (scr/buffer-screen 90 22)
@@ -2587,7 +2673,6 @@
               :size (atom {:w 90 :h 22}) :header {:title "brainyard" :detail ""}
               :codex-rows (fn [now] (tui/codex-session-rows {:live [{:id "t1" :title "live-codex" :status "idle" :dir "/p"}]} now (constantly true) true))}
         view (#'tui/sessions-view host {:open! identity :start! identity :end! identity :resume! identity :back! identity
-                                        :moved! (fn [d n] (swap! listing update :at #(max 0 (min (dec n) (+ % d)))))
                                         :codex! (fn [row] (swap! opened conj [(:state row) (:session-id row)]) nil)
                                         :share! (fn [row] (swap! shared conj (:session-id row)) "sharing live-codex")
                                         :shared? (constantly false)})
@@ -3372,7 +3457,7 @@
               :saved-rows (fn [_] [{:id [:saved "s-old"] :session-id "s-old" :state :saved
                                      :title "port the renderer" :last "12 turn(s)" :age "3h"}])}
         view (#'tui/sessions-view host {:open! identity :start! identity :resume! #(reset! resumed %)
-                                        :end! identity :back! identity :moved! (fn [_ _])})
+                                        :end! identity :back! identity})
         root (w/node :window {})
         screen (scr/buffer-screen 90 20)]
     (g/attach! root screen)
@@ -3400,7 +3485,6 @@
                                    {:id [:saved "s-2"] :session-id "s-2" :state :saved :title "second one" :last "" :age ""}])}
         view (#'tui/sessions-view host {:open! identity :start! identity :end! identity :back! identity
                                         :resume! #(reset! resumed %)
-                                        :moved! (fn [d n] (swap! listing update :at #(max 0 (min (dec n) (+ (or % 0) d)))))
                                         :copy! #(do (reset! copied %) {:ok? true :via :pbcopy :bytes (count %) :verified? true})})
         root (w/node :window {})
         screen (scr/buffer-screen 90 24)

@@ -758,3 +758,42 @@
     (let [s (said :structured-output)]
       (is (str/includes? s "given again, as structured output"))
       (is (not (str/includes? s "failed")) "no failure is claimed"))))
+
+(deftest the-session-list-reads-off-the-loop-thread
+  ;; byj-2cgo: the list is drawn eight times a second, and it read the saved
+  ;; sessions, Claude Code's and Codex's and tmux on the loop thread whenever
+  ;; their memos ran out — 57-1037 ms to open, and every key waited behind it
+  (let [gate (promise)
+        ;; bounded, so a source read on the asking thread fails the timing
+        ;; below rather than hanging the suite
+        held (fn [v] (fn [& _] (deref gate 3000 nil) v))
+        awaited (fn [pred] (let [deadline (+ (System/currentTimeMillis) 2000)]
+                             (loop [] (cond (pred) true
+                                            (> (System/currentTimeMillis) deadline) false
+                                            :else (do (Thread/sleep 2) (recur))))))]
+    (with-redefs [persist/summaries (held [{:id "s1" :turn-count 2 :last-question "what is it"}])
+                  persist/holder (constantly nil)
+                  brainyard.claude-host/running (held #{})
+                  brainyard.claude-host/running-in (held #{})
+                  brainyard.claude-sessions/sessions (held {:live [] :saved [{:id "c1" :title "a claude one"}]})
+                  brainyard.claude-agent/records (held [])
+                  brainyard.codex-host/claim-pending! (held nil)
+                  brainyard.codex-sessions/sessions (held {:live [] :saved [{:id "x1" :title "a codex one"}]})
+                  brainyard.codex-host/running-in (held #{})
+                  brainyard.children/saved (held [{:id "kid"}])]
+      (let [{:keys [saved claude-now records-now codex-now children-saved]} (main/list-sources {:project-dir "/nowhere"})
+            t0 (System/currentTimeMillis)]
+        (testing "each answers at once, from memory, while what it reads is held"
+          (is (nil? (saved)))
+          (is (nil? (claude-now)))
+          (is (nil? (records-now)))
+          (is (nil? (codex-now)))
+          (is (= [] (children-saved "s1")))
+          (is (< (- (System/currentTimeMillis) t0) 500) "none of them waited"))
+        (deliver gate true)
+        (testing "and with what it read, once that lands"
+          (is (awaited #(= ["s1"] (mapv :session-id (saved)))))
+          (is (awaited #(= ["c1"] (mapv :id (:saved (claude-now))))))
+          (is (awaited #(= [] (records-now))))
+          (is (awaited #(= ["x1"] (mapv :id (:saved (codex-now))))))
+          (is (awaited #(= [{:id "kid"}] (children-saved "s1")))))))))

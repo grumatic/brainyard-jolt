@@ -1674,6 +1674,63 @@
                                       :start-session start-session))
                     (finally (channel/close! ch)))}))
 
+(defn list-sources
+  "What the session list reads (`tui/run-many!`'s sources), each read off the
+  loop thread and kept (`tui/kept-fresh`, byj-2cgo): the list is drawn eight
+  times a second, and each of these answers from memory. `{:saved :claude-now
+  :claude-stale! :records-now :codex-now :codex-stale! :children-saved}`:
+
+  - `saved` — the saved sessions the list offers to resume, twelve, read every
+    3 s: reading them parses every snapshot.
+  - `claude-now` — this project's Claude Code sessions, which of them
+    agent$claude drives, and which run in this run's tmux sessions
+    (byj-gly.287.2, .3), every 2 s; `records-now` the delegation records alone,
+    for the agent$claude children (byj-gly.298.3).
+  - `codex-now` — this project's Codex sessions (byj-gly.430.4), every 2 s, a
+    session opened here under a pending name first renamed for its thread.
+  - `children-saved` — `(f session-id)` → a saved session's children
+    (`children/saved`), every 2 s.
+
+  `claude-stale!` and `codex-stale!` have the next call read again: what
+  opening one just changed. Until a first read lands each answers nil, and
+  `children-saved` []."
+  [config]
+  (let [saved (tui/kept-fresh
+               (fn []
+                 (vec (take 12 (for [{:keys [id problem updated-at turn-count last-question conversation-title]}
+                                     (persist/summaries config)
+                                     :when (and (not problem) (pos? (or turn-count 0))
+                                                (nil? (persist/holder config id)))]
+                                 {:session-id id :updated-at updated-at
+                                  :title (or conversation-title
+                                             (let [q (str/replace (str last-question) #"\s+" " ")]
+                                               (if (> (count q) 60) (str (subs q 0 59) "…") (not-empty q))))
+                                  :last (str turn-count " turn(s)")}))))
+               3000 :label :list-saved)
+        claude (tui/kept-fresh
+                (fn []
+                  (let [running (claude-host/running)]
+                    (assoc (claude-agent/with-delegations
+                            (claude-host/with-running (claude-sessions/sessions (:project-dir config))
+                                                      (claude-host/running-in (:project-dir config)))
+                            ;; which of them agent$claude drives, and how far it got
+                            (claude-agent/records config))
+                           :running running)))
+                2000 :label :list-claude)
+        records (tui/kept-fresh #(claude-agent/records config) 2000 :label :list-records)
+        codex (tui/kept-fresh
+               (fn []
+                 (codex-host/claim-pending!)
+                 (codex-host/with-running (codex-sessions/sessions (:project-dir config))
+                                          (codex-host/running-in (:project-dir config))))
+               2000 :label :list-codex)
+        children-saved (tui/kept-fresh #(children/saved config %) 2000 :init [] :label :list-children)]
+    {:saved (:get saved)
+     :claude-now (:get claude) :claude-stale! (:stale! claude)
+     :records-now (:get records)
+     :codex-now (:get codex) :codex-stale! (:stale! codex)
+     :children-saved (:get children-saved)}))
+
 (defn- run-session-tui
   "The sessions under the full-screen renderer (RFC-028): the run's own, and
   any started from the session list (← on an empty line). The renderer supplies
@@ -1699,54 +1756,14 @@
         ;; rails either, so a test leaves nothing in its project
         rails-store (when (and persist? (not (false? (:keep-rails? config))))
                       (rail-state/store (or (:project-dir config) (:working-dir config) ".")))
-        ;; saved sessions the list offers to resume, read at most every few
-        ;; seconds: the list is drawn many times a second, and reading them
-        ;; parses every snapshot
-        saved (let [cache (atom [0 nil])]
-                (fn []
-                  (let [[at rows] @cache now (System/currentTimeMillis)]
-                    (if (and rows (< (- now at) 3000))
-                      rows
-                      (let [rows (vec (for [{:keys [id problem updated-at turn-count last-question conversation-title]}
-                                            (persist/summaries config)
-                                            :when (and (not problem) (pos? (or turn-count 0))
-                                                       (nil? (persist/holder config id)))]
-                                        {:session-id id :updated-at updated-at
-                                         :title (or conversation-title
-                                                    (let [q (str/replace (str last-question) #"\s+" " ")]
-                                                      (if (> (count q) 60) (str (subs q 0 59) "…") (not-empty q))))
-                                         :last (str turn-count " turn(s)")}))]
-                        (reset! cache [now (vec (take 12 rows))])
-                        (vec (take 12 rows)))))))
-        ;; this project's Claude Code sessions, and which run in this run's
-        ;; tmux sessions — read at most every 2 s: the list is drawn eight
-        ;; times a second (byj-gly.287.2, .3)
-        claude-memo (atom nil)
-        claude-now (fn []
-                     (let [now (System/currentTimeMillis)
-                           [at v] @claude-memo]
-                       (if (and at (< (- now at) 2000))
-                         v
-                         (let [running (claude-host/running)
-                               v (assoc (claude-agent/with-delegations
-                                         (claude-host/with-running (claude-sessions/sessions (:project-dir config))
-                                                                   (claude-host/running-in (:project-dir config)))
-                                         ;; which of them agent$claude drives, and how far it got
-                                         (claude-agent/records config))
-                                        :running running)]
-                           (reset! claude-memo [now v])
-                           v))))
-        ;; the delegation records, for the agent$claude children (byj-gly.298.3),
-        ;; read at most every 2 s as the Claude Code sessions are
-        records-memo (atom nil)
-        records-now (fn []
-                      (let [now (System/currentTimeMillis) [at v] @records-memo]
-                        (if (and at (< (- now at) 2000))
-                          v
-                          (let [v (claude-agent/records config)] (reset! records-memo [now v]) v))))
+        ;; what the session list reads, each off the loop thread (byj-2cgo)
+        {:keys [saved claude-now claude-stale! records-now codex-now codex-stale! children-saved]}
+        (list-sources config)
         claude-open (fn [row]
+                      ;; read now: it attaches to what runs, or resumes, and
+                      ;; the terminal is about to be handed over anyway
                       (let [p (claude-host/plan row {:tmux? (claude-host/tmux?)
-                                                     :running (:running (claude-now))
+                                                     :running (claude-host/running)
                                                      :project-dir (:project-dir config)
                                                      :claude (:claude-command config "claude")
                                                      :new-id #(str (java.util.UUID/randomUUID))
@@ -1754,25 +1771,13 @@
                                                      :nested-prefix (claude-host/outer-prefix)})
                             said (claude-host/run-plan! p tui/hand-over!)]
                         ;; what it left behind — a new session, one now running
-                        (reset! claude-memo nil)
+                        (claude-stale!)
                         said))
-        ;; this project's Codex sessions, as Claude Code's (byj-gly.430.4): a
-        ;; session opened here under a pending name is first renamed for its
-        ;; thread; read at most every 2 s
-        codex-memo (atom nil)
+        ;; whether the list offers a row that starts a Codex session, asked
+        ;; once, before the loop starts
         codex-installed? (delay (try (zero? (:exit (fx/sh {:out :string :err :string} "sh" "-c"
                                                           (str "command -v " (first (str/split (str (:codex-command config "codex")) #"\s+"))))))
                                      (catch Throwable _ false)))
-        codex-now (fn []
-                    (let [now (System/currentTimeMillis)
-                          [at v] @codex-memo]
-                      (if (and at (< (- now at) 2000))
-                        v
-                        (let [_ (codex-host/claim-pending!)
-                              v (codex-host/with-running (codex-sessions/sessions (:project-dir config))
-                                                         (codex-host/running-in (:project-dir config)))]
-                          (reset! codex-memo [now v])
-                          v))))
         codex-open (fn [row]
                      (let [p (codex-host/plan row {:tmux? (codex-host/tmux?)
                                                    :running (codex-host/running)
@@ -1780,7 +1785,7 @@
                                                    :codex (:codex-command config "codex")
                                                    :nested-prefix (claude-host/outer-prefix)})
                            said (codex-host/run-plan! p tui/hand-over!)]
-                       (reset! codex-memo nil)
+                       (codex-stale!)
                        said))
         ;; ctrl+s on a row: its session shared through the relay — an open
         ;; byj session or a live Claude Code one; the sidecars stop when
@@ -1799,8 +1804,9 @@
                                                 (persist/write-last-run! config {:sessions open :front front}))))
                                :saved (when persist? saved)
                                ;; this project's Claude Code sessions, beside its
-                               ;; own (byj-gly.287.2) — read at most every 2 s:
-                               ;; the list is drawn eight times a second
+                               ;; own (byj-gly.287.2) — read off the loop thread
+                               ;; every 2 s (`list-sources`): the list is drawn
+                               ;; eight times a second
                                :claude-sessions claude-now
                                :claude-open claude-open
                                :claude-attachable? #(contains? (:running (claude-now)) %)
@@ -1817,7 +1823,7 @@
                                :child-records (fn [sid cid]
                                                 (filterv #(= cid (:agent %)) (trajectory/read-trajectories config sid)))
                                :children (fn [sid live]
-                                           (-> (children/merge-live (children/saved config sid) live)
+                                           (-> (children/merge-live (children-saved sid) live)
                                                children/tree
                                                (children/with-claude (records-now) (claude-now))))
 ;; ctrl+g on the agent page: what the marked session changed (byj-gly.326)

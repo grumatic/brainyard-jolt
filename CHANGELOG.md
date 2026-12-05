@@ -6,6 +6,19 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **Esc answers at once.** Every Esc in the full-screen session — closing a
+  search, a menu, a picker or the session list — waited a second: ncurses'
+  default wait for the rest of an arrow key's sequence. It waits 10 ms now,
+  and an `ESCDELAY` of your own, for a slow link, still wins. Esc and then
+  another key are two keys: within that second they read as alt and the key,
+  so Esc then Enter broke the line; alt+enter with Option sent as Meta does.
+- **The session list opens without waiting on the disk.** It read the saved
+  sessions, Claude Code's and Codex's, and tmux on the screen's own thread as
+  it opened and every couple of seconds while it was up — up to 2 s to open
+  beside many Claude Code sessions, and keys in it waited behind each read. It
+  reads them in the background and opens in about 30 ms, and the marked row
+  stays marked when rows arrive or a session moves to another group.
+
 ## v0.3.23 — 2026-12-04
 
 - **A permission ask says what is asked and why.** The question is several

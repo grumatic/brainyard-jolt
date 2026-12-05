@@ -244,14 +244,45 @@
     (reset! term-to-restore nil)
     (try (setenv "TERM" term 1) (catch Throwable _ nil))))
 
+;; --- a lone Escape -------------------------------------------------------------------
+;;
+;; glimmer-tui starts ncurses in keypad mode with its escape timer on
+;; (`notimeout` off), and ncurses then holds a lone ESC for ESCDELAY ms in case
+;; the rest of an arrow key's sequence follows. Its default is 1000 ms, so every
+;; Esc — closing a search, a menu, a picker, the session list — was seen a
+;; second after it was pressed, while every other key took 15 ms (byj-2cgo,
+;; measured from outside by dev/key_latency.py). brainyard waits 2 ms
+;; (`input.clj` `handle-esc!`). A terminal writes a sequence in one go, so its
+;; bytes are read together and the wait only matters on a link that splits one:
+;; tmux, which sits between terminals and programs over ssh as well, waits 10 ms
+;; by default (`escape-time`, read from a fresh tmux 3.8 server), and
+;; glimmer-tui's own reader reads what follows an ESC with no wait at all. A
+;; person's own ESCDELAY is left alone — a slow link's answer: ncurses has read
+;; it from the environment as it started.
+
+(jffi/defcfn ^:private set-escdelay "set_escdelay" [:int] :int)
+
+(def escape-delay-ms
+  "How long ncurses waits after a lone ESC for the rest of a sequence (byj-2cgo)."
+  10)
+
+(defn escape-delay
+  "The ESCDELAY to set, given the environment's (`env`, nil when unset):
+  `escape-delay-ms`, or nil when the person set their own."
+  [env]
+  (when (str/blank? env) escape-delay-ms))
+
 (defn- terminal-input!
-  "Take the terminal's input for what this decodes itself: no terminfo kmous
-  left to take a report (byj-gly.268), then SGR mouse reports (when `mouse?`)
-  and bracketed paste asked for. glimmer-tui's `start!` turns reporting on
-  itself (1000 and 1006, since v0.2.7), so with the mouse off it is turned off
-  here — the terminal keeps its own click-drag selection. ncurses has read TERM
-  by now, so the real one goes back (`start-term!`)."
+  "Take the terminal's input for what this decodes itself: a lone Esc seen
+  within `escape-delay-ms` (byj-2cgo), no terminfo kmous left to take a report
+  (byj-gly.268), then SGR mouse reports (when `mouse?`) and bracketed paste
+  asked for. glimmer-tui's `start!` turns reporting on itself (1000 and 1006,
+  since v0.2.7), so with the mouse off it is turned off here — the terminal
+  keeps its own click-drag selection. ncurses has read TERM by now, so the real
+  one goes back (`start-term!`)."
   [mouse?]
+  (when-let [ms (escape-delay (System/getenv "ESCDELAY"))]
+    (try (set-escdelay ms) (catch Throwable _ nil)))
   (restore-term!)
   (if mouse?
     (define-key jffi/null key-mouse)
@@ -5157,6 +5188,41 @@
 ;; renderer doc spends a section on does not arise: nothing is ever routed to the
 ;; screen, the screen shows whichever renderer is in front.
 
+(defn kept-fresh
+  "`f`, read off the loop thread and kept, for what a page reads while it
+  paints (rule 2; RFC-028 'Key latency', byj-2cgo): `{:get (fn [& args])
+  :stale! (fn [])}`.
+
+  `(get & args)` answers at once with what `(f & args)` last returned — `init`
+  until a read of those args has landed — and, when that answer is older than
+  `every-ms` and no read of the same args is running, starts one on blk, which
+  the calls after it answer with. `stale!` makes every answer old, so the next
+  call reads again, for what an action just changed. A read that throws keeps
+  the answer it had until `every-ms` has passed again. Nothing is told when a
+  read lands: the page repaints on its own clock and finds it.
+
+  The session list was drawn eight times a second and read the saved
+  sessions, Claude Code's and Codex's, and tmux on the loop thread whenever its
+  2-3 s memos ran out — 57-1037 ms to open, and every key waited behind it."
+  [f every-ms & {:keys [init label]}]
+  (let [kept (atom {})]                 ; args → {:v value :at ms :reading? bool}
+    {:get (fn [& args]
+            (let [now (System/currentTimeMillis)
+                  due? (fn [{:keys [at reading?]}]
+                         (and (not reading?) (or (nil? at) (>= (- now at) every-ms))))
+                  [before _] (swap-vals! kept #(if (due? (get % args)) (assoc-in % [args :reading?] true) %))]
+              ;; only the call whose swap took the read starts it
+              (when (due? (get before args))
+                (fx/run-detached
+                 (fx/task-of #(let [got (try {:v (apply f args)} (catch Throwable _ nil))]
+                                (swap! kept update args
+                                       (fn [e] (cond-> (assoc e :at (System/currentTimeMillis) :reading? false)
+                                                 got (assoc :v (:v got)))))))
+                 (or label ::kept-fresh)))
+              (let [e (get @kept args)]
+                (if (contains? e :v) (:v e) init))))
+     :stale! (fn [] (swap! kept (fn [m] (into {} (for [[k e] m] [k (dissoc e :at)])))) nil)}))
+
 (defn session-state
   "Where a session stands, for the list: `:needs-input` while a permission ask
   waits on a person, `:working` while a turn runs, `:idle` while it waits for
@@ -5389,6 +5455,37 @@
              :last (if (number? bytes) (format "%.1f MB" (/ bytes 1e6)) "")
              :age (age updated-at)})))))
 
+;; --- what a page measures on every frame (byj-2cgo) -----------------------------------
+;;
+;; glimmer-tui measures text that is all printable ASCII by counting it, and
+;; anything else by splitting it into grapheme clusters, a string each: 120
+;; characters ending in a `…` took 185 µs to measure where the same in ASCII
+;; took 1 µs, and 300 µs to cut to a width, and Hangul is the same. The session
+;; list measured and cut every row's title on every frame, eight times a
+;; second — 19 ms of a 33 ms frame over thirty Claude Code sessions, whose
+;; titles end in `…`. A lookup is 0.1 µs, so what is drawn again is measured
+;; once. These are a pure function's answers, kept: a test sees only the time.
+
+(defonce ^:private measured (atom {}))
+
+(defn- remembered [k f]
+  (if-let [e (find @measured k)]
+    (val e)
+    (let [v (f)]
+      ;; bounded: a long run's titles come and go
+      (swap! measured #(assoc (if (> (count %) 4096) {} %) k v))
+      v)))
+
+(defn width-of
+  "`text/width`, remembered: for what a page measures on every frame."
+  [s]
+  (remembered [:width s] #(text/width s)))
+
+(defn truncated
+  "`text/truncate`, remembered: for what a page cuts on every frame."
+  [s cells]
+  (remembered [:truncate s cells] #(text/truncate s cells)))
+
 (defn list-window
   "The first line of a list's window, `rows` high over `n` lines, that keeps
   line `at` in view, moving as little as it can from `top`."
@@ -5444,7 +5541,7 @@
 (defn- sessions-view
   "The session list: a header, the sessions grouped by where they stand, and an
   input line that starts a new one."
-  [{:keys [entries listing tick size header] :as host} {:keys [open! start! resume! end! back! moved! claude! codex! open-child! claude-of! diff! share! shared? copy!]
+  [{:keys [entries listing tick size header] :as host} {:keys [open! start! resume! end! back! claude! codex! open-child! claude-of! diff! share! shared? copy!]
                                                      :or {copy! clipboard/copy!}}]
   (let [top (atom 0)
         ;; what the last frame drew, for a click to find its row: the lines
@@ -5472,16 +5569,26 @@
                                        (first (keep-indexed #(when (= (:id %2) (:id r)) %1) rows)))]
                                (cond
                                  (nil? i) (tui/click! x y)
-                                 (not= i at) (moved! (- i at) (count rows))
+                                 (not= i at) (swap! listing assoc :at i :at-id (:id (nth rows i nil)))
                                  (and activate! (str/blank? draft)) (activate!))))})]
   (fn []
     (let [t @tick
           now (System/currentTimeMillis)
           {:keys [kids parents with-kids rows]} (list-rows host now)
-          {:keys [at draft from note diff selection flash]} @listing
-          at (max 0 (min (or at 0) (dec (count rows))))
+          {:keys [at at-id draft from note diff selection flash]} @listing
+          ;; the mark is on a row, not a place: rows read off the loop thread
+          ;; land after the list opens, and a session that changes state moves
+          ;; to another group — the index alone then marked some other row
+          ;; (byj-2cgo). Where the row is gone, the place it was last drawn.
+          clamp #(max 0 (min (or % 0) (dec (count rows))))
+          at (if (some? at-id)
+               (or (first (keep-indexed #(when (= at-id (:id %2)) %1) rows))
+                   (clamp (or (:at @drawn) at)))
+               (clamp at))
+          mark! (fn [i] (let [i (max 0 (min (dec (count rows)) i))]
+                          (swap! listing assoc :at i :at-id (:id (nth rows i nil)))))
           w (:w @size)
-          col (min 36 (reduce max 12 (map #(text/width (:title %)) rows)))
+          col (min 36 (reduce max 12 (map #(width-of (:title %)) rows)))
           counts (session-counts rows)
           selected (nth rows at nil)
           ;; the groups as lines — a blank and a heading before each, then its
@@ -5513,13 +5620,13 @@
       (swap! drawn assoc :shown shown :rows rows :at at :draft draft)
       ;; the wheel moves the mark through the list; the button selects and
       ;; copies, or picks a row (mouse-fn)
-      (point-input! mouse-fn (fn [_ _ n] (moved! (if (neg? n) -3 3) (count rows)) true))
+      (point-input! mouse-fn (fn [_ _ n] (mark! (+ at (if (neg? n) -3 3))) true))
       (into [:vbox {:on-key (fn [e]
                               (cond
-                                (k/match? e "up") (do (moved! -1 (count rows)) true)
-                                (k/match? e "down") (do (moved! 1 (count rows)) true)
-                                (k/match? e "pgup") (do (moved! (- page) (count rows)) true)
-                                (k/match? e "pgdn") (do (moved! page (count rows)) true)
+                                (k/match? e "up") (do (mark! (dec at)) true)
+                                (k/match? e "down") (do (mark! (inc at)) true)
+                                (k/match? e "pgup") (do (mark! (- at page)) true)
+                                (k/match? e "pgdn") (do (mark! (+ at page)) true)
                                 (k/match? e "esc") (do (back!) true)
                                 ;; → on an agent$claude subagent: the Claude Code session it
                                 ;; drives; Enter is its view, as any subagent's (byj-gly.298.4)
@@ -5558,7 +5665,7 @@
                  :blank [:copy-line {:selection selection :label ""}]
                  :heading [:copy-line {:selection selection :label x :bold true :dim true}]
                  :more [:copy-line {:selection selection :label (str "     … " x " more") :dim true}]
-                 :diff [:copy-line {:selection selection :label (str "     " (if (> (text/width x) (- w 6)) (str (text/truncate x (- w 7)) "…") x)) :dim true}]
+                 :diff [:copy-line {:selection selection :label (str "     " (if (> (width-of x) (- w 6)) (str (truncated x (- w 7)) "…") x)) :dim true}]
                  :row
                  (let [{:keys [id title last age state status attachable? delegation]} x
                        ;; a delegation that stopped to ask is a person's to answer
@@ -5586,7 +5693,7 @@
                                       :yellow
                                       (case state :needs-input :yellow :working :cyan :idle :green
                                             (:claude-live :codex-live) (if attachable? :cyan :default) :default))}]
-                    [:copy-line {:selection selection :label (str (text/truncate title col) (spaces (- col (text/width (text/truncate title col)))) "  ")
+                    [:copy-line {:selection selection :label (str (truncated title col) (spaces (- col (width-of (truncated title col)))) "  ")
                              :bold on? :color (if on? :cyan :default)
                              :dim (or (and (#{:claude-live :codex-live} state) (not attachable?))
                                       (and (= :child state) (not on?)))}]
@@ -5594,7 +5701,7 @@
                              :label (let [last (if (and shared? (shared? x))
                                                  (str "shared · " last)
                                                  last)]
-                                      (if (> (text/width last) room) (str (text/truncate last (dec room)) "…") last))}]
+                                      (if (> (width-of last) room) (str (truncated last (dec room)) "…") last))}]
                     [:copy-line {:selection selection :label (str " " age) :dim true}]])))
              [[:label {:label (if (pos? below) (str "   ↓ " below " more") "") :dim true}]]
              [[:label {:vexpand true :label ""}]
@@ -5719,7 +5826,11 @@
   loop. ctrl-q ends them all.
 
   The set a run had open can be brought back (byj-gly.178): `spawn`'s result
-  may name its `:session-id`, and then
+  may name its `:session-id`, and then the list's sources below. `:saved`,
+  `:claude-sessions`, `:claude-attachable?`, `:codex-sessions`,
+  `:codex-attachable?` and `:children` are called on the loop thread while the
+  list paints, eight times a second, so each answers from memory and reads
+  what it reads elsewhere (`kept-fresh`; rule 2, byj-2cgo):
     :initial    the spawn opts of the sessions to start with, in order
                 (default one, the run's own: `[{}]`); `{:resume id}` resumes one
     :front      which of them is in front (default the first)
@@ -5765,8 +5876,6 @@
         next-id (atom 0)
         host {:entries entries :listing listing :tick tick :size size
               :header (or header {:title "brainyard" :detail ""})}
-        ;; the host as finished below, for open-list!, which is defined first
-        host-box (atom host)
         entry-of (fn [id] (some #(when (= id (:id %)) %) @entries))
         live? (fn [id] (let [e (entry-of id)] (boolean (and e (not (:ended? e))))))
         ;; the session a row shares through ctrl+s (RFC-043), or nil
@@ -5778,15 +5887,13 @@
                                                              (str "byj:"))
                       nil))
         focus! #(tui/after! 0 give-focus-back!)
+        ;; the mark on the session it came from, by its id: the rows are the
+        ;; list's to draw, and reading them here — every source, children and
+        ;; all — held the key that opened it (byj-2cgo)
         open-list! (fn [from]
-                     (let [now (System/currentTimeMillis)
-                           ;; the rows as the list draws them, children and all,
-                           ;; so the mark lands on the session it came from
-                           rows (:rows (list-rows @host-box now))
-                           at (or (first (keep-indexed #(when (= from (:id %2)) %1) rows)) 0)]
-                       (reset! fg nil)
-                       (reset! listing {:at at :draft "" :from (when (live? from) from)})
-                       (focus!)))
+                     (reset! fg nil)
+                     (reset! listing {:at 0 :at-id from :draft "" :from (when (live? from) from)})
+                     (focus!))
         open! (fn [id]
                 (when (live? id)
                   (reset! listing nil)
@@ -5847,7 +5954,6 @@
                    (swap! entries (fn [es] (vec (remove #(= id (:id %)) es))))
                    (stop! e))))
         back! (fn [] (when-let [from (:from @listing)] (open! from)))
-        moved! (fn [d n] (swap! listing update :at #(max 0 (min (dec (max 1 n)) (+ (or % 0) d)))))
         resume! (fn [sid] (let [id (start! {:resume sid})] (open! id) id))
         saved-rows (when saved
                      (fn [now]
@@ -5869,7 +5975,6 @@
                                    (fn [now] (claude-session-rows (claude-sessions) now claude-attachable?)))
                     :codex-rows (when codex-sessions
                                   (fn [now] (codex-session-rows (codex-sessions) now codex-attachable? codex-new?))))
-        _ (reset! host-box host)
         ;; Enter on a subagent's row (byj-gly.298.4): an agent$claude child's
         ;; Claude Code session, attached or resumed; any other child's
         ;; transcript, in its session — opened, or resumed when saved — rebuilt
@@ -5910,7 +6015,7 @@
                       (let [d (try (session-diff kind sid (:dir row)) (catch Throwable e {:lines [(str "no diff: " (ex-message e))]}))]
                         (swap! listing assoc :diff (assoc d :id (:id row))))))))
         list-view (sessions-view host {:open! open! :start! start! :resume! resume! :end! end!
-                                       :back! back! :moved! moved! :claude! claude-open :codex! codex-open
+                                       :back! back! :claude! claude-open :codex! codex-open
                                        :open-child! open-child! :claude-of! claude-of! :diff! diff!
                                        :share! (when claude-share
                                                  (fn [row]

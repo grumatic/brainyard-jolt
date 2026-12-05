@@ -1239,7 +1239,11 @@ Four things follow brainyard's renderer rather than the line one:
 2. **The UI never blocks the loop thread.** The promises behind `:read-input`
    and `:permission-fn` are *delivered* by handlers and *waited on* by the
    kernel's thread. A handler that waited would freeze the terminal, including
-   the keystroke that was going to answer it.
+   the keystroke that was going to answer it. Nor does a page read while it
+   paints: what it shows from disk, tmux or a process is read off the loop and
+   kept, and the page draws what was kept — the rails' views (`:items`), and
+   the session list's sources through `tui/kept-fresh` (byj-2cgo, "Key
+   latency" below).
 3. **The transcript is windowed, and it is one widget.** Layout walks every
    mounted node; painting is bounded by the viewport. Only a screenful of rows
    is computed, and they are painted by a single `:transcript` widget, a
@@ -1302,6 +1306,94 @@ shows them and takes the keys.
   delivered as the deadline passes stands). The transcript gets one line saying
   what was refused and that no one answered. The attention signal stays once per
   ask. The injected turn's approval keeps its own `:share-inject-approval-ms`.
+
+## Key latency (`byj-2cgo`)
+
+A key is answered in the frame after it, and a frame is cheap (below), so what
+a person waits for after a key is whatever runs between the key and that frame.
+Measured from outside (`dev/key_latency.py`, "Key latency, measured" below),
+every key but one was answered in 14-18 ms; Esc took a second, and a page that
+read files on the way was slower than its frame.
+
+- **A lone Esc is seen in 10 ms.** glimmer-tui starts ncurses in keypad mode
+  with its escape timer on, and ncurses holds a lone ESC for `ESCDELAY` ms in
+  case an arrow key's sequence follows. Its default is 1000 ms, so closing a
+  search, a menu, a picker or the session list waited a second after Esc.
+  `terminal-input!` sets it to `escape-delay-ms` (10) as the loop starts —
+  brainyard waits 2 ms (`input.clj` `handle-esc!`), tmux 10 by default
+  (`escape-time`). A terminal writes a sequence in one go, so its bytes are
+  read together; the wait is for a link that splits one, and a person on such a
+  link sets `ESCDELAY` themselves: ncurses has read it as it started, and it is
+  left alone. Esc and then a key are two keys now, as in brainyard: within the
+  old second they read as one alt chord, so Esc then Enter was alt+enter's line
+  break, which a terminal sending Option as Meta still gives. Upstream,
+  `curses/start!` would set it (`byj-gs56`).
+- **The session list reads off the loop thread.** It is drawn eight times a
+  second (its spinners turn on the tick), and it read the saved sessions —
+  parsing every snapshot — Claude Code's and Codex's sessions, and tmux, on
+  the loop thread, whenever their 2-3 s memos ran out, and once more in the key
+  that opened it: 57-1037 ms to open, and every key in it waited behind the
+  next refresh. `main/list-sources` keeps each through `tui/kept-fresh`: a read
+  answers at once with what was last read and, when that is older than its
+  time, starts a read on blk, which the frames after it find. Opening the list
+  reads nothing; Enter on a Claude Code row asks tmux itself, since the
+  terminal is about to be handed over anyway.
+- **The list's mark is on a row, not a place.** With rows landing after the
+  list opens, an index would mark another session when one arrived above it —
+  as it already did when a session above moved between groups. The listing
+  keeps `:at-id`, the marked row's id, beside `:at`, and draws the mark where
+  that row is; where the row is gone, the place it was last drawn.
+- **What is drawn again is measured once.** glimmer-tui measures printable
+  ASCII by counting it and anything else by grapheme clusters, a string each:
+  120 characters took 1 µs in ASCII, 185 µs with one `…` in them, 166 µs in
+  Hangul, and cutting one to a width 302 µs. Claude Code's titles end in `…`,
+  and the list measured and cut each one on every frame — 19 ms of a 33 ms
+  frame over thirty of them. `tui/width-of` and `tui/truncated` remember the
+  answers (a lookup is 0.1 µs); the list's render is 0.56 ms. The fast path
+  belongs upstream (`byj-u8gq`).
+
+### Key latency, measured
+
+`dev/key_latency.py` runs byj under a pseudo-terminal as a person's terminal
+does — the mock provider, a temporary project and a projects home of its own,
+so nothing is spent and no store is touched — writes a key, and times the
+first byte the terminal is sent back and the last before it goes quiet.
+Nothing inside byj is asked, so ncurses' wait, the loop's poll, the handler,
+the layout and the paint are all in it. Arrows are sent as terminfo's `kcub1`
+(`ESC O D`), what a terminal sends once ncurses has put it in keypad transmit
+mode; `ESC [ D` reads as alt+[ and a typed D. A key sent within an Escape's
+wait is half an alt chord, so it settles longer after one. `--project DIR`
+runs it beside a real project's Claude Code and Codex sessions (with
+`--turns 0`, so no turn is kept in its git refs), and a burst holds a key down
+at auto-repeat speed and times how long the screen takes to catch up after the
+last one. The first run after a build pays macOS's scan of the new binary;
+re-run rather than quoting it.
+
+macOS, jolt v0.8.27, 120x40, `xterm-256color`; medians of 5-7. Before is the
+branch's base (`bbbfca0`) on an empty project with one mock turn, and the
+installed main build (`v0.3.23-9`) beside a project with thirty Claude Code
+sessions:
+
+| key | before | after |
+|---|---|---|
+| a character, Backspace, ctrl+f, `/`, ↑ | 14-18 ms | 11-18 ms |
+| Esc closing a search | 1020 ms | 27 ms |
+| Esc closing the completion menu | 1020 ms | 28 ms |
+| ← opening the session list | 157 ms (57-1037) | 23 ms |
+| Esc leaving the session list | 1028 ms (to 1623) | 28 ms |
+| *beside thirty Claude Code sessions:* | | |
+| Esc closing a search | 1019 ms | 25 ms |
+| ← opening the session list | 152 ms (to 2084 cold) | 29 ms (to 30) |
+| Esc leaving the session list | 1062 ms | 28 ms |
+| ↓ held in the list, 20 keys 33 ms apart: caught up after the last | 49 ms (to 222) | 20 ms (to 22) |
+
+`ESCDELAY=25` in the environment, with no change to byj, already brought Esc
+to 41-48 ms: the wait was ncurses', not the renderer's. Typing with forty
+turns on the screen takes 23 ms, held at 30 Hz the screen catches up 15 ms after
+the last key, and a frame's own cost is small: in the dev image, painting forty
+turns' transcript onto a screen that writes nothing takes 1.7 ms — the buffer
+screen the tests use costs 9.5 ms of its own, so in-process paint times overstate
+a terminal's.
 
 ## Verifying it live
 
@@ -1623,6 +1715,9 @@ not repeat them (`byj-gly.252`).
 | A shared session's footer counts the shares from this process and, apart, who watches, and says paused; a share started by reference counts with no presence of the session's; a join, a leave and a note are lines; an injected turn's overlay has refuse focused (Enter refuses) and y allows; one nobody answers in time expires and takes the overlay down; `/share stop` clears the mark. | `tui-test/a-shared-session-shows-who-watches-and-asks-before-an-injected-turn`, `share-test/presence-is-shown-and-share-commands-reach-the-sidecar` |
 | Only the loop thread touches a widget; kernel-side writes reach it through `:schedule`. | **nothing automated** — glimmer sets `loop-running?` and defers, so a breach is a race rather than an error. Headless tests render synchronously and cannot see it |
 | A seam's handler never blocks; only the kernel's thread waits on the promise. | **nothing automated** — a blocking handler deadlocks the terminal, which a headless test cannot see |
+| A lone Esc waits `escape-delay-ms` (10) for the rest of a sequence, not ncurses' 1000; a person's own `ESCDELAY` is left as ncurses read it. | `tui-test/a-lone-escape-waits-briefly`; that the terminal answers in tens of ms, `dev/key_latency.py` (a live measurement, not a test — it wants a pty) |
+| The session list's sources answer from memory and read off the loop thread, each at most every 2-3 s while the list is drawn; opening the list reads nothing. | `main-test/the-session-list-reads-off-the-loop-thread`, `tui-test/kept-fresh-answers-from-memory-and-reads-elsewhere` |
+| The list's mark is on a row: one landing above it, or a session moving between groups, leaves it there, and Enter takes that row; where the row is gone, the place it was drawn. | `tui-test/the-list-mark-stays-on-its-row-when-rows-land-above-it` |
 | The full-screen renderer starts only on a usable terminal. | `main` checks `tui/usable-terminal?` before `run!` and falls back to the line renderer; **nothing automated**, because the failure is a process exit |
 | Every renderer behaviour is asserted with no tty. | `jolt test:byj` is hermetic; `brainyard.tui-test` mounts, types, clicks and asserts on painted text |
 | The toolkit loads, registers, and can answer a blocking permission call. | `dev/brainyard/dev/tui_spike.clj` (a spike, not a test — it times frames and wants a terminal for §6) |
@@ -1678,3 +1773,16 @@ comes back while the task lacks the flag.
   terminal; only a byj run inside tmux keeps the session beside it
   (byj-gly.452). Drawing the program's screen inside the TUI itself is
   `byj-gly.454`.
+- Three keys in the session list still read before their page is drawn:
+  Enter on a subagent row (its trajectory, `:child-records`), Enter on a saved
+  session (its snapshot, as it resumes) and ctrl+g (`git diff`). Each freezes
+  the screen until its read lands rather than saying it is reading —
+  `byj-2kp3`.
+- glimmer-tui's own reach into this: `curses/start!` leaves `ESCDELAY` at
+  ncurses' 1000 ms, which `terminal-input!` sets instead (`byj-gs56`), and
+  `glimmer-tui.text` measures any non-ASCII text ~180x slower than ASCII,
+  which the list works around by remembering and the transcript's paint pays
+  each frame, ~1.7 ms on a Korean screen (`byj-u8gq`).
+- The session list draws a widget per cell, 136 nodes for thirty rows, so its
+  paint is ~11 ms of each tick while it is open; one widget for its rows, as
+  the transcript is (byj-gly.132), would make it as cheap — `byj-rghg`.
