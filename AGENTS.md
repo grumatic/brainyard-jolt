@@ -415,23 +415,23 @@ bd prime                # Refresh Beads context
 
 /init writes this block from `.brainyard/profile.edn`, which the person confirmed. No agent changes either on its own: when the person asks for a change, byj's profile$edit shows them the change and writes it on their yes; elsewhere, say what should change, and the person changes it.
 
-Preset: collaborator.
+Preset: autopilot.
 
-Goal: byj is brainyard's coding agent ported to jolt (Clojure on Chez Scheme, no JVM), with the loop as data: src/ holds only mechanism, and all behaviour lives in loop trees, predictor specs, prompts and per-project params loaded at run time. brainyard is the reference; intentional differences are recorded as divergences.
+Goal: byj is a coding agent for people and for the programs built on it: brainyard ported to jolt (Clojure on Chez Scheme, no JVM). Its loop is data: src/ holds only mechanism, and behaviour (loop trees, predictors, prompts, a project's params) is loaded at run time. brainyard is the reference; an intentional difference is a recorded divergence.
 Issues are tracked in beads.
 
-In scope: Port brainyard subsystems faithfully to jolt, measured against brainyard by replaying logged requests; Keep behaviour in resources/brainyard (loops, predictors, prompts), not in src/; Replace JVM dependencies with jolt-native ones; Keep RFCs, divergences and the contract/ protocols current with the code.
-Out of scope: Programs built on byj (services, evaluations, SDK applications); they live outside this repository and reach byj only through its protocols; Behaviour decided in src/ code; Releases (the maintainers' job).
-Done when: `jolt test:byj` passes; `divergences-test` and `contract-test` pass; `dev/cold-load.sh` loads every namespace; The affected RFC is updated in the same change.
+In scope: The agent: its loop, tools, permissions and sandbox, models and providers, sessions and their memory; Its ways in: the terminal and the command line, ACP and the SDK, a session's channel, and the protocols and contract/ files programs build on; Working on a project: its profile and settings, environment and secrets, MCP servers and skills, dependencies, workflows, teams and delegated sessions; Measuring and improving itself: against brainyard, and on a project's own work; Its specs: the RFCs, divergences and contract/ files, current with the code.
+Out of scope: Programs built on byj (apps, services, evaluations): they live in their own repositories and reach byj only through its protocols; Behaviour decided in src/ code; Releases: the maintainers'.
+Done when: A person does their coding work with byj end to end, in a terminal or through a program on its protocols; byj behaves as brainyard does, but for its recorded divergences; `jolt test:byj` passes, divergences-test and contract-test among it; Every namespace loads on its own (`dev/cold-load.sh`); The RFCs, divergences and contract/ files say what the code does.
 
 An agent here does these on its own, and says so when it hands off:
 - filing beads for work inside the scope, and for what the work turned up
 - choosing a ready bead and working on it without being told which
 - committing a bead's work
 - closing a bead whose work is done and checked
+- a decision that changes no scope, stack or goal, recorded in docs/decisions/
 
 It does these only with the person's yes. Where a command does it — a commit, a bead filed or closed, a decision record written, a push — it runs the command, and byj asks the person then and waits for their answer; otherwise it asks in its answer and stops:
-- a decision that changes no scope, stack or goal, recorded in docs/decisions/
 - anything that changes the goal, the scope, the stack, or the done criteria
 - publishing: git push, bd dolt push
 

@@ -1,20 +1,22 @@
-{:profile/version 1,
- :preset :collaborator,
+{:preset :autopilot,
  :goal
- "byj is brainyard's coding agent ported to jolt (Clojure on Chez Scheme, no JVM), with the loop as data: src/ holds only mechanism, and all behaviour lives in loop trees, predictor specs, prompts and per-project params loaded at run time. brainyard is the reference; intentional differences are recorded as divergences.",
- :done
- ["`jolt test:byj` passes"
-  "`divergences-test` and `contract-test` pass"
-  "`dev/cold-load.sh` loads every namespace"
-  "The affected RFC is updated in the same change"],
+ "byj is a coding agent for people and for the programs built on it: brainyard ported to jolt (Clojure on Chez Scheme, no JVM). Its loop is data: src/ holds only mechanism, and behaviour (loop trees, predictors, prompts, a project's params) is loaded at run time. brainyard is the reference; an intentional difference is a recorded divergence.",
  :scope
  {:in
-  ["Port brainyard subsystems faithfully to jolt, measured against brainyard by replaying logged requests"
-   "Keep behaviour in resources/brainyard (loops, predictors, prompts), not in src/"
-   "Replace JVM dependencies with jolt-native ones"
-   "Keep RFCs, divergences and the contract/ protocols current with the code"],
+  ["The agent: its loop, tools, permissions and sandbox, models and providers, sessions and their memory"
+   "Its ways in: the terminal and the command line, ACP and the SDK, a session's channel, and the protocols and contract/ files programs build on"
+   "Working on a project: its profile and settings, environment and secrets, MCP servers and skills, dependencies, workflows, teams and delegated sessions"
+   "Measuring and improving itself: against brainyard, and on a project's own work"
+   "Its specs: the RFCs, divergences and contract/ files, current with the code"],
   :out
-  ["Programs built on byj (services, evaluations, SDK applications); they live outside this repository and reach byj only through its protocols"
+  ["Programs built on byj (apps, services, evaluations): they live in their own repositories and reach byj only through its protocols"
    "Behaviour decided in src/ code"
-   "Releases (the maintainers' job)"]},
- :issues [{:tracker :beads}]}
+   "Releases: the maintainers'"]},
+ :done
+ ["A person does their coding work with byj end to end, in a terminal or through a program on its protocols"
+  "byj behaves as brainyard does, but for its recorded divergences"
+  "`jolt test:byj` passes, divergences-test and contract-test among it"
+  "Every namespace loads on its own (`dev/cold-load.sh`)"
+  "The RFCs, divergences and contract/ files say what the code does"],
+ :issues [{:tracker :beads}],
+ :profile/version 1}
