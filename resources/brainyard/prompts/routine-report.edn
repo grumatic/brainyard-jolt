@@ -1,0 +1,14 @@
+;; What a team member's routine tells its leader when its turn ends
+;; (byj-6psj.5): a prompt set to a time with :report :leader is put into the
+;; leader as a turn of its own from the member, and with :report :note as a
+;; note for the leader's people, never a turn. Read by the leader's model (a
+;; turn) or its person (a note), so a resource (RFC-001).
+;; {member} the member, by its name; {title} the routine; {answer} what the
+;; member's turn answered.
+{:leader
+ "[routine {title}] {member} ran its routine, and answered:
+
+{answer}
+
+Act on it if it asks for something, or tell the person what matters; otherwise there is nothing to do."
+ :note "[{member} · {title}] {answer}"}

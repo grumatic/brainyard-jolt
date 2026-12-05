@@ -192,17 +192,47 @@
         slug (if (str/blank? slug) "job" slug)]
     (str (subs slug 0 (min 24 (count slug))) "-" now)))
 
+(def report-modes
+  "What a job's turn does with its answer when it ends (byj-6psj.5): kept in
+  the session (`:quiet`), put into the session's leader as a turn from it
+  (`:leader`), or a note for the leader's people (`:note`)."
+  #{:quiet :leader :note})
+
+(defn- limits-error
+  "Why a job's `:report`, `:max-runs-per-day` or `:max-usd-per-day` is not
+  one, or nil."
+  [{:keys [report max-runs-per-day max-usd-per-day]}]
+  (cond
+    (and (some? report) (not (report-modes (keyword (str (if (keyword? report) (name report) report))))))
+    (str "invalid :report '" (if (keyword? report) (name report) report) "' — quiet, leader or note")
+    (and (some? max-runs-per-day) (not (and (integer? max-runs-per-day) (pos? max-runs-per-day))))
+    (str "invalid :max-runs-per-day " (pr-str max-runs-per-day) " — a whole number above 0")
+    (and (some? max-usd-per-day) (not (and (number? max-usd-per-day) (pos? max-usd-per-day))))
+    (str "invalid :max-usd-per-day " (pr-str max-usd-per-day) " — a number of dollars above 0")))
+
+(defn- with-limits
+  "`spec` with `opts`' report mode and daily caps, when given."
+  [spec {:keys [report max-runs-per-day max-usd-per-day]}]
+  (let [mode (some-> report (#(if (keyword? %) % (keyword (str %)))))]
+    (cond-> spec
+      (and mode (not= :quiet mode)) (assoc :report mode)
+      max-runs-per-day (assoc :max-runs-per-day max-runs-per-day)
+      max-usd-per-day (assoc :max-usd-per-day max-usd-per-day))))
+
 (defn add!
   "A job of session `session` in `project`: `:prompt`, and `:cron` (a
   recurring one), or `:at` (epoch ms) or `:in` (a delay: `20m`, ms) for a
   one-shot. A recurring job expires after `recurring-ttl-ms` unless
-  `:expires? false`. The spec, or `{:error}`."
+  `:expires? false`. `:report` says what its turn's answer becomes
+  (`report-modes`), `:max-runs-per-day` and `:max-usd-per-day` cap a
+  recurring one's local day (byj-6psj.5, .6). The spec, or `{:error}`."
   [project {:keys [prompt cron at in title session expires?] :as opts} & [now]]
   (let [now (or now (System/currentTimeMillis))
         parsed (when-not (str/blank? (str cron)) (parse-cron cron))
         wait (when (some? in) (delay-ms in))]
     (cond
       (str/blank? (str prompt)) {:error ":prompt is required"}
+      (limits-error opts) {:error (limits-error opts)}
       (and (str/blank? (str cron)) (nil? at) (nil? in)) {:error (tool-words/says "schedule/add!")}
       (and (not (str/blank? (str cron))) (nil? parsed))
       {:error (str "invalid :cron '" cron "' — five fields: minute hour day-of-month month day-of-week")}
@@ -217,7 +247,7 @@
                    (not parsed) (assoc :fire-at nxt)
                    session (assoc :session (str session))
                    (and parsed (not (false? expires?))) (assoc :expires-at (+ now recurring-ttl-ms)))]
-        (write-spec! project spec)))))
+        (write-spec! project (with-limits spec opts))))))
 
 (defn set-enabled!
   "Enable or disable job `id`, its next fire worked out again when enabled."
@@ -239,6 +269,76 @@
 
 (defn- mine? [s session] (or (nil? (:session s)) (nil? session) (= (str session) (:session s))))
 
+;; --- which job a turn is, and its day (byj-6psj.5, byj-6psj.6) -----------------------------
+
+(defonce ^:private fired
+  ;; [project session] → the job whose prompt that session's next turn is:
+  ;; set where ready-turn! hands it over, taken at that turn's end
+  (atom {}))
+
+(defn- fire! [project session s]
+  (swap! fired assoc [(str project) (some-> session str)] (select-keys s [:id :title :prompt :pending :report])))
+
+(defn take-fired!
+  "The job (`{:id :title :report …}`) whose prompt the turn of `session` that
+  just ended was, taken — `ready-turn!` set it as it handed the prompt over;
+  nil for a turn no job started. With `question`, the turn's, a job whose
+  prompt it is not is no answer: a job handed over that ran no turn (a
+  command) is not the next turn's."
+  [project session & [question]]
+  (let [k [(str project) (some-> session str)]
+        [old] (swap-vals! fired dissoc k)
+        job (get old k)
+        said (str/trim (str (or (:pending job) (:prompt job))))]
+    (when (and job (or (nil? question) (= said (str/trim (str question)))))
+      (dissoc job :pending :prompt))))
+
+(defn local-day
+  "The local calendar day of `ms`, as \"YYYY-MM-DD\": what a job's daily cap
+  counts in, at the offset a cron is read in (byj-6psj.6)."
+  [ms]
+  (let [days (Math/floorDiv (+ (Math/floorDiv (long ms) 1000) (local-offset-s)) 86400)
+        [y m d] (civil days)]
+    (format "%04d-%02d-%02d" y m d)))
+
+(defn- today
+  "Job `s` with its counters for `now`'s local day, set again on a new one."
+  [s now]
+  (let [day (local-day now)]
+    (if (= day (:day s)) s (assoc s :day day :runs-today 0 :usd-today 0))))
+
+(defn capped?
+  "Has job `s` used its day's runs (`:max-runs-per-day`) or spend
+  (`:max-usd-per-day`)? Its counters are for the day it last counted in:
+  `today` sets them again on a new one."
+  [s]
+  (boolean (or (and (:max-runs-per-day s) (>= (or (:runs-today s) 0) (:max-runs-per-day s)))
+               (and (:max-usd-per-day s) (>= (double (or (:usd-today s) 0)) (double (:max-usd-per-day s)))))))
+
+(defn spent!
+  "Count `cost` (dollars) against job `id`'s day, as the turn it started
+  ended (byj-6psj.6): what `:max-usd-per-day` holds it to. A one-shot is gone
+  by then, and so not counted."
+  [project id cost & [now]]
+  (when (and id (number? cost) (pos? cost))
+    (when-let [s (read-spec project id)]
+      (write-spec! project (update (today s (or now (System/currentTimeMillis))) :usd-today
+                                   #(+ (double (or % 0)) (double cost)))))))
+
+(declare fill)
+
+(defn- report-templates
+  "`prompts/routine-report.edn`, as the project's overlay has it."
+  []
+  (words/edn-map "prompts/routine-report.edn"))
+
+(defn report-text
+  "What job `job`'s answer becomes for the leader (byj-6psj.5): as a turn
+  (`:leader`) or a note (`:note`), naming the routine and `member`
+  (`prompts/routine-report.edn`)."
+  [mode job member answer]
+  (fill (get (report-templates) mode "") {:member member :title (or (:title job) (:id job)) :answer answer}))
+
 (defn due?
   [s now]
   (and (:enabled s) (or (:run-now s) (and (number? (:next-fire s)) (<= (:next-fire s) now)))))
@@ -246,18 +346,28 @@
 (declare watch-due!)
 
 (defn- ready-job!
-  "The first due prompt job of `session` (not a watch), advanced or removed."
+  "The first due prompt job of `session` (not a watch), advanced or removed,
+  and kept as the job its next turn is (`take-fired!`). A recurring one past
+  its day's cap does not fire: it says `:capped` and waits for its next
+  minute, counting again on a new local day (byj-6psj.6)."
   [project session now]
-  (do
-    ;; the one due longest first: a run-now, then the earliest fire
-    (when-let [s (first (sort-by (juxt #(if (:run-now %) 0 1) #(or (:next-fire %) 0) #(or (:created %) 0))
-                                 (filter #(and (not= :watch (:kind %)) (mine? % session) (due? % now)) (specs project))))]
-      (if (:cron s)
-        (write-spec! project (-> s (dissoc :run-now) (assoc :last-run now :last-status :fired
-                                                            :next-fire (if (:run-now s) (:next-fire s)
-                                                                           (some-> (parse-cron (:cron s)) (next-fire-after now))))))
-        (remove! project (:id s)))
-      (:prompt s))))
+  ;; the one due longest first: a run-now, then the earliest fire
+  (loop [due (sort-by (juxt #(if (:run-now %) 0 1) #(or (:next-fire %) 0) #(or (:created %) 0))
+                      (filter #(and (not= :watch (:kind %)) (mine? % session) (due? % now)) (specs project)))]
+    (when-let [s (first due)]
+      (let [s (if (:cron s) (today s now) s)
+            next-minute #(some-> (parse-cron (:cron s)) (next-fire-after now))]
+        (if (and (:cron s) (capped? s))
+          (do (write-spec! project (-> s (dissoc :run-now) (assoc :last-status :capped :next-fire (next-minute))))
+              (recur (rest due)))
+          (do (if (:cron s)
+                (write-spec! project (-> s (dissoc :run-now)
+                                         (assoc :last-run now :last-status :fired
+                                                :runs-today (inc (or (:runs-today s) 0))
+                                                :next-fire (if (:run-now s) (:next-fire s) (next-minute)))))
+                (remove! project (:id s)))
+              (fire! project session s)
+              (:prompt s)))))))
 
 (defn ready-turn!
   "The turn to run next for `session` in `project`, at `now` — or nil. A front
@@ -269,14 +379,25 @@
   [project session & [now run-bg]]
   (let [now (or now (System/currentTimeMillis))
         run-bg (or run-bg #(fx/run-detached (fx/task-of %) :watch-probe))]
+    ;; asked again, the session is waiting: a job handed over that ran no turn
+    ;; (a command) is no later turn's (byj-6psj.5)
+    (swap! fired dissoc [(str project) (some-> session str)])
     (doseq [s (specs project) :when (and (:expires-at s) (> now (:expires-at s)) (mine? s session))]
       (remove! project (:id s)))
-    ;; a watch that fired is told first: what it saw is news (byj-gly.331)
-    (if-let [w (first (filter #(and (= :watch (:kind %)) (mine? % session) (:pending %)) (specs project)))]
-      (do (if (:once w) (remove! project (:id w)) (write-spec! project (dissoc w :pending)))
-          (:pending w))
-      (do (watch-due! project session now run-bg)
-          (ready-job! project session now)))))
+    ;; a watch that fired is told first: what it saw is news (byj-gly.331) —
+    ;; but one past its day's cap is dropped, saying :capped (byj-6psj.6)
+    (or (some (fn [w]
+                (let [w (today w now)]
+                  (if (capped? w)
+                    (do (write-spec! project (-> w (dissoc :pending) (assoc :last-status :capped))) nil)
+                    (do (if (:once w)
+                          (remove! project (:id w))
+                          (write-spec! project (-> w (dissoc :pending) (update :runs-today #(inc (or % 0))))))
+                        (fire! project session w)
+                        (:pending w)))))
+              (filter #(and (= :watch (:kind %)) (mine? % session) (:pending %)) (specs project)))
+        (do (watch-due! project session now run-bg)
+            (ready-job! project session now)))))
 
 ;; --- watches: brainyard's watch$add, firing a turn (byj-gly.331) ------------------------------
 
@@ -366,9 +487,11 @@
       (and (str/blank? (str cmd)) (str/blank? (str path))) {:error (tool-words/says "schedule/add-watch!")}
       (and cron (nil? parsed)) {:error (str "invalid :cron '" cron "'")}
       (and (= :matches (keyword (:op w))) (str/blank? (str (:re w)))) {:error ":matches needs :re"}
+      (limits-error opts) {:error (limits-error opts)}
       :else
       (write-spec! project
-                   (cond-> {:id (gen-id (or title cmd path) now) :kind :watch
+                   (with-limits
+                    (cond-> {:id (gen-id (or title cmd path) now) :kind :watch
                             :title (or (not-empty (str title)) (str (or cmd path)))
                             :probe (if (str/blank? (str cmd)) {:type :file :path (str path)} {:type :shell :cmd (str cmd)})
                             :when (update w :op #(keyword (or % :changed)))
@@ -380,7 +503,8 @@
                      every-ms (assoc :every every-ms)
                      cron (assoc :cron (str/trim cron))
                      (not (str/blank? (str note))) (assoc :note (str note))
-                     session (assoc :session (str session)))))))
+                     session (assoc :session (str session)))
+                    opts)))))
 
 (defn run-watch!
   "Probe watch `id` once, now, and keep what it saw: when its predicate holds,
@@ -461,7 +585,9 @@
 
 (defn- summary [s]
   (select-keys s [:id :kind :title :prompt :probe :when :every :once :cron :fire-at :enabled :next-fire
-                  :expires-at :last-run :last-status :last-observation]))
+                  :expires-at :last-run :last-status :last-observation
+                  ;; what its turn's answer becomes, and its day's caps and counts (byj-6psj.5, .6)
+                  :report :max-runs-per-day :max-usd-per-day :day :runs-today :usd-today]))
 
 (defn row
   "What a program is told of job `s` (`byj schedule --json`, byj-6psj.2): the

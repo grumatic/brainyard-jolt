@@ -2556,23 +2556,28 @@
         0)
 
       (#{"add" "watch"} sub)
-      (let [{:keys [prompt cron in at title expires cmd path every once note re cmp value] w :when :as job} (when-not id (job-in))]
+      (let [{:keys [prompt cron in at title expires cmd path every once note re cmp value report
+                    max-runs-per-day max-usd-per-day] w :when :as job} (when-not id (job-in))
+            ;; what its turn's answer becomes, and its day's caps (byj-6psj.5, .6)
+            limits {:report report :max-runs-per-day max-runs-per-day :max-usd-per-day max-usd-per-day}]
         (cond
           (some? id) (fail (str "byj schedule " sub " takes the job as JSON on stdin, not words"))
           (nil? session) (fail (str "byj schedule " sub " needs --session ID: the session whose turn it is"))
           (not (ours? session)) (fail (str "no session " session " in " project))
           (nil? job) (fail "no job on stdin: a JSON object")
           (= "add" sub)
-          (let [r (schedule/add! project {:prompt prompt :cron cron :in in :at at :title title :session session
-                                          :expires? (true? expires)})]
+          (let [r (schedule/add! project (merge {:prompt prompt :cron cron :in in :at at :title title :session session
+                                                 :expires? (true? expires)}
+                                                limits))]
             (said r (schedule/row r) (str "scheduled " (:id r))))
           :else
-          (let [r (schedule/add-watch! project {:cmd cmd :path path :every every :cron cron :title title :note note
-                                                :once once :for (:for job) :session session :expires? (true? expires)
-                                                :when (cond-> {:op (keyword (or w "changed"))}
-                                                        re (assoc :re re)
-                                                        cmp (assoc :cmp (keyword cmp))
-                                                        (some? value) (assoc :value (str value)))})]
+          (let [r (schedule/add-watch! project (merge {:cmd cmd :path path :every every :cron cron :title title :note note
+                                                       :once once :for (:for job) :session session :expires? (true? expires)
+                                                       :when (cond-> {:op (keyword (or w "changed"))}
+                                                               re (assoc :re re)
+                                                               cmp (assoc :cmp (keyword cmp))
+                                                               (some? value) (assoc :value (str value)))}
+                                                      limits))]
             (said r (schedule/row r) (str "watching " (:id r))))))
 
       (#{"remove" "enable" "disable" "run-now"} sub)

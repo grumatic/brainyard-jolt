@@ -446,6 +446,29 @@ routines without a model turn and never writes the store itself:
   forgotten it.
 - Its answers are a contract (`contract/schedule/list.json`).
 
+**A job's report, and its day's caps** (`byj-6psj.5`, `byj-6psj.6`). A job
+may say what its turn's answer becomes, `:report` (`schedule/report-modes`):
+`:quiet`, the default, keeps it in the session; `:leader` puts it into the
+session's leader (`:session-leader`, a team's member's, RFC-032) as a turn of
+the leader's from it, queued, its answer not waited for; `:note` makes it a
+note for the leader's people (RFC-043), never a turn. And a recurring job or
+a watch may be held to a local day's runs (`:max-runs-per-day`) and dollars
+(`:max-usd-per-day`): past either it does not fire, says `:last-status
+:capped`, and waits for its next minute, counting again on a new local day
+(`schedule/local-day`, the offset a cron is read in); `:day`, `:runs-today`
+and `:usd-today` are its counts. Both are set through `byj schedule`'s JSON
+(`report`, `max-runs-per-day`, `max-usd-per-day`).
+- **Which job a turn is.** `ready-turn!` keeps the job whose prompt it hands
+  over, for the session's next turn (`take-fired!`); the turn's end
+  (`session/routine-ended!`, after `end-turn` answers) takes it — only when
+  its question is that prompt, and a job handed over that ran no turn is
+  dropped when the session waits again — counts the turn's cost against the
+  job's day (`spent!`) and reports its answer as the job asks
+  (`channel/report!`, in `prompts/routine-report.edn`'s words). A headless
+  member is this: its host hands the job over through `main/ready-turn`, and
+  its leader is the session it was started for. A report that does not reach
+  the leader is said in the member, and the turn is not the worse for it.
+
 ## Protocol
 
 ```
@@ -495,6 +518,9 @@ Config (RFC-013): `:tasks?` (true), `:max-wakeups-per-session` (20),
 | The model is shown the schedule tools; a subagent has none. | `schedule-test/the-model-is-shown-the-schedule-tools` |
 | A program adds a job and a watch for one of the project's sessions as JSON on stdin, neither expiring unless it says so; lists the session's; disables, enables, runs now and removes one; is refused a job for no session, one not the project's, no JSON, no time, an id that is no job's. | `schedule-test/a-program-sets-a-sessions-routines-and-they-do-not-expire` |
 | `byj schedule list --json` gives what `contract/schedule/list.json` holds. | `contract-test/a-sessions-routines-are-byjs-contract` |
+| A recurring job past its day's runs or dollars does not fire and says `:capped`, a watch past its runs drops what it saw, and a new local day counts again; a cap or a report that is none is refused. | `schedule-test/a-job-past-its-days-cap-does-not-fire-and-counts-again-the-next-day` |
+| The turn a job started knows the job, once, and only when its question is the job's prompt; a job handed over that ran no turn is no later turn's. | `schedule-test/the-turn-a-job-started-knows-the-job` |
+| A member's routine turn, ended, is a turn of its leader's from it (`:leader`), a note for the leader's people (`:note`) or kept (`:quiet`); its cost counts against the job's day; a turn no job started reports nothing. | `teams-test/a-members-routine-reports-to-its-leader-as-it-asks` |
 | `/loop` with an interval schedules the prompt for this session and runs it now, the model asked the prompt alone; with none, runs it self-paced, told the exact line to re-arm with; `/schedule` lists and removes; a bare `/loop` says how. | `session-test/loop-runs-a-prompt-now-and-again-as-claude-codes-does` |
 | A parked turn runs at an idle inline prompt with nothing typed, and a line typed after it is read as before. | `line-input-test/a-parked-turn-wakes-an-idle-prompt` |
 | `task$list` lists every kind of task as its `:output-schema` says — a team member's, a dispatcher's, a session-ask's, not only what `task$run` starts. | `tasks-test/every-kind-of-task-is-listed-as-its-schema-says` |

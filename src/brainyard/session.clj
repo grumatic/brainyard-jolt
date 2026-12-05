@@ -3018,6 +3018,35 @@
   []
   (clock/local-now false))
 
+(defn routine-ended!
+  "The turn that just ended, when a prompt set to a time started it
+  (`schedule/take-fired!`, its prompt the turn's `question`): its cost
+  counted against the job's day (`schedule/spent!`, `:max-usd-per-day`),
+  and its answer told the session's leader as the job's `:report` asks — a
+  turn of the leader's from this session (`:leader`), or a note for its
+  people (`:note`), in `prompts/routine-report.edn`'s words (byj-6psj.5,
+  byj-6psj.6, RFC-019). A headless team member's routine is this: its host
+  hands the job over through `ready-turn`, and its leader is the session it
+  was started for (`:session-leader`). A report that does not reach its
+  leader is said, and the turn is not the worse for it."
+  [{:keys [config] :as ctx} question result]
+  (let [project (or (:project-dir config) (:working-dir config) ".")
+        sid (some-> (:session-id config) str)]
+    (when-let [job (when sid (schedule/take-fired! project sid question))]
+      (schedule/spent! project (:id job) (get-in result [:usage :cost]))
+      (let [leader (not-empty (str (:session-leader config)))
+            mode (:report job)
+            answer (str/trim (str (:answer result)))]
+        (when (and leader (#{:leader :note} mode) (not (str/blank? answer)))
+          (let [member (or (not-empty (str (:label (channel/read-meta config sid)))) sid)
+                r (channel/report! config leader {:as (if (= :leader mode) :turn :note)
+                                                  :text (schedule/report-text mode job member answer)
+                                                  :from sid})]
+            (when-not (= :ok (:status r))
+              (emit ctx :error (str "routine " (or (:title job) (:id job)) ": its report did not reach "
+                                    leader ": " (or (:error r) "no answer"))))
+            r))))))
+
 (defn ^{:reads #{:turn :previous-turns :turn-started-at :turn-count} :writes #{:history-context :last-result :previous-turns :transcript :turn-elapsed-ms :usage :usage-calls}}
   end-turn [{:keys [st-memory config] :as ctx}]
   (let [{:keys [turn previous-turns turn-started-at]} @st-memory
@@ -3074,7 +3103,10 @@
     ;; judges after this node are the session's, not the turn's, and a
     ;; recap's model call that hangs must not hold the asker's turn open
     ;; (byj-2pr)
-    (when-let [f (:turn-answered ctx)] (f result))))
+    (when-let [f (:turn-answered ctx)] (f result))
+    ;; a prompt set to a time that this turn was: its cost counted against
+    ;; its day, and its answer reported as it asks (byj-6psj.5, .6)
+    (routine-ended! ctx (:question turn) result)))
 
 (defn- this-turn
   "The turn that just ended as the recap reads it: the question, each tool it

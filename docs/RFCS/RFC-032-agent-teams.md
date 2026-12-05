@@ -106,6 +106,12 @@ and to RFC-019 as background tasks of the leader's. An assignment is RFC-031's
   (5 min), the prompt is refused. Only a full-screen leader answers: a terminal
   leader's reader and a forwarded prompt would read one stdin at once, so it
   advertises no `:permission`, and its members' prompts refuse.
+- **A member's routines report to its leader.** A prompt set to a time in a
+  member's own session (RFC-019) with `:report :leader` is put into the leader
+  as a turn of its own from the member when the routine's turn ends, and with
+  `:report :note` as a note for the leader's people, never a turn
+  (`byj-6psj.5`): the person's assistants tell the leader what their routines
+  found without the member's model having to send it.
 - **What a member spends is the leader's.** Each answer's usage is added to the
   leader's session usage through RFC-031's `channel/spent!`, so `/usage` and
   the footer count the team.
@@ -190,6 +196,7 @@ Config (RFC-013): `:team-tools?` (true), `:max-team-members` (4),
 | A resumed leader sees its member down and what it was waiting on lost; `team$resume` brings the member back as the same session with its history, and leaves a live one alone. | `teams-test/a-resumed-leader-brings-its-team-back` |
 | A team refuses work before it is created, a member past `:max-team-members`, an assignment to no member and an empty one; `question` is taken as the task. | `teams-test/what-a-team-refuses` |
 | A client opens a team, starts a live member, hands it work answered as the leader's task, reads where it stands and closes the member over ACP, no model turn running. | `acp-test/a-client-drives-a-leaders-team-with-no-model-turn` |
+| A member's routine turn reports to its leader as its job asks: a turn from it, a note, or kept. | `teams-test/a-members-routine-reports-to-its-leader-as-it-asks` |
 | The project's teams are listed newest first, each its leader, members (closed or not, live or not) and board; none where there is none; `byj session teams --json` gives what `contract/session/teams.json` holds. | `teams-test/the-projects-teams-are-listed-for-a-program-that-starts-again`, `contract-test/a-projects-sessions-are-byjs-contract` |
 | A closed member is started again by name as the same session, live and the team's again; with no name a closed one stays closed; a live one is left alone. | `teams-test/a-closed-member-is-started-again-by-name`, `acp-test/a-client-drives-a-leaders-team-with-no-model-turn` |
 | A member's shell line names the leader's process in `BYJ_PARENT_PID`, and a served session closes when the process it names is gone. | `teams-test/a-member-lives-under-its-leaders-process`, `main-test/a-served-session-closes-when-its-starter-is-gone` |

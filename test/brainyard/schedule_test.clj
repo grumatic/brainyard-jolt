@@ -201,6 +201,13 @@
       (is (= {:id (:id every) :queued true} (run {:questions ["run-now" (:id every)]} "")))
       (is (= {:removed (:id watch)} (run {:questions ["remove" (:id watch)]} "")))
       (is (nil? (s/read-spec p (:id watch)))))
+    (testing "what its turn's answer becomes, and its day's caps (byj-6psj.5, .6)"
+      (let [r (run {:questions ["add"] :session sid}
+                   (json/write-str {:prompt "p" :cron "0 9 * * *" :report "leader" :max-runs-per-day 3 :max-usd-per-day 0.5}))]
+        (is (= "leader" (:report r)))
+        (is (= 3 (:max-runs-per-day r)))
+        (is (= 0.5 (:max-usd-per-day r))))
+      (is (str/includes? (:error (run {:questions ["watch"] :session sid} (json/write-str {:cmd "true" :report "loud"}))) "invalid :report")))
     (testing "what it refuses"
       (is (str/includes? (:error (run {:questions ["add"]} "{}")) "needs --session"))
       (is (str/includes? (:error (run {:questions ["add"] :session "1700000000000-aaaaaaaa"} "{\"prompt\":\"p\",\"in\":\"5m\"}")) "no session"))
@@ -209,3 +216,61 @@
       (is (str/includes? (:error (run {:questions ["add"] :session sid} "{\"prompt\":\"p\"}")) "cron"))
       (is (str/includes? (:error (run {:questions ["remove" "../../etc"]} "")) "no schedule"))
       (is (str/includes? (:error (run {:questions ["bogus"]} "")) "no such schedule command")))))
+
+(deftest a-job-past-its-days-cap-does-not-fire-and-counts-again-the-next-day
+  ;; byj-6psj.6: a routine that runs while nobody watches is held to a day's
+  ;; runs and dollars; past either it does not fire, saying :capped, and a new
+  ;; local day counts again
+  (let [p (fresh-dir "cap")
+        t0 fri-midnight-utc
+        at #(+ t0 (* % 60000))
+        j (s/add! p {:prompt "check the inbox" :cron "* * * * *" :session "s1" :max-runs-per-day 2 :expires? false} t0)]
+    (is (= "check the inbox" (s/ready-turn! p "s1" (at 1))))
+    (is (= "check the inbox" (s/ready-turn! p "s1" (at 2))))
+    (is (nil? (s/ready-turn! p "s1" (at 3))) "its two runs are the day's")
+    (is (= {:last-status :capped :runs-today 2 :day (s/local-day (at 3))}
+           (select-keys (s/read-spec p (:id j)) [:last-status :runs-today :day])))
+    (testing "a new local day counts again"
+      (is (= "check the inbox" (s/ready-turn! p "s1" (+ (at 3) (* 24 3600 1000)))))
+      (is (= 1 (:runs-today (s/read-spec p (:id j))))))
+    (testing "the day's dollars, counted as each turn it started ends"
+      (let [k (s/add! p {:prompt "summarise" :cron "* * * * *" :session "s2" :max-usd-per-day 0.05 :expires? false} t0)]
+        (is (= "summarise" (s/ready-turn! p "s2" (at 1))))
+        (s/spent! p (:id k) 0.03 (at 1))
+        (is (= "summarise" (s/ready-turn! p "s2" (at 2))))
+        (s/spent! p (:id k) 0.03 (at 2))
+        (is (nil? (s/ready-turn! p "s2" (at 3))) "past its dollars")
+        (is (= :capped (:last-status (s/read-spec p (:id k)))))))
+    (testing "a watch is held to its runs as well"
+      (let [w (s/add-watch! p {:cmd "true" :every "5s" :once false :session "s3" :max-runs-per-day 1 :expires? false} t0)
+            fired! (fn [text] (s/write-spec! p (assoc (s/read-spec p (:id w)) :pending text)))]
+        (fired! "[watch] it changed")
+        (is (= "[watch] it changed" (s/ready-turn! p "s3" (at 1) (fn [_]))))
+        (fired! "[watch] again")
+        (is (nil? (s/ready-turn! p "s3" (at 2) (fn [_]))) "its one run is the day's")
+        (is (= :capped (:last-status (s/read-spec p (:id w)))))
+        (is (nil? (:pending (s/read-spec p (:id w)))) "what it saw is dropped")))
+    (testing "what a cap or a report refuses"
+      (is (str/includes? (:error (s/add! p {:prompt "p" :cron "0 9 * * *" :max-runs-per-day 0})) "max-runs-per-day"))
+      (is (str/includes? (:error (s/add! p {:prompt "p" :cron "0 9 * * *" :max-usd-per-day -1})) "max-usd-per-day"))
+      (is (str/includes? (:error (s/add! p {:prompt "p" :cron "0 9 * * *" :report "loud"})) "invalid :report")))))
+
+(deftest the-turn-a-job-started-knows-the-job
+  ;; byj-6psj.5: what its turn's end reports, and to whom, is the job's — and
+  ;; only that turn's
+  (let [p (fresh-dir "fired")
+        t0 fri-midnight-utc
+        j (s/add! p {:prompt "check the inbox" :in "1m" :title "inbox" :session "s1" :report "leader"} t0)]
+    (is (= :leader (:report j)))
+    (is (= "check the inbox" (s/ready-turn! p "s1" (+ t0 60000))))
+    (is (= {:id (:id j) :title "inbox" :report :leader} (s/take-fired! p "s1" "check the inbox")))
+    (is (nil? (s/take-fired! p "s1" "check the inbox")) "taken once")
+    (testing "a turn that is not the job's prompt is not the job's"
+      (s/add! p {:prompt "again" :in "1m" :session "s1"} t0)
+      (is (= "again" (s/ready-turn! p "s1" (+ t0 120000))))
+      (is (nil? (s/take-fired! p "s1" "what the person typed"))))
+    (testing "a job handed over that ran no turn is no one's once the session waits again"
+      (s/add! p {:prompt "/schedule" :in "1m" :session "s1"} t0)
+      (is (= "/schedule" (s/ready-turn! p "s1" (+ t0 180000))))
+      (s/ready-turn! p "s1" (+ t0 180001))
+      (is (nil? (s/take-fired! p "s1"))))))

@@ -602,6 +602,22 @@
                                (str/join ", " (map :session-id hits)))}
       :else (first hits))))
 
+(defn report!
+  "Tell live session `to` (an id, a prefix or a label, as `find-session` takes
+  one) `text` from session `from` over its channel: a turn of its own, queued
+  and its answer not waited for (`:as :turn`), or a note for its people
+  (`:as :note`, RFC-043) — a team member's routine reporting to its leader
+  (byj-6psj.5). The reply, or `{:status :error :error}` when `to` is not
+  live or did not take it."
+  [config to {:keys [as text from]}]
+  (let [s (find-session config to)]
+    (if-let [path (:ask-socket-path s)]
+      (try (request! path (cond-> {:op :inject :as as :text (str text) :from from}
+                            (= :turn as) (assoc :await? false))
+                     10000)
+           (catch Throwable e {:status :error :error (ex-message e)}))
+      {:status :error :error (or (:error s) (str "no live session " to))})))
+
 ;; --- the model's side ------------------------------------------------------------------
 
 (def ^:private tool-hint " — session$list names the live ones")

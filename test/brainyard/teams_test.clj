@@ -10,6 +10,8 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [brainyard.channel :as channel]
+            [brainyard.persist :as persist]
+            [brainyard.schedule :as schedule]
             [brainyard.tasks :as tasks]
             [brainyard.teams :as teams]
             [jolt.process :as p]))
@@ -230,3 +232,53 @@
              (first teams)))
       (is (= 200 (:closed-at (second teams)))))
     (is (= {:teams []} (teams/list-teams {:project-dir (fresh-project "none") :working-dir (fresh-project "none2")})) "none")))
+
+(deftest a-members-routine-reports-to-its-leader-as-it-asks
+  ;; byj-6psj.5: a headless member's routine turn, ended, is put into its
+  ;; leader as a turn from it (:leader) or a note for the leader's people
+  ;; (:note); :quiet keeps it in the member; its cost counts against its day
+  (let [dir (fresh-project "report")
+        leader "1792900000000-aaaaaaaa"
+        member "1792900000001-bbbbbbbb"
+        lcfg {:project-dir dir :working-dir dir :ask-timeout-ms 5000}
+        mcfg {:project-dir dir :working-dir dir :session-id member :session-leader leader}
+        _ (persist/lock! lcfg leader)
+        notes (atom [])
+        ch (doto (channel/open! lcfg leader {:cancel! (constantly true) :label "the-leader"})
+             (channel/attach! {:note! (fn [text from] (swap! notes conj [text from]))}))
+        ended! (fn [question answer] ((requiring-resolve 'brainyard.session/routine-ended!)
+                                      {:config mcfg :st-memory (atom {}) :emit (fn [_ _])}
+                                      question {:answer answer :usage {:cost 0.01}}))
+        t0 1791504000000
+        job! (fn [mode n] (schedule/add! dir {:prompt (str "check " n) :cron "* * * * *" :title (str "inbox " n)
+                                              :session member :report mode :expires? false} t0))]
+    (try
+      (testing ":leader — a turn of the leader's, from the member, naming the routine"
+        (let [j (job! "leader" 1)]
+          (is (= "check 1" (schedule/ready-turn! dir member (+ t0 60000))))
+          (is (= :ok (:status (ended! "check 1" "two new mails"))))
+          (let [{:keys [text from]} (channel/next-turn! ch)]
+            (is (str/includes? text "[routine inbox 1]"))
+            (is (str/includes? text "two new mails"))
+            (is (= member from)))
+          (is (= 0.01 (:usd-today (schedule/read-spec dir (:id j)))) "its cost, the job's day's")
+          (schedule/remove! dir (:id j))))
+      (testing ":note — for the leader's people, never a turn"
+        (let [j (job! "note" 2)]
+          (is (= "check 2" (schedule/ready-turn! dir member (+ t0 120000))))
+          (ended! "check 2" "nothing new")
+          (is (= [[(str "[" member " · inbox 2] nothing new") member]] @notes))
+          (is (nil? (channel/next-turn! ch)) "no turn")
+          (schedule/remove! dir (:id j))))
+      (testing ":quiet — kept in the member"
+        (let [j (job! "quiet" 3)]
+          (is (= "check 3" (schedule/ready-turn! dir member (+ t0 180000))))
+          (is (nil? (ended! "check 3" "kept")))
+          (is (nil? (channel/next-turn! ch)))
+          (is (= 1 (count @notes)))
+          (schedule/remove! dir (:id j))))
+      (testing "a turn no job started reports nothing"
+        (is (nil? (ended! "what the person asked" "an answer"))))
+      (finally
+        (channel/close! ch)
+        (persist/unlock! lcfg leader)))))

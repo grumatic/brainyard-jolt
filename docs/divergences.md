@@ -1280,7 +1280,10 @@ Code's `/loop` model, which `/loop` ports. The front end's idle poll is the
 ticker, so there is no thread and no flag. A job runs only while its session
 is open, and a recurring one the model set expires after seven days, as Claude
 Code's do; one a person sets through `byj schedule`, for a program that runs a
-team's members, lives until it is removed (`byj-6psj.2`).
+team's members, lives until it is removed (`byj-6psj.2`). A job may also
+report its turn's answer to the session's leader, as a turn or a note, and be
+held to a day's runs and dollars (`byj-6psj.5`, `byj-6psj.6`): brainyard's
+wrote each answer to a file under the job.
 brainyard's watches (`watch$add`) are `schedule$watch` here, and fire the
 same way: a turn of the session, as Claude Code's Monitor wakes its agent,
 not `:emit` on a hooks bus (`byj-gly.331`). Their first look is the baseline
