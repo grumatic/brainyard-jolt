@@ -1801,8 +1801,9 @@ comes back while the task lacks the flag.
   terminal; only a byj run inside tmux keeps the session beside it
   (byj-gly.452). Drawing the program's screen inside the TUI itself is
   `byj-gly.454`.
-- glimmer-tui's own reach into this: `curses/start!` leaves `ESCDELAY` at
-  ncurses' 1000 ms, which `terminal-input!` sets instead (`byj-gs56`), and
-  `glimmer-tui.text` measures any non-ASCII text ~180x slower than ASCII,
-  which the list works around by remembering and the transcript's paint pays
-  each frame, ~1.7 ms on a Korean screen (`byj-u8gq`).
+- glimmer-tui's own reach into this, reported with patches: `curses/start!`
+  leaves `ESCDELAY` at ncurses' 1000 ms, which `terminal-input!` sets instead
+  (`byj-gs56`, jolt-lang/glimmer-tui#30), and `glimmer-tui.text` measures any
+  non-ASCII text ~100-200x slower than ASCII, which the list works around by
+  remembering and the transcript's paint pays each frame — 3.2 ms of paint on
+  a Korean screen, 0.9 with the patch (`byj-u8gq`, jolt-lang/glimmer-tui#31).
