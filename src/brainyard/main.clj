@@ -27,6 +27,7 @@
             [brainyard.deps :as deps]
             [brainyard.events :as events]
             [brainyard.launch :as launch]
+            [brainyard.mcp-registry :as mcp-registry]
             [brainyard.acp :as acp]
             [brainyard.context :as context]
             [brainyard.permission :as permission]
@@ -89,7 +90,7 @@
 (defn- effects [s] (set (map keyword (globs s))))
 
 (def ^:private command-names
-  #{"ask" "run" "programs" "flow" "session" "update" "init" "doctor" "agent" "acp" "emacs" "turns" "hook" "loops" "project" "config" "deps" "profile" "workflow" "env"})
+  #{"ask" "run" "programs" "flow" "session" "update" "init" "doctor" "agent" "acp" "emacs" "turns" "hook" "loops" "project" "config" "deps" "profile" "workflow" "env" "mcp"})
 
 (def ^:private command-aliases
   "Old names a command still answers to: `sessions` (brainyard's `by
@@ -202,6 +203,8 @@
           "--scope" (recur (rest more) (assoc opts :scope (first more)))
           ;; `env set|unset`: a .secrets.env's key, and the session whose own (byj-o2mg)
           "--secret" (recur more (assoc opts :secret true))
+          ;; `mcp catalog`: the MCP Registry searched too (byj-59pf)
+          "--registry" (recur more (assoc opts :registry true))
           "--session" (recur (rest more) (assoc opts :session (first more)))
           ;; `deps write`: the local file, not the spec (byj-9dv)
           "--local" (recur more (assoc opts :local true))
@@ -2502,6 +2505,80 @@
                0
                (catch Throwable e (fail (ex-message e)))))))))
 
+(defn- mcp-command
+  "`byj mcp catalog [WORDS…] [--registry] [--json]` and `byj mcp tools NAME
+  [--session ID] [--json]` (byj-59pf, RFC-024): the servers `/mcp find`
+  offers — the catalogue, and with `--registry` the MCP Registry's hits for
+  WORDS, third-party code — each saying whether the project configures it and
+  what it needs that is not set; and one configured server started once with
+  the folder's (and a session's) environment, its tools listed and it stopped
+  again: a program's check of a connector, which signs a hosted one in."
+  [{:keys [questions json registry session]} config]
+  (let [[sub & words] questions
+        out (fn [x] (println (json/write-str x)))
+        fail (fn [msg & [more]] (if json (out (merge {:error msg} more)) (err-println (str "mcp: " msg))) 1)
+        dir (persist/project-of config)
+        chain (when session (persist/session-env-chain config session))
+        env (launch/env-fn dir chain)
+        configured (into (sorted-map) (for [[k spec] (:mcp-servers config)] [(name k) spec]))
+        row (fn [e source]
+              (cond-> (merge (select-keys e [:name :description :tags :command :args :env :headers :needs
+                                             :timeout-ms :connect-timeout-ms :registry-name :version :kind :unsupported])
+                             {:source source
+                              :configured (contains? configured (str (:name e)))
+                              :missing (if (:unsupported e) [] (mcp/missing e env))})
+                (:env e) (update :env #(into {} (for [[k v] %] [(name k) v])))))]
+    (cond
+      (and session (not (re-matches #"\d{13}-[0-9a-f]{8}" (str session))))
+      (fail (str "--session takes a session id, <millis>-<8 hex>: " session))
+
+      (= "catalog" sub)
+      (let [hit? (fn [e] (let [hay (str/lower-case (str (:name e) " " (:registry-name e) " " (:description e) " " (str/join " " (:tags e))))]
+                           (every? #(str/includes? hay (str/lower-case %)) words)))
+            local (mapv #(row % "catalog") (filter hit? (mcp/catalog dir)))
+            reg (when (and registry (seq words) (:mcp-registry? config true))
+                  (let [r (mcp-registry/search (:mcp-registry-url config) (apply max-key count words) 50)]
+                    (cond-> r (:entries r) (update :entries #(mapv (fn [e] (row e "registry")) (take 20 (filter hit? %)))))))]
+        (if json
+          (out (cond-> {:entries (into local (:entries reg))}
+                 (:error reg) (assoc :registryError (:error reg))))
+          (do (doseq [{:keys [name description source configured missing unsupported]} (into local (:entries reg))]
+                (println (format "%-24s %-8s %s%s" name source (first (str/split-lines (str description)))
+                                 (cond unsupported (str "  (cannot start here: " unsupported ")")
+                                       configured "  (added)"
+                                       (seq missing) (str "  (needs " (str/join ", " missing) ")")
+                                       :else ""))))
+              (when (:error reg) (err-println (str "mcp: the MCP registry: " (:error reg))))))
+        0)
+
+      (= "tools" sub)
+      (let [[server & more] words
+            spec (get configured (str server))]
+        (cond
+          (or (str/blank? (str server)) (seq more)) (fail "usage: byj mcp tools NAME [--session ID] [--json]")
+          (nil? spec) (fail (str "no server " server " in this project's :mcp-servers"))
+          (seq (mcp/missing spec env)) (fail (str server " needs " (str/join ", " (mcp/missing spec env)) ", which is not set")
+                                             {:missing (mcp/missing spec env)})
+          :else
+          (let [lines (atom [])
+                c (mcp/connect! (str server) (update (mcp/resolve-spec spec env) :connect-timeout-ms #(or % 120000))
+                                {:on-stderr #(swap! lines conj %) :base-env (env-files/process-env env)})
+                stderr #(vec (take-last 20 @lines))]
+            (if (:error c)
+              (fail (:error c) {:stderr (stderr)})
+              (let [r (try (mcp/list-tools c) (finally (mcp/disconnect! c)))]
+                (if (:error r)
+                  (fail (str server ": " (:error r)) {:stderr (stderr)})
+                  (let [tools (vec (for [t (:tools r)]
+                                     (cond-> {:name (:name t) :description (first (str/split-lines (str (:description t))))}
+                                       (get-in t [:annotations :readOnlyHint]) (assoc :readOnly true))))]
+                    (if json
+                      (out {:server (str server) :serverInfo (:server-info c) :tools tools})
+                      (doseq [{:keys [name description]} tools] (println (format "%-32s %s" name description))))
+                    0)))))))
+
+      :else (fail "byj mcp catalog [WORDS…] [--registry] | byj mcp tools NAME"))))
+
 (defn- deps-command
   "`byj deps [--json]` and `byj deps write [--local] [--json]` (byj-9dv,
   RFC-075): the project's dependencies — `.brainyard/deps.edn` and
@@ -2857,6 +2934,11 @@
       (let [wd (or working-dir (System/getProperty "user.dir") ".")]
         (*exit* (profile-command opts (:project-dir (:config (config/load-config {:working-dir wd :overrides overrides
                                                                                     :env-fn (env-fn wd)}))))))
+
+      ;; the catalogue, and one server started once, for a program (byj-59pf)
+      (= :mcp command)
+      (let [wd (or working-dir (System/getProperty "user.dir") ".")]
+        (*exit* (mcp-command opts (:config (config/load-config {:working-dir wd :overrides overrides :env-fn (env-fn wd)})))))
 
       ;; a session's environment, its files in the home (byj-o2mg)
       (= :env command)

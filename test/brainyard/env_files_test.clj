@@ -10,6 +10,7 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [brainyard.env-files :as env-files]
+            [brainyard.json :as json]
             [brainyard.llm :as llm]
             [brainyard.mcp :as mcp]
             [brainyard.permission :as permission]
@@ -278,3 +279,50 @@
     (is (str/includes? (run {:questions ["set" "BY_PERMISSION_MODE"] :session "1700000000000-aaaaaaaa"} "x") "cannot set"))
     (run {:questions ["unset" "BYJT_K"] :secret true} "")
     (is (not (.exists (env-files/project-target dir env-files/secrets-name))) "its last key unset, the file removed")))
+
+(deftest a-servers-token-header-goes-to-a-file-never-its-arguments
+  ;; byj-59pf: mcp-remote reads --header as written, so a token header is
+  ;; given as a header file, its owner's alone, removed once the handshake is
+  ;; done; the server's arguments name the file, not the token
+  (layered (fresh-dir "headers")
+           (fn [{:keys [proj sess homes]}]
+             (put! (io/file homes "proj" ".secrets.env") "BYJT_TOKEN=tok-123\n")
+             (with-redefs [mcp/headers-dir (constantly (io/file (.getParentFile homes) "mcp-headers"))]
+               (let [root (.getParentFile homes)
+                     env (env-files/env-fn (env-files/box (str proj) (str sess)))
+                     seen (io/file root "seen-headers.txt")
+                     argv (io/file root "seen-argv.txt")
+                     stub (.getAbsolutePath (io/file "test/fixtures/mcp/stub_server.py"))
+                     spec {:command "sh"
+                           :args ["-c" (str "cat \"$2\" > " seen "; echo \"$@\" > " argv "; exec python3 " stub) "sh"]
+                           :headers {"Authorization" "Bearer ${BYJT_TOKEN}"}}
+                     c (mcp/connect! "hosted" (mcp/resolve-spec spec env) {:base-env (env-files/process-env env)})]
+                 (try
+                   (is (not (:error c)) (pr-str c))
+                   (is (= "Authorization: Bearer tok-123\n" (slurp seen)))
+                   (is (not (str/includes? (slurp argv) "tok-123")) "the token in no argument")
+                   (is (str/includes? (slurp argv) "--header-file"))
+                   (is (empty? (filter #(.isFile %) (file-seq (io/file root "mcp-headers")))) "removed after the handshake")
+                   (is (some #{"BYJT_TOKEN"} (mcp/vars-of spec)) "a header's variable is one the spec needs")
+                   (finally (when-not (:error c) (mcp/disconnect! c)))))))))
+
+(deftest byj-mcp-tools-starts-a-server-once-and-says-its-tools
+  ;; byj-59pf: a program's check of a connector
+  (let [dir (str (fresh-dir "mcp-cli"))
+        stub {:command "python3" :args [(.getAbsolutePath (io/file "test/fixtures/mcp/stub_server.py"))]}
+        cfg {:project-dir dir :working-dir dir
+             :mcp-servers {"stub" stub "tokened" (assoc stub :needs ["BYJT_NOT_SET_ANYWHERE"])}}
+        run (fn [qs & [opts]] (json/read-str (with-out-str ((requiring-resolve 'brainyard.main/mcp-command)
+                                                            (merge {:json true :questions qs} opts) cfg))))]
+    (let [r (run ["tools" "stub"])]
+      (is (= "stub" (:server r)))
+      (is (some #(= "echo" (:name %)) (:tools r)) (pr-str r)))
+    (is (= ["BYJT_NOT_SET_ANYWHERE"] (:missing (run ["tools" "tokened"]))) "what it needs, said before it is started")
+    (is (:error (run ["tools" "nothing-here"])))
+    (testing "the catalogue, each entry saying whether it is configured and what it needs"
+      (let [{:keys [entries]} (run ["catalog" "google"])
+            g (first (filter #(= "google-workspace" (:name %)) entries))]
+        (is g)
+        (is (= "catalog" (:source g)))
+        (is (false? (:configured g)))
+        (is (every? (set (:needs g)) (:missing g)))))))

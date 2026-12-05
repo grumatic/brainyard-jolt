@@ -303,6 +303,19 @@
                 ;; the sessions' own files beside their folder, not in it
                 (str/replace "<sessions>.env" "<project-home>\\/sessions.env"))))))
 
+(deftest the-mcp-catalogue-and-a-servers-tools-are-byjs-contract
+  ;; byj-59pf: what the workbench's Connectors panel reads — the catalogue's
+  ;; entries for a word, and a configured server's tools when it is checked
+  (let [top (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "byj-contract-mcp-" (System/nanoTime))) .mkdirs))
+        stub (.getAbsolutePath (io/file "test/fixtures/mcp/stub_server.py"))
+        cfg {:project-dir top :working-dir top :mcp-servers {"stub" {:command "python3" :args [stub]}}}
+        run #(with-out-str ((requiring-resolve 'brainyard.main/mcp-command) (merge {:json true} %) cfg))]
+    (held "mcp/catalog.json"
+          (str (json/write-str (normal (json/read-str (run {:questions ["catalog" "time"]})) top)) "\n"))
+    (held "mcp/tools.json"
+          (-> (str (json/write-str (normal (json/read-str (run {:questions ["tools" "stub"]})) top)) "\n")
+              (str/replace (str/replace stub "/" "\\/") "<stub>")))))
+
 (deftest the-doctor-report-is-byjs-contract
   ;; byj-mmd: what the workbench's Doctor panel reads. Outside this
   ;; repository, so the project is not a git repository's subdirectory

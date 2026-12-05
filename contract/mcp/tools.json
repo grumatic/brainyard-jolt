@@ -1,0 +1,1 @@
+{"server":"stub","serverInfo":{"name":"stub","version":"1.0"},"tools":[{"name":"echo","description":"Echo the message.","readOnly":true},{"name":"write-thing","description":"Pretend to write something."},{"name":"boom","description":"Always reports a tool error.","readOnly":true},{"name":"bad name!","description":"Unusable id."}]}

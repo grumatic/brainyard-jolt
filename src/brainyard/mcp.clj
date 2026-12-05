@@ -208,16 +208,48 @@
 
 ;; --- lifecycle -----------------------------------------------------------------
 
+(defn headers-dir
+  "Where a starting server's header file is written: `~/.brainyard/mcp-headers/`
+  (beside the registry, so a test's home has its own), its owner's alone and
+  closed to a session's tools (`permission/denied-list`). Not created."
+  []
+  (io/file (.getParentFile (io/file (env-files/user-file))) "mcp-headers"))
+
+(defn- header-file!
+  "`headers` {name value} written as a header file — one `Name: value` a line,
+  as mcp-remote's `--header-file` reads it — readable by its owner alone in a
+  folder its owner alone can enter: a token header kept out of a server's
+  arguments, which any process sees (byj-59pf). `connect!` removes it once the
+  handshake is done. The file."
+  [server-name headers]
+  (let [d (headers-dir)
+        own! (fn [^java.io.File f]
+               (.setReadable f false false) (.setReadable f true true)
+               (.setWritable f false false) (.setWritable f true true)
+               (when (.isDirectory f) (.setExecutable f false false) (.setExecutable f true true))
+               f)]
+    (.mkdirs d)
+    (own! d)
+    (let [f (io/file d (str (str/replace (str server-name) #"[^A-Za-z0-9_-]" "_") "-" (System/nanoTime) ".headers"))]
+      (spit f "")
+      (own! f)
+      (spit f (str/join (for [[k v] headers
+                              :when (and (re-matches #"[A-Za-z0-9_-]+" (name k)) (not (re-find #"[\r\n]" (str v))))]
+                          (str (name k) ": " v "\n"))))
+      f)))
+
 (defn connect!
   "Spawn a server and complete the handshake. Returns a client, or
   `{:error …}` — a server that will not start is reported, never thrown: one
   broken entry must not cost a session its other servers. `:on-stderr` is
   called with each line the server writes to stderr, as it writes it."
-  [server-name {:keys [command args env working-dir timeout-ms connect-timeout-ms read-only-tools]} & [{:keys [on-stderr base-env]}]]
+  [server-name {:keys [command args env working-dir timeout-ms connect-timeout-ms read-only-tools headers]} & [{:keys [on-stderr base-env]}]]
   (if (str/blank? (str command))
     {:error (str "mcp server " server-name ": no :command")}
-    (try
-      (let [;; jolt's :env REPLACES the environment, so the server's additions
+    (let [hf (when (seq headers) (header-file! server-name headers))]
+     (try
+      (let [args (cond-> (vec args) hf (into ["--header-file" (str hf)]))
+            ;; jolt's :env REPLACES the environment, so the server's additions
             ;; are merged over the process's own (provenance P-1's neighbour)
             ;; `base-env` is the session's, what its .env files give over
             ;; the process's (`env-files/process-env`, byj-tbku)
@@ -266,7 +298,9 @@
           (do (notify! client "notifications/initialized" {})
               (assoc client :server-info (get-in reply [:result :serverInfo])))))
       (catch Throwable e
-        {:error (str "mcp server " server-name ": " (ex-message e))}))))
+        {:error (str "mcp server " server-name ": " (ex-message e))})
+      ;; read by the bridge as it starts, long before its handshake ends
+      (finally (when hf (.delete ^java.io.File hf)))))))
 
 (defn disconnect!
   "Stop a server. `destroy-tree`, not `destroy`: a server spawned through `npx`
@@ -511,11 +545,11 @@
                       (if (str/blank? (str x)) (str default) (str x))))))))
 
 (defn vars-of
-  "The variables a spec needs: its `:needs`, and every `${VAR}` in its `:args`
-  and `:env` that has no default."
-  [{:keys [needs args env]}]
+  "The variables a spec needs: its `:needs`, and every `${VAR}` in its `:args`,
+  `:env` and `:headers` that has no default."
+  [{:keys [needs args env headers]}]
   (vec (distinct (concat needs
-                         (for [s (concat args (vals env))
+                         (for [s (concat args (vals env) (vals headers))
                                [_ v default] (re-seq var-re (str s))
                                :when (nil? default)]
                            v)))))
@@ -539,18 +573,22 @@
   `.env` is not in the process's environment otherwise.
 
   A variable only a `.secrets.env` gives (`env-files/secret?`) is never put in
-  an argument, where any process of the person's sees it (`ps`): its
-  `${VAR}` is left as written in `:args` and the variable passed into the
-  server's environment, for a server that expands its own arguments, as
-  mcp-remote's `--header` does (byj-o2mg)."
+  an argument, where any process sees it (`ps`): its `${VAR}` is left as
+  written in `:args` and the variable passed into the server's environment,
+  for a server that reads it there (byj-o2mg). A hosted server's token
+  header goes in `:headers`, expanded here and given to mcp-remote as a file
+  (`connect!`, byj-59pf)."
   [spec env-fn]
   (let [secret? #(env-files/secret? env-fn %)
         in-args (for [a (:args spec) [_ v] (re-seq var-re (str a)) :when (secret? v)] v)]
-    (-> spec
-        (update :args #(mapv (fn [a] (expand a env-fn secret?)) %))
-        (update :env (fn [env]
-                       (merge (into {} (for [v (distinct (concat (:needs spec) in-args)) :let [x (env-fn v)] :when x] [v x]))
-                              (into {} (for [[k v] env] [k (expand v env-fn)]))))))))
+    (cond-> (-> spec
+                (update :args #(mapv (fn [a] (expand a env-fn secret?)) %))
+                (update :env (fn [env]
+                               (merge (into {} (for [v (distinct (concat (:needs spec) in-args)) :let [x (env-fn v)] :when x] [v x]))
+                                      (into {} (for [[k v] env] [k (expand v env-fn)]))))))
+      ;; a header's value, a secret's too: it goes to a file, never an
+      ;; argument (`connect!`, byj-59pf)
+      (seq (:headers spec)) (update :headers #(into {} (for [[k v] %] [(name k) (expand v env-fn)]))))))
 
 (def catalog-resource "brainyard/mcp/catalog.edn")
 
@@ -571,7 +609,7 @@
   "What `/mcp add` writes for a catalogue entry: the spec, without the
   catalogue's own description, tags and name."
   [entry]
-  (select-keys entry [:command :args :env :working-dir :timeout-ms :connect-timeout-ms :needs :read-only-tools :only-named?]))
+  (select-keys entry [:command :args :env :headers :working-dir :timeout-ms :connect-timeout-ms :needs :read-only-tools :only-named?]))
 
 (defn- as-of
   "A box's state: `b` itself when it is one already read — a snapshot, so

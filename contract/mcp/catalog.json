@@ -1,0 +1,1 @@
+{"entries":[{"name":"time","description":"The current time, and conversions between time zones","tags":["reference"],"command":"uvx","args":["mcp-server-time"],"source":"catalog","configured":false,"missing":[]}]}

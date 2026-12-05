@@ -71,7 +71,7 @@
             {:name "patch" :args "FILE OPS [--expect-hash H]"
              :summary "a structural edit, as EDN ops; --expect-hash guards it"}]}]}
   {:name "init"
-   :summary "Prepare a project for brainyard: tools checked, AGENTS.md and CLAUDE.md, beads (RFC-040)"
+   :summary "Prepare a project for brainyard: tools checked, AGENTS.md, beads (RFC-040)"
    :usage "byj init [DIR] [--check | --install] [--prefix P] [--no-guide]"
    :options [:init-check :install :prefix :no-guide]}
   {:name "agent" :aliases ["agents"]
@@ -185,6 +185,11 @@
    :usage "byj config [set KEY VALUE | unset KEY] [--scope project|user] [--json]"
    :doc "Without --json, every key, its layer and its value, as --print-config. --json gives {files, items [{key, family, type, enum, default, value, source, doc, writable, whyNot, changed, nextSession}], problems [{file, kind, key, message}], choices {providers, models, permissionModes}}. set writes KEY in the project's config.edn (--scope user: ~/.brainyard's) with every check a session's /config makes — never a permission key, the schema, a secret scan, a snapshot first, the file read back — VALUE being JSON (true, 200, '[\"a\",\"b\"]', '\"concise\"') or a bare word; unset removes it, so its default applies again. --json answers {ok, key, value, was, unset, scope, file, snapshot} or {error, stage}, exit 1."
    :options [:scope :json]}
+  {:name "mcp"
+   :summary "The MCP servers on offer, as data; one started once, its tools listed (RFC-024)"
+   :usage "byj mcp catalog [WORDS…] [--registry] [-C DIR] [--json] | byj mcp tools NAME [--session ID] [-C DIR] [--json]"
+   :doc "catalog lists the servers /mcp find offers: the catalogue (resources' with the project's .brainyard/mcp/catalog.edn over it) whose name, description or tags hold every word, and with --registry the MCP Registry's hits for the words, third-party code. --json gives {entries [{name, description, tags, command, args, env, headers, needs, source (catalog|registry), registry-name, version, kind, unsupported, configured, missing}], registryError}: configured when the project's :mcp-servers has it, missing what it needs that is not set. tools starts NAME of the project's :mcp-servers once, with the folder's environment (and --session's), lists its tools and stops it: a program's check of a server, which signs a hosted one in through mcp-remote. --json gives {server, serverInfo, tools [{name, description, readOnly}]} or {error, missing, stderr}, exit 1."
+   :options [:json]}
   {:name "env"
    :summary "A session's .env and .secrets.env, as data; one key written (RFC-013)"
    :usage "byj env [--session ID] [--json] | byj env set NAME [--secret] [--scope user|project|session] [--session ID] [--json] < VALUE | byj env unset NAME [--secret] [--scope …]"

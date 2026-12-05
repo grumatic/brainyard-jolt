@@ -131,8 +131,9 @@ the one below it left unset:
   Codex's) — never the bash tool, a task or a child's environment, so the
   model is not shown it by asking for the environment. A `${VAR}` of a
   secret in a server's `:args` is left as written and the variable passed in
-  its environment, for a server that expands its own arguments (mcp-remote's
-  `--header`): an argument is what any process of the person's sees (`ps`).
+  its environment, for a server that reads it there: an argument is what any
+  process sees (`ps`). A hosted server's token header goes in the spec's
+  `:headers`, given to mcp-remote as a file (RFC-024, `byj-59pf`).
   A `.env`'s value of the same name wins over a secret's
   (`env-files/secret?`). This keeps a secret out of the model's sight; it
   does not stop a process of the person's from reading another's

@@ -279,11 +279,29 @@ a spec needs that is not set.
 
 A variable only a `.secrets.env` gives (RFC-013 "The environment",
 `byj-o2mg`) reaches a server that names it, and no other process. Its
-`${VAR}` in `:args` is not expanded — an argument is what any process of the
-person's sees — but left as written, the variable passed into the server's
-environment, for a server that expands its own arguments: mcp-remote's
-`--header "Authorization:Bearer ${TOKEN}"` does (`mcp/resolve-spec`,
+`${VAR}` in `:args` is not expanded — an argument is what any process sees —
+but left as written, the variable passed into the server's environment, for
+a server that reads it there (`mcp/resolve-spec`,
 `env-files-test/a-secrets-file-reaches-byj-and-a-server-that-names-it-never-the-shell`).
+
+**A hosted server's token header** (`byj-59pf`) is a spec's `:headers`
+`{name value}`, `${VAR}` expanded in each value, a secret's too. mcp-remote
+takes a `--header` value as written — the `${AUTH_HEADER}` of its README is
+the host's expansion, not its own — so byj writes the headers to a file,
+`Name: value` a line, its owner's alone in `~/.brainyard/mcp-headers/`
+(closed to a session's tools), passes `--header-file FILE` after the spec's
+arguments, and removes the file once the handshake is done: the bridge reads
+it as it starts (`mcp/connect!`, mcp-remote 0.17's `--header-file`). A
+header's `${VAR}` is one the spec needs (`mcp/vars-of`), so a change starts
+it again (`env-files-test/a-servers-token-header-goes-to-a-file-never-its-arguments`).
+
+**For a program** (`byj-59pf`): `byj mcp catalog [WORDS…] [--registry]
+--json` is `/mcp find`'s list as data — each entry with whether the
+project configures it and what it needs that is not set, the registry's hits
+marked `source: registry` — and `byj mcp tools NAME --json` starts a
+configured server once with the folder's environment (and `--session`'s),
+lists its tools and stops it: a check of a connector, which signs a hosted
+one in (`env-files-test/byj-mcp-tools-starts-a-server-once-and-says-its-tools`).
 
 A stdio server's environment is the run's own, with the spec's `:env`
 (expanded) and the variables it `:needs` merged over it, a spec's value

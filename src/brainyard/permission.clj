@@ -384,7 +384,9 @@
                               f [(env-files/user-file nm) (when dir (env-files/project-target dir nm))]
                               :when f]
                           (str f)))
-                   (catch Throwable _ []))]
+                   (catch Throwable _ []))
+        ;; a starting server's header file, a token in it (byj-59pf)
+        files (conj files (str (.getParentFile (io/file (env-files/user-file))) "/mcp-headers"))]
     (cond-> (into (vec (config ctx :denied-paths (get-in config/config-items [:denied-paths :default]))) files)
       own (conj own))))
 
