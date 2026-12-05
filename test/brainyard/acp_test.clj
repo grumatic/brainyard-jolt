@@ -1874,6 +1874,37 @@
             (finally (acp/end! (:conn c3))))))
       (finally (acp/end! (:conn c))))))
 
+;; byj-6psj.16: a team member's report put into its leader said 'from' it
+;; live, and nothing once the leader was loaded again
+(deftest a-replayed-turn-says-who-put-it-in
+  (let [dir (fresh-dir "replay-injected")
+        c (with-ext (client))
+        model (script! dir [{:answer "one" :goal-achieved true} {:answer "two" :goal-achieved true}])
+        {:keys [sessionId]} (new-session c dir model {:channel true})
+        path (get-in @(:state (:conn c)) [:sessions sessionId :channel :path])
+        question (fn [us text] (first (filter #(and (= "user_message_chunk" (:sessionUpdate %)) (= text (get-in % [:content :text]))) us)))]
+    (try
+      (call c "session/prompt" {:sessionId sessionId :prompt [{:type "text" :text "the person's"}]})
+      (is (= :ok (:status (channel/request! path {:op :inject :as :turn :text "the member's report" :from "1790000000000-member01"} 10000))))
+      (let [deadline (+ (System/currentTimeMillis) 10000)]
+        (while (and (not (question (updates c sessionId) "the member's report")) (< (System/currentTimeMillis) deadline)) (Thread/sleep 20)))
+      (is (= {:session "1790000000000-member01"} (get-in (question (updates c sessionId) "the member's report") [:_meta :brainyard :injectedBy])) "live")
+      (let [deadline (+ (System/currentTimeMillis) 10000)]
+        (while (and (not-any? #(= "two" (get-in % [:content :text])) (updates c sessionId)) (< (System/currentTimeMillis) deadline)) (Thread/sleep 20)))
+      (call c "session/close" {:sessionId sessionId})
+      (let [c2 (with-ext (client))]
+        (try
+          (call c2 "_byj/session/history" {:sessionId sessionId :cwd dir})
+          (let [us (vec (updates c2 sessionId))]
+            (testing "replayed, the turn put in says who put it in, as it did live"
+              (is (= {:session "1790000000000-member01"} (get-in (question us "the member's report") [:_meta :brainyard :injectedBy])) (pr-str us))
+              (is (= 2 (get-in (question us "the member's report") [:_meta :brainyard :turn]))))
+            (testing "the person's own says none"
+              (is (some? (question us "the person's")))
+              (is (nil? (get-in (question us "the person's") [:_meta :brainyard :injectedBy])))))
+          (finally (acp/end! (:conn c2)))))
+      (finally (acp/end! (:conn c))))))
+
 (deftest a-session-loaded-where-it-is-kept-works-where-it-worked
   ;; byj-cm4.12: a stage's session, kept under the project, worked in a
   ;; worktree; loaded with the project as cwd, it goes on in the worktree

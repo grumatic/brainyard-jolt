@@ -117,7 +117,7 @@
 
 (defn turns
   "Session `id`'s turns, ascending: `{:turn :question :answer :steps
-  :terminated-by :checkpoint :recap}`, each from the first source that has it —
+  :terminated-by :checkpoint :recap :injected-by}`, each from the first source that has it —
   the trajectory, then the snapshot's last turns, then the turn refs,
   which know only the question. `:checkpoint` (`checkpoint`) is there while
   byj keeps the turn's refs (RFC-069): not for one begun outside git, with
@@ -135,8 +135,11 @@
         ;; turn they ran in), put under the calls that ran them (byj-cux)
         kids (group-by :turn (filter #(and (:owner %) (pos-int? (:turn %))) records))
         from-records (for [[n r] (numbered-records records subjects)]
-                       [n {:turn n :question (:question r) :answer (trajectory/record-answer r)
-                           :steps (with-children (steps r) "root" (get kids n)) :terminated-by (:terminated-by r)}])
+                       [n (cond-> {:turn n :question (:question r) :answer (trajectory/record-answer r)
+                                   :steps (with-children (steps r) "root" (get kids n)) :terminated-by (:terminated-by r)}
+                            ;; who put it in over the session's channel, as its record
+                            ;; keeps it (RFC-043): a replay says so (byj-6psj.16)
+                            (some? (:injected-by r)) (assoc :injected-by (:injected-by r)))])
         from-prev (for [[n e] prev]
                     [n {:turn n :question (:question e) :answer (:answer e) :steps []
                         :terminated-by (:terminated-by e)}])

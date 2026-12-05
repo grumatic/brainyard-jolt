@@ -265,14 +265,15 @@
   (byj-s5h). A turn byj keeps a checkpoint of says it on its first update,
   `_meta.brainyard.checkpoint {ref before after filesChanged}`: what a
   rewind of it goes back to (byj-d8c.1); one with none can be taken back
-  to no more."
+  to no more. A turn someone put in over the channel says who on its
+  question, `_meta.brainyard.injectedBy`, as it did live (byj-6psj.16)."
   [conn sid effects-of turns & [notes]]
   ;; a client that asked for byj's extensions is told the notes for people too,
   ;; each after the turns before it (byj-cm4.10)
   (let [notes (when (ext? conn) notes)
         say-notes! (fn [k] (doseq [r (get notes k)] (update! conn sid (note-update (:text r) (:from r)))))]
   (say-notes! 0)
-  (doseq [[k {:keys [turn question answer steps checkpoint recap]}] (map-indexed vector turns)]
+  (doseq [[k {:keys [turn question answer steps checkpoint recap injected-by]}] (map-indexed vector turns)]
     (let [first? (atom true)
           ;; the turn's first update, whatever it is, carries its checkpoint
           meta #(cond-> %
@@ -280,7 +281,9 @@
                   (assoc :checkpoint (checkpoint-meta checkpoint)))
           up! #(update! conn sid (assoc % :_meta {:brainyard (meta {:turn turn})}))]
       (when-not (str/blank? (str question))
-        (up! {:sessionUpdate "user_message_chunk" :content (text-block question)}))
+        (update! conn sid {:sessionUpdate "user_message_chunk" :content (text-block question)
+                           :_meta {:brainyard (cond-> (meta {:turn turn})
+                                                injected-by (assoc :injectedBy (json-safe injected-by)))}}))
       (doseq [[k step] (map-indexed vector steps)]
         (when-let [t (not-empty (str (:thought step)))]
           (up! {:sessionUpdate "agent_thought_chunk" :content (text-block t)}))
