@@ -314,7 +314,11 @@
         ;; runs without it
         ch (when (and (:channel? opts) (:ask-channel-enabled? config true) persist?)
              (let [c (channel/open! config id
-                                    {:label (:label opts)
+                                    ;; the name it listened by before when none is given:
+                                    ;; a team's member a client loads keeps its TEAM/NAME,
+                                    ;; which `session list` and team$status name it by
+                                    ;; (byj-6psj.9)
+                                    {:label (or (:label opts) (:label (channel/read-meta config id)))
                                      ;; a member it leads — a workflow stage, a team's
                                      ;; member — asks its person through it, as a
                                      ;; terminal session's members do: without it, an

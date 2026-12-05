@@ -7,6 +7,7 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
+            [brainyard.channel :as channel]
             [brainyard.json :as json]
             [brainyard.main]
             [brainyard.persist :as persist]
@@ -292,3 +293,24 @@
       (is (= 1 (first (path "1700000000000-deadbeef" false))))
       (is (= [0 (.getCanonicalPath (persist/sessions-dir cfg))] (path nil false)) "with no id, the folder of them all")
       (is (false? (:exists (json/read-str (second (path "1700000000000-deadbeef" true)))))))))
+
+(deftest a-session-opened-again-keeps-the-name-it-listened-by
+  ;; byj-6psj.9: a team's member a client loaded (the workbench, over ACP,
+  ;; listening) came back with no label: byj session list and team$status name
+  ;; a member by its TEAM/NAME
+  (let [dir (fresh-dir "label")
+        s1 (open dir (scripted [(reply {:answer "ok"})]) :channel? true :label "team-x/mail")
+        id (:id s1)
+        label #(:label (channel/read-meta (:config s1) id))]
+    ;; a turn, so the session is kept when it ends (byj-y6a)
+    (is (:result (answer s1 "what is here?")))
+    (sdk/close! s1)
+    (is (= "team-x/mail" (label)))
+    (let [s2 (open dir (scripted [(reply {:answer "ok"})]) :channel? true :resume id)]
+      (try @(:ready s2)
+           (is (= "team-x/mail" (label)) "kept when none is given")
+           (finally (sdk/close! s2))))
+    (let [s3 (open dir (scripted [(reply {:answer "ok"})]) :channel? true :resume id :label "renamed")]
+      (try @(:ready s3)
+           (is (= "renamed" (label)) "one given wins")
+           (finally (sdk/close! s3))))))

@@ -121,7 +121,11 @@ Kept as brainyard has it:
   (`[SOCKET,]PANE`) for an interactive session in tmux, the terminal it draws
   in, so a share of it by reference shows its screen (RFC-043;
   `channel/open!`'s `:tmux-pane`, `main/tmux-pane`; never a headless
-  session's).
+  session's). Its `:label` is written whole at each open, so one from an
+  earlier run does not outlive a session given another; an application that
+  opens a session again with none (the SDK, an ACP client's `session/load`)
+  keeps the one it listened by, so a team's member a client loaded is still
+  `TEAM/NAME` (`byj-6psj.9`).
 - **Frame version** (the port's, divergence
   `the-channel-names-its-frame-version`): `:status` and `meta.edn` carry
   `:frame-version` (`channel/frame-version`, 2), bumped when a frame's shape
