@@ -394,6 +394,31 @@
        (assoc :note "a member is not live — team$resume brings the team's members back")))
     {:error "no open team — team$create first"}))
 
+(defn list-teams
+  "The project's teams as data (`byj session teams --json`, byj-6psj.4): each
+  roster, newest first — its id, its leader, when it was created and closed,
+  its members (`name`, `session-id`, `agent`, `provider`, `model`,
+  `worktree`, `branch`, `closed?`, `live?`) and the tasks on its board — for a
+  program that starts again and must know which leaders to open and which
+  teams to resume, without reading the rosters itself. Live as `status`
+  reads it: the project's live sessions, its checkouts' too."
+  [config]
+  (let [dir (teams-dir config)
+        live (set (map :session-id (filter :live? (concat (channel/sessions config) (channel/checkout-sessions config)))))
+        given (fn [m] (into {} (remove (comp nil? val)) m))]
+    {:teams (->> (when (.isDirectory dir) (.listFiles dir))
+                 (keep #(read-team config (.getName ^java.io.File %)))
+                 (sort-by #(- (or (:created-at %) 0)))
+                 (mapv (fn [t]
+                         (given
+                          {:id (:id t) :leader (:leader t) :created-at (:created-at t) :closed-at (:closed-at t)
+                           :members (mapv (fn [m]
+                                            (given (assoc (select-keys m [:name :session-id :agent :provider :model :worktree :branch])
+                                                          :closed? (when (:closed? m) true)
+                                                          :live? (contains? live (:session-id m)))))
+                                          (:members t))
+                           :queued (not-empty (mapv #(clip (:task %) 120) (:queue t)))}))))}))
+
 (defn close-sessions!
   "Headless sessions `ms` (each `{:session-id :task-id}`) closed: each asked
   to close over its channel, and its process task cancelled after `grace-ms`

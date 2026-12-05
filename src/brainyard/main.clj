@@ -34,6 +34,7 @@
             [brainyard.persist :as persist]
             [brainyard.profile :as profile]
             [brainyard.schedule :as schedule]
+            [brainyard.teams :as teams]
             [brainyard.web-share :as web-share]
             [brainyard.share :as share]
             [brainyard.workflow :as workflow]
@@ -617,6 +618,7 @@
 
 (defn- session-command
   "`byj session list [--live] [--json]` — brainyard's `cmd-sessions-list`,
+  `teams [--json]`, the project's teams (byj-6psj.4),
   and `delegates [--json]` and `attach ID [--json]`, a project's delegated
   Claude Code and Codex sessions (`brainyard.delegates`, byj-oer) —
   its `by sessions` singular here (divergence `session-and-agent-are-singular`),
@@ -659,6 +661,17 @@
                    :else (println (str/join " " (:attach r))))
                  (System/exit (if (:error r) 1 0)))
       "path" (System/exit (session-path (second questions) json config))
+      ;; the project's teams, for a program that starts again (byj-6psj.4)
+      "teams" (let [{:keys [teams] :as r} (teams/list-teams config)]
+                (if json
+                  (println (json/write-str r))
+                  (if (empty? teams)
+                    (println "no teams here")
+                    (doseq [{:keys [id leader closed-at members queued]} teams]
+                      (println (str id "  led by " leader (when closed-at "  (closed)")
+                                    (when (seq queued) (str "  · " (count queued) " on its board"))))
+                      (doseq [{:keys [name session-id live? closed?]} members]
+                        (println (format "    %-16s %-24s %s" name (or session-id "") (cond closed? "closed" live? "live" :else "down"))))))))
       ;; the project's sessions moved from where they were kept before RFC-016's
       ;; revision; --all every registered project's (byj-7sp.4)
       "migrate" (let [all? (:all opts)
@@ -683,7 +696,7 @@
                     (err-println (str "watching " (:session-id s) " — " (pr-str ack) " (ctrl-c stops)"))
                     @done
                     (System/exit 0))))
-      (do (err-println (str "session: unknown subcommand " (pr-str sub) " — list | path ID | migrate [--all] | watch SESSION | delegates | attach ID")) (System/exit 2)))
+      (do (err-println (str "session: unknown subcommand " (pr-str sub) " — list | path ID | teams | migrate [--all] | watch SESSION | delegates | attach ID")) (System/exit 2)))
     (if (not= "list" sub)
       nil
       (let [rows (session-rows config live)]

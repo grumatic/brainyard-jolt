@@ -56,6 +56,7 @@
             [brainyard.persist :as persist]
             [brainyard.projects :as projects]
             [brainyard.schedule :as schedule]
+            [brainyard.teams]
             [brainyard.session :as session]
             [brainyard.update :as update]
             [brainyard.workflow :as workflow]))
@@ -276,6 +277,17 @@
                            :previous-turns [{:question "what is here?" :answer "two files"}]})
     (held "session/list.json"
           (str (json/write-str (normal (json/read-str (with-out-str (#'brainyard.main/session-command {:questions ["list"] :json true} cfg))) top)) "\n"))
+    ;; the project's teams (byj-6psj.4): what a program that starts again
+    ;; reads to know which leaders to open and which teams to resume
+    (let [f (io/file (brainyard.teams/teams-dir cfg) "inbox-1abc" "team.edn")]
+      (io/make-parents f)
+      (spit f (pr-str {:id "inbox-1abc" :leader id :created-at 1700000000100
+                       :members [{:name "mail" :session-id "1700000000200-0123abce" :agent "mail" :model "haiku"
+                                  :worktree (str top "/wt/mail") :branch "team/inbox-1abc/mail"}
+                                 {:name "scout" :session-id "1700000000300-0123abcf" :closed? true}]
+                       :queue [{:task "sort the inbox" :at 1700000000400}]})))
+    (held "session/teams.json"
+          (str (json/write-str (normal (json/read-str (with-out-str (#'brainyard.main/session-command {:questions ["teams"] :json true} cfg))) top)) "\n"))
     (held "session/path.json"
           (str (json/write-str (normal (json/read-str (with-out-str (#'brainyard.main/session-path id true cfg))) top)) "\n"))
     ;; and everything else a project's runs leave (byj-84c.6, RFC-016's

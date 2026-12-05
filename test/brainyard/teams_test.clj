@@ -208,3 +208,25 @@
           (is (= ["mail"] (:already-live (call "team$resume" {:member "mail"}))) "a live one is left alone"))
         (is (str/includes? (:error (call "team$resume" {:member "nobody"})) "no member")))
       (finally (call "team$close" {})))))
+
+(deftest the-projects-teams-are-listed-for-a-program-that-starts-again
+  ;; byj-6psj.4: a program that starts again (the workbench after a restart)
+  ;; learns which leaders to open and which teams to resume without reading
+  ;; the rosters itself
+  (let [dir (fresh-project "list")
+        cfg {:project-dir dir :working-dir dir}
+        put! (fn [t] (let [f (io/file (teams/teams-dir cfg) (:id t) "team.edn")] (io/make-parents f) (spit f (pr-str t))))]
+    (put! {:id "old-1" :leader "1790000000001-aaaaaaaa" :created-at 100 :closed-at 200 :members []})
+    (put! {:id "inbox-2" :leader "1790000000002-bbbbbbbb" :created-at 300
+           :members [{:name "mail" :session-id "1790000000003-cccccccc" :agent "mail" :model nil :task-id "t1"}
+                     {:name "old" :session-id "1790000000004-dddddddd" :closed? true}]
+           :queue [{:task "sort the inbox" :at 1}]})
+    (let [{:keys [teams]} (teams/list-teams cfg)]
+      (is (= ["inbox-2" "old-1"] (map :id teams)) "newest first")
+      (is (= {:id "inbox-2" :leader "1790000000002-bbbbbbbb" :created-at 300
+              :members [{:name "mail" :session-id "1790000000003-cccccccc" :agent "mail" :live? false}
+                        {:name "old" :session-id "1790000000004-dddddddd" :closed? true :live? false}]
+              :queued ["sort the inbox"]}
+             (first teams)))
+      (is (= 200 (:closed-at (second teams)))))
+    (is (= {:teams []} (teams/list-teams {:project-dir (fresh-project "none") :working-dir (fresh-project "none2")})) "none")))

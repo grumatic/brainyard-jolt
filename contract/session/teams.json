@@ -1,0 +1,1 @@
+{"teams":[{"id":"inbox-1abc","leader":"<sid>","created-at":"<varies>","members":[{"name":"mail","session-id":"<sid>","agent":"mail","model":"haiku","worktree":"<dir>\/wt\/mail","branch":"team\/inbox-1abc\/mail","live?":false},{"name":"scout","session-id":"<sid>","closed?":true,"live?":false}],"queued":["sort the inbox"]}]}

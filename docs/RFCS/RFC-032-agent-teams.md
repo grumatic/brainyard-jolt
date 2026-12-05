@@ -152,11 +152,20 @@ report and close), showed no warnings, and left no member process.
 `$assign`, `$status`, `$resume`, `$close`), `spawn!`, `resume!`, `assign!`,
 `enqueue!`, `status`, `close!`, `current-team`, `read-team`, `teams-dir`,
 `member-command`, `member-shell-command` (the line a member runs under its
-leader's process), and `start-session!` — the headless session a member is,
+leader's process), `list-teams` (the project's teams as data), and
+`start-session!` — the headless session a member is,
 started as a background task of the caller's and waited for until live,
 which a workflow run's stages use too (RFC-076). From RFC-031: `channel/forwarding-permission-fn`,
 `channel/spent!`. From RFC-018: `agents/persona-config`, `agents/child-lm`,
 `agents/loop-path`.
+
+`byj session teams [--json]` (`list-teams`, `byj-6psj.4`) gives the
+project's teams, newest first: each roster's id, leader, when it was created
+and closed, its members — `name`, `session-id`, `agent`, `provider`, `model`,
+`worktree`, `branch`, `closed?`, `live?` — and the tasks on its board, for a
+program that starts again and must know which leaders to open and which teams
+to resume without reading the rosters itself; a contract
+(`contract/session/teams.json`).
 
 A client drives a team over ACP with no model turn (`byj-6psj.1`, RFC-053):
 `_byj/team/create`, `spawn`, `assign`, `close` and `resume` on a session it
@@ -181,6 +190,7 @@ Config (RFC-013): `:team-tools?` (true), `:max-team-members` (4),
 | A resumed leader sees its member down and what it was waiting on lost; `team$resume` brings the member back as the same session with its history, and leaves a live one alone. | `teams-test/a-resumed-leader-brings-its-team-back` |
 | A team refuses work before it is created, a member past `:max-team-members`, an assignment to no member and an empty one; `question` is taken as the task. | `teams-test/what-a-team-refuses` |
 | A client opens a team, starts a live member, hands it work answered as the leader's task, reads where it stands and closes the member over ACP, no model turn running. | `acp-test/a-client-drives-a-leaders-team-with-no-model-turn` |
+| The project's teams are listed newest first, each its leader, members (closed or not, live or not) and board; none where there is none; `byj session teams --json` gives what `contract/session/teams.json` holds. | `teams-test/the-projects-teams-are-listed-for-a-program-that-starts-again`, `contract-test/a-projects-sessions-are-byjs-contract` |
 | A closed member is started again by name as the same session, live and the team's again; with no name a closed one stays closed; a live one is left alone. | `teams-test/a-closed-member-is-started-again-by-name`, `acp-test/a-client-drives-a-leaders-team-with-no-model-turn` |
 | A member's shell line names the leader's process in `BYJ_PARENT_PID`, and a served session closes when the process it names is gone. | `teams-test/a-member-lives-under-its-leaders-process`, `main-test/a-served-session-closes-when-its-starter-is-gone` |
 | A member's prompt reaches its leader's gate with the member's name on it; allow and deny come back; a leader that cannot ask, or is gone, is a refusal and not a hang. | `channel-test/a-member-asks-its-leaders-person` |
