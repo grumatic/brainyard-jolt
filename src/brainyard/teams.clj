@@ -231,21 +231,32 @@
   "Bring the open team's members back after its leader was resumed: they
   died with the leader's process. Each is its own session continued
   (`--resume`), under its old label, role, model and worktree. A member still
-  live is left alone."
-  [{:keys [config] :as ctx}]
+  live is left alone, and one closed stays closed — but `member`, named,
+  is started again as itself even when it was closed, and is the team's
+  again (byj-6psj.11): a client's Start after its Stop (`team$close`), which
+  `spawn!` refuses, the name being taken."
+  [{:keys [config] :as ctx} & [{:keys [member]}]]
   (if-let [team (current-team config)]
     (let [live (set (map :session-id (filter :live? (concat (channel/sessions config) (channel/checkout-sessions config)))))
-          gone (remove #(or (:closed? %) (live (:session-id %))) (:members team))]
-      (if (nil? (:task-registry ctx))
-        {:error "no task registry here to run a member in"}
-        (let [results (mapv (fn [m] [m (launch! ctx team m (:session-id m))]) gone)]
+          named (when-not (str/blank? (str member))
+                  (first (filter #(= (slug member) (:name %)) (:members team))))
+          gone (if named
+                 (when-not (live (:session-id named)) [named])
+                 (remove #(or (:closed? %) (live (:session-id %))) (:members team)))]
+      (cond
+        (and (not (str/blank? (str member))) (nil? named)) {:error (str "no member " (pr-str member) " — team$status names them")}
+        (nil? (:task-registry ctx)) {:error "no task registry here to run a member in"}
+        :else
+        (let [results (mapv (fn [m] [m (launch! ctx team (dissoc m :closed?) (:session-id m))]) gone)]
           (update-team! config (:id team) update :members
                         (fn [ms] (mapv (fn [m] (or (some (fn [[old new]] (when (and (= (:name old) (:name m)) (not (:error new))) new))
                                                          results)
                                                    m))
                                        ms)))
           {:resumed (vec (for [[m r] results :when (not (:error r))] (:name m)))
-           :already-live (vec (for [m (:members team) :when (and (not (:closed? m)) (live (:session-id m)))] (:name m)))
+           :already-live (vec (for [m (if named [named] (:members team))
+                                    :when (and (or named (not (:closed? m))) (live (:session-id m)))]
+                                (:name m)))
            :failed (vec (for [[m r] results :when (:error r)] {:name (:name m) :error (:error r)}))})))
     {:error "no open team"}))
 
@@ -484,10 +495,10 @@
     :fn (fn [_ ctx] (status ctx))}
    {:name "team$resume" :kind :command
     :description (tool-words/description "team$resume")
-    :input-schema [:map]
+    :input-schema [:map [:member {:optional true} [:string {:desc (tool-words/description "team$resume :member")}]]]
     :output-schema [:or [:map [:resumed [:vector :string]]] [:map [:error :string]]]
     :effects #{:process :session/send}
-    :fn (fn [_ ctx] (resume! ctx))}
+    :fn (fn [args ctx] (resume! ctx args))}
    {:name "team$close" :kind :command
     :description (tool-words/description "team$close")
     :input-schema [:map [:member {:optional true} :string]]

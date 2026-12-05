@@ -1397,7 +1397,8 @@
   (let [dir (fresh-dir "team")
         c (with-ext (client))
         {:keys [sessionId]} (new-session c dir (script! dir []) {:config {:builtin-agents? false :team-spawn-timeout-ms 90000}})
-        status #(:result (call c "_byj/team/status" {:sessionId sessionId}))]
+        status #(:result (call c "_byj/team/status" {:sessionId sessionId}))
+        mail-sid (atom nil)]
     (try
       (testing "a team opened, once"
         (is (str/starts-with? (str (get-in (call c "_byj/team/create" {:sessionId sessionId :name "Inbox"}) [:result :team])) "inbox-"))
@@ -1405,6 +1406,7 @@
       (testing "a member started: a live session of its own, under its team's label"
         (let [m (:result (call c "_byj/team/spawn" {:sessionId sessionId :name "mail" :provider "mock"} 120000))]
           (is (= "mail" (:name m)) (pr-str m))
+          (reset! mail-sid (:session-id m))
           (is (re-matches #"\d{13}-[0-9a-f]{8}" (str (:session-id m))))
           (is (= [{:name "mail" :live? true}] (map #(select-keys % [:name :live?]) (:members (status)))))))
       (testing "work handed at once, its answer the leader's task, which status reads"
@@ -1421,6 +1423,11 @@
         (is (empty? (:members (status))))
         (is (= -32602 (get-in (call c "_byj/team/assign" {:sessionId sessionId :member "mail" :task "q"}) [:error :code])) "no such member now")
         (is (= -32602 (get-in (call c "_byj/team/status" {:sessionId "nobody"}) [:error :code])) "no such session"))
+      (testing "a closed member started again by name, as itself (byj-6psj.11)"
+        (is (= [] (get-in (call c "_byj/team/resume" {:sessionId sessionId} 60000) [:result :resumed])) "not without its name")
+        (is (= ["mail"] (get-in (call c "_byj/team/resume" {:sessionId sessionId :member "mail"} 120000) [:result :resumed])))
+        (is (= [{:name "mail" :live? true :session-id @mail-sid}]
+               (map #(select-keys % [:name :live? :session-id]) (:members (status))))))
       (finally
         (call c "_byj/team/close" {:sessionId sessionId} 60000)
         (acp/end! (:conn c))))))

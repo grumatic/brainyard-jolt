@@ -182,3 +182,29 @@
     (is (str/ends-with? line " --agent 'mail' -p 'mock'"))
     (is (not (str/includes? (teams/member-shell-command cfg {:project "/p" :label "x" :work-dir "/p"}) "BYJ_PARENT_PID"))
         "none when no process is named")))
+
+(deftest a-closed-member-is-started-again-by-name
+  ;; byj-6psj.11: a client's Stop is team$close {member}, its Start
+  ;; team$resume — which brought back only members that died with the leader,
+  ;; and spawn! refuses the name, so a stopped member could never come back
+  (let [dir (fresh-project "again")
+        leader {:project-dir dir :working-dir dir :session-id "1790000000300-leader03"
+                :ask-timeout-ms 30000 :team-spawn-timeout-ms 90000 :team-close-grace-ms 10000}
+        ctx {:config leader :task-registry (tasks/registry)}
+        call (fn [n args] ((:fn (tool leader n)) args ctx))
+        live #(set (map :session-id (filter :live? (channel/sessions leader))))]
+    (try
+      (call "team$create" {:name "again"})
+      (let [{:keys [session-id]} (call "team$spawn" {:name "mail" :provider "mock"})]
+        (is (= ["mail"] (:closed (call "team$close" {:member "mail"}))))
+        (is (not (contains? (live) session-id)))
+        (testing "with no name, a closed member stays closed"
+          (is (= [] (:resumed (call "team$resume" {})))))
+        (testing "named, it is started again as the same session, the team's again"
+          (is (= ["mail"] (:resumed (call "team$resume" {:member "mail"}))))
+          (is (contains? (live) session-id))
+          (is (= [{:name "mail" :live? true :session-id session-id}]
+                 (map #(select-keys % [:name :live? :session-id]) (:members (call "team$status" {})))))
+          (is (= ["mail"] (:already-live (call "team$resume" {:member "mail"}))) "a live one is left alone"))
+        (is (str/includes? (:error (call "team$resume" {:member "nobody"})) "no member")))
+      (finally (call "team$close" {})))))

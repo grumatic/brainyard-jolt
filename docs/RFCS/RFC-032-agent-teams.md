@@ -120,7 +120,11 @@ and to RFC-019 as background tasks of the leader's. An assignment is RFC-031's
   (`persist/in-open-team?`, RFC-016, `byj-6psj.8`). A resumed
   leader tells its person so, and `team$resume` starts each member again
   with `--resume <its own session>`: the same session, with its history, label,
-  role, model and worktree. A member still live is left alone. An assignment
+  role, model and worktree. A member still live is left alone, and one closed
+  stays closed — but `team$resume {:member}` starts that member again as
+  itself even when it was closed, and it is the team's again
+  (`byj-6psj.11`): a client's Start after its Stop (`team$close {:member}`),
+  which `team$spawn` refused, the name being taken. An assignment
   the old process was waiting on is `lost` in `team$status`, to be assigned
   again.
 - **Limits.** `:max-team-members` (4). A member is started with
@@ -177,6 +181,7 @@ Config (RFC-013): `:team-tools?` (true), `:max-team-members` (4),
 | A resumed leader sees its member down and what it was waiting on lost; `team$resume` brings the member back as the same session with its history, and leaves a live one alone. | `teams-test/a-resumed-leader-brings-its-team-back` |
 | A team refuses work before it is created, a member past `:max-team-members`, an assignment to no member and an empty one; `question` is taken as the task. | `teams-test/what-a-team-refuses` |
 | A client opens a team, starts a live member, hands it work answered as the leader's task, reads where it stands and closes the member over ACP, no model turn running. | `acp-test/a-client-drives-a-leaders-team-with-no-model-turn` |
+| A closed member is started again by name as the same session, live and the team's again; with no name a closed one stays closed; a live one is left alone. | `teams-test/a-closed-member-is-started-again-by-name`, `acp-test/a-client-drives-a-leaders-team-with-no-model-turn` |
 | A member's shell line names the leader's process in `BYJ_PARENT_PID`, and a served session closes when the process it names is gone. | `teams-test/a-member-lives-under-its-leaders-process`, `main-test/a-served-session-closes-when-its-starter-is-gone` |
 | A member's prompt reaches its leader's gate with the member's name on it; allow and deny come back; a leader that cannot ask, or is gone, is a refusal and not a hang. | `channel-test/a-member-asks-its-leaders-person` |
 | A quiet task — a member, a board's ask — is neither armed for nor named in a wakeup. | `tasks-test/a-quiet-task-is-not-armed` |

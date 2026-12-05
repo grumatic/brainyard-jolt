@@ -10,7 +10,7 @@
  "team$status"
   "The team: each member, whether it is up, and each assignment — running, completed or failed — with the start of its answer."
  "team$resume"
-  "After this session was resumed: bring the team's members back, each its own session continued, under its old role, model and worktree. Assignments that were running are lost — assign them again."
+  "After this session was resumed: bring the team's members back, each its own session continued, under its old role, model and worktree. Assignments that were running are lost — assign them again. With :member, only that member, started again even if it was closed."
  "team$close"
   "Close one member, or with no :member the whole team. Worktrees are left, with their branches, for merging."
  ;; arguments, as "<tool> :arg", and result fields, as "<tool> result :field" (byj-2e8.9)
@@ -28,6 +28,8 @@
   "a self-contained task: goal, context, where, and what to report back"
  "team$assign :question"
   "the same as :task"
+ "team$resume :member"
+  "one member to start again as itself, a closed one too; leave out for every member that is down"
  ;; what its tools say back to the model, as "<namespace>/<definition>" (byj-2e8.9)
  "teams/spawn!"
   "its worktree has .brainyard/ as committed: {paths} not committed here, so not there — commit it for the member to read it"

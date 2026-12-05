@@ -278,7 +278,9 @@ the member's roster entry (`name`, `label`, `session-id`, `task-id`, …);
 `_byj/team/assign {sessionId, member?, task}` → `{member, task-id}`, or with
 no member the board's `{queued, dispatcher-task-id}`;
 `_byj/team/close {sessionId, member?}` → `{closed, worktrees?}`;
-`_byj/team/resume {sessionId}` → `{resumed, already-live, failed}`. Each runs
+`_byj/team/resume {sessionId, member?}` → `{resumed, already-live, failed}`,
+the members that died with the leader, or the one named even when it was
+closed (`byj-6psj.11`). Each runs
 the `team$*` tool as the person's own `:<tool>` line (RFC-004): between the
 session's turns — refused while one runs, which it would wait on — through
 its gates, kept in its transcript and told its next turn, so the members it
@@ -718,7 +720,7 @@ Planned:
 | `session/new` and `session/load` answer the provider and model the session runs on: the one asked for, and, loaded asking for none, the one it chose with `/model`, which `session/list` says too; a prompt's answer says it as a command left it. | `acp-test/a-session-answers-the-provider-and-model-it-runs-on` |
 | A prompt is answered when its turn's answer is saved, while the recap after it still runs; a prompt sent meanwhile is a turn of its own once the recap ends. | `sdk-test/a-prompt-is-answered-when-its-turn-ends-not-after-the-recap` |
 | A slash command, a `:<tool>` call or an empty line is refused without `:commands?`; with it, a command runs and is answered with what it said, a `:<tool>` call with its result as data too (`:direct`), but for `/quit` and `/exit`, which the application's `close!` does. | `sdk-test/a-prompt-that-is-not-a-question-is-refused` |
-| A client drives a session's team with no model turn: `_byj/team/create` once, `spawn` a live member of its own on the mock model, `assign` answered at once and completed as the session's task, `status` reading members and assignments, `close` a member; an unknown member or session refused. | `acp-test/a-client-drives-a-leaders-team-with-no-model-turn` |
+| A client drives a session's team with no model turn: `_byj/team/create` once, `spawn` a live member of its own on the mock model, `assign` answered at once and completed as the session's task, `status` reading members and assignments, `close` a member, `resume` it by name as the same session; an unknown member or session refused. | `acp-test/a-client-drives-a-leaders-team-with-no-model-turn` |
 | A session whose loop ended, however it ended, refuses a line sent after it as closed: none waits for an answer that never comes. | `sdk-test/a-session-whose-loop-ended-refuses-what-is-sent-after` |
 | What a session says beside its answer while it answers an ACP prompt reaches the client as it says it, an `agent_message_chunk` marked `_meta.brainyard.notice` with its kind, before the answer and once: a turn waiting for an MCP server its agent's tools name says so, and so do the servers changed; a turn after them that the servers did not move says nothing of them. Both SDKs give it as a `notice` message, never as the answer's text. | `acp-test/what-a-session-says-while-it-answers-reaches-the-client-as-a-notice`; both SDKs' "what the session says beside its answer is a notice" |
 | A client tool is shown to the model, called as the application's fn, and gated as any tool. | `sdk-test/a-client-tool-is-an-ordinary-tool` |

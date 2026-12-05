@@ -1388,8 +1388,8 @@
    (fn [conn {:keys [sessionId member]}]
      (json-safe (team-call conn sessionId "team$close" {:member (not-empty (str member))})))
    "_byj/team/resume"
-   (fn [conn {:keys [sessionId]}]
-     (json-safe (team-call conn sessionId "team$resume" {})))
+   (fn [conn {:keys [sessionId member]}]
+     (json-safe (team-call conn sessionId "team$resume" {:member (not-empty (str member))})))
    "_byj/team/status"
    (fn [conn {:keys [sessionId]}]
      (let [s (session-of conn sessionId)
