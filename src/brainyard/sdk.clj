@@ -255,11 +255,13 @@
   (let [[{:keys [current]}] (swap-vals! state assoc :current nil)]
     ;; a turn the session channel put in has no prompt to answer: the channel
     ;; answers it (byj-p2q)
-    (when-let [{:keys [reply result said]} current]
+    (when-let [{:keys [reply result said direct]} current]
       (when reply
         (deliver reply (cond-> {:said said}
                          result (assoc :result result)
-                         (nil? result) (assoc :no-turn true)))))))
+                         (nil? result) (assoc :no-turn true)
+                         ;; a `:<tool>` line: what the tool gave, as data (byj-6psj.1)
+                         direct (assoc :direct direct)))))))
 
 (defn open-session
   "Open a session in `(:project-dir opts)` and start it on a thread of its
@@ -376,6 +378,11 @@
                                                         :take-images #(get-in @state [:current :images])
                                                         :mcp-box mcp-box :cancellers cancellers
                                                         :wakeups wakeups :task-registry task-registry
+                                                        ;; a `:<tool>` line's result, for the
+                                                        ;; prompt it answers (byj-6psj.1)
+                                                        :direct-result (fn [tool result]
+                                                                         (swap! state #(cond-> % (:current %)
+                                                                                         (assoc-in [:current :direct] {:tool tool :result result}))))
                                                         ;; the prompt is answered once its turn's
                                                         ;; answer is saved, not after the recap and
                                                         ;; the judges that follow it (byj-2pr)
@@ -406,6 +413,9 @@
      :fork (some-> (:fork b) (dissoc :id))
      :worktree (:worktree b)
      :state state :cancellers cancellers
+     ;; its background tasks — a team's members among them — for what reads
+     ;; them from outside its turns, an ACP client's team status (byj-6psj.1)
+     :task-registry task-registry
      :permission-mode-box (:permission-mode-box b)
      :mcp-box mcp-box :ready ready :done done
      :on-event (:on-event b)
@@ -445,8 +455,9 @@
   shown beside it when given (byj-6xl.3). Returns a promise of the answer:
   `{:result turn-result :said [[kind text]…]}` once the turn ran (the result
   is `agent/turn-result`'s with `:elapsed-ms`), `{:no-turn true :said …}` when
-  the line ran none, `{:refused reason}` at once, or `{:closed true}` when the
-  session ends first."
+  the line ran none — with `:direct {:tool :result}` when it was a `:<tool>`
+  call, the tool's result as data (byj-6psj.1) — `{:refused reason}` at once,
+  or `{:closed true}` when the session ends first."
   ([session text] (submit! session text nil))
   ([session text {:keys [images]}]
    (let [reply (promise)]

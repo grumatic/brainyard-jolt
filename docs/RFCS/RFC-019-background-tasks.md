@@ -429,6 +429,23 @@ agent; brainyard instead fired `:emit` on its hooks bus.
     logs, so the watches then brought news it already had. Since then, a turn
     that set a watch arms no wakeup of its own (`byj-gly.332`).
 
+**A program sets them: `byj schedule`** (`byj-6psj.2`). A program that runs
+assistants — a team's members (RFC-032) driven from a client — makes their
+routines without a model turn and never writes the store itself:
+- `byj schedule [list] [--session ID] [--json]` gives every job, or the
+  session's (`schedule/row`: the tools' summary and the job's `:session`);
+  `add` and `watch` take the job as JSON on stdin — what `schedule$add` and
+  `schedule$watch` take — for `--session`, which must be one of the project's
+  sessions, since a job fires as its turn; `remove`, `enable`, `disable` and
+  `run-now` take a job's id, refused when it is no job's.
+- **A job a person adds there lives until it is removed**: no `:expires-at`,
+  unless the job says `expires` true, or a watch says `for`
+  (`add!`'s and `add-watch!`'s `:expires? false`). The model's own still
+  expire, Claude Code's seven days for a recurring job and a day for a
+  watch: a person who set a routine means it, a model that set one may have
+  forgotten it.
+- Its answers are a contract (`contract/schedule/list.json`).
+
 ## Protocol
 
 ```
@@ -476,6 +493,8 @@ Config (RFC-013): `:tasks?` (true), `:max-wakeups-per-session` (20),
 | A turn that set a `schedule$watch` arms no wakeup for the tasks it leaves running, and says so; a watch from an earlier turn or another session does not count. | `tasks-test/a-turn-that-set-a-watch-is-woken-by-it-not-by-its-tasks` |
 | A watch fires on brainyard's predicates, its first look the baseline; an unchanged look fires nothing, a change waits for the session's next idle moment and is its turn, said in the watch's words, a one-shot then gone; the idle poll starts a due probe in the background and does not wait on it or start it twice. | `schedule-test/a-watch-is-told-what-changed-as-claude-codes-monitor` |
 | The model is shown the schedule tools; a subagent has none. | `schedule-test/the-model-is-shown-the-schedule-tools` |
+| A program adds a job and a watch for one of the project's sessions as JSON on stdin, neither expiring unless it says so; lists the session's; disables, enables, runs now and removes one; is refused a job for no session, one not the project's, no JSON, no time, an id that is no job's. | `schedule-test/a-program-sets-a-sessions-routines-and-they-do-not-expire` |
+| `byj schedule list --json` gives what `contract/schedule/list.json` holds. | `contract-test/a-sessions-routines-are-byjs-contract` |
 | `/loop` with an interval schedules the prompt for this session and runs it now, the model asked the prompt alone; with none, runs it self-paced, told the exact line to re-arm with; `/schedule` lists and removes; a bare `/loop` says how. | `session-test/loop-runs-a-prompt-now-and-again-as-claude-codes-does` |
 | A parked turn runs at an idle inline prompt with nothing typed, and a line typed after it is read as before. | `line-input-test/a-parked-turn-wakes-an-idle-prompt` |
 | `task$list` lists every kind of task as its `:output-schema` says — a team member's, a dispatcher's, a session-ask's, not only what `task$run` starts. | `tasks-test/every-kind-of-task-is-listed-as-its-schema-says` |

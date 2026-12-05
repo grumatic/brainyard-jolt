@@ -2315,6 +2315,8 @@
                            (set-turns (assoc m :console-activity acts) (:previous-turns m) config))))))
             (when-let [p (not-empty (str (:next-user-prompt result)))]
               (events/emit! ctx :session/suggestion {:next-user-prompt p}))
+            ;; the application that queued the line is told what it gave
+            (when-let [f (:direct-result ctx)] (f id result))
             result))))))
 
 (declare memory-changed!)
@@ -3595,6 +3597,9 @@
     :turn-answered (fn [result]) — called once a turn's answer is said and
                  saved (`end-turn`), before the recap and the other nodes after
                  it: where an SDK client's prompt is answered (byj-2pr)
+    :direct-result (fn [tool result]) — called with a `:<tool>` line's result
+                 once the call ran: where an SDK client's direct call is
+                 answered as data, an ACP method's team call (byj-6psj.1)
     :approve     (fn [{:keys [text from who timeout-ms]}]) → :approved | :rejected
                  | :expired | nil — the person's answer to an injected turn
                  (RFC-043); nil where nobody can be asked
@@ -3677,6 +3682,8 @@
                        :channel (:channel opts)
                        ;; told when a turn's answer is said and saved (byj-2pr)
                        :turn-answered (:turn-answered opts)
+                       ;; told a direct call's result, as data (byj-6psj.1)
+                       :direct-result (:direct-result opts)
                        :share-box share-box
                        :approve-answer (:approve-answer opts)
                        ;; the model this session is asking, once `/model` has

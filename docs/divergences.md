@@ -1278,7 +1278,9 @@ brainyard's tool names, store and cron, but fires a job into its own session
 (`:session`) as if the person had typed it, between turns. That is Claude
 Code's `/loop` model, which `/loop` ports. The front end's idle poll is the
 ticker, so there is no thread and no flag. A job runs only while its session
-is open, and a recurring one expires after seven days, as Claude Code's do.
+is open, and a recurring one the model set expires after seven days, as Claude
+Code's do; one a person sets through `byj schedule`, for a program that runs a
+team's members, lives until it is removed (`byj-6psj.2`).
 brainyard's watches (`watch$add`) are `schedule$watch` here, and fire the
 same way: a turn of the session, as Claude Code's Monitor wakes its agent,
 not `:emit` on a hooks bus (`byj-gly.331`). Their first look is the baseline

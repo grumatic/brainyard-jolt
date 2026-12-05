@@ -389,7 +389,10 @@ console activity: `<line> → <result>` (`✗` when it failed), cut at
 `:console-activity-max-entries` (10), a repeat of the newest skipped, under the
 heading `prompts/console-activity.edn` gives, at the end of the history block
 (`set-turns`); `:enable-console-activity` (true) turns it off, `/clear` empties
-it. A `:` not followed by a name (`:)`) is a question.
+it. A `:` not followed by a name (`:)`) is a question. An application that
+queued the line (the SDK's `submit!`) is handed the result as data through
+`session/run`'s `:direct-result` seam: how a client's button runs a team's
+tool in its session and reads what it gave (`byj-6psj.1`, RFC-053).
 
 Before it waits for a line, `read-input` hands a front end the tool rows
 (`:present :tool-rows`, `toolshelf/rows`) for completing tool and argument
@@ -518,7 +521,7 @@ drift the moment one of them is edited.
 | `/usage` tables the calls its totals are made of, and refuses an argument that is not a window rather than guessing. | `session-test/usage-tables-the-calls-the-totals-are-made-of`, `session-test/parse-usage-args-is-brainyards` |
 | `/capture` writes the conversation, questions included, and names its own file when nobody says. | `session-test/capture-writes-what-was-said`, `session-test/capture-picks-its-own-file-when-nobody-says` |
 | `/task`, `/todo` and `/mcp` read the kernel's own state and say plainly when there is none. | `session-test/commands-front-what-the-kernel-already-does` |
-| `:<tool> …` runs the tool without the model, its args kwargs or an EDN map coerced and checked first, through `call-tool` — a deny rule refuses it and ask mode asks; the result is handed to the front end whole and kept in the transcript; the next turn is told the line and its result, a repeat once; `:)` is a question. | `session-test/a-colon-tool-is-called-directly-and-gated`, `toolshelf-test/*` |
+| `:<tool> …` runs the tool without the model, its args kwargs or an EDN map coerced and checked first, through `call-tool` — a deny rule refuses it and ask mode asks; the result is handed to the front end whole and kept in the transcript; the next turn is told the line and its result, a repeat once; `:)` is a question. An application that queued the line is given the result as data (`:direct-result`). | `session-test/a-colon-tool-is-called-directly-and-gated`, `toolshelf-test/*`, `sdk-test/a-prompt-that-is-not-a-question-is-refused` |
 | `/<tool> args` is a turn asking the model to call it, in brainyard's words; with a required argument missing, the usage and no turn; a built-in command keeps its name. | `session-test/a-slash-tool-asks-the-model-to-call-it` |
 | A command that stands for an agent is a turn: with no turns yet its question is the command's template — the words, what it is for, how to drive its subagent — the person is told what their agent is asked, the transcript keeps the line typed and the turn's start names it; the agent calls the subagent in the turn, and may again before it answers; the subagent's suggestion reaches the turn's end and not the model. | `session-test/init-is-a-turn-that-drives-agent-init`, `session-test/init-turn-can-call-agent-init-again` |
 | With turns behind it, the command's question is `session/rephrase-command`'s, written from them and the tools the command stands for; a predictor that fails, or `:command-rephrase?` off, gives the template. | `session-test/init-after-other-turns-is-rephrased-for-them` |

@@ -36,6 +36,7 @@
             [brainyard.persist :as persist]
             [brainyard.schema :as schema]
             [brainyard.sdk :as sdk]
+            [brainyard.teams :as teams]
             [brainyard.tools :as tools]
             [brainyard.version :as version]
             [brainyard.workflow :as workflow]
@@ -48,7 +49,7 @@
 (def extensions
   "byj's extensions (RFC-053 'byj's extensions'), advertised at `initialize`
   and used only with a client that asked for them there."
-  ["tools" "hooks" "events" "predict" "live" "turns" "share" "history" "undelete" "env"])
+  ["tools" "hooks" "events" "predict" "live" "turns" "share" "history" "undelete" "env" "team"])
 
 (def default-hook-timeout-ms
   "How long a client's hook is waited for before its entry's failure rule
@@ -1298,6 +1299,21 @@
          {:sessionId (:session-id s) :answer (:answer r) :usage (json-safe (:usage r))
           :provider (some-> (:provider r) name) :model (some-> (:model r) str)}
          (throw (rpc-error -32603 (str (or (:error r) "no answer")))))))
+   "_byj/live/send"
+   ;; a turn put into it without waiting for its answer (byj-6psj.3): the
+   ;; channel's `:inject :as :turn :await? false`, its sender a person — `from`'s
+   ;; `user`, `name` and `role`, else the client that sent it — whom the session
+   ;; names on the turn (RFC-043); a client follows the answer by `_byj/live/attach`
+   (fn [conn {:keys [cwd sessionId text from]}]
+     (when (str/blank? (str text)) (throw (rpc-error -32602 "empty text")))
+     (let [[_ s] (live-session cwd sessionId)
+           said (into {} (keep (fn [k] (when-let [v (not-empty (str (when (map? from) (get from k))))] [k v]))) [:user :name :role])
+           who (or (not-empty said)
+                   {:name (or (not-empty (str (get-in @(:state conn) [:client :clientInfo :name]))) "an ACP client")})
+           r (channel/request! (:ask-socket-path s) {:op :inject :as :turn :text (str text) :await? false :from who} 15000)]
+       (if (= :ok (:status r))
+         {:sessionId (:session-id s) :queued true}
+         (throw (rpc-error -32603 (str (or (:error r) "not queued")))))))
    "_byj/live/attach"
    (fn [conn {:keys [cwd sessionId events]}]
      (let [[_ s] (live-session cwd sessionId)
@@ -1319,6 +1335,67 @@
        (stop!)
        (swap! (:state conn) update :attached dissoc attachId))
      {})})
+
+;; --- a leader's team, driven by its client (byj-6psj.1) ------------------------------------
+
+(def team-call-timeout-ms
+  "How long a team call is waited for: a member started is waited for until it
+  listens (`:team-spawn-timeout-ms`, 60 s), and one closed is given its grace."
+  120000)
+
+(defn- team-call
+  "Team tool `tool` run with `args` in open session `sid` as the person's own
+  `:<tool>` line (RFC-004): between its turns, through its gates, kept in its
+  transcript and told its next turn, as a typed one is — so the members it
+  starts are the session's background tasks, as when its model starts them,
+  and no model turn runs. Refused while a turn runs, which it would wait on.
+  The tool's result, or an error in its words."
+  [conn sid tool args]
+  (let [s (session-of conn sid)]
+    (when (sdk/running? s)
+      (throw (rpc-error -32602 (str "session " sid " is in the middle of a turn: ask again when it ends"))))
+    (let [line (str ":" tool " " (pr-str (into {} (remove (comp nil? val)) args)))
+          r (deref (sdk/submit! (assoc s :commands? true) line) team-call-timeout-ms ::late)
+          said (str/join "\n" (keep (fn [[_ t]] (not-empty (str t))) (when (map? r) (:said r))))
+          res (when (map? r) (get-in r [:direct :result]))]
+      (cond
+        (= ::late r) (throw (rpc-error -32603 (str tool " gave no answer in " (quot team-call-timeout-ms 1000) " s")))
+        (:refused r) (throw (rpc-error -32602 (:refused r)))
+        (:closed r) (throw (rpc-error -32602 (str "session " sid " closed")))
+        (nil? (:direct r)) (throw (rpc-error -32602 (if (str/blank? said) (str tool " did not run") said)))
+        (or (:error res) (:error-message res) (:hook-blocked res))
+        (throw (rpc-error -32602 (str (or (:error res) (:error-message res) (str tool " was refused")))))
+        :else res))))
+
+(defn- team-handlers
+  "`_byj/team/*` (RFC-032, RFC-053): a client's buttons on a session it holds —
+  a team opened, a member started, work handed, a member or the team closed,
+  the team brought back — each the `team$*` tool run as the person's own
+  line, and where the team stands read from the roster and the session's
+  tasks, so a client that asks often writes nothing in its transcript."
+  []
+  {"_byj/team/create"
+   (fn [conn {:keys [sessionId name]}]
+     (select-keys (team-call conn sessionId "team$create" {:name (not-empty (str name))}) [:team]))
+   "_byj/team/spawn"
+   (fn [conn {:keys [sessionId name agent provider model worktree]}]
+     (json-safe (team-call conn sessionId "team$spawn" {:name (str name) :agent agent :provider provider :model model
+                                                       :worktree (when (true? worktree) true)})))
+   "_byj/team/assign"
+   (fn [conn {:keys [sessionId member task]}]
+     (json-safe (team-call conn sessionId "team$assign" {:member (not-empty (str member)) :task (str task)})))
+   "_byj/team/close"
+   (fn [conn {:keys [sessionId member]}]
+     (json-safe (team-call conn sessionId "team$close" {:member (not-empty (str member))})))
+   "_byj/team/resume"
+   (fn [conn {:keys [sessionId]}]
+     (json-safe (team-call conn sessionId "team$resume" {})))
+   "_byj/team/status"
+   (fn [conn {:keys [sessionId]}]
+     (let [s (session-of conn sessionId)
+           r (teams/status {:config (:config s) :task-registry (:task-registry s)})]
+       (when (:error r) (throw (rpc-error -32602 (:error r))))
+       (json-safe r)))})
 
 (defn- open-saved!
   "`session/load` (`replay?`, its history sent first as updates) or
@@ -1480,7 +1557,7 @@
   "ACP's methods, as byj answers them (RFC-053 'ACP's methods'), and byj's
   extensions."
   []
-  (merge (acp-handlers) (live-handlers)))
+  (merge (acp-handlers) (live-handlers) (team-handlers)))
 
 (defn notification-handlers []
   {"session/cancel" (fn [conn {:keys [sessionId]}]

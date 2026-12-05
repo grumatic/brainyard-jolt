@@ -258,11 +258,35 @@ label, lastQuestion, pid, ops}]}` (live ones unless `all`);
 `_byj/live/ask {cwd, sessionId, question, timeoutMs?}` → `{sessionId, answer,
 usage, provider, model}`, the question a turn of that session's, under its
 own gate and person — the channel's rule holds, a slash command is refused;
+`_byj/live/send {cwd, sessionId, text, from?}` → `{sessionId, queued: true}`
+(`byj-6psj.3`), the same turn put in without its answer waited for — the
+channel's `:inject :as :turn :await? false` — its sender a person, `from`'s
+`user`, `name` and `role` (RFC-043), else the client's `clientInfo.name`,
+whom the session names on the turn; the client follows the answer by
+`_byj/live/attach`, as a program does a team's member it messages;
 `_byj/live/attach {cwd, sessionId, events?}` → `{attachId, sessionId}`, then
 a `_byj/live/event {attachId, sessionId, event, payload}` per event until
 `_byj/live/detach {attachId}` or the connection ends. A session is named by
 its id, a prefix or its label (`channel/find-session`). The extension is
 `live`; a client library does not require it.
+
+**A leader's team, driven by its client** (built, `byj-6psj.1`): a client's
+buttons on a session it holds, the team's leader (RFC-032), with no model
+turn. `_byj/team/create {sessionId, name?}` → `{team}`;
+`_byj/team/spawn {sessionId, name, agent?, provider?, model?, worktree?}` →
+the member's roster entry (`name`, `label`, `session-id`, `task-id`, …);
+`_byj/team/assign {sessionId, member?, task}` → `{member, task-id}`, or with
+no member the board's `{queued, dispatcher-task-id}`;
+`_byj/team/close {sessionId, member?}` → `{closed, worktrees?}`;
+`_byj/team/resume {sessionId}` → `{resumed, already-live, failed}`. Each runs
+the `team$*` tool as the person's own `:<tool>` line (RFC-004): between the
+session's turns — refused while one runs, which it would wait on — through
+its gates, kept in its transcript and told its next turn, so the members it
+starts are the session's background tasks as when its model starts them; the
+line's result comes back as data (the SDK's `:direct`). `_byj/team/status
+{sessionId}` → `team$status`'s map, read from the roster and the session's
+tasks rather than run as a line, so a client that asks often writes nothing
+in the transcript. The extension is `team`.
 
 **A session that listens, and its share** (built, `byj-p2q`): `session/new`
 and `session/load` with `_meta.brainyard.channel` true open the session's
@@ -692,7 +716,8 @@ Planned:
 | A session opened through the SDK is an ordinary session: a prompt is a turn answered with its result, its events reach the viewer, it is locked while open and leaves its snapshot under its own project — never the repository above it — and closing releases the lock. | `sdk-test/an-sdk-session-is-an-ordinary-session` |
 | `session/new` and `session/load` answer the provider and model the session runs on: the one asked for, and, loaded asking for none, the one it chose with `/model`, which `session/list` says too; a prompt's answer says it as a command left it. | `acp-test/a-session-answers-the-provider-and-model-it-runs-on` |
 | A prompt is answered when its turn's answer is saved, while the recap after it still runs; a prompt sent meanwhile is a turn of its own once the recap ends. | `sdk-test/a-prompt-is-answered-when-its-turn-ends-not-after-the-recap` |
-| A slash command, a `:<tool>` call or an empty line is refused without `:commands?`; with it, a command runs and is answered with what it said, but for `/quit` and `/exit`, which the application's `close!` does. | `sdk-test/a-prompt-that-is-not-a-question-is-refused` |
+| A slash command, a `:<tool>` call or an empty line is refused without `:commands?`; with it, a command runs and is answered with what it said, a `:<tool>` call with its result as data too (`:direct`), but for `/quit` and `/exit`, which the application's `close!` does. | `sdk-test/a-prompt-that-is-not-a-question-is-refused` |
+| A client drives a session's team with no model turn: `_byj/team/create` once, `spawn` a live member of its own on the mock model, `assign` answered at once and completed as the session's task, `status` reading members and assignments, `close` a member; an unknown member or session refused. | `acp-test/a-client-drives-a-leaders-team-with-no-model-turn` |
 | A session whose loop ended, however it ended, refuses a line sent after it as closed: none waits for an answer that never comes. | `sdk-test/a-session-whose-loop-ended-refuses-what-is-sent-after` |
 | What a session says beside its answer while it answers an ACP prompt reaches the client as it says it, an `agent_message_chunk` marked `_meta.brainyard.notice` with its kind, before the answer and once: a turn waiting for an MCP server its agent's tools name says so, and so do the servers changed; a turn after them that the servers did not move says nothing of them. Both SDKs give it as a `notice` message, never as the answer's text. | `acp-test/what-a-session-says-while-it-answers-reaches-the-client-as-a-notice`; both SDKs' "what the session says beside its answer is a notice" |
 | A client tool is shown to the model, called as the application's fn, and gated as any tool. | `sdk-test/a-client-tool-is-an-ordinary-tool` |
@@ -747,7 +772,7 @@ Planned:
 | A session opened with `channel` listens on its channel and takes a turn put in there, the client told its question, who put it in, its answer and its start and end; a session not asked does not listen. `_byj/share` runs `/share` for a session that listens, its `start` the sidecar on the session's own socket, `stop` ending it; one that does not listen is refused. A viewer's turn under the owner's approval runs once the client allows it; rejected, the viewer is told so and no turn runs. A member it leads (a workflow stage, a team's member) asks its person through it, as `session/request_permission` naming the member, allowed or refused as the client answers (byj-v4hj). | `acp-test/a-session-that-listens-is-told-of-the-turns-put-in-and-shares-through-share`, `acp-test/a-turn-a-viewer-puts-in-runs-once-the-owner-allows-it`, `acp-test/a-member-asks-the-person-of-an-editors-session-that-leads-it` |
 | `_byj/predict` runs an inline signature whose fields are JSON Schema; a field this cannot read is refused. | `acp-test/predict-over-the-wire` |
 | A fork is a new session, under the id the client chose, from a saved one's history, replayed before `session/new` answers; the original is left as it was; an id not in a session id's shape is refused. | `acp-test/a-fork-is-a-new-session-from-a-saved-one`, `sdk-test/a-session-is-forked-and-the-original-left-as-it-was`; both SDKs' "a session is forked" |
-| A live session the connection did not start is listed by its label, asked a question and answered, watched until detached; a session nobody runs is said so. | `acp-test/a-live-session-is-listed-asked-and-watched`; both SDKs' "a live session it did not start", against a real `byj run --serve` |
+| A live session the connection did not start is listed by its label, asked a question and answered, sent a turn queued with no answer waited for, its sender the person named or else the client, watched until detached; a session nobody runs is said so. | `acp-test/a-live-session-is-listed-asked-sent-to-and-watched`; both SDKs' "a live session it did not start", against a real `byj run --serve` |
 | With an `outputSchema`, the turn's answer comes back also as that schema's data, a reply that does not match asked for once more; a schema this cannot read refuses the prompt before the turn. A nullable output's `null` is null, not a field missing. | `acp-test/an-answer-is-given-back-as-the-data-asked-for`, `agent-test/a-reply-is-held-to-its-schema`; both SDKs' "an answer is given back as the data asked for" |
 
 ## Phases

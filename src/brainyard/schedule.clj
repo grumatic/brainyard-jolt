@@ -353,8 +353,10 @@
   "A watch of session `session`: a `:cmd` run, or a `:path` looked at, every
   `:every` (\"30s\", default 30 s, at least 5 s) or on `:cron`, firing when
   `:when` holds (`{:op …}`, default `:changed`). `:once` (default true) stops
-  it after it fires; it lives `:for` (default a day). The spec, or `{:error}`."
-  [project {:keys [cmd path every cron title note once for session] :as opts} & [now]]
+  it after it fires; it lives `:for` (default a day), or with `:expires? false`
+  and no `:for` until it is removed (one a person sets, byj-6psj.2). The spec,
+  or `{:error}`."
+  [project {:keys [cmd path every cron title note once for session expires?] :as opts} & [now]]
   (let [now (or now (System/currentTimeMillis))
         w (or (:when opts) {:op :changed})
         every-ms (when-not cron (max 5000 (or (delay-ms every) 30000)))
@@ -372,8 +374,9 @@
                             :when (update w :op #(keyword (or % :changed)))
                             :enabled true :once (not (false? once))
                             :next-fire (if parsed (next-fire-after parsed now) now)
-                            :created now :expires-at (+ now life)
+                            :created now
                             :last-run nil :last-status nil :last-observation nil}
+                     (or (some? for) (not (false? expires?))) (assoc :expires-at (+ now life))
                      every-ms (assoc :every every-ms)
                      cron (assoc :cron (str/trim cron))
                      (not (str/blank? (str note))) (assoc :note (str note))
@@ -459,6 +462,12 @@
 (defn- summary [s]
   (select-keys s [:id :kind :title :prompt :probe :when :every :once :cron :fire-at :enabled :next-fire
                   :expires-at :last-run :last-status :last-observation]))
+
+(defn row
+  "What a program is told of job `s` (`byj schedule --json`, byj-6psj.2): the
+  tool's summary, and the session whose turn it is."
+  [s]
+  (cond-> (summary s) (:session s) (assoc :session (:session s))))
 
 (defn commands
   "`schedule$add|list|remove|enable|disable|run-now` — brainyard's names. A

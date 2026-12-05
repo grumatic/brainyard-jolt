@@ -146,6 +146,11 @@ which a workflow run's stages use too (RFC-076). From RFC-031: `channel/forwardi
 `channel/spent!`. From RFC-018: `agents/persona-config`, `agents/child-lm`,
 `agents/loop-path`.
 
+A client drives a team over ACP with no model turn (`byj-6psj.1`, RFC-053):
+`_byj/team/create`, `spawn`, `assign`, `close` and `resume` on a session it
+holds run these tools as the person's own `:<tool>` lines in that session,
+and `_byj/team/status` reads `status` with the session's task registry.
+
 `/team WORDS` (`commands/team.edn`, RFC-004) asks for a team in words: a
 turn whose usage walks `prompts/team-lead.md`'s steps with these tools.
 
@@ -163,6 +168,7 @@ Config (RFC-013): `:team-tools?` (true), `:max-team-members` (4),
 | Tasks on the board go to the next free member; one dispatcher works them all and lands once every one is answered, with the answers; both members worked. | `teams-test/the-board-hands-each-task-to-the-next-free-member` |
 | A resumed leader sees its member down and what it was waiting on lost; `team$resume` brings the member back as the same session with its history, and leaves a live one alone. | `teams-test/a-resumed-leader-brings-its-team-back` |
 | A team refuses work before it is created, a member past `:max-team-members`, an assignment to no member and an empty one; `question` is taken as the task. | `teams-test/what-a-team-refuses` |
+| A client opens a team, starts a live member, hands it work answered as the leader's task, reads where it stands and closes the member over ACP, no model turn running. | `acp-test/a-client-drives-a-leaders-team-with-no-model-turn` |
 | A member's prompt reaches its leader's gate with the member's name on it; allow and deny come back; a leader that cannot ask, or is gone, is a refusal and not a hang. | `channel-test/a-member-asks-its-leaders-person` |
 | A quiet task — a member, a board's ask — is neither armed for nor named in a wakeup. | `tasks-test/a-quiet-task-is-not-armed` |
 | A member takes its spec's instruction, tools, predictors, model and loop; `-p`/`-m` and `--loop` win. | `channel-test/a-headless-session-takes-an-agents-persona`, `channel-test/a-headless-session-takes-an-agents-model-and-loop` |

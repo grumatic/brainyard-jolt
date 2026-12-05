@@ -90,7 +90,7 @@
 (defn- effects [s] (set (map keyword (globs s))))
 
 (def ^:private command-names
-  #{"ask" "run" "programs" "flow" "session" "update" "init" "doctor" "agent" "acp" "emacs" "turns" "hook" "loops" "project" "config" "deps" "profile" "workflow" "env" "mcp"})
+  #{"ask" "run" "programs" "flow" "session" "update" "init" "doctor" "agent" "acp" "emacs" "turns" "hook" "loops" "project" "config" "deps" "profile" "workflow" "env" "mcp" "schedule"})
 
 (def ^:private command-aliases
   "Old names a command still answers to: `sessions` (brainyard's `by
@@ -2511,6 +2511,70 @@
                0
                (catch Throwable e (fail (ex-message e)))))))))
 
+(defn- schedule-command
+  "`byj schedule [list] [--session ID] [--json]`; `byj schedule add|watch
+  --session ID [--json]`, the job as JSON on stdin; and `byj schedule
+  remove|enable|disable|run-now JOB [--json]` (byj-6psj.2, RFC-019 \"Prompts
+  set to a time\"): the project's prompts set to a time and its watches as
+  data, and one made or changed, for a program — a client's assistants and
+  their routines — that never writes the store itself. A job is a turn of the
+  session it names (`schedule/ready-turn!`), so add and watch take one of the
+  project's sessions. One added here is the person's, and lives until it is
+  removed unless `expires` (or a watch's `for`) says otherwise: the model's
+  own, through schedule$add and schedule$watch, still lives seven days and a
+  day."
+  [{:keys [questions json session]} config]
+  (let [[sub id & more] questions
+        sub (or sub "list")
+        out (fn [x] (println (json/write-str x)))
+        fail (fn [msg] (if json (out {:error msg}) (err-println (str "schedule: " msg))) 1)
+        project (or (:project-dir config) (:working-dir config) ".")
+        sid-ok? (fn [x] (re-matches #"\d{13}-[0-9a-f]{8}" (str x)))
+        ours? (fn [x] (.isDirectory ^java.io.File (persist/session-dir config x)))
+        job-in (fn [] (try (let [v (json/read-str (slurp *in*))] (when (map? v) v)) (catch Throwable _ nil)))
+        said (fn [r answer line] (if (:error r) (fail (:error r)) (do (if json (out answer) (println line)) 0)))]
+    (cond
+      (and session (not (sid-ok? session)))
+      (fail (str "--session takes a session id, <millis>-<8 hex>: " session))
+
+      (= "list" sub)
+      (let [rows (mapv schedule/row (filter #(or (nil? session) (= session (:session %))) (schedule/specs project)))]
+        (if json (out {:schedules rows}) (println (schedule/listing project session)))
+        0)
+
+      (#{"add" "watch"} sub)
+      (let [{:keys [prompt cron in at title expires cmd path every once note re cmp value] w :when :as job} (when-not id (job-in))]
+        (cond
+          (some? id) (fail (str "byj schedule " sub " takes the job as JSON on stdin, not words"))
+          (nil? session) (fail (str "byj schedule " sub " needs --session ID: the session whose turn it is"))
+          (not (ours? session)) (fail (str "no session " session " in " project))
+          (nil? job) (fail "no job on stdin: a JSON object")
+          (= "add" sub)
+          (let [r (schedule/add! project {:prompt prompt :cron cron :in in :at at :title title :session session
+                                          :expires? (true? expires)})]
+            (said r (schedule/row r) (str "scheduled " (:id r))))
+          :else
+          (let [r (schedule/add-watch! project {:cmd cmd :path path :every every :cron cron :title title :note note
+                                                :once once :for (:for job) :session session :expires? (true? expires)
+                                                :when (cond-> {:op (keyword (or w "changed"))}
+                                                        re (assoc :re re)
+                                                        cmp (assoc :cmp (keyword cmp))
+                                                        (some? value) (assoc :value (str value)))})]
+            (said r (schedule/row r) (str "watching " (:id r))))))
+
+      (#{"remove" "enable" "disable" "run-now"} sub)
+      (cond
+        (or (str/blank? (str id)) (seq more)) (fail (str "usage: byj schedule " sub " JOB [--json]"))
+        (or (not (schedule/valid-id? id)) (nil? (schedule/read-spec project id))) (fail (str "no schedule '" id "'"))
+        :else
+        (case sub
+          "remove" (do (schedule/remove! project id) (said {} {:removed id} (str "removed " id)))
+          "enable" (said (schedule/set-enabled! project id true) {:id id :enabled true} (str id " on"))
+          "disable" (said (schedule/set-enabled! project id false) {:id id :enabled false} (str id " off"))
+          "run-now" (said (schedule/run-now! project id) {:id id :queued true} (str id " runs at its session's next idle moment"))))
+
+      :else (fail (str "no such schedule command: " sub " — list, add, watch, remove, enable, disable, run-now")))))
+
 (defn- mcp-command
   "`byj mcp catalog [WORDS…] [--registry] [--json]` and `byj mcp tools NAME
   [--session ID] [--json]` (byj-59pf, RFC-024): the servers `/mcp find`
@@ -2974,6 +3038,11 @@
       (= :mcp command)
       (let [wd (or working-dir (System/getProperty "user.dir") ".")]
         (*exit* (mcp-command opts (:config (config/load-config {:working-dir wd :overrides overrides :env-fn (env-fn wd)})))))
+
+      ;; the project's prompts set to a time and its watches, for a program (byj-6psj.2)
+      (= :schedule command)
+      (let [wd (or working-dir (System/getProperty "user.dir") ".")]
+        (*exit* (schedule-command opts (:config (config/load-config {:working-dir wd :overrides overrides :env-fn (env-fn wd)})))))
 
       ;; a session's environment, its files in the home (byj-o2mg)
       (= :env command)

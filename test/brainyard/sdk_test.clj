@@ -112,6 +112,10 @@
         (let [r (answer s "/history")]
           (is (:no-turn r))
           (is (some #(str/includes? (second %) "no turns yet") (:said r))))
+        (testing "and a direct call, its result given as data (byj-6psj.1)"
+          (let [r (answer s ":schedule$list {}")]
+            (is (:no-turn r))
+            (is (= {:tool "schedule$list" :result {:schedules []}} (:direct r)))))
         (testing "but /quit and /exit: the application ends the session (byj-6sd)"
           (is (= "not run: /quit — the application that opened this session ends it" (:refused (answer s "/quit"))))
           (is (str/starts-with? (:refused (answer s "/exit now")) "not run: /exit"))

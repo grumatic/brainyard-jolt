@@ -55,6 +55,7 @@
             [brainyard.main :as main]
             [brainyard.persist :as persist]
             [brainyard.projects :as projects]
+            [brainyard.schedule :as schedule]
             [brainyard.session :as session]
             [brainyard.update :as update]
             [brainyard.workflow :as workflow]))
@@ -302,6 +303,25 @@
                 (str/replace (str/replace brainyard "/" "\\/") "<brainyard>")
                 ;; the sessions' own files beside their folder, not in it
                 (str/replace "<sessions>.env" "<project-home>\\/sessions.env"))))))
+
+(deftest a-sessions-routines-are-byjs-contract
+  ;; byj-6psj.2: what a program sets an assistant's routines with and reads
+  ;; back, `byj schedule list --json` — a prompt set to a moment and a watch
+  ;; a person set, so it lives until removed; set at fixed times, as a cron's
+  ;; next minute is the machine's local time
+  (let [top (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "byj-contract-schedule-" (System/nanoTime))) .mkdirs))
+        cfg {:project-dir top :working-dir top}
+        sid "1796470039889-9ad7cefd"
+        t0 1791504000000]
+    (.mkdirs (persist/session-dir cfg sid))
+    (schedule/add! top {:prompt "check the inbox" :at (+ t0 3600000) :title "inbox" :session sid} t0)
+    (schedule/add-watch! top {:cmd "git status --short" :every "5m" :once false :title "the work tree" :session sid
+                              :expires? false} (+ t0 1))
+    (held "schedule/list.json"
+          (str (json/write-str (walk/postwalk #(if (map? %) (into (sorted-map) %) %)
+                                              (json/read-str (with-out-str ((requiring-resolve 'brainyard.main/schedule-command)
+                                                                            {:json true :session sid} cfg)))))
+               "\n"))))
 
 (deftest the-mcp-catalogue-and-a-servers-tools-are-byjs-contract
   ;; byj-59pf: what the workbench's Connectors panel reads — the catalogue's

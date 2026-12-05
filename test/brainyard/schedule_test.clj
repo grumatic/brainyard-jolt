@@ -8,6 +8,8 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [brainyard.agent :as agent]
+            [brainyard.json :as json]
+            [brainyard.persist :as persist]
             [brainyard.schedule :as s]))
 
 (defn- fresh-dir [n]
@@ -160,3 +162,50 @@
       (is (str/includes? (:error (s/add-watch! p {})) "give :cmd"))
       (is (str/includes? (:error (s/add-watch! p {:cmd "x" :when {:op :matches}})) ":matches needs :re")))))
 
+(deftest a-program-sets-a-sessions-routines-and-they-do-not-expire
+  ;; byj-6psj.2: `byj schedule`, for a program — the workbench's assistants —
+  ;; that never writes the store: the job as JSON on stdin, for one of the
+  ;; project's sessions; a person's job lives until removed, the model's seven days
+  (let [p (fresh-dir "cli")
+        cfg {:project-dir p :working-dir p}
+        sid "1796470039889-9ad7cefd"
+        _ (.mkdirs (persist/session-dir cfg sid))
+        run (fn [opts input]
+              (json/read-str
+               (binding [*in* (java.io.BufferedReader. (java.io.StringReader. (str input)))]
+                 (with-out-str ((requiring-resolve 'brainyard.main/schedule-command) (merge {:json true} opts) cfg)))))
+        every (run {:questions ["add"] :session sid} (json/write-str {:prompt "check the inbox" :cron "*/30 9-18 * * 1-5" :title "inbox"}))
+        watch (run {:questions ["watch"] :session sid} (json/write-str {:cmd "git status --short" :every "5m" :when "changed" :once false}))]
+    (testing "a recurring job and a watch for the session, neither expiring"
+      (is (= sid (:session every)))
+      (is (= "*/30 9-18 * * 1-5" (:cron every)))
+      (is (nil? (:expires-at every)) "a person's job lives until it is removed")
+      (is (= "watch" (:kind watch)))
+      (is (= 300000 (:every watch)))
+      (is (false? (:once watch)))
+      (is (nil? (:expires-at watch)))
+      (is (some? (:expires-at (run {:questions ["add"] :session sid} (json/write-str {:prompt "p" :cron "0 9 * * *" :expires true}))))
+          "unless it says it expires")
+      (is (some? (:expires-at (run {:questions ["watch"] :session sid} (json/write-str {:path "notes.md" :for "2h"}))))
+          "or a watch says for how long"))
+    (testing "listed for the session, and the job is its turn when due"
+      (is (= #{(:id every) (:id watch)} (set (map :id (filter #(#{"inbox" "git status --short"} (:title %))
+                                                             (:schedules (run {:questions ["list"] :session sid} "")))))))
+      (is (empty? (:schedules (run {:questions ["list"] :session "1700000000000-aaaaaaaa"} ""))) "another session's none")
+      (s/run-now! p (:id every))
+      (is (= "check the inbox" (s/ready-turn! p sid))))
+    (testing "disabled, enabled, run now, removed"
+      (is (= {:id (:id every) :enabled false} (run {:questions ["disable" (:id every)]} "")))
+      (is (false? (:enabled (s/read-spec p (:id every)))))
+      (is (= {:id (:id every) :enabled true} (run {:questions ["enable" (:id every)]} "")))
+      (is (= {:id (:id every) :queued true} (run {:questions ["run-now" (:id every)]} "")))
+      (is (= {:removed (:id watch)} (run {:questions ["remove" (:id watch)]} "")))
+      (is (nil? (s/read-spec p (:id watch)))))
+    (testing "what it refuses"
+      (is (str/includes? (:error (run {:questions ["add"]} "{}")) "needs --session"))
+      (is (str/includes? (:error (run {:questions ["add"] :session "1700000000000-aaaaaaaa"} "{\"prompt\":\"p\",\"in\":\"5m\"}")) "no session"))
+      (is (str/includes? (:error (run {:questions ["add"] :session "not-an-id"} "{}")) "--session takes a session id"))
+      (is (str/includes? (:error (run {:questions ["add"] :session sid} "not json")) "no job on stdin"))
+      (is (str/includes? (:error (run {:questions ["add"] :session sid} "{\"prompt\":\"p\"}")) "cron"))
+      (is (str/includes? (:error (run {:questions ["remove" "../../etc"]} "")) "no schedule"))
+      (is (str/includes? (:error (run {:questions ["bogus"]} "")) "no such schedule command")))))

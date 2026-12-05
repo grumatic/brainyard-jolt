@@ -1387,21 +1387,61 @@
           (is (str/includes? (get-in r [:error :message]) "oneOf"))))
       (finally (acp/end! (:conn c))))))
 
+;; --- a leader's team, driven by its client (byj-6psj.1) --------------------------------
+
+(deftest a-client-drives-a-leaders-team-with-no-model-turn
+  ;; the workbench's buttons: a team opened, a member started, work handed,
+  ;; where it stands, the member closed — each the team$* tool run in the
+  ;; leader as the person's own :<tool> line, no model turn; the member a
+  ;; real headless session on the mock model, the leader's background task
+  (let [dir (fresh-dir "team")
+        c (with-ext (client))
+        {:keys [sessionId]} (new-session c dir (script! dir []) {:config {:builtin-agents? false :team-spawn-timeout-ms 90000}})
+        status #(:result (call c "_byj/team/status" {:sessionId sessionId}))]
+    (try
+      (testing "a team opened, once"
+        (is (str/starts-with? (str (get-in (call c "_byj/team/create" {:sessionId sessionId :name "Inbox"}) [:result :team])) "inbox-"))
+        (is (str/includes? (get-in (call c "_byj/team/create" {:sessionId sessionId}) [:error :message]) "already leads team")))
+      (testing "a member started: a live session of its own, under its team's label"
+        (let [m (:result (call c "_byj/team/spawn" {:sessionId sessionId :name "mail" :provider "mock"} 120000))]
+          (is (= "mail" (:name m)) (pr-str m))
+          (is (re-matches #"\d{13}-[0-9a-f]{8}" (str (:session-id m))))
+          (is (= [{:name "mail" :live? true}] (map #(select-keys % [:name :live?]) (:members (status)))))))
+      (testing "work handed at once, its answer the leader's task, which status reads"
+        (let [{:keys [member task-id]} (:result (call c "_byj/team/assign" {:sessionId sessionId :member "mail" :task "count the files"}))]
+          (is (= "mail" member))
+          (is (string? task-id))
+          (let [done (loop [i 0]
+                       (let [a (first (:assignments (status)))]
+                         (if (or (= "completed" (:status a)) (> i 600)) a (do (Thread/sleep 50) (recur (inc i))))))]
+            (is (= "completed" (:status done)))
+            (is (str/includes? (str (:answer done)) "count the files")))))
+      (testing "a member closed; what a team refuses"
+        (is (= ["mail"] (get-in (call c "_byj/team/close" {:sessionId sessionId :member "mail"} 60000) [:result :closed])))
+        (is (empty? (:members (status))))
+        (is (= -32602 (get-in (call c "_byj/team/assign" {:sessionId sessionId :member "mail" :task "q"}) [:error :code])) "no such member now")
+        (is (= -32602 (get-in (call c "_byj/team/status" {:sessionId "nobody"}) [:error :code])) "no such session"))
+      (finally
+        (call c "_byj/team/close" {:sessionId sessionId} 60000)
+        (acp/end! (:conn c))))))
+
 ;; --- a session this process did not start (byj-g5n.11) --------------------------------
 
-(deftest a-live-session-is-listed-asked-and-watched
+(deftest a-live-session-is-listed-asked-sent-to-and-watched
   (let [dir (fresh-dir "live")
         config {:project-dir dir :working-dir dir :ask-timeout-ms 5000}
         sid "1792900000000-live0001"
         _ (persist/lock! config sid)
         ch (channel/open! config sid {:cancel! (constantly true) :label "the-live-one"})
         stop? (atom false)
+        taken (atom [])
         ;; the session: each request a turn, answered — what the session tree
         ;; does through next-turn!, turn-started! and turn-ended!
         _ (.start (Thread. #(loop []
                               (when-not @stop?
-                                (if-let [{:keys [text]} (channel/next-turn! ch)]
-                                  (do (channel/turn-started! ch)
+                                (if-let [{:keys [text] :as turn} (channel/next-turn! ch)]
+                                  (do (swap! taken conj (select-keys turn [:text :from]))
+                                      (channel/turn-started! ch)
                                       (channel/turn-ended! ch {:answer (str "you asked: " text) :terminated-by :answer-channel
                                                                :usage {:input-tokens 1}}))
                                   (Thread/sleep 10))
@@ -1427,8 +1467,20 @@
           (call c "_byj/live/detach" {:attachId attachId})
           (loop [i 0] (when (and (seq @(:subscribers ch)) (< i 300)) (Thread/sleep 10) (recur (inc i))))
           (is (empty? @(:subscribers ch)) "detaching unsubscribed")))
+      (testing "sent: a turn queued without its answer waited for, its sender a person, else the client (byj-6psj.3)"
+        (let [turn-of (fn [text]
+                        (loop [i 0]
+                          (or (first (filter #(= text (:text %)) @taken))
+                              (when (< i 300) (Thread/sleep 10) (recur (inc i))))))]
+          (is (= {:sessionId sid :queued true}
+                 (:result (call c "_byj/live/send" {:cwd dir :sessionId "the-live-one" :text "check the inbox" :from {:name "Kim" :role "lead"}}))))
+          (is (= {:name "Kim" :role "lead"} (:from (turn-of "check the inbox"))))
+          (call c "_byj/live/send" {:cwd dir :sessionId sid :text "from the client"})
+          (is (= {:name "an ACP client"} (:from (turn-of "from the client"))) "the client names it when no person is said")
+          (is (= -32602 (get-in (call c "_byj/live/send" {:cwd dir :sessionId sid :text " "}) [:error :code])) "an empty one")))
       (testing "a session nobody runs is said so"
-        (is (= -32602 (get-in (call c "_byj/live/ask" {:cwd dir :sessionId "nobody" :question "q"}) [:error :code]))))
+        (is (= -32602 (get-in (call c "_byj/live/ask" {:cwd dir :sessionId "nobody" :question "q"}) [:error :code])))
+        (is (= -32602 (get-in (call c "_byj/live/send" {:cwd dir :sessionId "nobody" :text "q"}) [:error :code]))))
       (finally
         (reset! stop? true)
         (acp/end! (:conn c))
