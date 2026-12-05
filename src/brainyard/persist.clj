@@ -111,10 +111,34 @@
 
 (defn session-env-file
   "Session `id`'s own `.env`, the last of its environment's files
-  (`env-files`, RFC-013): `<project-home>/sessions.env/<id>/.env`. Not
-  created."
+  (`env-files`, RFC-013): `<project-home>/sessions.env/<id>/.env`, its
+  `.secrets.env` beside it. Not created."
   [config id]
   (io/file (session-env-dir config) (str id) ".env"))
+
+(defn env-parent-file
+  "Where a forked session `id` names the session it was forked from, whose
+  environment files it reads below its own rather than a copy of them
+  (byj-o2mg): `<project-home>/sessions.env/<id>/parent`."
+  [config id]
+  (io/file (session-env-dir config) (str id) "parent"))
+
+(defn- env-parent [config id]
+  (let [f (env-parent-file config id)]
+    (when (.isFile f)
+      (let [p (str/trim (slurp f))] (when (re-matches #"[A-Za-z0-9_-]+" p) p)))))
+
+(defn session-env-chain
+  "Session `id`'s environment files, lowest first: the `.env` of each session
+  it was forked from, oldest first, then its own (`env-files/snapshot` reads
+  each one's `.secrets.env` beside it). A parent is followed in this project
+  only, and no further than 20, nor round a loop."
+  [config id]
+  (loop [chain (list (session-env-file config id)) seen #{(str id)} at (str id)]
+    (let [p (env-parent config at)]
+      (if (and p (not (seen p)) (< (count chain) 21))
+        (recur (conj chain (session-env-file config p)) (conj seen p) p)
+        (vec chain)))))
 
 (defn session-dirs
   "Every session folder of the project: the home's, then the legacy folder's
@@ -439,7 +463,8 @@
   "A new session `new-id` that starts where `from-id` stands — or stood
   before turn `before-turn` began (`cut-before`, RFC-069): its snapshot,
   copied, with `:forked-from` naming it and times of its own (byj-g5n.12,
-  RFC-053), and its own `.env` (byj-tbku). Nothing else is copied — not its lock, channel, trajectory or
+  RFC-053), and its parent's environment named, read below its own and
+  never copied (byj-o2mg). Nothing else is copied — not its lock, channel, trajectory or
   transcripts — and `from-id` is not touched, so the two go on apart, each
   resumable. `into`, another project's config, writes the new session
   there — a worktree's (byj-8yt) — rather than beside `from-id`. Returns
@@ -456,14 +481,13 @@
                   f (session-file to new-id)]
               (try (write-edn! f (cond-> (assoc snap :id (str new-id) :forked-from (str from-id) :created-at now :updated-at now)
                                    before-turn (assoc :forked-before-turn before-turn)))
-                   ;; its own .env goes with it: the fork goes on with the
-                   ;; same work (byj-tbku)
-                   (let [e (session-env-file config from-id)]
-                     (when (.isFile e)
-                       (let [to-e (session-env-file to new-id)]
-                         (io/make-parents to-e)
-                         (io/copy e to-e)
-                         (.setReadable to-e false false) (.setReadable to-e true true))))
+                   ;; its parent's environment is read, never copied: the
+                   ;; fork names it, in the same project only (byj-o2mg)
+                   (when (= (project-of to) (project-of config))
+                     (when (.isDirectory (.getParentFile (session-env-file config from-id)))
+                       (let [p (env-parent-file to new-id)]
+                         (io/make-parents p)
+                         (spit p (str from-id "\n")))))
                    f
                    (catch Throwable e {:problem (str "could not write the fork: " (ex-message e))}))))))
 
@@ -780,22 +804,45 @@
       true)))
 
 
-(defn- delete-session-env!
-  "Session `id`'s own `.env` removed with it (byj-tbku)."
-  [config id]
-  (let [root (session-env-dir config)]
-    (delete-tree! root (io/file root (str id)))))
-
-(defn- prune-session-envs!
-  "The sessions' own `.env` folders whose session is gone (deleted by
-  another byj, pruned, never saved): removed. The ids."
+(defn- env-referenced
+  "The ids whose environment another session's folder names as its parent
+  (`env-parent-file`): kept while that one reads it (byj-o2mg)."
   [config]
   (let [root (session-env-dir config)]
-    (vec (for [^java.io.File d (when (.isDirectory root) (.listFiles root))
-               :let [id (.getName d)]
-               :when (and (.isDirectory d) (not (.exists (session-dir config id)))
-                          (delete-tree! root d))]
-           id))))
+    (set (for [^java.io.File d (when (.isDirectory root) (.listFiles root))
+               :when (.isDirectory d)
+               :let [p (env-parent config (.getName d))]
+               :when p]
+           p))))
+
+(defn- prune-session-envs!
+  "The sessions' own environment folders whose session is gone (deleted,
+  pruned, never saved) and which no fork still reads: removed, until none
+  is left that only a removed one named. The ids."
+  [config]
+  (let [root (session-env-dir config)]
+    (loop [removed []]
+      (let [refs (env-referenced config)
+            now (vec (for [^java.io.File d (when (.isDirectory root) (.listFiles root))
+                           :let [id (.getName d)]
+                           :when (and (.isDirectory d) (not (.exists (session-dir config id)))
+                                      (not (refs id))
+                                      (delete-tree! root d))]
+                       id))]
+        (if (seq now) (recur (into removed now)) removed)))))
+
+(defn- delete-session-env!
+  "Session `id`'s environment folder removed with it (byj-tbku) — kept while
+  a fork reads it, and removed by a later prune once none does (byj-o2mg) —
+  and what only it kept."
+  [config id]
+  (let [root (session-env-dir config)
+        parent (env-parent config id)]
+    (when (and (not ((env-referenced config) (str id)))
+               (delete-tree! root (io/file root (str id)))
+               parent
+               (not (.exists (session-dir config parent))))
+      (recur config parent))))
 (defn resumable?
   "Does this directory hold a session someone could continue? A `session.edn`
   is what `--resume` reads; a directory without one is the record of a run that

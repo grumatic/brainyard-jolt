@@ -401,8 +401,11 @@
   [{id :predictor/id :as p} inputs {:keys [zones on-event on-chunk on-stream-restart images] :as opts}]
   (let [{:keys [params source skipped]} (resolve-params p opts)
         env (:env-fn opts)
-        proc-env (some-> env env-files/process-env)
-        lm (cond-> (resolve-lm p params opts)
+        lm0 (resolve-lm p params opts)
+        ;; a model run as a process is given, of the .secrets.env files,
+        ;; only the key its provider reads (byj-o2mg)
+        proc-env (some-> env (env-files/process-env (get llm/process-secrets (:provider lm0))))
+        lm (cond-> lm0
              ;; the directory a process-run model starts in (byj-gly.338),
              ;; for whichever model the call resolved to
              (:dir opts) (assoc :dir (:dir opts))

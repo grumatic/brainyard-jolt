@@ -25,6 +25,7 @@
             [brainyard.config :as config]
             [brainyard.effect :as fx]
             [brainyard.events :as events]
+            [brainyard.env-files :as env-files]
             [brainyard.persist :as persist]
             [brainyard.projects :as projects]
             [brainyard.profile :as profile]
@@ -369,13 +370,22 @@
     (if (and home (or (= "~" d) (str/starts-with? d "~/"))) (str home (subs d 1)) d)))
 
 (defn denied-list
-  "The `:denied-paths` a call is held to: the config's, and the folder that
-  keeps the project's sessions' own `.env` files (`persist/session-env-dir`)
-  — a session that wrote its own would have it read at its next turn
-  (byj-tbku). Not a setting: no config lets a tool reach it."
+  "The `:denied-paths` a call is held to: the config's, the folder that
+  keeps the project's sessions' own environment files
+  (`persist/session-env-dir`) — a session that wrote its own would have it
+  read at its next turn (byj-tbku) — and the person's and the project's
+  `.env` and `.secrets.env` in the home (byj-o2mg). Not a setting: no config
+  lets a tool reach them."
   [ctx]
-  (let [own (try (str (persist/session-env-dir (:config ctx))) (catch Throwable _ nil))]
-    (cond-> (vec (config ctx :denied-paths (get-in config/config-items [:denied-paths :default])))
+  (let [cfg (:config ctx)
+        own (try (str (persist/session-env-dir cfg)) (catch Throwable _ nil))
+        dir (or (:project-dir cfg) (:working-dir cfg))
+        files (try (vec (for [nm [env-files/env-name env-files/secrets-name]
+                              f [(env-files/user-file nm) (when dir (env-files/project-target dir nm))]
+                              :when f]
+                          (str f)))
+                   (catch Throwable _ []))]
+    (cond-> (into (vec (config ctx :denied-paths (get-in config/config-items [:denied-paths :default]))) files)
       own (conj own))))
 
 (defn denied-path

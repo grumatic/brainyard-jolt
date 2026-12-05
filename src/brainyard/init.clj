@@ -22,6 +22,7 @@
             [clojure.string :as str]
             [brainyard.deps :as deps]
             [brainyard.effect :as fx]
+            [brainyard.env-files :as env-files]
             [brainyard.json :as json]
             [brainyard.profile :as profile]
             [brainyard.skills :as skills]
@@ -115,18 +116,53 @@
   [text]
   (when (re-find #"(?m)^\s*/?\.brainyard(/\*?)?\s*$" (str text)) :ignored))
 
+(defn- keeps-env-from-git?
+  "Does git keep project `dir`'s own `.env` — the application's — out
+  (byj-o2mg)? Asked of git where `dir` is a repository, so a pattern of the
+  person's (`.env*`) or a global exclude counts; else read off its
+  .gitignore."
+  [dir]
+  (let [r (try (fx/sh {:dir (str dir) :out :string :err :string} "git" "check-ignore" "-q" "--no-index" ".env")
+               (catch Throwable _ nil))]
+    (case (:exit r)
+      0 true
+      1 false
+      (boolean (re-find #"(?m)^\s*/?\.env\*?\s*$" (str (slurp-if (io/file (str dir) ".gitignore"))))))))
+
 (defn gitignore-state
-  "How project `dir` stands with git over `.brainyard/` (byj-84c.6):
-  `:current` when its .gitignore keeps nothing of `.brainyard/` from git and
-  `.brainyard/.gitignore` names `.env`; `:ignored` when its .gitignore keeps
+  "How project `dir` stands with git over `.brainyard/` (byj-84c.6) and its
+  `.env` (byj-o2mg): `:current` when its .gitignore keeps nothing of
+  `.brainyard/` from git, `.brainyard/.gitignore` names `.env` and git keeps
+  the project's own `.env` out; `:ignored` when its .gitignore keeps
   `.brainyard/` from git; `:unnamed` when `.brainyard/.gitignore` does not
-  name `.env`."
+  name `.env`; `:tree-env` when git would take the project's `.env`."
   [dir]
   (let [own (slurp-if (io/file (str dir) ".brainyard" ".gitignore"))]
     (cond
       (ignores-brainyard (slurp-if (io/file (str dir) ".gitignore"))) :ignored
       (not (re-find #"(?m)^\s*/?\.env\s*$" (str own))) :unnamed
+      (not (keeps-env-from-git? dir)) :tree-env
       :else :current)))
+
+(def ^:private byj-key?
+  "A key of a work tree's `.env` that looks byj's rather than the
+  application's: a setting's, or a model's key (byj-o2mg)."
+  #(or (str/starts-with? % "BY_")
+       (contains? #{"ANTHROPIC_API_KEY" "ANTHROPIC_AUTH_TOKEN" "OPENAI_API_KEY" "OPENROUTER_API_KEY"
+                    "FREELLM_API_KEY" "CLAUDE_CODE_OAUTH_TOKEN" "CODEX_API_KEY"} %)))
+
+(defn env-status
+  "What of project `dir`'s environment files is worth a line (byj-o2mg):
+  `{:problems [{:file :message}] :tree file :tree-keys [k]}` — a file others
+  can read, and the work tree's `.env` with the keys of it byj still reads
+  for one more release that look byj's — or nil when there is nothing."
+  [dir]
+  (let [{:keys [problems]} (env-files/snapshot (str dir) nil)
+        tree (env-files/tree-file (str dir))
+        tree-keys (when tree (vec (sort (filter byj-key? (keys (env-files/parse (slurp-if tree)))))))]
+    (when (or (seq problems) (seq tree-keys))
+      (cond-> {:problems (vec problems)}
+        (seq tree-keys) (assoc :tree (str tree) :tree-keys tree-keys)))))
 
 (defn gitignore-ok?
   "Does project `dir` stand with git over `.brainyard/` as /init leaves it?"
@@ -259,6 +295,7 @@
                     (str (.getName (.getParentFile ^java.io.File (:dir root))) "/" (.getName ^java.io.File s))))
      :gitignored? (gitignore-ok? d)
      :gitignore (gitignore-state d)
+     :env (env-status d)
      :build-files (vec (filter #(.isFile (io/file d %)) build-files))
      :project-section (project-section (slurp-if (io/file d "AGENTS.md")))
      :git-profile (git-profile (slurp-if (io/file d "AGENTS.md")))
@@ -300,9 +337,19 @@
                         :current "git sees what the repository shares there; .brainyard/.gitignore names .env"
                         :ignored ".gitignore keeps it from git: /init takes .brainyard/* out and names .env in .brainyard/.gitignore"
                         :unnamed "no .brainyard/.gitignore naming .env: /init writes it"
+                        :tree-env "git would take the project's .env, the application's: /init names it in .gitignore"
                         nil)]
                 (line :gitignore (boolean (:gitignored? p)) ".brainyard/ for git" d
                       (str (mark (:gitignored? p)) " .brainyard/ for git" (when d ", ") d)))
+              ;; byj-o2mg: a file of the environment others can read, and
+              ;; byj's keys still in the work tree's .env
+              (when-let [{:keys [problems tree tree-keys]} (:env p)]
+                (let [d (str/join "; " (concat (for [{:keys [file message]} problems] (str file ": " message))
+                                               (when (seq tree-keys)
+                                                 [(str tree " has " (str/join ", " tree-keys)
+                                                       ", which byj reads for one more release: move them to the home with byj env set NAME [--secret]")])))]
+                  (line :env (empty? problems) "the environment's files" d
+                        (str (mark (empty? problems)) " the environment's files — " d))))
               (let [d (if (seq (:build-files p)) (str/join ", " (:build-files p)) "no build files yet")]
                 (line :code nil "code" d (str "code: " d)))
               (let [d (case (:project-section p)

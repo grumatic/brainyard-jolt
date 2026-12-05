@@ -38,9 +38,13 @@
           ;; author's alone, their hidden answers and reference solutions with them
           "/exam-kits/"]}
  ;; and the project's .gitignore no longer keeps .brainyard/ from git: the
- ;; lines an earlier /init wrote there are taken out (`:removes`), and
- ;; nothing is written when it has none
- {:path ".gitignore" :kind :lines :lines []
+ ;; lines an earlier /init wrote there are taken out (`:removes`); it names
+ ;; the project's own .env, made for that when there is none
+ {:path ".gitignore" :kind :lines
+  ;; the application's .env, this machine's: byj keeps its own in the home
+  ;; and reads this one for one more release (byj-o2mg)
+  :header "# this machine's secrets, never the repository's: byj keeps its own in ~/.brainyard (byj env)"
+  :lines [".env"]
   :removes ["# brainyard's per-project state (sessions, logs, config), but for its profile and dependencies"
             "# brainyard's per-project state (sessions, logs, config)"
             ".brainyard/" ".brainyard/*" "!.brainyard/profile.edn" "!.brainyard/deps.edn"]}]

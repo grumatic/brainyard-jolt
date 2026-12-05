@@ -74,6 +74,13 @@
                  :region-env "AWS_REGION" :region "us-east-1" :prompt-cache? true}
    :mock        {:format :mock :model "mock"}})
 
+(def process-secrets
+  "The variables a model run as a process reads its sign-in or key from: what
+  a session's `.secrets.env` gives that process, and no other (byj-o2mg).
+  Claude Code's token or key, Codex's key."
+  {:claude-code ["CLAUDE_CODE_OAUTH_TOKEN" "ANTHROPIC_API_KEY" "ANTHROPIC_AUTH_TOKEN" "ANTHROPIC_BASE_URL"]
+   :codex ["OPENAI_API_KEY" "CODEX_API_KEY" "OPENAI_BASE_URL"]})
+
 (def provider-efforts
   "The effort levels each provider takes (the `:effort` key, byj-zpx9), lowest
   first: what `claude -p --effort` accepts, Anthropic's `output_config.effort`

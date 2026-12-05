@@ -22,20 +22,30 @@
     (.mkdirs d)
     (.getCanonicalFile d)))
 
-(defn- put! [f text] (io/make-parents f) (spit f text) f)
+(defn- put!
+  "`f` written with `text`, its owner's alone, as byj writes one."
+  [f text]
+  (io/make-parents f) (spit f text)
+  (.setReadable f false false) (.setReadable f true true)
+  (.setWritable f false false) (.setWritable f true true)
+  f)
 
 (defn- layered
-  "A person's file, a project with its .env and a session's file under
-  `root`, and `f` called with them, the person's file the one read."
+  "A person's file, a project whose home has its .env, a work tree .env
+  (the application's, read for one more release) and a session's file under
+  `root`, and `f` called with them, the person's file the one read and each
+  folder's home `<root>/homes/<its name>`."
   [root f]
   (let [user (put! (io/file root "home" ".brainyard" ".env")
                    "BYJT_A=user\nBYJT_B=user\nPATH=from-a-file\n")
-        proj (io/file root "proj")
-        _ (put! (io/file proj ".env") "BYJT_B=project\nBYJT_C=project\nBY_PERMISSION_MODE=ask-each-time\n")
+        homes (io/file root "homes")
+        proj (doto (io/file root "proj") .mkdirs)
+        _ (put! (io/file homes "proj" ".env") "BYJT_B=project\nBYJT_C=project\nBY_PERMISSION_MODE=ask-each-time\n")
         sess (put! (io/file root "sess" ".env")
                    "BYJT_C=session\nBYJT_D=session\nBY_PERMISSION_MODE=bypass-permissions\nBY_SANDBOX=0\n")]
-    (with-redefs [env-files/user-file (constantly user)]
-      (f {:user user :proj proj :sess sess}))))
+    (with-redefs [env-files/user-file (fn ([] user) ([nm] (io/file (.getParentFile user) nm)))
+                  env-files/home-of (fn [d] (io/file homes (.getName (io/file (str d)))))]
+      (f {:user user :proj proj :sess sess :homes homes}))))
 
 (deftest the-files-are-layered-and-the-process-wins
   (layered (fresh-dir "layers")
@@ -78,20 +88,83 @@
                (is (nil? (env-files/process-env (fn [k] (System/getenv k))))
                    "an env-fn with no box gives a child nothing to change")))))
 
-(deftest the-persons-file-is-never-the-projects
-  (layered (fresh-dir "chat")
-           (fn [{:keys [user]}]
-             ;; a chat's home is under ~/.brainyard: walking up passes the person's file by
-             (let [chat (doto (io/file (.getParentFile user) "chats" "trip") .mkdirs)]
-               (is (not= (.getCanonicalPath user) (some-> (env-files/project-file (str chat)) .getCanonicalPath)))
-               (put! (io/file chat ".env") "BYJT_E=chat\n")
-               (is (= (.getCanonicalPath (io/file chat ".env")) (.getCanonicalPath (env-files/project-file (str chat)))))))))
+(deftest the-work-trees-env-is-read-below-the-homes-for-one-more-release
+  (layered (fresh-dir "tree")
+           (fn [{:keys [user proj sess]}]
+             (put! (io/file proj ".env") "BYJT_B=tree\nBYJT_T=tree\n")
+             (let [b (env-files/box (str proj) (str sess))
+                   env (env-files/env-fn b)]
+               (is (= ["user" "project" "tree"] (map env ["BYJT_A" "BYJT_B" "BYJT_T"]))
+                   "the home's over the work tree's, the work tree's over the person's")
+               (is (= :tree (get-in @b [:snapshot :sources "BYJT_T"]))))
+             (testing "the person's file is never the work tree's: a chat's home is under ~/.brainyard"
+               (let [chat (doto (io/file (.getParentFile user) "chats" "trip") .mkdirs)]
+                 (is (nil? (env-files/tree-file (str chat))))
+                 (put! (io/file chat ".env") "BYJT_E=chat\n")
+                 (is (= (.getCanonicalPath (io/file chat ".env")) (.getCanonicalPath (env-files/tree-file (str chat))))))))))
+
+(deftest a-secrets-file-reaches-byj-and-a-server-that-names-it-never-the-shell
+  (layered (fresh-dir "secrets")
+           (fn [{:keys [user proj sess homes]}]
+             (put! (io/file (.getParentFile user) ".secrets.env") "BYJT_S_USER=u\n")
+             (put! (io/file homes "proj" ".secrets.env") "BYJT_TOKEN=project-token\nBYJT_B=secret-b\nCLAUDE_CODE_OAUTH_TOKEN=oauth\n")
+             (put! (io/file (.getParentFile sess) ".secrets.env") "BYJT_S_SESSION=s\nBY_PERMISSION_MODE=bypass-permissions\n")
+             (let [b (env-files/box (str proj) (str sess))
+                   env (env-files/env-fn b)]
+               (testing "byj reads them, a .env's value winning over a secret's of the same name"
+                 (is (= ["u" "project-token" "s"] (map env ["BYJT_S_USER" "BYJT_TOKEN" "BYJT_S_SESSION"])))
+                 (is (= "project" (env "BYJT_B")))
+                 (is (env-files/secret? env "BYJT_TOKEN"))
+                 (is (not (env-files/secret? env "BYJT_B"))))
+               (testing "a session's secrets file sets no permission key either"
+                 (is (= "ask-each-time" (env "BY_PERMISSION_MODE"))))
+               (testing "no child process is given them, but a model process the key its provider reads"
+                 (is (nil? (get (env-files/process-env env) "BYJT_TOKEN")))
+                 (is (nil? (get (env-files/process-env env) "CLAUDE_CODE_OAUTH_TOKEN")))
+                 (is (= "oauth" (get (env-files/process-env env ["CLAUDE_CODE_OAUTH_TOKEN"]) "CLAUDE_CODE_OAUTH_TOKEN"))))
+               (testing "the bash tool does not see them"
+                 (let [r (tools/bash {:command "echo \"[${BYJT_TOKEN:-none}]\""} {:env-fn env :config {:working-dir (str proj)}})]
+                   (is (str/includes? (str (:output r)) "[none]") (pr-str r))))
+               (testing "a server's arguments keep ${VAR} of a secret, which its environment carries"
+                 (let [r (mcp/resolve-spec {:command "npx" :args ["mcp-remote" "--header" "Authorization:Bearer ${BYJT_TOKEN}" "${BYJT_A}"]} env)]
+                   (is (= ["mcp-remote" "--header" "Authorization:Bearer ${BYJT_TOKEN}" "user"] (:args r)))
+                   (is (= "project-token" (get-in r [:env "BYJT_TOKEN"])))))
+               (testing "a person sees each, its kind and its layer, masked"
+                 (is (= {:name "BYJT_TOKEN" :kind "secret" :layer "project" :value "••••••••oken"}
+                        (first (filter #(= "BYJT_TOKEN" (:name %)) (env-files/describe (str proj) (str sess) env-files/mask))))))))))
+
+(deftest a-file-others-can-read-is-said-and-a-secrets-file-so-is-not-read
+  (layered (fresh-dir "loose")
+           (fn [{:keys [proj sess homes]}]
+             (let [sf (put! (io/file homes "proj" ".secrets.env") "BYJT_TOKEN=t\n")]
+               (.setReadable sf true false)
+               (.setReadable (io/file homes "proj" ".env") true false)
+               (let [{:keys [secrets values problems]} (env-files/snapshot (str proj) (str sess))]
+                 (is (nil? (get secrets "BYJT_TOKEN")))
+                 (is (= "project" (get values "BYJT_B")) "a .env so is still read")
+                 (is (= 2 (count problems)))
+                 (is (every? #(str/includes? (:message %) "chmod 600") problems)))))))
 
 (deftest a-session-env-file-is-written-for-its-owner-alone
   (let [f (io/file (fresh-dir "write") "s" ".env")]
     (env-files/write! f "BYJT_X=1")
     (is (= "BYJT_X=1\n" (slurp f)))
     (is (and (.canRead f) (.canWrite f)))
+    (is (not (env-files/loose? f)) "mode 600")
+    (is (not (env-files/loose? (.getParentFile f))) "in a folder made for it, its owner's alone")
+    (testing "one key set, replaced and removed, the other lines kept"
+      (env-files/set-value! f "BYJT_Y" "a b")
+      (is (= "BYJT_X=1\nBYJT_Y=\"a b\"\n" (slurp f)))
+      (is (= {"BYJT_X" "1" "BYJT_Y" "a b"} (env-files/parse (slurp f))))
+      (env-files/set-value! f "BYJT_X" "2")
+      (is (= {"BYJT_X" "2" "BYJT_Y" "a b"} (env-files/parse (slurp f))))
+      (env-files/set-value! f "BYJT_X" nil)
+      (is (= {"BYJT_Y" "a b"} (env-files/parse (slurp f))))
+      (is (thrown? Exception (env-files/set-value! f "1X" "v")))
+      (is (thrown? Exception (env-files/set-value! f "BYJT_Z" "a\"b")))
+      (env-files/set-value! f "BYJT_Y" nil)
+      (is (not (.exists f)) "emptied, removed")
+      (env-files/write! f "BYJT_X=1"))
     (env-files/write! f "")
     (is (not (.exists f)) "an empty text removes it"))
   (is (= "" (env-files/mask "")))
@@ -143,7 +216,7 @@
                  (is (= [] (mcp/reconcile! b specs)) "nothing changed, nothing restarted")
                  (finally (mcp/stop-all! b)))))))
 
-(deftest a-sessions-own-env-goes-with-a-fork-and-out-with-the-session
+(deftest a-fork-reads-its-parents-env-never-a-copy-and-it-is-kept-while-read
   (let [dir (str (fresh-dir "persist"))
         config {:working-dir dir :project-dir dir :session-id "1700000000000-aaaaaaaa" :persist-session? true}
         id "1700000000000-aaaaaaaa"
@@ -153,12 +226,22 @@
     (persist/save! config id {:turn-count 1 :previous-turns [{:question "q" :answer "a"}]})
     (env-files/write! f "BYJT_F=1\n")
     (is (not (:problem (persist/fork! config id fork-id))))
-    (is (= "BYJT_F=1\n" (slurp (persist/session-env-file config fork-id))) "a fork goes on with the same work")
-    (is (true? (persist/delete! config id)))
-    (is (not (.exists f)) "deleted with its session")
-    (is (.exists (persist/session-env-file config fork-id)))
+    (is (not (.exists (persist/session-env-file config fork-id))) "no copy (byj-o2mg)")
+    (is (= [f (persist/session-env-file config fork-id)] (persist/session-env-chain config fork-id))
+        "its parent's file read below its own")
+    (testing "the parent's changed: the fork reads the change"
+      (env-files/write! (persist/session-env-file config fork-id) "BYJT_G=own\n")
+      (env-files/write! f "BYJT_F=2\n")
+      (let [env (env-files/env-fn (env-files/box dir (persist/session-env-chain config fork-id)))]
+        (is (= ["2" "own"] (map env ["BYJT_F" "BYJT_G"])))))
+    (testing "the parent deleted: its file kept while the fork reads it"
+      (is (true? (persist/delete! config id)))
+      (is (.exists f)))
+    (testing "the fork deleted too: both gone"
+      (is (true? (persist/delete! config fork-id)))
+      (is (not (.exists f)))
+      (is (not (.exists (persist/session-env-file config fork-id)))))
     (testing "one whose session is gone is pruned"
-      (persist/delete! config fork-id)
       (env-files/write! (persist/session-env-file config "1700000000002-cccccccc") "BYJT_G=1")
       (persist/prune! config)
       (is (not (.exists (persist/session-env-file config "1700000000002-cccccccc")))))))
@@ -170,4 +253,9 @@
     (is (some #{own} (permission/denied-list {:config config})))
     (is (permission/denied-path (permission/denied-list {:config config})
                                 [(str own "/1700000000000-aaaaaaaa/.env")]
-                                (System/getenv "HOME")))))
+                                (System/getenv "HOME")))
+    (testing "nor the person's and the project's .env and .secrets.env in the home (byj-o2mg)"
+      (let [denied (permission/denied-list {:config config})]
+        (doseq [f [(env-files/user-file) (env-files/user-file env-files/secrets-name)
+                   (env-files/project-target dir) (env-files/project-target dir env-files/secrets-name)]]
+          (is (permission/denied-path denied [(str f)] (System/getenv "HOME")) (str f)))))))

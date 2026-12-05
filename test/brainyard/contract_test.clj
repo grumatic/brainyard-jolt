@@ -42,6 +42,7 @@
             [clojure.pprint :as pprint]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
+            [brainyard.env-files :as env-files]
             [clojure.walk :as walk]
             [brainyard.agent :as agent]
             [brainyard.bt :as bt]
@@ -285,7 +286,22 @@
                                               (normal ((requiring-resolve 'clojure.data.json/read-str)
                                                        (with-out-str (#'brainyard.main/project-command {:questions ["path"] :json true} cfg)))
                                                       top)))
-               "\n"))))
+               "\n"))
+    ;; a session's environment, its files in the home (byj-o2mg): what the
+    ;; workbench's Environment and Connectors panels read; the person's
+    ;; folder, the test's own home, said as <brainyard>
+    (let [brainyard (.getParent (env-files/user-file))]
+      (env-files/set-value! (env-files/project-target top) "BYJT_PROJECT" "project-value")
+      (env-files/set-value! (env-files/project-target top env-files/secrets-name) "BYJT_TOKEN" "a-secret-token")
+      (env-files/set-value! (persist/session-env-file cfg id) "BYJT_SESSION" "session-value")
+      (held "env/env.json"
+            (-> (str (json/write-str (normal (json/read-str (with-out-str (#'brainyard.main/env-command {:json true :session id}
+                                                                                                          (assoc cfg :mcp-servers {:gh {:command "gh-mcp" :needs ["BYJT_TOKEN"]}}))))
+                                             top))
+                     "\n")
+                (str/replace (str/replace brainyard "/" "\\/") "<brainyard>")
+                ;; the sessions' own files beside their folder, not in it
+                (str/replace "<sessions>.env" "<project-home>\\/sessions.env"))))))
 
 (deftest the-doctor-report-is-byjs-contract
   ;; byj-mmd: what the workbench's Doctor panel reads. Outside this

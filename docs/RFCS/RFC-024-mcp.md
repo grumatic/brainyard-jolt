@@ -277,6 +277,14 @@ environment. So an entry names a token and config.edn never holds it — the
 config writer would refuse a secret-shaped value anyway. `mcp/missing` is what
 a spec needs that is not set.
 
+A variable only a `.secrets.env` gives (RFC-013 "The environment",
+`byj-o2mg`) reaches a server that names it, and no other process. Its
+`${VAR}` in `:args` is not expanded — an argument is what any process of the
+person's sees — but left as written, the variable passed into the server's
+environment, for a server that expands its own arguments: mcp-remote's
+`--header "Authorization:Bearer ${TOKEN}"` does (`mcp/resolve-spec`,
+`env-files-test/a-secrets-file-reaches-byj-and-a-server-that-names-it-never-the-shell`).
+
 A stdio server's environment is the run's own, with the spec's `:env`
 (expanded) and the variables it `:needs` merged over it, a spec's value
 winning over the run's (`connect!`; jolt's `:env` replaces a process's whole

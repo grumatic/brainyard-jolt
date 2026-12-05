@@ -129,6 +129,11 @@
       (let [w (worktree/add! project (fresh-dir "include-wt1") "b1")]
         (is (= #{".env" ".brainyard/.env"} (set (:included w))))
         (is (= "KEY=1" (slurp (io/file (:dir w) ".env"))))
+        (testing "linked to the checkout's, never copied: one file to change or revoke (byj-o2mg)"
+          (is (java.nio.file.Files/isSymbolicLink (.toPath (io/file (:dir w) ".env"))))
+          (spit (io/file project ".env") "KEY=2")
+          (is (= "KEY=2" (slurp (io/file (:dir w) ".env"))))
+          (spit (io/file project ".env") "KEY=1"))
         (is (not (.exists (io/file (:dir w) "secret.key"))))
         (is (nil? (:unshared w)) "everything of .brainyard/ is committed")))
     (testing "a .worktreeinclude names what it is given — only what git ignores"

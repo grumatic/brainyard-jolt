@@ -220,7 +220,7 @@
         ;; turn's start reads it again (byj-tbku)
         _ (when-let [bx (env-files/box-of env)]
             (when (:persist-session? config true)
-              (env-files/refresh! bx (persist/session-env-file config (:session-id config)))))
+              (env-files/refresh! bx (persist/session-env-chain config (:session-id config)))))
         tree-name (or loop session/session-loop)
         b {:lm lm
            :env-fn env

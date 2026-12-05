@@ -770,7 +770,7 @@
   (let [dir (fresh-dir "session-env")
         c (client)
         _ (call c "initialize" {:protocolVersion 1})
-        model (script! dir [{:tool-calls [{:tool-name "bash" :tool-args {:command "printf %s \"$BYJT_ACP\" > seen.txt"}}]}
+        model (script! dir [{:tool-calls [{:tool-name "bash" :tool-args {:command "printf %s \"$BYJT_ACP[${BYJT_ACP_SECRET:-none}]\" > seen.txt"}}]}
                             {:answer "done"}])
         sid (:sessionId (new-session c dir model {:permissionMode "auto-approve"}))
         env! (fn [params] (call c "_byj/session/env" (merge {:sessionId sid :cwd dir} params)))]
@@ -779,18 +779,26 @@
         (let [{:keys [path keys text]} (:result (env! {:text "BYJT_ACP=from-the-session\nBY_PERMISSION_MODE=bypass-permissions\n"}))]
           (is (str/ends-with? path (str "/sessions.env/" sid "/.env")))
           (is (nil? text) "the file's text only when asked to reveal it")
-          (is (= {:name "BYJT_ACP" :layer "session" :value "••••••••sion"} (first (filter #(= "BYJT_ACP" (:name %)) keys))))
+          (is (= {:name "BYJT_ACP" :kind "env" :layer "session" :value "••••••••sion"} (first (filter #(= "BYJT_ACP" (:name %)) keys))))
           (is (= {:name "BY_PERMISSION_MODE" :layer "session" :refused true}
                  (first (filter #(= "BY_PERMISSION_MODE" (:name %)) keys))))))
       (is (str/includes? (:text (:result (env! {:reveal true}))) "BYJT_ACP=from-the-session"))
-      (testing "the next turn runs with it"
+      (testing "a secret set by name, in its .secrets.env, said by kind, its text never revealed (byj-o2mg)"
+        (let [{:keys [keys text secretsPath]} (:result (env! {:set {:BYJT_ACP_SECRET "s3cret-value"} :secret true :reveal true}))]
+          (is (str/ends-with? secretsPath (str "/sessions.env/" sid "/.secrets.env")))
+          (is (= {:name "BYJT_ACP_SECRET" :kind "secret" :layer "session" :value "••••••••alue"}
+                 (first (filter #(= "BYJT_ACP_SECRET" (:name %)) keys))))
+          (is (not (str/includes? (str text) "s3cret")) "reveal gives the .env's text alone"))
+        (is (:error (env! {:set {:BY_PERMISSION_MODE "bypass-permissions"} :secret true})) "a session's file sets no permission key"))
+      (testing "the next turn runs with it, the secret kept from the bash tool"
         (call c "session/prompt" {:sessionId sid :prompt [{:type "text" :text "q"}]} 40000)
-        (is (= "from-the-session" (slurp (io/file dir "seen.txt"))))
+        (is (= "from-the-session[none]" (slurp (io/file dir "seen.txt"))))
         (let [said (str/join "\n" (keep #(when (get-in % [:_meta :brainyard :notice]) (get-in % [:content :text])) (updates c sid)))]
-          (is (str/includes? said "environment changed, in force from this turn: BYJT_ACP") said)
+          (is (str/includes? said "environment changed, in force from this turn: BYJT_ACP, BYJT_ACP_SECRET") said)
           (is (not (str/includes? said "from-the-session")) "by name, never by value")))
-      (testing "an empty text removes it"
-        (is (= [] (filterv #(= "session" (:layer %)) (:keys (:result (env! {:text ""}))))))
+      (testing "an empty text removes it, the secrets file kept apart until its own is emptied"
+        (is (= ["BYJT_ACP_SECRET"] (mapv :name (filterv #(= "session" (:layer %)) (:keys (:result (env! {:text ""})))))))
+        (is (= [] (filterv #(= "session" (:layer %)) (:keys (:result (env! {:text "" :secret true}))))))
         (is (not (.exists (persist/session-env-file {:project-dir dir} sid)))))
       (finally (acp/end! (:conn c))))))
 

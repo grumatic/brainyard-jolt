@@ -15,6 +15,7 @@
             [clojure.walk :as walk]
             [brainyard.agent :as agent]
             [brainyard.effect :as fx]
+            [brainyard.env-files :as env-files]
             [jolt.scheme :as scheme]
             [brainyard.json :as json]
             [brainyard.llm :as llm]
@@ -88,7 +89,7 @@
 (defn- effects [s] (set (map keyword (globs s))))
 
 (def ^:private command-names
-  #{"ask" "run" "programs" "flow" "session" "update" "init" "doctor" "agent" "acp" "emacs" "turns" "hook" "loops" "project" "config" "deps" "profile" "workflow"})
+  #{"ask" "run" "programs" "flow" "session" "update" "init" "doctor" "agent" "acp" "emacs" "turns" "hook" "loops" "project" "config" "deps" "profile" "workflow" "env"})
 
 (def ^:private command-aliases
   "Old names a command still answers to: `sessions` (brainyard's `by
@@ -199,6 +200,9 @@
           ;; `loops propose`: why, in words; the bundled loop as the candidate
           "--why" (recur (rest more) (assoc opts :why (first more)))
           "--scope" (recur (rest more) (assoc opts :scope (first more)))
+          ;; `env set|unset`: a .secrets.env's key, and the session whose own (byj-o2mg)
+          "--secret" (recur more (assoc opts :secret true))
+          "--session" (recur (rest more) (assoc opts :session (first more)))
           ;; `deps write`: the local file, not the spec (byj-9dv)
           "--local" (recur more (assoc opts :local true))
           "--bundled" (recur more (assoc opts :bundled true))
@@ -596,7 +600,11 @@
       (let [d (.getCanonicalPath (persist/project-home config))]
         (println (if json
                    (json/write-str {:project-dir pd :dir d
-                                    :kinds (into (sorted-map) (for [k home-kinds] [k (str d "/" k)]))})
+                                    :kinds (into (sorted-map) (for [k home-kinds] [k (str d "/" k)]))
+                                    ;; the project's environment files, a
+                                    ;; worktree's its main checkout's (byj-o2mg)
+                                    :env (some-> (env-files/project-target pd) str)
+                                    :secrets (some-> (env-files/project-target pd env-files/secrets-name) str)})
                    d))
         0)
       (let [f (if (some #{kind} persist/kinds) (persist/state-dir config kind) (projects/runtime-path pd kind))
@@ -2406,6 +2414,88 @@
                 1)
             (fail (:error r))))))))
 
+(defn- env-command
+  "`byj env [--session ID] [--json]`, `byj env set NAME [--secret] [--scope
+  user|project|session] [--session ID] [--json]` with the value on stdin, and
+  `byj env unset NAME [--secret] [--scope …]` (byj-o2mg, RFC-013 \"The
+  environment\"): a session's environment as data — each key, its kind (a
+  `.env`'s or a `.secrets.env`'s), its layer, its value masked and the MCP
+  servers that need it — and one key written in the person's, the project's
+  (in its home; a worktree's, its main checkout's) or a session's file, made
+  its owner's alone, so a client never writes the files itself nor puts a
+  value on a command line."
+  [{:keys [questions json scope secret session]} config]
+  (let [[sub k & more] questions
+        out (fn [x] (println (json/write-str x)))
+        fail (fn [msg] (if json (out {:error msg}) (err-println (str "env: " msg))) 1)
+        dir (persist/project-of config)
+        scope (or scope (if session "session" "project"))
+        sid-ok? (fn [id] (re-matches #"\d{13}-[0-9a-f]{8}" (str id)))
+        nm (if secret env-files/secrets-name env-files/env-name)
+        target (fn []
+                 (case scope
+                   "user" (env-files/user-file nm)
+                   "project" (env-files/project-target dir nm)
+                   "session" (let [f (persist/session-env-file config session)]
+                               (if secret (env-files/secrets-beside f) f))))
+        pair (fn [f] {:env (some-> f str) :secrets (some-> f env-files/secrets-beside str)})]
+    (cond
+      (not (#{"user" "project" "session"} scope))
+      (fail (str "--scope is user, project or session, not " scope))
+
+      (and (or session (= "session" scope)) (not (sid-ok? session)))
+      (fail (str "--session takes a session id, <millis>-<8 hex>: " (or session "none given")))
+
+      (nil? sub)
+      (let [chain (when session (persist/session-env-chain config session))
+            snap (env-files/snapshot dir chain)
+            needed (reduce (fn [m [server spec]]
+                             (reduce #(update %1 %2 (fnil conj []) (name server)) m (mcp/vars-of spec)))
+                           {} (:mcp-servers config))
+            ks (mapv #(cond-> % (needed (:name %)) (assoc :neededBy (needed (:name %))))
+                     (env-files/describe dir chain env-files/mask))]
+        (if json
+          (out {:projectDir dir
+                :files (cond-> {:user (pair (env-files/user-file))
+                                :project (pair (env-files/project-target dir))}
+                         (some-> (env-files/tree-file dir) .isFile) (assoc :tree {:env (str (env-files/tree-file dir))})
+                         session (assoc :session (pair (persist/session-env-file config session))))
+                :keys ks
+                :problems (:problems snap)})
+          (do (doseq [{:keys [name kind layer value overridden refused neededBy]} ks]
+                (println (format "%-32s %-6s %-8s %s%s%s" name (or kind "") layer (or value "")
+                                 (cond overridden "  (the process's own wins)" refused "  (refused: a session's file may not set it)" :else "")
+                                 (if neededBy (str "  ← " (str/join ", " neededBy)) ""))))
+              (doseq [{:keys [file message]} (:problems snap)] (err-println (str "env: " file ": " message)))))
+        0)
+
+      (not (#{"set" "unset"} sub))
+      (fail (str "no such env command: " sub " — byj env [set NAME | unset NAME]"))
+
+      (or (str/blank? (str k)) (seq more))
+      (fail (str "usage: byj env " sub " NAME [--secret] [--scope user|project|session] [--session ID]"
+                 (when (= "set" sub) " < VALUE")))
+
+      (and (= "session" scope) (contains? (env-files/guarded) k))
+      (fail (str "a session's file cannot set " k ": permission settings come from the process, the project or ~/.brainyard"))
+
+      (nil? (target))
+      (fail "this project has no folder in the home to keep it in")
+
+      :else
+      (let [v (when (= "set" sub)
+                (-> (slurp *in*) (str/replace #"\r?\n$" "")))
+            f (target)]
+        (cond
+          (and (= "set" sub) (str/blank? v)) (fail "no value on stdin: give one, or unset the key")
+          :else
+          (try (env-files/set-value! f k v)
+               (if json
+                 (out {:ok true :name k :kind (if secret "secret" "env") :scope scope :file (str f) :unset (= "unset" sub)})
+                 (println (str k (if (= "set" sub) " set in " " unset in ") f)))
+               0
+               (catch Throwable e (fail (ex-message e)))))))))
+
 (defn- deps-command
   "`byj deps [--json]` and `byj deps write [--local] [--json]` (byj-9dv,
   RFC-075): the project's dependencies — `.brainyard/deps.edn` and
@@ -2761,6 +2851,11 @@
       (let [wd (or working-dir (System/getProperty "user.dir") ".")]
         (*exit* (profile-command opts (:project-dir (:config (config/load-config {:working-dir wd :overrides overrides
                                                                                     :env-fn (env-fn wd)}))))))
+
+      ;; a session's environment, its files in the home (byj-o2mg)
+      (= :env command)
+      (let [wd (or working-dir (System/getProperty "user.dir") ".")]
+        (*exit* (env-command opts (:config (config/load-config {:working-dir wd :overrides overrides :env-fn (env-fn wd)})))))
 
       (= :config command)
       (let [wd (or working-dir (System/getProperty "user.dir") ".")]

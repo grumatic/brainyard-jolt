@@ -2679,7 +2679,8 @@
     (let [config (config-now ctx)
           id (:session-id config)
           changed (try (env-files/refresh! b (when (and id (:persist-session? config true))
-                                               (persist/session-env-file config id)))
+                                               ;; its own, and a fork's parents' below it (byj-o2mg)
+                                               (persist/session-env-chain config id)))
                        (catch Throwable e (emit ctx :error (str "environment: " (ex-message e))) []))
           refused (keys (get-in @b [:snapshot :refused]))]
       (when (seq changed)
@@ -2688,6 +2689,19 @@
       (when (and (seq changed) (seq refused))
         (emit ctx :info (str "the session's .env cannot set " (str/join ", " (sort refused))
                              ": permission and sandbox settings come from the process, the project or ~/.brainyard/.env")))
+      ;; said once a session, and again when it changes: the work tree's
+      ;; .env read for one more release, and a file others can read (byj-o2mg)
+      (let [{:keys [layers problems]} (:snapshot @b)
+            tree (some #(when (= :tree (:layer %)) (:file %)) layers)
+            said (select-keys @b [::tree-said ::problems-said])]
+        (when (and tree (not= tree (::tree-said said)))
+          (emit ctx :info (str "byj reads " tree " for this release only. "
+                               "It is the application's file, not byj's. "
+                               "Move byj's keys home: `byj env set NAME`.")))
+        (when (and (seq problems) (not= problems (::problems-said said)))
+          (doseq [{:keys [file message]} problems]
+            (emit ctx :error (str "environment: " file ": " message))))
+        (swap! b assoc ::tree-said tree ::problems-said problems))
       changed)))
 
 (defn- refresh-config!

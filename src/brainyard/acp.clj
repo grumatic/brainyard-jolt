@@ -1360,13 +1360,16 @@
            r (persist/undelete! {:project-dir cwd} sessionId)]
        (when (:problem r) (throw (rpc-error -32602 (:problem r))))
        {}))
-   ;; a session's environment (RFC-013, byj-tbku): `{sessionId cwd? text?
-   ;; reveal?}` — `text` writes the session's own .env (empty removes it),
-   ;; read at its next turn's start; answered with each key its .env files
-   ;; give, its layer and its value masked, and the session's own file's
-   ;; text when `reveal` asks for it
+   ;; a session's environment (RFC-013, byj-tbku, byj-o2mg): `{sessionId
+   ;; cwd? text? set? secret? reveal?}` — `text` writes the session's own
+   ;; .env whole (empty removes it); `set` {name value-or-null} sets or
+   ;; removes keys one by one, in its .secrets.env when `secret`; read at its
+   ;; next turn's start. Answered with each key its files give (a fork's
+   ;; parents' below its own), its kind, its layer and its value masked, the
+   ;; problems they have, and the session's own .env's text when `reveal`
+   ;; asks for it — a .secrets.env's text never
    "_byj/session/env"
-   (fn [conn {:keys [sessionId cwd text reveal]}]
+   (fn [conn {:keys [sessionId cwd text reveal secret] :as params}]
      (when-not (re-matches #"\d{13}-[0-9a-f]{8}" (str sessionId))
        (throw (rpc-error -32602 (str "a session id is <millis>-<8 hex>, not " sessionId))))
      (let [cwd (or (get-in @(:state conn) [:listed sessionId]) cwd (System/getProperty "user.dir"))
@@ -1374,13 +1377,24 @@
            ;; records, and its .env, in the worktree's folder of the home
            config (or (some-> (get-in @(:state conn) [:sessions sessionId]) :config)
                       {:project-dir cwd :working-dir cwd})
-           f (persist/session-env-file config sessionId)]
+           f (persist/session-env-file config sessionId)
+           sets (:set params)]
        (when (some? text)
          (when (str/includes? (str text) "\u0000") (throw (rpc-error -32602 "the text has a NUL")))
-         (env-files/write! f text))
-       (cond-> {:path (str f)
-                :keys (env-files/describe (:project-dir config) f env-files/mask)}
-         reveal (assoc :text (if (.isFile f) (slurp f) "")))))
+         (env-files/write! (if secret (env-files/secrets-beside f) f) text))
+       (when (map? sets)
+         (let [g (env-files/guarded)]
+           (doseq [[k v] sets :let [k (name k)]]
+             (when (contains? g k)
+               (throw (rpc-error -32602 (str "a session's file cannot set " k))))
+             (try (env-files/set-value! (if secret (env-files/secrets-beside f) f) k (when (some? v) (str v)))
+                  (catch clojure.lang.ExceptionInfo e (throw (rpc-error -32602 (ex-message e))))))))
+       (let [chain (persist/session-env-chain config sessionId)]
+         (cond-> {:path (str f)
+                  :secretsPath (str (env-files/secrets-beside f))
+                  :keys (env-files/describe (:project-dir config) chain env-files/mask)
+                  :problems (:problems (env-files/snapshot (:project-dir config) chain))}
+           reveal (assoc :text (if (.isFile f) (slurp f) ""))))))
    "session/prompt" prompt!
    "session/list" list-sessions
    "_byj/turns/list" turns-list

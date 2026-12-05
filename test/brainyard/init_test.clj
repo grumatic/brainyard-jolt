@@ -175,7 +175,10 @@
       (let [project (fresh-dir "gitignore-new")]
         (fx/sh {:dir project :out :string :err :string} "git" "init" "-q")
         (init/scaffold {} {:dir project})
-        (is (not (.exists (io/file project ".gitignore"))) "nothing to take out, so not made")
+        (is (= "# this machine's secrets, never the repository's: byj keeps its own in ~/.brainyard (byj env)\n.env\n"
+               (slurp (io/file project ".gitignore")))
+            "made to name the project's .env, the application's (byj-o2mg)")
+        (is (ignored? project ".env"))
         (doseq [f [".brainyard/config.edn" ".brainyard/profile.edn" ".brainyard/deps.edn" ".brainyard/loops/react.edn"
                    ".brainyard/agents/a.edn" ".brainyard/programs/p.edn" ".brainyard/programs/react/think-act.edn"
                    ".brainyard/tools/t.edn" ".brainyard/skills/s/SKILL.md" ".brainyard/loops/tasks/s.cases.edn"]]
@@ -190,9 +193,9 @@
         (is (= :current (init/gitignore-state project)))))
     (testing "an earlier /init's lines are taken out of .gitignore, the person's kept"
       (doseq [[old after] [["target/\n# brainyard's per-project state (sessions, logs, config), but for its profile and dependencies\n.brainyard/*\n!.brainyard/profile.edn\n!.brainyard/deps.edn\n\n*.log\n"
-                            "target/\n\n*.log\n"]
+                            "target/\n\n*.log\n\n# this machine's secrets, never the repository's: byj keeps its own in ~/.brainyard (byj env)\n.env\n"]
                            ["target/\n# brainyard's per-project state (sessions, logs, config)\n.brainyard/\n\n*.log\n"
-                            "target/\n\n*.log\n"]]]
+                            "target/\n\n*.log\n\n# this machine's secrets, never the repository's: byj keeps its own in ~/.brainyard (byj env)\n.env\n"]]]
         (let [project (fresh-dir "gitignore-old")]
           (fx/sh {:dir project :out :string :err :string} "git" "init" "-q")
           (spit (io/file project ".gitignore") old)
@@ -211,12 +214,12 @@
   (let [project (fresh-dir "fresh")]
     (testing "a dry run says what it would write, and writes nothing"
       (let [r (init/scaffold {} {:dir project :dry-run true})]
-        (is (= [:create :create :create] (map :action (:writes r))) "no .gitignore: nothing to take out of one")
+        (is (= [:create :create :create :create] (map :action (:writes r))) "a .gitignore made to name .env (byj-o2mg)")
         (is (str/includes? (:text r) "AGENTS.md: would be created"))
         (is (empty? (listing project)))))
     (testing "a new project gets every file, from the templates"
       (let [r (init/scaffold {} {:dir project})]
-        (is (= [["AGENTS.md" :create] ["CLAUDE.md" :create] [".brainyard/.gitignore" :create]]
+        (is (= [["AGENTS.md" :create] ["CLAUDE.md" :create] [".brainyard/.gitignore" :create] [".gitignore" :create]]
                (map (juxt :path :action) (:writes r))))
         (is (nil? (:snapshot r)) "nothing was there to keep"))
       (is (init/imports-agents-md? (slurp (io/file project "CLAUDE.md"))))
@@ -258,7 +261,9 @@
         (is (= ["BRAINYARD"] (map first (init/marked-blocks (agents))))))
       (testing "the import added to a CLAUDE.md without it, and .env named in .brainyard/.gitignore"
         (is (= "Read the docs.\n\n@AGENTS.md\n" (slurp (io/file project "CLAUDE.md"))))
-        (is (= "target/\n" (slurp (io/file project ".gitignore"))) "the person's own, untouched")
+        (is (= "target/\n\n# this machine's secrets, never the repository's: byj keeps its own in ~/.brainyard (byj env)\n.env\n"
+               (slurp (io/file project ".gitignore")))
+            "the person's own kept, the project's .env named after it (byj-o2mg)")
         (is (init/gitignore-ok? project)))
       (testing "what was there is kept in a snapshot first"
         (is (= mine (slurp (io/file (:snapshot r) "AGENTS.md"))))
@@ -506,7 +511,7 @@
     (init/scaffold {} {:dir project})
     (testing "after the scaffold: the section is the placeholder, and /init's files are uncommitted"
       (is (= :placeholder (:project-section (status))))
-      (is (= #{"AGENTS.md" "CLAUDE.md" ".brainyard/.gitignore"}
+      (is (= #{"AGENTS.md" "CLAUDE.md" ".brainyard/.gitignore" ".gitignore"}
              (set (map #(str/replace % #"^\S+\s+" "") (:uncommitted (status))))))
       (is (str/includes? (init/report-text {:tools [] :project (status)}) "not drafted yet")))
     (testing "code appears; a draft replaces the placeholder; a commit leaves nothing uncommitted"
@@ -532,7 +537,7 @@
     (testing "an empty repository just set up: commit /init's files, say what to build"
       (is (= #{:commit :start-empty :help} (ids)))
       (is (str/starts-with? (:text (next!)) "Next:\n- Commit what /init wrote"))
-      (is (str/includes? (:text (next!)) "`git add -- .brainyard/.gitignore AGENTS.md CLAUDE.md && git commit -m \"Set up brainyard\"`")
+      (is (str/includes? (:text (next!)) "`git add -- .brainyard/.gitignore .gitignore AGENTS.md CLAUDE.md && git commit -m \"Set up brainyard\"`")
           "naming the files git has not got")
       (is (str/includes? (:text (next!)) "\n  - \"I want to build <what>.") "example prompts under it")
       (is (= "I want to build" (:prompt (next!)))))
@@ -543,7 +548,7 @@
     (testing "drafted, committed, beads: the code's examples and beads, nothing to commit"
       (init/scaffold {} {:dir project :notes "## This project\n\nA demo."})
       (.mkdirs (io/file project ".beads"))
-      (fx/sh {:dir project :out :string :err :string} "git" "add" "AGENTS.md" "CLAUDE.md" ".brainyard/.gitignore" "package.json")
+      (fx/sh {:dir project :out :string :err :string} "git" "add" "AGENTS.md" "CLAUDE.md" ".brainyard/.gitignore" ".gitignore" "package.json")
       (fx/sh {:dir project :out :string :err :string} "git" "-c" "user.name=t" "-c" "user.email=t@x.invalid" "commit" "-qm" "x")
       (is (= #{:start-code :beads :help} (ids)))
       (is (str/includes? (:text (next!)) "\"bd ready\" lists what is ready"))

@@ -152,7 +152,7 @@
              :summary "a codex command line that carries it as a session hook, trusted for that session alone"}]}]
    :options [:log :socket :idle]}
   {:name "project"
-   :summary "The person's projects, a folder each in ~/.brainyard/projects, by's too (RFC-074, RFC-016)"
+   :summary "The person's projects, a folder each in ~/.brainyard/projects (RFC-074, RFC-016)"
    :doc "brainyard's by projects, singular here; byj projects is the same command."
    :subcommands
    [{:subs [{:name "list" :args "[--all] [--json]"
@@ -184,6 +184,11 @@
    :summary "The settings: every key as data, and one written as /config writes it (RFC-013)"
    :usage "byj config [set KEY VALUE | unset KEY] [--scope project|user] [--json]"
    :doc "Without --json, every key, its layer and its value, as --print-config. --json gives {files, items [{key, family, type, enum, default, value, source, doc, writable, whyNot, changed, nextSession}], problems [{file, kind, key, message}], choices {providers, models, permissionModes}}. set writes KEY in the project's config.edn (--scope user: ~/.brainyard's) with every check a session's /config makes — never a permission key, the schema, a secret scan, a snapshot first, the file read back — VALUE being JSON (true, 200, '[\"a\",\"b\"]', '\"concise\"') or a bare word; unset removes it, so its default applies again. --json answers {ok, key, value, was, unset, scope, file, snapshot} or {error, stage}, exit 1."
+   :options [:scope :json]}
+  {:name "env"
+   :summary "A session's .env and .secrets.env, as data; one key written (RFC-013)"
+   :usage "byj env [--session ID] [--json] | byj env set NAME [--secret] [--scope user|project|session] [--session ID] [--json] < VALUE | byj env unset NAME [--secret] [--scope …]"
+   :doc "The files are kept in the home, never in a work tree: ~/.brainyard/.env and .secrets.env, the project's in its folder of the home (a linked worktree's, its main checkout's), and a session's own in <project-home>/sessions.env/<id>/ (a fork reading its parent's below its own); each fills what the one below left unset, and the process's own variables win. What a .env gives reaches what a session starts, the bash tool among them, where the model can read it; what a .secrets.env gives reaches byj (a provider's key), an MCP server that needs it by name and a model process the key its provider reads — never the bash tool, a task or a child's environment. The work tree's own .env is the application's: byj reads it below the project's for one more release, saying so. --json gives {projectDir, files {user, project, tree, session}, keys [{name, kind (env|secret), layer (user|tree|project|parent|session), value (masked), overridden, refused, neededBy [server]}], problems [{file, message}]}. set takes the value on stdin, never as an argument, and writes the --scope's file (project by default; session with --session), its owner's alone (600 in a 700 folder); unset removes the key, the file with its last. A session's file sets no permission or sandbox key. --json answers {ok, name, kind, scope, file, unset} or {error}, exit 1."
    :options [:scope :json]}
   {:name "deps"
    :summary "Projects this one depends on, and handoffs between roles, checked (RFC-075)"

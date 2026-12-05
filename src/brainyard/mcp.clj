@@ -501,11 +501,14 @@
   "`s` with each `${VAR}` replaced by the variable's value from `env-fn`, and
   each `${VAR:-default}` by the default when it is unset. An unset variable
   with no default expands to nothing — `missing` is what says so beforehand."
-  [s env-fn]
-  (str/replace (str s) var-re
-               (fn [[_ v default]]
-                 (let [x (env-fn v)]
-                   (if (str/blank? (str x)) (str default) (str x))))))
+  ([s env-fn] (expand s env-fn (constantly false)))
+  ([s env-fn keep?]
+   (str/replace (str s) var-re
+                (fn [[whole v default]]
+                  (if (keep? v)
+                    whole
+                    (let [x (env-fn v)]
+                      (if (str/blank? (str x)) (str default) (str x))))))))
 
 (defn vars-of
   "The variables a spec needs: its `:needs`, and every `${VAR}` in its `:args`
@@ -533,13 +536,21 @@
   "A spec as it is started: `${VAR}` expanded in `:args` and `:env`, and each
   variable it `:needs` passed into its environment — a wrapper script reads
   its own (google-workspace's `$GCP_OAUTH_CLIENT_ID`), and a value found only in
-  `.env` is not in the process's environment otherwise."
+  `.env` is not in the process's environment otherwise.
+
+  A variable only a `.secrets.env` gives (`env-files/secret?`) is never put in
+  an argument, where any process of the person's sees it (`ps`): its
+  `${VAR}` is left as written in `:args` and the variable passed into the
+  server's environment, for a server that expands its own arguments, as
+  mcp-remote's `--header` does (byj-o2mg)."
   [spec env-fn]
-  (-> spec
-      (update :args #(mapv (fn [a] (expand a env-fn)) %))
-      (update :env (fn [env]
-                     (merge (into {} (for [v (:needs spec) :let [x (env-fn v)] :when x] [v x]))
-                            (into {} (for [[k v] env] [k (expand v env-fn)])))))))
+  (let [secret? #(env-files/secret? env-fn %)
+        in-args (for [a (:args spec) [_ v] (re-seq var-re (str a)) :when (secret? v)] v)]
+    (-> spec
+        (update :args #(mapv (fn [a] (expand a env-fn secret?)) %))
+        (update :env (fn [env]
+                       (merge (into {} (for [v (distinct (concat (:needs spec) in-args)) :let [x (env-fn v)] :when x] [v x]))
+                              (into {} (for [[k v] env] [k (expand v env-fn)]))))))))
 
 (def catalog-resource "brainyard/mcp/catalog.edn")
 

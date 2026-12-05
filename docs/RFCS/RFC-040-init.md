@@ -134,7 +134,13 @@ another program's, which says itself how it is installed and signed in
   `.brainyard/` from git and `.brainyard/.gitignore` names `.env`;
   `:ignored` when its `.gitignore` keeps `.brainyard/` from git, as `/init`
   wrote it before RFC-016's second revision (`ignores-brainyard`); `:unnamed`
-  when `.brainyard/.gitignore` does not name `.env`;
+  when `.brainyard/.gitignore` does not name `.env`; `:tree-env` when git
+  would take the project's own `.env`, the application's — asked of git, so
+  a pattern of the person's or a global exclude counts (`byj-o2mg`);
+- the environment's files (`env-status`, `byj-o2mg`): one others can read,
+  and the keys of the work tree's `.env` that look byj's (`BY_*`, a model's
+  key), which byj reads for one more release — a line only when there is one
+  (RFC-013 "The environment");
 - when `.brainyard/deps.edn` is there, the dependencies' trouble
   (`deps/health`, RFC-075): what reading it and `deps-local.edn` dropped,
   and the errors and warnings of its structure and its projects — a ✗ for
@@ -207,7 +213,10 @@ nothing.
 - **`.gitignore`:** the lines an earlier `/init` wrote — `.brainyard/` or
   `.brainyard/*`, its exceptions and its header — are taken out (a `:lines`
   entry's `:removes`), the blank lines that leaves run together; the
-  person's own lines stay. With no `.gitignore`, none is made.
+  person's own lines stay. It names `.env`, the project's own — the
+  application's, since byj keeps its own in the home (RFC-013 "The
+  environment", `byj-o2mg`) — under a header saying so, and is made for that
+  when there is none.
   `init-test/brainyard-is-the-repositorys-but-for-what-is-not`.
 - **Skills for Claude Code** (`byj-gly.309.9`): each skill under
   `.agents/skills` that has nothing of its name under `.claude/skills` gets a
@@ -522,7 +531,7 @@ the text alike (`session/doctor-data`):
 |---|---|
 | `tools` | each requirement: `{name, need (required, feature, optional), available, version, path, for, install}`, with `url` when it names one and `signedIn` for a tool that says how to ask |
 | `missingRequired` | the required tools that are missing, by name |
-| `project` | `{dir, checks}`: the Project section's lines in order, each `{id, ok, label, detail, text}` (`init/project-checks`). `ok` is true or false for a ✓ or ✗ line and null for a note; `id` is one of `git`, `agents-md`, `claude-md`, `beads`, `gitignore`, `code`, `project-section`, `profile`, `deps`, `uncommitted`, `skills`; `text` is the line as printed |
+| `project` | `{dir, checks}`: the Project section's lines in order, each `{id, ok, label, detail, text}` (`init/project-checks`). `ok` is true or false for a ✓ or ✗ line and null for a note; `id` is one of `git`, `agents-md`, `claude-md`, `beads`, `gitignore`, `env`, `code`, `project-section`, `profile`, `deps`, `uncommitted`, `skills`; `text` is the line as printed |
 | `loops` | `{overrides, attachments}` (`project-loops/report`), null when the project holds no loop of its own and attaches nothing |
 | `installed` | each copy of byj on PATH, then of byj-share (`update/install-lines`; `name` says which): `{name, version, path, origin, runsByName, text}`, a command on no PATH entry as one line with no `version` or `path`, a shadowed copy with `shadowedBy` and `hint` (how its owner updates or removes it), and `running` when the running byj is not the one that runs by name |
 | `checkout` | the source checkout this run is from, or null |

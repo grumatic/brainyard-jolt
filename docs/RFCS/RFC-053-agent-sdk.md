@@ -311,16 +311,21 @@ words. A prompt that is a slash command is still refused without
 `commands`: the methods are not a way to type one. The extension is
 `turns`; a client library does not require it.
 
-**A session's environment** (built, `byj-tbku`): `_byj/session/env
-{sessionId cwd? text? reveal?}` writes the session's own `.env` when `text`
-is given (empty removes it), readable by its owner alone, and answers
-`{path keys text?}`: each key its `.env` files give — the person's, the
-project's, its own (RFC-013 "The environment") — as `{name layer value
-overridden? refused?}`, the value masked, `overridden` when the process's own
-variable wins over the file's, `refused` for a permission or sandbox key its
-own file named; `text` its own file's text when `reveal` asks. The session
-need not be open: an open one takes it at its next turn's start, and says
-which names changed. The extension is `env`.
+**A session's environment** (built, `byj-tbku`, `byj-o2mg`): `_byj/session/env
+{sessionId cwd? text? set? secret? reveal?}` writes the session's own `.env`
+whole when `text` is given (empty removes it), or sets and removes keys one
+by one with `set` `{name value-or-null}` — in its `.secrets.env` with
+`secret` — each file its owner's alone, a permission or sandbox key refused;
+and answers `{path secretsPath keys problems text?}`: each key its files give
+— the person's, the project's in its home, a fork's parents', its own
+(RFC-013 "The environment") — as `{name kind layer value overridden?
+refused?}`, `kind` `env` or `secret`, the value masked, `overridden` when the
+process's own variable (or, for a secret, a `.env`'s) wins over the file's,
+`refused` for a permission or sandbox key its own file named; `problems` a
+file others can read; `text` its own `.env`'s text when `reveal` asks — a
+`.secrets.env`'s never. The session need not be open: an open one takes it at
+its next turn's start, and says which names changed. The extension is `env`.
+`byj env` does the same from the command line (RFC-013).
 
 **A session read, not opened** (built, `byj-cm4.9`): `_byj/session/history
 {sessionId cwd}` sends a saved session's finished turns as `session/update`s,

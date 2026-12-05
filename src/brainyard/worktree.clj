@@ -14,7 +14,8 @@
   (the worktree's own `.git` file)."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
-            [brainyard.effect :as fx]))
+            [brainyard.effect :as fx]
+            [brainyard.env-files :as env-files]))
 
 (defn- git [dir & args]
   (try (let [r (apply fx/sh {:dir (str dir) :out :string :err :string} "git" args)]
@@ -23,8 +24,9 @@
 
 (def default-includes
   "What a new worktree is given of the checkout's ignored files when the
-  repository has no `.worktreeinclude`: its secrets, which a session there
-  needs as the checkout's does (byj-9f8)."
+  repository has no `.worktreeinclude`: the application's `.env`, which it
+  needs there as the checkout's does (byj-9f8), linked rather than copied
+  (byj-o2mg)."
   [".env" ".brainyard/.env"])
 
 (defn include!
@@ -32,7 +34,9 @@
   ignores and the repository's `.worktreeinclude` names — gitignore's syntax,
   as Claude Code reads the same file — or, with none, `default-includes`: a
   worktree checks out only what is committed, and a `.env` never is
-  (byj-9f8). Each copied with its mode. The paths copied, from the top."
+  (byj-9f8). Each copied with its mode, but an environment's file
+  (`env-files/env-file?`), linked to the checkout's: one file, to change or
+  revoke in one place (byj-o2mg). The paths given, from the top."
   [project dir]
   (try
     (when-let [top (:ok (git project "rev-parse" "--show-toplevel"))]
@@ -49,7 +53,11 @@
                    :when (and (.isFile src) (not (.exists dst))
                               (:ok (git top "check-ignore" "-q" rel)))
                    :when (do (io/make-parents dst)
-                             (zero? (:exit (fx/sh {:out :string :err :string} "cp" "-p" (.getPath src) (.getPath dst)))))]
+                             ;; an environment's file is linked, never copied:
+                             ;; one file to change or revoke (byj-o2mg)
+                             (zero? (:exit (if (env-files/env-file? src)
+                                             (fx/sh {:out :string :err :string} "ln" "-s" (.getCanonicalPath src) (.getPath dst))
+                                             (fx/sh {:out :string :err :string} "cp" "-p" (.getPath src) (.getPath dst))))))]
                rel))))
     (catch Throwable _ [])))
 

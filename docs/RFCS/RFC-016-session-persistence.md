@@ -616,9 +616,11 @@ contract writes the folder `<sessions>`.
 A session's own `.env`, the last of its environment's files (RFC-013 "The environment"), is kept beside the
 sessions' folders, not in its own: `<project-home>/sessions.env/<id>/.env` (`persist/session-env-file`), so nothing
 that copies, shares or exports a session's folder — a fork's snapshot, a share, a trajectory export — carries a
-token. `persist/fork!` copies it to the fork; `persist/delete!` and `remove-empty!` remove it with the session;
-`prune!` removes one whose session is gone. Soft deletion leaves it. Its folder is out of every session's tools'
-reach (RFC-012's `:denied-paths`, `permission/denied-list`).
+token; its `.secrets.env` is beside it (`byj-o2mg`). `persist/fork!` copies neither: the fork names the session it
+came from in `sessions.env/<new>/parent`, in the same project only, and reads its files below its own
+(`persist/session-env-chain`). `persist/delete!` and `remove-empty!` remove a session's files with it unless a fork
+still reads them; that fork's delete, or `prune!` once none does, removes them. Soft deletion leaves them. The folder
+is out of every session's tools' reach (RFC-012's `:denied-paths`, `permission/denied-list`).
 
 ## Deleted softly, kept until removed (`byj-djq`)
 

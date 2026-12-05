@@ -110,28 +110,64 @@ declared type (`"process,fs/write"` → `#{:process :fs/write}`). brainyard
 writes one `:env-fn` per key by hand and derives nothing; the convention it
 follows is exactly this rule (divergence `config-env-from-type`).
 
-A run's `env-fn` reads its `.env` files too (`brainyard.env-files`,
-`byj-tbku`), so a `.env` sets config keys as well as provider credentials.
-Three files, merged, each filling what the one below it left unset:
+A run's `env-fn` reads its environment's files too (`brainyard.env-files`,
+`byj-tbku`, `byj-o2mg`), so they set config keys as well as provider
+credentials. They are kept in the person's home, never in a work tree, two
+of each layer — a `.env` and a `.secrets.env` — merged, each filling what
+the one below it left unset:
 
 ```
-~/.brainyard/.env  <  the project's .env  <  <project-home>/sessions.env/<id>/.env
-                   <  the process's own environment
+~/.brainyard/          <  <project-home>/         <  <project-home>/sessions.env/<id>/
+  .env  .secrets.env        .env  .secrets.env          .env  .secrets.env
+                                                  <  the process's own environment
 ```
 
-- **The project's `.env`** is its directory's own; for a linked worktree with
-  none, its main checkout's; else the nearest walking up. The person's file is
-  never the project's: a folder under `~/.brainyard` (a chat's home) walks
-  past it.
-- **The session's own `.env`** (`persist/session-env-file`) is kept beside its
+- **What a `.env` gives** reaches what the session starts (below), the bash
+  tool among them, where the model can read it: what a command line tool
+  needs. **What a `.secrets.env` gives** reaches byj itself (a provider's
+  key, a config key), an MCP server whose spec names it (`:needs`, `${VAR}`
+  in its `:env` or `:args`), and a model run as a process the keys its
+  provider reads (`llm/process-secrets`: Claude Code's token or key,
+  Codex's) — never the bash tool, a task or a child's environment, so the
+  model is not shown it by asking for the environment. A `${VAR}` of a
+  secret in a server's `:args` is left as written and the variable passed in
+  its environment, for a server that expands its own arguments (mcp-remote's
+  `--header`): an argument is what any process of the person's sees (`ps`).
+  A `.env`'s value of the same name wins over a secret's
+  (`env-files/secret?`). This keeps a secret out of the model's sight; it
+  does not stop a process of the person's from reading another's
+  environment or the file itself — the bash tool under no sandbox of its own
+  can (`byj-o2mg.6`).
+- **The project's files** are in its folder of the home
+  (`env-files/project-file`); a linked worktree with none reads its main
+  checkout's (`env-files/project-target` is where both are written); else the
+  nearest folder up's home's. `byj project path --json` names them (`env`,
+  `secrets`).
+- **The work tree's own `.env`** is the application's, which the application
+  reads itself. byj read it as the project's until `byj-o2mg`, and reads it
+  for one more release as `:tree`, below the home's, saying so once a session
+  (`session/refresh-env!`); `byj doctor` names the keys in it that look
+  byj's. The person's file is never it: a folder under `~/.brainyard` (a
+  chat's home) walks past it.
+- **A session's own files** (`persist/session-env-file`) are kept beside its
   folder in the home, not in it, so nothing that copies, shares or exports a
-  session's folder carries it. A fork copies it, deleting the session removes
-  it, `prune!` removes one whose session is gone. It never sets a
-  `:permissions` key's variable nor a `BY_SANDBOX*` one (`:refused`): it is
-  the file an agent could reach, and what it wrote would loosen its own
-  permissions from its next turn. Its folder is in every call's
-  `:denied-paths` (`permission/denied-list`), whatever the config says. A
-  project's `.env` sets them as its config.edn does, as it always has.
+  session's folder carries them. A fork **reads its parent's, never a copy**:
+  it names the session it came from (`persist/env-parent-file`), in the same
+  project only, and its parents' files are read below its own as `:parent`
+  (`persist/session-env-chain`). Deleting a session removes its files unless
+  a fork still reads them, which a later delete or `prune!` removes once none
+  does. Neither sets a `:permissions` key's variable nor a `BY_SANDBOX*` one
+  (`:refused`): they are the files an agent could reach, and what it wrote
+  would loosen its own permissions from its next turn. A project's files set
+  them as its config.edn does.
+- **Never copied.** `env-files/env-file?` names an environment's file; a new
+  worktree's is linked to the checkout's (`worktree/include!`), one file to
+  change or revoke.
+- **Its owner's alone.** byj writes each with mode 600, a folder made for it
+  700 (`env-files/write!`, `set-value!`). A `.secrets.env` anyone else can
+  read is not read, a `.env` so is, and either is said (`:problems`), since a
+  copy made by `cp`, `tar` or a sync loosens it. Each is in every call's
+  `:denied-paths` (`permission/denied-list`), whatever the config says.
 - **The process's own variables win**, a blank one falling through, as before.
 - **Read again at each turn's start**, with the config (`session/refresh-env!`
   before `refresh-config!` reloads): the names that changed are said, never
@@ -140,19 +176,24 @@ Three files, merged, each filling what the one below it left unset:
   from the environment is read again at each call (`llm/with-env-creds`), so a
   key written after the session opened reaches its next call; one the caller
   gave explicitly stays.
-- **What a session starts gets what the files give**
+- **What a session starts gets what the `.env` files give**
   (`env-files/process-env`): the bash tool, a task, a team member or a
   workflow stage, an MCP server, a model run as a process (claude, codex).
-  The keys that came from the person's or the project's file are named in
-  the child's `BY_ENV_FILE_KEYS`, which a byj child reads as unset and takes
-  from its own files — a byj started for another project gets that
-  project's values. The session's own keys are not named: they reach a child
-  byj as its environment and win there as in the parent.
+  The keys that came from the person's, the work tree's or the project's
+  file are named in the child's `BY_ENV_FILE_KEYS`, which a byj child reads as
+  unset and takes from its own files — a byj started for another project gets
+  that project's values, and its own secrets. The session's own keys, and a
+  fork's parents', are not named: they reach a child byj as its environment
+  and win there as in the parent.
 
 An env-fn made by `launch/env-fn` carries its box as metadata
 (`env-files/box-of`), so whatever holds it — a ctx, a subagent's, an MCP box —
-reads the files as they stand. `_byj/session/env` (RFC-053) writes a session's
-file and says each key its files give, with its layer and its value masked.
+reads the files as they stand. **byj writes them, so no program has to**:
+`byj env [--session ID] --json` says each key with its kind, its layer, its
+value masked and the MCP servers that need it; `byj env set NAME [--secret]
+[--scope user|project|session]` takes the value on stdin, never as an
+argument; `byj env unset NAME`. `_byj/session/env` (RFC-053) does the same for
+an open session.
 
 ### Per-entry keys
 
@@ -407,9 +448,10 @@ a config map by hand cannot store a relative path either.
 | default < user < project < caller < env, and a blank variable is not a layer. | `config-test/layers` |
 | The file is brainyard's shape, permissions are bridged, a persisted `false` shadows a `true` default; misplaced, unknown, wrong-typed and unreadable files are problems, not exceptions. | `config-test/the-file-is-brainyards-shape` |
 | A key's variable is `BY_` + its name, coerced by type. | `config-test/environment` |
-| A run's `.env` files are the person's, the project's and the session's own, merged in that order, the process's variables winning; the session's file sets no permission or sandbox key; read again, the names that changed are said. | `env-files-test/the-files-are-layered-and-the-process-wins`, `env-files-test/the-persons-file-is-never-the-projects` |
-| What a session starts runs with what its files give: the bash tool, an MCP server (started again when a variable its spec names changes), a byj child (told which keys to read from its own files); a provider's key is read again at each call, one given explicitly kept. | `env-files-test/the-bash-tool-runs-with-what-the-files-give`, `env-files-test/a-server-starts-with-the-files-and-again-when-a-variable-it-names-changes`, `env-files-test/a-childs-environment-says-which-keys-came-from-the-shared-files`, `env-files-test/a-key-the-environment-gave-is-read-again-one-given-is-kept` |
-| A session's own `.env` is its owner's alone, copied by a fork, removed with its session or once its session is gone, and out of its tools' reach. | `env-files-test/a-session-env-file-is-written-for-its-owner-alone`, `env-files-test/a-sessions-own-env-goes-with-a-fork-and-out-with-the-session`, `env-files-test/a-sessions-tools-cannot-reach-the-sessions-own-env-files` |
+| A run's environment files are the person's, the project's (in its home) and the session's own, merged in that order, the process's variables winning; the work tree's `.env` read below the home's for one release; a session's file sets no permission or sandbox key; read again, the names that changed are said. | `env-files-test/the-files-are-layered-and-the-process-wins`, `env-files-test/the-work-trees-env-is-read-below-the-homes-for-one-more-release` |
+| What a session starts runs with what its `.env` files give: the bash tool, an MCP server (started again when a variable its spec names changes), a byj child (told which keys to read from its own files); a provider's key is read again at each call, one given explicitly kept. | `env-files-test/the-bash-tool-runs-with-what-the-files-give`, `env-files-test/a-server-starts-with-the-files-and-again-when-a-variable-it-names-changes`, `env-files-test/a-childs-environment-says-which-keys-came-from-the-shared-files`, `env-files-test/a-key-the-environment-gave-is-read-again-one-given-is-kept` |
+| What a `.secrets.env` gives reaches byj, a server that names it (in its environment, never its arguments) and a model process its provider's key, never the bash tool or a child. | `env-files-test/a-secrets-file-reaches-byj-and-a-server-that-names-it-never-the-shell` |
+| An environment's file is its owner's alone (600), one others can read said and, a secrets file, not read; a fork reads its parent's, never a copy, kept while read; a worktree links the checkout's; all out of its tools' reach. | `env-files-test/a-session-env-file-is-written-for-its-owner-alone`, `env-files-test/a-file-others-can-read-is-said-and-a-secrets-file-so-is-not-read`, `env-files-test/a-fork-reads-its-parents-env-never-a-copy-and-it-is-kept-while-read`, `worktree-test/a-new-worktree-is-given-the-ignored-files-it-needs-and-says-what-it-lacks`, `env-files-test/a-sessions-tools-cannot-reach-the-sessions-own-env-files` |
 | `_byj/session/env` writes a session's `.env`, answers its keys masked (its text only when asked), and its next turn runs with it. | `acp-test/a-sessions-own-env-is-written-read-and-in-force-from-its-next-turn` |
 | The project root is the git root above the working dir (a worktree file counts), else outside git the nearest directory whose `.brainyard/` the project shares (never one only a run left, nor byj's home), an explicit dir wins, and the config file, `.brainyard` roots and allowed dirs follow it. | `config-test/the-project-root-is-the-git-root` |
 | Features are a view over the schema; an unknown feature is off; every key has a family, the families listed are the ones used, and every switch is a feature. | `config-test/features-are-a-view-over-the-schema` |

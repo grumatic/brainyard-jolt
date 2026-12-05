@@ -21,14 +21,6 @@
 
 (def parse-dotenv env-files/parse)
 
-(defn find-dotenv
-  "The project's `.env` for `dir` (`env-files/project-file`), else the
-  person's `~/.brainyard/.env`: the one file a run read before the files were
-  layered (byj-tbku)."
-  [dir]
-  (or (env-files/project-file dir)
-      (let [f (env-files/user-file)] (when (.isFile f) f))))
-
 (defn env-fn
   "How a run in `dir` reads a name: the process's own value, else what its
   `.env` files say — the person's `~/.brainyard/.env` under the project's,
