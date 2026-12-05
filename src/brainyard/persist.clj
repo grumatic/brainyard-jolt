@@ -184,11 +184,21 @@
 (defn- sh [& cmd]
   (try (apply fx/sh {:out :string :err :string} cmd) (catch Throwable _ {:exit 1})))
 
+(defonce ^:private this-pid
+  ;; the answer, once there is one: a pid does not change while the process
+  ;; runs, and a shell started from a process this size cost 38-121 ms — every
+  ;; lock, claim and channel asked again, a session started from the list
+  ;; twice on the render loop's thread (byj-2kp3)
+  (atom nil))
+
 (defn own-pid
-  "This process's pid. jolt has no `ProcessHandle`, so ask the shell."
+  "This process's pid. jolt has no `ProcessHandle`, so ask the shell — once,
+  kept; a shell that fails is asked again next time."
   []
-  (let [r (sh "sh" "-c" "echo $PPID")]
-    (when (zero? (:exit r)) (str/trim (str (:out r))))))
+  (or @this-pid
+      (let [r (sh "sh" "-c" "echo $PPID")]
+        (when (zero? (:exit r))
+          (reset! this-pid (str/trim (str (:out r))))))))
 
 (defn alive?
   "Is `pid` a live process? `kill -0` succeeds for a process we may signal, and

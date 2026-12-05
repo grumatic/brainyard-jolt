@@ -297,12 +297,18 @@
     (let [p (ffi/string->ptr (str path))]
       (try (c-chmod p 384) (finally (ffi/free p))))          ; 0600
     (c-listen fd 16)
-    (let [owned (file-key path)
+    ;; the device and inode it bound, read by the accept loop as it starts
+    ;; rather than here: `file-key` is a `stat` process, and one started from
+    ;; a process the size of a TUI's cost 20-40 ms of the render loop's thread
+    ;; for every session the session list started or resumed (byj-2kp3). Still
+    ;; ours then: a socket that answers is never replaced (`live-owner?`).
+    (let [owned (promise)
           stop? (atom false)
           stopped (promise)]
       (fx/run-detached
        (fx/task-of
         (fn []
+          (deliver owned (file-key path))
           (try
             (loop []
               (when-not @stop?
@@ -318,9 +324,12 @@
        :stop! (fn []
                 (reset! stop? true)
                 (deref stopped 2000 nil)
-                (net/close fd)
-                (when (and owned (= owned (file-key path)))
-                  (io/delete-file path true))
+                ;; read before the descriptor closes, when the loop never ran:
+                ;; while it still listens the file is ours
+                (let [k (or (deref owned 0 nil) (file-key path))]
+                  (net/close fd)
+                  (when (and k (= k (file-key path)))
+                    (io/delete-file path true)))
                 nil)})))
 
 (defn serve!

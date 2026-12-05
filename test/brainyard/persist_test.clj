@@ -990,3 +990,16 @@
       (persist/save! here "1700000000013-dddddddd" {:turn-count 1 :previous-turns turns})
       (persist/prune! (config (fresh-dir "prune-gone-other")))
       (is (.isFile (persist/session-file here "1700000000013-dddddddd"))))))
+
+(deftest the-own-pid-is-asked-of-the-shell-once
+  ;; byj-2kp3: every lock, claim and channel asked a shell for this process's
+  ;; pid, and a shell started from a process a TUI's size cost 38-121 ms — a
+  ;; session started from the session list did it twice on the render loop's
+  ;; thread
+  (let [pid (persist/own-pid)
+        t0 (System/nanoTime)
+        pids (doall (repeatedly 50 persist/own-pid))
+        ms (/ (- (System/nanoTime) t0) 1e6)]
+    (is (re-matches #"\d+" (str pid)))
+    (is (every? #{pid} pids))
+    (is (< ms 20) "fifty asks, and no shell started for them")))

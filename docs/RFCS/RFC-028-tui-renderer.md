@@ -1351,6 +1351,20 @@ read files on the way was slower than its frame.
   frame over thirty of them. `tui/width-of` and `tui/truncated` remember the
   answers (a lookup is 0.1 µs); the list's render is 0.56 ms. The fast path
   belongs upstream (`byj-u8gq`).
+- **A key whose page waits on a read says it is reading** (`byj-2kp3`).
+  Three keys of the list read before their page could be drawn, and a
+  process started from one the size of a TUI's costs tens of ms to fork:
+  ctrl+g ran git four to seven times (188 ms before the screen answered,
+  `tui/list-diff`), Enter on a subagent's row read its session's whole
+  trajectory, a 1 MB one 56 ms, even when the renderer kept the child
+  (`tui/list-open-child`), and a session started or resumed from the list
+  asked a shell for this process's pid twice and `stat` for its socket's
+  inode once — `lock!` alone 38-121 ms. Each read now goes off the loop
+  (`tui/off-loop!`): the key's frame says what is being read — a line under
+  the row, a note in the list — and the page lands when the read does, unless
+  the list has closed or moved on. `persist/own-pid` asks the shell once, and
+  the socket's accept loop reads its inode as it starts (RFC-031); a session
+  starts in 8-13 ms of the loop's time.
 
 ### Key latency, measured
 
@@ -1386,9 +1400,16 @@ sessions:
 | ← opening the session list | 152 ms (to 2084 cold) | 29 ms (to 30) |
 | Esc leaving the session list | 1062 ms | 28 ms |
 | ↓ held in the list, 20 keys 33 ms apart: caught up after the last | 49 ms (to 222) | 20 ms (to 22) |
+| *`byj-2kp3`, against `2d2da4c`:* | | |
+| ctrl+g in the list, beside this repository | 188 ms (to 394) | 10-16 ms |
+| ctrl+g in the list, in a directory that is not one | 62 ms | 22 ms |
+| a task typed into the list: Enter starts a session | 82 ms (to 553) | 34 ms (to 45) |
 
 `ESCDELAY=25` in the environment, with no change to byj, already brought Esc
-to 41-48 ms: the wait was ncurses', not the renderer's. Typing with forty
+to 41-48 ms: the wait was ncurses', not the renderer's. Of a list task's 34
+ms, starting the session holds the loop for 8-13 (measured with a build timing
+`spawn`, which the harness cannot see); the rest is the frame, and the new
+session setting itself up on its own thread at the same moment. Typing with forty
 turns on the screen takes 23 ms, held at 30 Hz the screen catches up 15 ms after
 the last key, and a frame's own cost is small: in the dev image, painting forty
 turns' transcript onto a screen that writes nothing takes 1.7 ms — the buffer
@@ -1718,6 +1739,9 @@ not repeat them (`byj-gly.252`).
 | A lone Esc waits `escape-delay-ms` (10) for the rest of a sequence, not ncurses' 1000; a person's own `ESCDELAY` is left as ncurses read it. | `tui-test/a-lone-escape-waits-briefly`; that the terminal answers in tens of ms, `dev/key_latency.py` (a live measurement, not a test — it wants a pty) |
 | The session list's sources answer from memory and read off the loop thread, each at most every 2-3 s while the list is drawn; opening the list reads nothing. | `main-test/the-session-list-reads-off-the-loop-thread`, `tui-test/kept-fresh-answers-from-memory-and-reads-elsewhere` |
 | The list's mark is on a row: one landing above it, or a session moving between groups, leaves it there, and Enter takes that row; where the row is gone, the place it was drawn. | `tui-test/the-list-mark-stays-on-its-row-when-rows-land-above-it` |
+| ctrl+g in the list reads its diff off the loop thread: a line under the row says so at once, a second ctrl+g waits for it, and a diff that lands after the list closed changes nothing. | `tui-test/ctrl-g-reads-a-sessions-diff-off-the-loop-thread` |
+| Enter on a subagent's row reads its records only when the renderer did not keep the child, off the loop thread, the list saying so; the session opens on the child when they land, and not at all once the list has closed. | `tui-test/enter-on-a-subagent-reads-its-records-off-the-loop-thread` |
+| This process's pid is asked of the shell once. | `persist-test/the-own-pid-is-asked-of-the-shell-once` |
 | The full-screen renderer starts only on a usable terminal. | `main` checks `tui/usable-terminal?` before `run!` and falls back to the line renderer; **nothing automated**, because the failure is a process exit |
 | Every renderer behaviour is asserted with no tty. | `jolt test:byj` is hermetic; `brainyard.tui-test` mounts, types, clicks and asserts on painted text |
 | The toolkit loads, registers, and can answer a blocking permission call. | `dev/brainyard/dev/tui_spike.clj` (a spike, not a test — it times frames and wants a terminal for §6) |
@@ -1773,11 +1797,6 @@ comes back while the task lacks the flag.
   terminal; only a byj run inside tmux keeps the session beside it
   (byj-gly.452). Drawing the program's screen inside the TUI itself is
   `byj-gly.454`.
-- Three keys in the session list still read before their page is drawn:
-  Enter on a subagent row (its trajectory, `:child-records`), Enter on a saved
-  session (its snapshot, as it resumes) and ctrl+g (`git diff`). Each freezes
-  the screen until its read lands rather than saying it is reading —
-  `byj-2kp3`.
 - glimmer-tui's own reach into this: `curses/start!` leaves `ESCDELAY` at
   ncurses' 1000 ms, which `terminal-input!` sets instead (`byj-gs56`), and
   `glimmer-tui.text` measures any non-ASCII text ~180x slower than ASCII,

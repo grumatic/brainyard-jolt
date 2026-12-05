@@ -5305,6 +5305,94 @@
   [{:keys [renderer]}]
   (children/from-buffers @(:subs (:cells renderer))))
 
+;; --- a key whose page waits on a read (byj-2kp3) -------------------------------------
+;;
+;; Three keys of the session list read before their page could be drawn: Enter
+;; on a subagent's row read its session's whole trajectory (a 1 MB one, 56 ms),
+;; ctrl+g ran git four to seven times (140-170 ms before the screen answered),
+;; and a session started or resumed from the list asked the shell for this
+;; process's pid twice (38-121 ms, `persist/own-pid`, now asked once). The
+;; screen froze for each. The read goes off the loop thread; the key's own frame
+;; says what is being read, and the page comes when the read lands.
+
+(defn off-loop!
+  "`read`, run off the loop thread (blk), and then `(land {:ok value})` — or
+  `{:error throwable}` — on the loop thread (`tui/after!`): for a key whose
+  page waits on what it reads (rule 2, byj-2kp3). Returns the canceller."
+  [read land label]
+  (fx/run-detached
+   (fx/task-of #(let [got (try {:ok (read)} (catch Throwable e {:error e}))]
+                  (tui/after! 0 (fn [] (land got)))))
+   label))
+
+(defn list-diff
+  "ctrl+g on a row of the session list (byj-gly.326): what its session changed,
+  unfolded under it — and on the same row again, the whole diff in the
+  person's pager (`pager!`, given the argv). `session-diff` runs git several
+  times over, so it is read off the loop thread with a line under the row
+  saying so, and lands only if the list still waits for that row's; a ctrl+g
+  while it reads waits for it (byj-2kp3). `entry-of` finds an open session's
+  entry."
+  [listing session-diff entry-of pager!]
+  (fn [row]
+    (let [row (if (= :child (:state row)) (:parent row) row)
+          [kind sid] (case (:state row)
+                       (:claude-live :claude-saved) [:claude-code (:session-id row)]
+                       (:codex-live :codex-saved) [:codex (:session-id row)]
+                       :saved [:brainyard (:session-id row)]
+                       (:claude-new :codex-new) nil
+                       [:brainyard (some-> (:id row) entry-of :session-id)])
+          id (:id row)
+          shown (:diff @listing)]
+      (cond
+        (not sid) (swap! listing assoc :note "no session to diff yet")
+        (and (= id (:id shown)) (:reading? shown)) nil
+        (and (= id (:id shown)) (:pager shown)) (pager! (:pager shown))
+        :else
+        (do (swap! listing assoc :diff {:id id :reading? true :lines ["reading what it changed…"]})
+            (off-loop! #(session-diff kind sid (:dir row))
+                       (fn [{:keys [ok error]}]
+                         (let [d (if error {:lines [(str "no diff: " (ex-message error))]} ok)]
+                           (swap! listing (fn [l]
+                                            (if (and l (= id (get-in l [:diff :id])) (get-in l [:diff :reading?]))
+                                              (assoc l :diff (assoc d :id id))
+                                              l)))))
+                       :list-diff)
+            nil)))))
+
+(defn list-open-child
+  "Enter on a subagent's row of the session list (byj-gly.298.4): its
+  transcript, in its session — opened, or resumed when saved — rebuilt from
+  `child-records` `(f session-id child-id)` when the session's renderer did not
+  keep it. Those are read only then, off the loop thread, the list saying so
+  meanwhile (`:opening`), and the session opens on the child when they land —
+  unless the list has closed or another row was asked for since (byj-2kp3).
+  Returns a note for the list, or nil. `entry-of`, `open!` and `resume!` are
+  `run-many!`'s."
+  [listing entry-of open! resume! child-records]
+  (fn [{:keys [parent child]}]
+    (let [cid (:id child)
+          saved? (= :saved (:state parent))
+          sid (or (:session-id parent) (some-> (:id parent) entry-of :session-id))
+          kept? (when-not saved?
+                  (some-> (:id parent) entry-of :renderer :cells :subs deref (get cid) some?))
+          show! (fn [records]
+                  (let [eid (if saved? (resume! (:session-id parent)) (do (open! (:id parent)) (:id parent)))
+                        e (entry-of eid)]
+                    (when-not (and e (show-child! (:renderer e) cid (:agent child) records))
+                      (str "nothing recorded of " cid " to show"))))]
+      (if (or kept? (not (and sid child-records)))
+        (show! nil)
+        (do (swap! listing assoc :opening cid)
+            (off-loop! #(child-records sid cid)
+                       (fn [{:keys [ok]}]
+                         (when (= cid (:opening @listing))
+                           (swap! listing dissoc :opening)
+                           (when-let [note (show! ok)]
+                             (swap! listing assoc :note note))))
+                       :list-child)
+            (str "reading what " cid " did…"))))))
+
 (def session-groups
   "The list's groups, in the order it shows them: what needs a person first."
   [[:needs-input "Needs input"] [:working "Working"] [:idle "Waiting for you"] [:ended "Ended"]
@@ -5978,16 +6066,9 @@
         ;; Enter on a subagent's row (byj-gly.298.4): an agent$claude child's
         ;; Claude Code session, attached or resumed; any other child's
         ;; transcript, in its session — opened, or resumed when saved — rebuilt
-        ;; from its trajectory when the session's renderer did not keep it
-        open-child! (fn [{:keys [parent child]}]
-                      (let [sid (or (:session-id parent) (some-> (:id parent) entry-of :session-id))
-                            eid (if (= :saved (:state parent))
-                                  (resume! (:session-id parent))
-                                  (do (open! (:id parent)) (:id parent)))
-                            e (entry-of eid)
-                            records (when (and sid child-records) (child-records sid (:id child)))]
-                        (when-not (and e (show-child! (:renderer e) (:id child) (:agent child) records))
-                          (str "nothing recorded of " (:id child) " to show"))))
+        ;; from its trajectory, read off the loop thread, when the session's
+        ;; renderer did not keep it (byj-2kp3)
+        open-child! (list-open-child listing entry-of open! resume! child-records)
         ;; → on an agent$claude subagent: its Claude Code session, attached
         ;; or resumed (RFC-033)
         claude-of! (when claude-open
@@ -5995,25 +6076,12 @@
                        (when-let [cl (:claude child)]
                          (claude-open {:state (if (:live? cl) :claude-live :claude-saved)
                                        :session-id (:session-id cl) :title (:title cl)}))))
-        ;; ctrl+g on a row (byj-gly.326): what its session changed, under it;
-        ;; again on the same row, the whole diff in the person's pager
+        ;; ctrl+g on a row (byj-gly.326): what its session changed, under it,
+        ;; read off the loop thread (byj-2kp3); again on the same row, the
+        ;; whole diff in the person's pager
         diff! (when session-diff
-                (fn [row]
-                  (let [row (if (= :child (:state row)) (:parent row) row)
-                        [kind sid] (case (:state row)
-                                     (:claude-live :claude-saved) [:claude-code (:session-id row)]
-                                     (:codex-live :codex-saved) [:codex (:session-id row)]
-                                     :saved [:brainyard (:session-id row)]
-                                     (:claude-new :codex-new) nil
-                                     [:brainyard (some-> (:id row) entry-of :session-id)])
-                        shown (:diff @listing)]
-                    (cond
-                      (not sid) (swap! listing assoc :note "no session to diff yet")
-                      (and (= (:id row) (:id shown)) (:pager shown))
-                      (do (hand-terminal! (:pager shown) nil) (focus!))
-                      :else
-                      (let [d (try (session-diff kind sid (:dir row)) (catch Throwable e {:lines [(str "no diff: " (ex-message e))]}))]
-                        (swap! listing assoc :diff (assoc d :id (:id row))))))))
+                (list-diff listing session-diff entry-of
+                           (fn [pager] (hand-terminal! pager nil) (focus!))))
         list-view (sessions-view host {:open! open! :start! start! :resume! resume! :end! end!
                                        :back! back! :claude! claude-open :codex! codex-open
                                        :open-child! open-child! :claude-of! claude-of! :diff! diff!

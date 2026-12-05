@@ -48,6 +48,7 @@ LEFT = b"\x1bOD"
 UP = b"\x1bOA"
 DOWN = b"\x1bOB"
 CTRL_F = b"\x06"
+CTRL_G = b"\x07"
 CTRL_Q = b"\x11"
 BACKSPACE = b"\x7f"
 
@@ -132,6 +133,12 @@ SCENARIOS = [
     ("left-list", [], LEFT, [ESC]),
     ("esc-list", [LEFT], ESC, []),
     ("up-history", [], UP, [DOWN]),
+    # ctrl+g in the list: what the marked session changed, which is git run
+    # several times (once, in a directory that is not a repository)
+    ("ctrl-g-list", [LEFT], CTRL_G, [ESC]),
+    # a task typed into the list starts a session beside it: what a session
+    # costs to start, on the loop thread, before the list can answer
+    ("list-task", [LEFT, b"t", b"a", b"s", b"k"], b"\r", [ESC]),
 ]
 
 

@@ -2556,6 +2556,103 @@
       (is (= :first (ask)))
       (is (= 2 @n) "and does not read again before its time"))))
 
+(defn- landed?
+  "Pump the loop's timers until `pred` holds, as the loop would between frames:
+  a read off the loop thread lands through `tui/after!`."
+  [pred]
+  (awaited #(do (g/pump-timers!) (pred))))
+
+(deftest ctrl-g-reads-a-sessions-diff-off-the-loop-thread
+  ;; byj-2kp3: ctrl+g ran git four to seven times on the loop thread, and the
+  ;; screen answered 140-170 ms later
+  (let [gate (promise)
+        calls (atom 0)
+        listing (glimmer.ratom/atom {:at 0 :draft ""})
+        diff! (tui/list-diff listing
+                             (fn [_ _ _] (swap! calls inc) (deref gate 3000 nil)
+                               {:lines ["worktree /p/wt · 1 file changed"] :pager ["less" "-R"]})
+                             (constantly {:session-id "s-1"})
+                             (fn [_]))
+        row {:id 1 :state :idle}
+        t0 (System/currentTimeMillis)]
+    (diff! row)
+    (testing "the key answers at once, a line under the row saying what it reads"
+      (is (< (- (System/currentTimeMillis) t0) 500) "it did not wait on git")
+      (is (= ["reading what it changed…"] (:lines (:diff @listing))))
+      (is (= 1 (:id (:diff @listing)))))
+    (testing "ctrl+g again while it reads waits for it"
+      (is (awaited #(= 1 @calls)))
+      (diff! row)
+      (Thread/sleep 20)
+      (is (= 1 @calls)))
+    (deliver gate true)
+    (testing "what git said takes its place once it lands"
+      (is (landed? #(= ["worktree /p/wt · 1 file changed"] (:lines (:diff @listing)))))
+      (is (not (:reading? (:diff @listing))))
+      (is (= ["less" "-R"] (:pager (:diff @listing))) "so the next ctrl+g pages it"))
+    (testing "a read that lands after the list closed leaves it closed"
+      (let [gate (promise)
+            done (atom false)
+            listing (glimmer.ratom/atom {:at 0})
+            diff! (tui/list-diff listing (fn [_ _ _] (deref gate 3000 nil) (reset! done true) {:lines ["late"]})
+                                 (constantly {:session-id "s-2"}) (fn [_]))]
+        (diff! {:id 2 :state :idle})
+        (reset! listing nil)
+        (deliver gate true)
+        (is (awaited #(deref done)))
+        (Thread/sleep 20)
+        (g/pump-timers!)
+        (is (nil? @listing))))))
+
+(deftest enter-on-a-subagent-reads-its-records-off-the-loop-thread
+  ;; byj-2kp3: Enter on a subagent's row read its session's whole trajectory
+  ;; (a 1 MB one took 56 ms) on the loop thread, even when the renderer kept
+  ;; the child's transcript and needed none of it
+  (let [recs [{:question "where is the parser?" :success true
+               :iterations [{:n 2 :channel "answer" :answer "It is in src/p.clj."}]}]
+        r (tui/make {:result-rows 3})
+        entries {1 {:id 1 :renderer r :session-id "s-1"}}
+        gate (promise)
+        calls (atom 0)
+        opened (atom [])
+        listing (glimmer.ratom/atom {:at 0 :draft ""})
+        open-child! (tui/list-open-child listing entries #(swap! opened conj %) identity
+                                         (fn [_ _] (swap! calls inc) (deref gate 3000 nil) recs))
+        row {:parent {:id 1 :state :idle} :child {:id "explore/x-1" :agent "explore"} :state :child}
+        t0 (System/currentTimeMillis)
+        note (open-child! row)]
+    (testing "the list says what it reads and stays up, at once"
+      (is (< (- (System/currentTimeMillis) t0) 500) "it did not wait on the trajectory")
+      (is (= "reading what explore/x-1 did…" note))
+      (is (= [] @opened) "the session is not opened before there is something to show"))
+    (deliver gate true)
+    (testing "once the records land, the session opens on the child's transcript"
+      (is (landed? #(= [1] @opened)))
+      (is (= "explore/x-1" @(:viewing (:cells r))))
+      (is (nil? (:opening @listing))))
+    (testing "a child the renderer kept is shown with nothing read"
+      (reset! (:viewing (:cells r)) nil)
+      (is (nil? (open-child! row)))
+      (is (= [1 1] @opened))
+      (is (= "explore/x-1" @(:viewing (:cells r))))
+      (is (= 1 @calls)))
+    (testing "records that land after the list moved on open nothing"
+      (let [gate (promise)
+            done (atom false)
+            opened (atom [])
+            listing (glimmer.ratom/atom {:at 0 :draft ""})
+            open-child! (tui/list-open-child listing {3 {:id 3 :renderer (tui/make {}) :session-id "s-3"}}
+                                             #(swap! opened conj %) identity
+                                             (fn [_ _] (deref gate 3000 nil) (reset! done true) recs))]
+        (open-child! {:parent {:id 3 :state :idle} :child {:id "plan/y-1" :agent "plan"} :state :child})
+        ;; Esc: back to the session it came from
+        (reset! listing nil)
+        (deliver gate true)
+        (is (awaited #(deref done)))
+        (Thread/sleep 20)
+        (g/pump-timers!)
+        (is (= [] @opened))))))
+
 (deftest a-lone-escape-waits-briefly
   ;; byj-2cgo: ncurses held a lone ESC for its default ESCDELAY, 1000 ms, in
   ;; case an arrow key's sequence followed — every Esc answered in ~1020 ms

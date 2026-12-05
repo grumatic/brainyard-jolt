@@ -87,7 +87,10 @@ Kept as brainyard has it:
   answer means a live owner, and the bind is refused. No answer means a stale
   file, which is removed. Only a socket whose device and inode are still the
   ones it bound is unlinked, so a closing process never deletes its
-  successor's.
+  successor's. They are read (a `stat` process) by the accept loop as it
+  starts, not by the thread that binds, which for a session the TUI's list
+  starts is the render loop's (byj-2kp3); until then the socket answers, so
+  nothing can have replaced it.
 - **Every session is locked while live**, a fresh one as well as a resumed
   one (`main/resumed-base`). The lock, not the socket, is what says a session
   is live.

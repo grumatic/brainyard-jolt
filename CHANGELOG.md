@@ -18,6 +18,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   beside many Claude Code sessions, and keys in it waited behind each read. It
   reads them in the background and opens in about 30 ms, and the marked row
   stays marked when rows arrive or a session moves to another group.
+- **No key in the session list freezes the screen.** ctrl+g ran git several
+  times before anything was drawn (up to 0.4 s beside a repository), Enter on
+  a subagent read its session's whole trajectory, and starting or resuming a
+  session asked the shell for byj's own pid twice. The list says what it is
+  reading and draws it when it lands; a session starts in about 10 ms.
 
 ## v0.3.23 — 2026-12-04
 
