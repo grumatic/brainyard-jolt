@@ -33,6 +33,7 @@
             [brainyard.env-files :as env-files]
             [brainyard.persist :as persist]
             [brainyard.tasks :as tasks]
+            [brainyard.update :as update]
             [brainyard.version :as version]
             [brainyard.worktree :as worktree]))
 
@@ -84,13 +85,26 @@
 
 (defn- sh-quote [s] (str "'" (str/replace (str s) "'" "'\\''") "'"))
 
+(def ^:private running-binary
+  ;; the file this process was started from, asked of the OS once (lsof on
+  ;; macOS, /proc on Linux)
+  (delay (update/executable-path (persist/own-pid) update/shell)))
+
 (defn member-command
   "The command that starts a member: `:team-member-command` when set, else
-  `jolt run:byj` from the checkout this code runs from, or `byj run` from a
-  binary."
-  [config]
-  (or (not-empty (:team-member-command config))
-      (if (version/source-root) "jolt run:byj" "byj run")))
+  `jolt run:byj` from the checkout this code runs from, else `run` of the
+  binary this process was started from (`exe`), so a leader started from a
+  byj that is not the PATH's (a workbench's BYJ_BIN, a build under test, a
+  release of its own) starts its members from the same byj, never from an
+  older or newer one first on PATH (byj-6psj.13); `byj run` when that file
+  cannot be found."
+  ([config] (member-command config (version/source-root) @running-binary))
+  ([config checkout exe]
+   (or (not-empty (:team-member-command config))
+       (when checkout "jolt run:byj")
+       (when (and (not (str/blank? (str exe))) (.isFile (io/file (str exe))))
+         (str (sh-quote exe) " run"))
+       "byj run")))
 
 (defn- add-worktree!
   "A git worktree of the project for one member, on a branch of its own, so

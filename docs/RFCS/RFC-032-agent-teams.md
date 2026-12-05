@@ -136,7 +136,11 @@ and to RFC-019 as background tasks of the leader's. An assignment is RFC-031's
 - **Limits.** `:max-team-members` (4). A member is started with
   `BY_TEAM_TOOLS=false`, so a member leads no team, and a subagent has no team
   tools. A member runs `:team-member-command`, by default `jolt run:byj` from a
-  checkout or `byj run` from a binary.
+  checkout or, from a binary, that binary's own `run` — the file the OS says
+  the leader's process was started from — so a leader started from a byj that
+  is not the PATH's (a workbench's `BYJ_BIN`, a build under test) starts its
+  members from the same one, where they ran whichever `byj` was first on PATH
+  (`byj-6psj.13`); `byj run` when that file cannot be found.
 
 ### Observed in tmux
 
@@ -182,7 +186,7 @@ and `_byj/team/status` reads `status` with the session's task registry.
 turn whose usage walks `prompts/team-lead.md`'s steps with these tools.
 
 Config (RFC-013): `:team-tools?` (true), `:max-team-members` (4),
-`:team-member-command` (nil: `jolt run:byj` or `byj run`),
+`:team-member-command` (nil: `jolt run:byj`, or the running binary's `run`),
 `:team-spawn-timeout-ms` (60000), `:team-close-grace-ms` (10000),
 `:team-permission-timeout-ms` (300000).
 

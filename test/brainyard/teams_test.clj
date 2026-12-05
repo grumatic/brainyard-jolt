@@ -185,6 +185,21 @@
     (is (not (str/includes? (teams/member-shell-command cfg {:project "/p" :label "x" :work-dir "/p"}) "BYJ_PARENT_PID"))
         "none when no process is named")))
 
+(deftest a-member-runs-the-byj-its-leader-runs
+  ;; byj-6psj.13: a leader started from a byj that is not the PATH's (a
+  ;; workbench's BYJ_BIN) started its members from the PATH's, an older one
+  ;; whose routines never reported; from a binary a member runs that binary
+  (let [d (io/file "target/teams-test/its byj")
+        _ (.mkdirs d)
+        exe (io/file d "byj")
+        _ (spit exe "#!/bin/sh\n")
+        path (.getCanonicalPath exe)]
+    (is (= (str "'" path "' run") (teams/member-command {} false path)) "the binary's own, quoted")
+    (is (= "jolt run:byj" (teams/member-command {} true path)) "from a checkout, the checkout's")
+    (is (= "byj run" (teams/member-command {} false (str path "-gone"))) "a file that is gone: the PATH's")
+    (is (= "byj run" (teams/member-command {} false nil)) "none found: the PATH's")
+    (is (= "my-byj run" (teams/member-command {:team-member-command "my-byj run"} false path)) "the setting first")))
+
 (deftest a-closed-member-is-started-again-by-name
   ;; byj-6psj.11: a client's Stop is team$close {member}, its Start
   ;; team$resume — which brought back only members that died with the leader,

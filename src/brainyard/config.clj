@@ -87,7 +87,7 @@
    :max-team-members {:type "integer" :default 4 :family :session
                       :doc "The most members a team runs at once. Each costs model turns of its own."}
    :team-member-command {:type "string" :default nil :family :session
-                         :doc "The command that starts a member session (--serve and its flags are appended). Default: `jolt run:byj` from a checkout, `byj run` from a binary."}
+                         :doc "The command that starts a member session (--serve and its flags are appended). Default: `jolt run:byj` from a checkout, else the running binary's `run` (`byj run` when it cannot be found)."}
    :team-spawn-timeout-ms {:type "integer" :default 60000 :family :session
                            :doc "How long team$spawn waits for a member to come up."}
    :team-permission-timeout-ms {:type "integer" :default 300000 :family :session
