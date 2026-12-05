@@ -14,6 +14,7 @@
             [brainyard.mcp :as mcp]
             [brainyard.permission :as permission]
             [brainyard.persist :as persist]
+            [brainyard.projects :as projects]
             [brainyard.tools :as tools]))
 
 (defn- fresh-dir [name]
@@ -259,3 +260,21 @@
         (doseq [f [(env-files/user-file) (env-files/user-file env-files/secrets-name)
                    (env-files/project-target dir) (env-files/project-target dir env-files/secrets-name)]]
           (is (permission/denied-path denied [(str f)] (System/getenv "HOME")) (str f)))))))
+
+(deftest byj-env-set-writes-the-projects-file-in-the-home-and-its-record
+  ;; byj-o2mg: the value on stdin, never an argument; the folder of the home
+  ;; it is written in holds the project's record, listed or not, so it is
+  ;; moved and pruned as any other
+  (let [dir (str (fresh-dir "cli"))
+        cfg {:project-dir dir :working-dir dir}
+        run (fn [opts input]
+              (binding [*in* (java.io.BufferedReader. (java.io.StringReader. input))]
+                (with-out-str ((requiring-resolve 'brainyard.main/env-command) (merge {:json true} opts) cfg))))]
+    (is (str/includes? (run {:questions ["set" "BYJT_K"] :secret true} "v1\n") "\"ok\":true"))
+    (is (= {"BYJT_K" "v1"} (env-files/parse (slurp (env-files/project-target dir env-files/secrets-name)))))
+    (is (not (env-files/loose? (env-files/project-target dir env-files/secrets-name))))
+    (is (.isFile (io/file (projects/project-user-dir (projects/projects-root) dir) "project.edn")) "its record")
+    (is (str/includes? (run {:questions ["set" "BYJT_K"]} "") "no value on stdin"))
+    (is (str/includes? (run {:questions ["set" "BY_PERMISSION_MODE"] :session "1700000000000-aaaaaaaa"} "x") "cannot set"))
+    (run {:questions ["unset" "BYJT_K"] :secret true} "")
+    (is (not (.exists (env-files/project-target dir env-files/secrets-name))) "its last key unset, the file removed")))

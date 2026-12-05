@@ -2490,6 +2490,12 @@
           (and (= "set" sub) (str/blank? v)) (fail "no value on stdin: give one, or unset the key")
           :else
           (try (env-files/set-value! f k v)
+               ;; a project's file is in its folder of the home, which holds
+               ;; its record: one written unlisted when there was none, so the
+               ;; folder is listed, moved and pruned as any other (RFC-016)
+               (when (= "project" scope)
+                 (projects/ensure-record! (projects/projects-root)
+                                          (or (projects/main-checkout dir) dir)))
                (if json
                  (out {:ok true :name k :kind (if secret "secret" "env") :scope scope :file (str f) :unset (= "unset" sub)})
                  (println (str k (if (= "set" sub) " set in " " unset in ") f)))
