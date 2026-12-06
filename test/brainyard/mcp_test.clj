@@ -896,6 +896,10 @@
     (is (some #{"~/Library/Application Support/ms-365-mcp-server"}
               (get-in config/config-items [:denied-paths :default])))))
 
+(deftest google-workspaces-tokens-are-denied
+  ;; workspace-mcp keeps its refresh tokens as JSON files in its own folder (byj-raf5)
+  (is (some #{"~/.google_workspace_mcp"} (get-in config/config-items [:denied-paths :default]))))
+
 ;; --- stderr as it arrives (byj-6xl.6) -------------------------------------------------
 
 (def ^:private signing-in
