@@ -41,10 +41,10 @@
  {:name "filesystem" :tags ["files"]
   :description "Read and write files under a directory (the working directory unless MCP_FILESYSTEM_ROOT says otherwise)"
   :command "npx" :args ["-y" "@modelcontextprotocol/server-filesystem" "${MCP_FILESYSTEM_ROOT:-.}"]}
- {:name "github" :tags ["git" "github"]
-  :description "Issues, pull requests, files and search on GitHub"
-  :command "npx" :args ["-y" "@modelcontextprotocol/server-github"]
-  :env {"GITHUB_PERSONAL_ACCESS_TOKEN" "${GITHUB_PERSONAL_ACCESS_TOKEN}"}
+ {:name "github" :tags ["git" "github" "hosted"]
+  :description "GitHub's own hosted server: repositories, issues, pull requests, Actions and code search, through the mcp-remote bridge, signed in with a personal access token (a header byj gives the bridge as a file, never an argument)"
+  :command "npx" :args ["-y" "mcp-remote@0.16.6" "https://api.githubcopilot.com/mcp/"]
+  :headers {"Authorization" "Bearer ${GITHUB_PERSONAL_ACCESS_TOKEN}"}
   :needs ["GITHUB_PERSONAL_ACCESS_TOKEN"]}
  {:name "postgres" :tags ["database"]
   :description "Read-only SQL against a PostgreSQL database"
@@ -70,6 +70,23 @@
   :description "Linear issues and projects, through the mcp-remote bridge (a browser sign-in on first use)"
   :command "npx" :args ["-y" "mcp-remote@0.16.6" "https://mcp.linear.app/mcp"]
   :connect-timeout-ms 180000}
+ {:name "atlassian" :tags ["issues" "docs" "jira" "confluence" "hosted"]
+  :description "Jira issues and Confluence pages, Atlassian's own hosted server, through the mcp-remote bridge (a browser sign-in on first use)"
+  :command "npx" :args ["-y" "mcp-remote@0.16.6" "https://mcp.atlassian.com/v1/mcp"]
+  :connect-timeout-ms 180000}
+ {:name "sentry" :tags ["errors" "monitoring" "hosted"]
+  :description "Sentry's errors, issues, events and releases, Sentry's own hosted server, through the mcp-remote bridge (a browser sign-in on first use)"
+  :command "npx" :args ["-y" "mcp-remote@0.16.6" "https://mcp.sentry.dev/mcp"]
+  :connect-timeout-ms 180000}
+ {:name "context7" :tags ["docs" "libraries"]
+  :description "Current documentation and examples of libraries and frameworks, by name and version (Upstash's Context7; CONTEXT7_API_KEY, optional, raises its limits)"
+  :command "npx" :args ["-y" "@upstash/context7-mcp@4.7.3"]
+  :env {"CONTEXT7_API_KEY" "${CONTEXT7_API_KEY:-}"}}
+ {:name "exa" :tags ["web" "search"]
+  :description "Search the web and read what it finds, code examples among it (Exa; an API key from dashboard.exa.ai)"
+  :command "npx" :args ["-y" "exa-mcp-server@3.5.1"]
+  :env {"EXA_API_KEY" "${EXA_API_KEY}"}
+  :needs ["EXA_API_KEY"]}
  {:name "google-workspace" :tags ["mail" "calendar" "google"]
   :description "Gmail and Google Calendar (a Google OAuth client, and a browser consent once)"
   :command "bash"

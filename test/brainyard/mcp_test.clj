@@ -906,6 +906,27 @@
     (is (some #(str/includes? (str %) "${SLACK_CLIENT_SECRET}") (:args e)) "a placeholder, never the secret")
     (is (= ["SLACK_CLIENT_ID" "SLACK_CLIENT_SECRET"] (:needs e)))))
 
+(deftest github-is-githubs-own-server-its-token-a-header
+  ;; @modelcontextprotocol/server-github is archived; the hosted server takes
+  ;; the token as a header, which `connect!` gives mcp-remote as a file (byj-bfyh)
+  (let [e (first (filter #(= "github" (:name %)) (mcp/catalog nil)))]
+    (is (some #{"https://api.githubcopilot.com/mcp/"} (:args e)))
+    (is (= {"Authorization" "Bearer ${GITHUB_PERSONAL_ACCESS_TOKEN}"} (:headers e)))
+    (is (not-any? #(str/includes? (str %) "GITHUB_PERSONAL_ACCESS_TOKEN") (:args e)) "never in an argument")
+    (is (= ["GITHUB_PERSONAL_ACCESS_TOKEN"] (mcp/vars-of e)))))
+
+(deftest the-catalogues-packages-are-pinned
+  ;; each start fetches what an unpinned name says was published last (byj-6xl.7, byj-bfyh)
+  (doseq [n ["context7" "exa" "microsoft-365"]
+          :let [e (first (filter #(= n (:name %)) (mcp/catalog nil)))]]
+    (is e n)
+    (is (some #(re-find #".@\d+\.\d+\.\d+$" (str %)) (:args e)) n))
+  (is (= [] (mcp/vars-of (first (filter #(= "context7" (:name %)) (mcp/catalog nil))))) "context7's key is optional")
+  (doseq [[n url] [["atlassian" "https://mcp.atlassian.com/v1/mcp"] ["sentry" "https://mcp.sentry.dev/mcp"]]
+          :let [e (first (filter #(= n (:name %)) (mcp/catalog nil)))]]
+    (is (some #{url} (:args e)) n)
+    (is (empty? (mcp/vars-of e)) (str n ": a browser sign-in, nothing to set"))))
+
 (deftest google-workspaces-tokens-are-denied
   ;; workspace-mcp keeps its refresh tokens as JSON files in its own folder (byj-raf5)
   (is (some #{"~/.google_workspace_mcp"} (get-in config/config-items [:denied-paths :default]))))
