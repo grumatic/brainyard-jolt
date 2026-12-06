@@ -32,7 +32,8 @@
     (let [{c :config sources :sources layers :layers files :files} (config/load-config {:working-dir (str dir) :project-dir (str dir)})]
       (is (= "mock/two" (:default-lm c)) "the person's own over the project's")
       (is (= :local (:default-lm sources)))
-      (is (= #{"team" "mine"} (set (keys (:mcp-servers c)))) "servers merged entry by entry")
+      ;; the person's own ~/.brainyard may add servers of its own
+      (is (every? (set (keys (:mcp-servers c))) ["team" "mine"]) "servers merged entry by entry")
       (is (= {"mine" {:command "b"}} (:mcp-servers (:local layers))))
       (is (some #{(.getPath local)} files)))
     (testing "written by scope, its own snapshots kept apart"
@@ -81,7 +82,7 @@
     (let [{c :config layers :layers} (config/load-config cfg)]
       (is (= {:command "npx" :args ["-y" "x"] :needs ["T"] :headers {"Authorization" "Bearer ${T}"} :ask-tools ["*"]}
              (get-in layers [:local :mcp-servers "mine"])))
-      (is (= #{"team" "mine"} (set (keys (:mcp-servers c))))))
+      (is (every? (set (keys (:mcp-servers c))) ["team" "mine"])))
     (is (:ok (run {:questions ["set" "team2"]} "{\"command\":\"b\"}")) "the project's by default")
     (is (= #{"team" "team2"} (set (keys (:mcp-servers (:project (:layers (config/load-config cfg))))))) "its other servers kept")
     (is (:ok (run {:questions ["remove" "mine"] :scope "local"} "")))

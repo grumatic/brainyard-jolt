@@ -470,7 +470,8 @@
    :denied-paths {:type "vector" :merge :union :family :permissions
                   :default ["~/.brainyard/share/credentials" "~/.brainyard/.env" "~/.claude/.credentials.json" "~/.claude/settings.json"
                             "~/.claude/settings.local.json" "~/.codex/auth.json" "~/.config/byj-exam" "~/.ssh" "~/.aws"
-                            "~/.netrc" "~/.config/gh/hosts.yml" "~/.docker/config.json"]
+                            "~/.netrc" "~/.config/gh/hosts.yml" "~/.docker/config.json"
+                            "~/Library/Application Support/ms-365-mcp-server" "~/.config/ms-365-mcp-server"]
                   :doc "Files and directories no path tool reads or writes, in any mode, nor names a directory holding: a person's logins and keys (byj-1wv.115.40), the connections the agent builder keeps among them (byj-1wv.115.44). ~ is the home. A shell's arguments are not paths the gate sees."}
    :project-homes-shared? {:type "boolean" :default false :family :permissions
                            :doc "Another project's folder in ~/.brainyard/projects — its sessions, transcripts, tasks, logs, delegations' records, workflow runs and worktrees — is open to this project's tools. Off, a tool reaches its own project's folder only (and a main checkout's, its worktrees'): a path in another's, or one holding them all, is refused; the registry's records of where each project is stay readable (RFC-016)."}
