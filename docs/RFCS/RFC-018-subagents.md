@@ -266,6 +266,23 @@ permission mode (divergence `authored-agents-are-prose-only`).
 writing nothing and keeping no instance: brainyard's dry run, which forks its
 registry and restores it in a `finally`.
 
+**A program checks a spec before it writes one** (byj-cdj9). The workbench
+writes an assistant's spec for a person — its instruction, and the tools,
+skills and connectors it may use — and a glob of `:tools` that reaches
+nothing (`mcp$nosuch$*`, a skill not installed) was silently nothing.
+`byj agent check [-C DIR] [--json] < SPEC.json` reads the spec as JSON (the
+keys of `agent.edn`, `config` holding its own) and says, with the folder's
+config and MCP servers, what writing it would give: `valid` and `errors`
+(what loading it would report), `exists` and `defined-in` (an agent of its
+name here already), its reach as `byj agent` says one's, `tool-names` (the
+tools a session started as it resolves, an MCP server not running as its
+glob), and `unmatched` — each glob of its `:tools` that reaches no tool,
+skill or enabled MCP server (`agent-reach/check`); exit 1 when it is not
+valid or a glob reaches nothing. `byj ask --agent-spec FILE` (`-` for stdin)
+runs a turn as that spec, as `--agent` runs a saved one's
+(`session/with-persona` takes the spec itself), writing no agent: the
+program's dry run, where `meta-agent$validate` is the model's.
+
 ### How hard the work is
 
 A dispatch may name a **work tier** — brainyard's `:work-tier`, described to the
@@ -584,6 +601,7 @@ delegation dataset, RFC-025, byj-kjs.1),
 | An agent is `:name` + `:instruction`; sidecar prose wins over an inline key; a bad name or a blank instruction is reported, not thrown. | `agents-test/an-agent-is-a-spec` |
 | Roots run most local first and a duplicate name keeps the most local, reporting the one it dropped. | `agents-test/roots-and-precedence` |
 | An agent is a `:kind :agent` registry entry that `list-tools :type "agent"` finds and `get-tool-info` describes. | `agents-test/an-agent-is-a-tool` |
+| `byj agent check` says of a spec not yet written its problems, whether its name is defined, its reach and tools, and each `:tools` glob reaching nothing (a connector set up here is reached though not running); `byj ask --agent-spec` takes its persona. | `main-test/an-agent-spec-is-checked-before-anyone-writes-it`, `contract-test/an-agent-specs-check-is-byjs-contract` |
 | A dispatch runs a full child turn and returns only its answer, iterations and usage. | `agents-test/delegation-runs-a-child-turn` |
 | The child sees the agent's tools and no others; `:deny-tools` removes what `:tools` allowed. | `agents-test/an-agent-narrows-its-tools` |
 | The child gets none of the parent's history or st-memory, and the parent gets none of the child's trajectory. | `agents-test/a-child-turn-is-isolated` |
