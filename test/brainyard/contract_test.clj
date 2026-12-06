@@ -13,6 +13,10 @@
   - `trajectory/trajectory.edn`, `trajectory/meta.edn`: what that turn leaves
     on disk (RFC-025, RFC-016);
   - `agent/agents.json`: `byj agent --json` in a project of byj's own agents;
+  - `agent/check.json`: `byj agent check --json` of a spec not yet written,
+    in a project with one MCP server and an agent of the spec's name, whose
+    tools name a file reader, that server's tools, a server not set up and a
+    skill not installed (byj-cdj9);
   - `config/config.json`: `byj config --json` in a project whose config.edn
     sets a key and holds one byj does not know, with a home of its own
     (byj-d9q);
@@ -192,6 +196,23 @@
                       :emacs-tools? false :terminal-tools? false)
         out (with-out-str (#'main/agent-command {:json true} config))]
     (held "agent/agents.json" (str (json/write-str (normal (json/read-str (str/trim out)) dir)) "\n"))))
+
+(deftest an-agent-specs-check-is-byjs-contract
+  ;; byj-cdj9: what the workbench's Assistants tab reads before it writes an
+  ;; assistant's persona
+  (let [dir (fresh-dir "agent-check")
+        d (doto (io/file dir ".brainyard" "agents" "probe") .mkdirs)
+        _ (spit (io/file d "agent.edn") "{:name \"probe\"}")
+        _ (spit (io/file d "instruction.md") "Old words.")
+        config (assoc (:config (config/load-config {:working-dir dir :project-dir dir :user-dir (fresh-dir "agent-check-home")}))
+                      :emacs-tools? false :terminal-tools? false
+                      :mcp-servers {:mail {:command "true"}})
+        spec {:name "probe" :description "reads and reports" :instruction "You read and report."
+              :tools ["read-file" "mcp$mail$*" "mcp$nosuch$*" "skill$no-such-skill"]
+              :deny-tools ["write-*"] :config {:bash-allow-commands ["git"]}}
+        out (binding [*in* (java.io.BufferedReader. (java.io.StringReader. (json/write-str spec)))]
+              (with-out-str (#'main/agent-command (main/parse-args ["agent" "check" "--json"]) config)))]
+    (held "agent/check.json" (str (json/write-str (normal (json/read-str (str/trim out)) dir)) "\n"))))
 
 (deftest the-settings-are-byjs-contract
   ;; byj-d9q: what the workbench's settings page reads. A home of its own, so

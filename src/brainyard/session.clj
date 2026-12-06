@@ -3797,13 +3797,16 @@
   one, and its own `:loop` as each turn's tree unless `loop?` says `--loop`
   named one (byj-gly.256). A headless session's (RFC-031) first, now any
   session's: `byj run`, `byj ask` and the SDK's (byj-g5n.2, RFC-053).
+  `name` may be the spec itself, one no roster defines (byj-cdj9).
   `:turn?` says the base runs turns, not a session — `byj ask`'s — so its
   tree is the agent's loop itself, as a subagent's is, not the session loop
   around it: a session tree under ask's turn has no session fns
   registered (byj-1n6)."
   [base name & [{:keys [loop turn?]}]]
-  (let [{:keys [agents]} (agents/load-agents (:config base))]
-    (when-let [a (first (filter #(= name (:name %)) agents))]
+  ;; a spec not written anywhere (`byj ask --agent-spec`, byj-cdj9) is taken
+  ;; as it is, as the roster's would be
+  (let [a (if (map? name) name (first (filter #(= name (:name %)) (:agents (agents/load-agents (:config base))))))]
+    (when a
       (let [dir (get-in base [:config :project-dir])]
         (cond-> (update base :config #(agents/persona-config a %))
           (and (:lm a) (not (:lm-flagged? base))) (assoc :lm (agents/child-lm a base nil))

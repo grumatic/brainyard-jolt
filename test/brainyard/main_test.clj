@@ -300,6 +300,57 @@
     (testing "an unknown name"
       (is (= 1 (:code (run "agent" "--name" "no-such-agent")))))))
 
+(deftest an-agent-spec-is-checked-before-anyone-writes-it
+  ;; byj-cdj9: a program writing a spec for a person (the workbench's
+  ;; assistants) checks it first: a :tools glob reaching nothing was silently
+  ;; nothing
+  (let [dir (.getPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "by-agent-check-" (System/nanoTime))) .mkdirs))
+        config {:project-dir dir :working-dir dir :default-lm "claude-code/sonnet"
+                :mcp-servers {:mail {:command "true"}}}
+        spec {"name" "probe" "instruction" "You read and report." "description" "reads"
+              "tools" ["read-file" "web-*" "mcp$mail$*" "mcp$nosuch$*" "skill$no-such-skill"]
+              "config" {"bash-allow-commands" ["git"]}}
+        check #(agent-reach/check config (agent-reach/spec-of %))
+        run (fn [spec]
+              (let [code (atom nil)
+                    out (binding [*in* (java.io.BufferedReader. (java.io.StringReader. (json/write-str spec)))]
+                          (with-out-str (reset! code (#'main/agent-command (main/parse-args ["agent" "check" "--json"]) config))))]
+                {:code @code :r (json/read-str out)}))]
+    (testing "its reach, the tools it resolves to, and the globs that reach nothing"
+      (let [r (check spec)]
+        (is (:valid r))
+        (is (not (:exists r)))
+        (is (= ["mcp$nosuch$*" "skill$no-such-skill"] (:unmatched r))
+            "a connector set up here is reached though its server is not running; one not set up, and a skill not installed, are not")
+        (is (some #{"read-file"} (:tool-names r)))
+        (is (some #{"web-search"} (:tool-names r)))
+        (is (not (some #{"bash"} (:tool-names r))) "its :tools name no shell")
+        (is (= ["mail"] (:services r)))
+        (is (= :writes (:level r)) "the mail server's tools may change something there")))
+    (testing "a spec loading would refuse says why, and resolves nothing"
+      (let [r (check {"name" "Not A Name"})]
+        (is (false? (:valid r)))
+        (is (seq (:errors r)))
+        (is (= [] (:tool-names r)))))
+    (testing "one of a name already defined says where"
+      (let [d (doto (io/file dir ".brainyard" "agents" "probe") .mkdirs)]
+        (spit (io/file d "agent.edn") "{:name \"probe\"}")
+        (spit (io/file d "instruction.md") "Old words.")
+        (let [r (check spec)]
+          (is (:exists r))
+          (is (str/includes? (:defined-in r) "probe")))))
+    (testing "the command: JSON on stdin, exit 1 while a glob reaches nothing, 0 once none does"
+      (let [{:keys [code r]} (run spec)]
+        (is (= 1 code))
+        (is (= ["mcp$nosuch$*" "skill$no-such-skill"] (:unmatched r))))
+      (is (= 0 (:code (run (assoc spec "tools" ["read-file" "mcp$mail$*"]))))))
+    (testing "byj ask --agent-spec takes the spec's persona, as --agent a saved one's"
+      (let [f (io/file dir "spec.json")
+            _ (spit f (json/write-str (assoc spec "tools" ["read-file"])))
+            base (#'main/with-persona {:config config :lm {:provider :mock}} {:agent-spec (.getPath f)})]
+        (is (= "You read and report." (get-in base [:config :agent-instruction])))
+        (is (= ["read-file"] (get-in base [:config :visible-tools])))))))
+
 (deftest each-session-in-a-window-logs-as-itself
   ;; byj-gly.387: a session started in the window after the first logged its
   ;; events under the FIRST session's id — the bus was built from the run's config

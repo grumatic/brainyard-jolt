@@ -23,7 +23,7 @@
   {:name "ask"
    :summary "Ask a question, non-interactively: the ReAct loop per question (byj --prompt TEXT is the same)"
    :usage "byj ask [options] QUESTION… | byj --prompt TEXT [options]"
-   :options [:provider :model :working-dir :max-iterations :loop :agent :question :prompt :json :attach :timeout
+   :options [:provider :model :working-dir :max-iterations :loop :agent :agent-spec :question :prompt :json :attach :timeout
              :params :todo :print-tree :print-predictor :verbose :trace-prompts
              :permission-mode :ask :allow :deny :ask-effects :deny-effects :allow-path :no-path-permission
              :sandbox :sandbox-profile :sandbox-allow-write :sandbox-no-network]}
@@ -78,8 +78,9 @@
    :options [:init-check :install :prefix :no-guide]}
   {:name "agent" :aliases ["agents"]
    :summary "Each agent and what it can make happen — reads, hands off, runs, writes, every tool — least first; one in full; --json for byj-share"
-   :usage "byj agent [--name NAME] [--json]"
-   :options [:name :json]}
+   :usage "byj agent [--name NAME] [--json] | byj agent check [-C DIR] [--json] < SPEC.json"
+   :doc "check reads an agent spec not yet written, as JSON (name, description, instruction, tool-context, tools, deny-tools, max-iterations, config), and says what writing it would give in the folder -C names: --json gives {name, valid, errors, exists, defined-in, level, writes, network, shell, services, service-writes, hands-off, tool-names, unmatched}, unmatched being each glob of its tools that reaches no tool, skill or enabled MCP server there; exit 1 when it is not valid or a glob reaches nothing. byj ask --agent-spec FILE runs a turn as that spec, writing no agent."
+   :options [:name :json :working-dir]}
   {:name "acp"
    :summary "An Agent Client Protocol agent on stdio, for an SDK or an editor (RFC-053)"
    :usage "byj acp [-p PROVIDER] [-m MODEL] [--agent NAME] [--permission-mode MODE]"
@@ -264,6 +265,7 @@
   :no-persist {:flags "--no-persist" :doc "do not save the session"}
   :serve {:flags "--serve" :doc "a headless session with no terminal, whose only input is its session channel: asked with ask --attach or session$ask, ended by SIGINT or a :close-session request (RFC-031)"}
   :agent {:flags "--agent NAME" :doc "take this agent spec's persona: its instruction, tools, model and loop (RFC-018)"}
+  :agent-spec {:flags "--agent-spec FILE" :doc "take the persona of an agent spec written nowhere: JSON as byj agent check reads it, - for stdin"}
   :label {:flags "--label TEXT" :doc "with --serve: the name `session list` shows it by"}
   :leader {:flags "--leader SESSION" :doc "with --serve: ask this session's person for permission"}
   :permission-mode {:flags "--permission-mode M" :doc "auto | auto-approve | ask-each-time | deny-by-default (RFC-012)"}

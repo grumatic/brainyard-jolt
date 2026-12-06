@@ -41,13 +41,26 @@
      :effects (if (contains? (set (map #(str prefix %) (:read-only-tools spec))) n) #{:mcp/call} #{:mcp/call :mcp/write})
      :mcp {:server s :unseen? true}}))
 
+(defn spec-reach
+  "Agent spec `a` — one the roster defines or one not yet written — as a
+  headless session started as it would run: its tools resolved as that
+  session resolves them (the persona's config, then the registry `make-ctx`
+  builds, filtered), their reach (`agents/tool-reach`), and the names of
+  those tools, `:tool-names` (byj-cdj9). nil `a` is byj's main agent, no
+  persona."
+  [config a {:keys [mcp-box]}]
+  (let [c (if a (agents/persona-config a config) config)
+        ctx (agent/make-ctx {:config c :lm {:provider :mock :format :mock :model "mock"} :mcp-box mcp-box})
+        running (set (keys (some-> mcp-box mcp/box-clients)))
+        tools (concat (vals @(:tools ctx)) (unseen-mcp-tools c running))]
+    (assoc (agents/tool-reach tools {:bash-allow-commands (:bash-allow-commands c) :every-tool? (nil? a)})
+           :tool-names (vec (sort (distinct (map :name tools)))))))
+
 (defn agent-reach
   "Agent `nm` as a headless session started as it would run — what a shared
-  agent's callers reach (byj-1wv.47): its tools resolved as that session
-  resolves them (the persona's config, then the registry `make-ctx` builds,
-  filtered), their reach (`agents/tool-reach`), the permission mode in force, the
-  model and the project. \"default\" is byj's main agent, no persona. nil
-  for an agent this project does not have.
+  agent's callers reach (byj-1wv.47): `spec-reach` of its spec, the
+  permission mode in force, the model and the project. \"default\" is byj's
+  main agent, no persona. nil for an agent this project does not have.
 
   The MCP servers its session would start count too (byj-1wv.115.42): the
   tools of those running in `mcp-box`, a session's own, as they are, and
@@ -58,18 +71,64 @@
    (let [default? (= "default" nm)
          a (when-not default? (first (filter #(= nm (:name %)) (:agents (agents/load-agents config)))))]
      (when (or default? a)
-       (let [c (if default? config (agents/persona-config a config))
-             ctx (agent/make-ctx {:config c :lm {:provider :mock :format :mock :model "mock"} :mcp-box mcp-box})
-             running (set (keys (some-> mcp-box mcp/box-clients)))
-             mode (or (:permission-mode config) :auto)]
-         (merge (agents/tool-reach (concat (vals @(:tools ctx)) (unseen-mcp-tools c running))
-                                   {:bash-allow-commands (:bash-allow-commands c) :every-tool? default?})
+       (let [mode (or (:permission-mode config) :auto)]
+         (merge (dissoc (spec-reach config a {:mcp-box mcp-box}) :tool-names)
                 {:name nm
                  :description (if default? "byj's main agent: every tool, no persona" (str (:description a)))
                  :permission-mode mode
                  :resolved-mode (permission/resolve-mode mode)
                  :model (str (or (some-> (:lm a) (#(if (map? %) (llm/lm-label %) %))) (:default-lm config)))
                  :project-dir (str (or (:project-dir config) (:working-dir config)))}))))))
+
+(defn spec-of
+  "An agent spec as a program writes it in JSON (byj-cdj9) — `name`,
+  `description`, `instruction`, `tool-context`, `tools`, `deny-tools`,
+  `max-iterations`, `config` — as the map `agent.edn` and its sidecars make:
+  keys as keywords, `config`'s too, nothing else changed."
+  [m]
+  (let [kw (fn [x] (if (map? x) (into {} (map (fn [[k v]] [(keyword (name k)) v])) x) x))
+        a (kw m)]
+    (cond-> a (map? (:config a)) (update :config kw))))
+
+(defn- reaching?
+  "Does glob `g` of an agent's `:tools` reach something: a tool of the
+  registry `names` holds, or an enabled MCP server's tools, which are known
+  only once it runs — a glob under `mcp$<server>$`, or one wider than it."
+  [g names servers]
+  (let [lit (first (str/split g #"\*" 2))]
+    (boolean (or (some #(permission/glob-match? g %) names)
+                 (some (fn [s] (let [prefix (str "mcp$" s "$")]
+                                 (or (str/starts-with? g prefix)
+                                     (and (str/includes? g "*") (str/starts-with? prefix lit)))))
+                       servers)))))
+
+(defn check
+  "An agent spec checked before anyone writes it (byj-cdj9), as `byj agent
+  check` says it: `:valid` and its `:errors` (what loading it would report),
+  whether an agent of its name is already defined here (`:exists`, and
+  where: `:defined-in`), its reach and the tools it resolves to as a session
+  started as it would run them (`spec-reach`), and `:unmatched` — each glob
+  of its `:tools` that reaches no tool, skill or enabled MCP server here, a
+  connector not set up or a skill not installed, which would otherwise be
+  silently nothing. `:tool-names` and `:unmatched` are empty for an invalid
+  spec."
+  [config spec & [{:keys [mcp-box]}]]
+  (let [nm (str (:name spec))
+        parsed (agents/parse-agent nm spec)
+        a (:agent parsed)
+        defined (first (filter #(= nm (:name %)) (:agents (agents/load-agents config))))
+        base {:name nm
+              :valid (some? a)
+              :errors (vec (:problems parsed))
+              :exists (some? defined)}
+        base (cond-> base defined (assoc :defined-in (str (or (:dir defined) (:source defined)))))]
+    (if-not a
+      (assoc base :tool-names [] :unmatched [])
+      (let [whole (spec-reach config nil {:mcp-box mcp-box})
+            servers (map first (mcp/enabled-specs config))
+            reach (spec-reach config a {:mcp-box mcp-box})]
+        (merge base reach
+               {:unmatched (vec (remove #(reaching? % (:tool-names whole) servers) (map str (:tools a))))})))))
 
 (defn summary
   "What callers of a shared agent can make it do, in a line a person is

@@ -222,6 +222,7 @@
           "--events" (recur (rest more) (assoc opts :events (globs (first more))))
           "--serve" (recur more (assoc opts :serve true))
           "--agent" (recur (rest more) (assoc opts :agent (first more)))
+          "--agent-spec" (recur (rest more) (assoc opts :agent-spec (first more)))
           "--label" (recur (rest more) (assoc opts :label (first more)))
           "--leader" (recur (rest more) (assoc opts :leader (first more)))
           "--permission-mode" (recur (rest more) (assoc opts :permission-mode (keyword (first more))))
@@ -1881,15 +1882,33 @@
       (out (session/transcript-text (:transcript data))))
     (when on-event (on-event event data))))
 
+(defn- read-agent-spec
+  "The agent spec `--agent-spec FILE` names (byj-cdj9): JSON as `byj agent
+  check` reads it, from FILE or, for `-`, stdin; a spec that does not parse,
+  or that loading would refuse, ends the run, saying why."
+  [file]
+  (let [text (if (= "-" file) (slurp *in*) (slurp file))
+        parsed (try {:ok (json/read-str text)} (catch Throwable e {:error (ex-message e)}))
+        m (:ok parsed)
+        r (when (map? m) (let [spec (agent-reach/spec-of m)] (agents/parse-agent (str (:name spec)) spec)))]
+    (or (:agent r)
+        (do (err-println (str "error: --agent-spec " file ": "
+                              (cond (:error parsed) (str "not JSON: " (:error parsed))
+                                    (not (map? m)) "not a JSON object"
+                                    :else (str/join "; " (:problems r)))))
+            (System/exit 2)))))
+
 (defn- with-persona
-  "The base as `--agent` makes it (`session/with-persona`), or the base itself
-  when no agent is named; an agent nobody defines ends the run, saying so."
-  [base {:keys [agent] :as opts}]
-  (if agent
-    (or (session/with-persona base agent opts)
-        (do (err-println (str "error: no agent named " (pr-str agent) " — agent$list names them"))
-            (System/exit 2)))
-    base))
+  "The base as `--agent` makes it (`session/with-persona`), or as the spec
+  `--agent-spec` gives, written nowhere (byj-cdj9), or the base itself when
+  no agent is named; an agent nobody defines ends the run, saying so."
+  [base {:keys [agent agent-spec] :as opts}]
+  (cond
+    agent-spec (session/with-persona base (read-agent-spec agent-spec) opts)
+    agent (or (session/with-persona base agent opts)
+              (do (err-println (str "error: no agent named " (pr-str agent) " — agent$list names them"))
+                  (System/exit 2)))
+    :else base))
 
 (defn watch-parent
   "Close a headless session once the process that started it is gone
@@ -2824,12 +2843,41 @@
       :else
       (do (err-println "usage: byj profile [--json] | byj profile write [--json] < NEW.json") 2))))
 
+(defn- agent-check
+  "`byj agent check [--json] < SPEC.json` (byj-cdj9): an agent spec checked
+  before anyone writes it — `agent-reach/check` — in the folder `-C` names,
+  with that folder's config and MCP servers. Exit 1 when the spec is not
+  valid or a glob of its `:tools` reaches nothing."
+  [{:keys [json]} config]
+  (let [text (slurp *in*)
+        parsed (try {:ok (json/read-str text)} (catch Throwable e {:error (ex-message e)}))
+        r (cond (:error parsed) {:valid false :errors [(str "the spec is not JSON: " (:error parsed))] :unmatched []}
+                (not (map? (:ok parsed))) {:valid false :errors ["the spec is not a JSON object"] :unmatched []}
+                :else (agent-reach/check config (agent-reach/spec-of (:ok parsed))))
+        ok? (and (:valid r) (empty? (:unmatched r)))]
+    (if json
+      (println (json/write-str r))
+      (do (println (str (or (not-empty (:name r)) "the spec") " — " (if (:valid r) (name (:level r)) "not valid")))
+          (doseq [e (:errors r)] (println (str "  error:   " e)))
+          (when (:exists r) (println (str "  defined: already, in " (:defined-in r))))
+          (doseq [u (:unmatched r)] (println (str "  reaches nothing: " u)))
+          (when-let [sh (:shell r)]
+            (println (str "  shell:   " (if (:any sh) "any command" (str "only " (str/join ", " (:programs sh)))))))
+          (when (seq (:writes r)) (println (str "  writes:  " (str/join ", " (:writes r)))))
+          (when (seq (:network r)) (println (str "  network: " (str/join ", " (:network r)))))
+          (when (seq (:services r)) (println (str "  services: " (str/join ", " (:services r)))))
+          (when (:valid r) (println (str "  tools:   " (count (:tool-names r)))))))
+    (if ok? 0 1)))
+
 (defn- agent-command
   "`byj agent [--name NAME] [--json]` (byj-1wv.47): every agent with its
   reach, least first, or one in full. The one is named by `--name`; a bare
   word, how it was named until byj-gly.441, is refused with the flag said.
-  Share's builder reads an agent with `byj-share agent build` (RFC-070 D4)."
+  Share's builder reads an agent with `byj-share agent build` (RFC-070 D4).
+  `byj agent check` checks a spec not yet written (`agent-check`)."
   [{:keys [questions json] :as opts} config]
+  (if (= ["check"] (vec questions))
+    (agent-check opts config)
   (let [nm (:name opts)
         all (when-not (or nm (seq questions))
               (->> (cons "default" (map :name (:agents (agents/load-agents config))))
@@ -2856,7 +2904,7 @@
               0)
       :else (do (doseq [r all]
                   (println (format "%-14s %-11s %s" (:name r) (name (:level r)) (:description r))))
-                0))))
+                0)))))
 
 (declare main*)
 
