@@ -590,8 +590,11 @@
       (is (= home (echo {"PATH" (System/getenv "PATH")}))))
     (testing "a value the caller gave is kept"
       (is (= "/elsewhere" (echo {"PATH" (System/getenv "PATH") "BY_PROJECTS_HOME" "/elsewhere"}))))
+    (testing "the person's own config's home too (byj-tazd)"
+      (is (= (System/getProperty "brainyard.user-home")
+             (str/trim (str (:out (fx/sh {:out :string :err :string} "sh" "-c" "printf %s \"$BY_USER_HOME\"")))))))
     (testing "nothing to carry, nothing added"
-      (is (nil? (fx/carried-env {"BY_PROJECTS_HOME" "x" "BY_CHANGES_SKIP_ROOT" "y"}))))))
+      (is (nil? (fx/carried-env {"BY_PROJECTS_HOME" "x" "BY_USER_HOME" "z" "BY_CHANGES_SKIP_ROOT" "y"}))))))
 
 (deftest a-throwing-line-callback-is-not-forgotten
   ;; byj-ku1.6: an on-line that threw was swallowed line by line, and nothing

@@ -156,12 +156,16 @@
         ;; Outside the repository, so a recursive read of it holds no
         ;; project's folder a gate would refuse (byj-7sp.6): in the temporary
         ;; directory, named for this checkout
-        _ (System/setProperty "brainyard.projects-home"
-                              (let [d (clojure.java.io/file (System/getProperty "java.io.tmpdir")
-                                                            (str "byj-test-projects-" (Math/abs (hash (repo-root))))
-                                                            (or (System/getenv "BY_TEST_SHARD") "main"))]
-                                (fx/sh {:out :string :err :string} "rm" "-rf" (.getPath d))
-                                (.getCanonicalPath (doto d .mkdirs))))
+        home (let [d (clojure.java.io/file (System/getProperty "java.io.tmpdir")
+                                           (str "byj-test-projects-" (Math/abs (hash (repo-root))))
+                                           (or (System/getenv "BY_TEST_SHARD") "main"))]
+               (fx/sh {:out :string :err :string} "rm" "-rf" (.getPath d))
+               (.getCanonicalPath (doto d .mkdirs)))
+        _ (System/setProperty "brainyard.projects-home" home)
+        ;; nor the person's own config (~/.brainyard/config.edn): a byj a test
+        ;; started launched its MCP servers, whose output hid the prompt the
+        ;; sim waits for (byj-tazd). The same home, carried as the registry is
+        _ (System/setProperty "brainyard.user-home" home)
         ;; nor the person's own skills (~/.claude/skills, ~/.agents/skills), which
         ;; every turn's prompt lists and a test sized to a context window then
         ;; overflowed differently on each machine (byj-gly.467): an empty home

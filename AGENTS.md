@@ -265,7 +265,9 @@ runner gives every process it starts a sessions home of its own, emptied as
 it starts, in the temporary directory, and fails a run that left one in the
 person's (provenance P-66). Nor does a test reach the person's other stores
 or the network: the runner points the memory store and the skills home at
-nothing, and a test that drives
+nothing, reads the person's own config from that same home of its own, never
+`~/.brainyard/config.edn` (whose MCP servers a byj a test started once
+launched, byj-tazd), and a test that drives
 `/mcp find` turns `:mcp-registry?` off (provenance P-40). A test that starts
 a tmux server of its own names it with `random-uuid` (provenance P-61).
 

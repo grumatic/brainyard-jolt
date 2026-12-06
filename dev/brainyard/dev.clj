@@ -71,11 +71,16 @@
   (test_run.clj): a run scored online goes to the suite's eval store, no
   memory store is read, Codex's home, byj-share's and the skills' are empty
   ones (byj-gly.443), the project registry is a home of the run's own,
-  emptied as it starts (byj-mrq), and a turn run in this repository is not
+  emptied as it starts (byj-mrq), which holds the only user config read
+  (byj-tazd), and a turn run in this repository is not
   kept in its refs (provenance P-55). The image's own are put back after, so
   a live session asked from it next reads them as before."
   [ns-sym]
-  (let [props {"brainyard.eval-root" (.getCanonicalPath (clojure.java.io/file "target" "test-eval-store"))
+  (let [home (emptied-dir (clojure.java.io/file (System/getProperty "java.io.tmpdir")
+                                                (str "byj-test-projects-"
+                                                     (Math/abs (hash (.getCanonicalPath (clojure.java.io/file ".")))))
+                                                "repl"))
+        props {"brainyard.eval-root" (.getCanonicalPath (clojure.java.io/file "target" "test-eval-store"))
                "brainyard.memory-store" "none"
                "brainyard.codex-home" (.getCanonicalPath (doto (clojure.java.io/file "target" "test-codex-home") .mkdirs))
                "brainyard.share-home" (.getCanonicalPath (doto (clojure.java.io/file "target" "test-share-home") .mkdirs))
@@ -86,10 +91,10 @@
                ;; was registered in ~/.brainyard/projects. Outside the
                ;; repository and emptied, as the runner's; carried to every
                ;; process the test starts (fx/carried-env)
-               "brainyard.projects-home" (emptied-dir (clojure.java.io/file (System/getProperty "java.io.tmpdir")
-                                                                             (str "byj-test-projects-"
-                                                                                  (Math/abs (hash (.getCanonicalPath (clojure.java.io/file ".")))))
-                                                                             "repl"))
+               "brainyard.projects-home" home
+               ;; nor the person's own config (~/.brainyard/config.edn): its
+               ;; MCP servers, hooks and model, in the same home (byj-tazd)
+               "brainyard.user-home" home
                ;; nor this repository's refs: a test's turn in it is not kept (provenance P-55)
                "brainyard.changes-skip-root" (.getCanonicalPath (clojure.java.io/file "."))}
         was (into {} (for [k (keys props)] [k (System/getProperty k)]))]

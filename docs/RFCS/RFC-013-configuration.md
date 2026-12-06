@@ -65,6 +65,14 @@ that sets one key.
 An empty or blank environment variable is not a layer: it falls through, as
 brainyard's `resolve-var` does with `:blank-as-unset?`.
 
+**The person's file** is `~/.brainyard/config.edn` from `config/user-home`:
+$HOME, unless the `brainyard.user-home` property or, in a process a test
+started, `BY_USER_HOME` names another home (`fx/carried-env` carries the one
+to the other, as the project registry's). A test run sets it to its own empty
+home, the one its registry is kept in, so no test reads the person's servers,
+hooks or model: a byj that sim-test started launched the person's MCP
+servers, whose output hid the prompt it waited for (`byj-tazd`).
+
 ### The project root
 
 `:project-dir` is where `.brainyard/` lives — config.edn, tools, hooks,
@@ -470,6 +478,7 @@ a config map by hand cannot store a relative path either.
 
 | invariant | enforced by |
 |---|---|
+| A test reads no config of the person's: the user layer is the run's own home's, carried to what it starts. | `config-test/a-test-reads-no-config-of-the-persons`, `effect-test/a-process-started-keeps-off-the-persons-stores-as-this-one-does` |
 | A key another program declares under `~/.brainyard/config-keys` draws no "unknown" problem and is not read; an unreadable declaration declares nothing | `config-test/a-key-another-program-declares-is-not-called-unknown` |
 | `:working-dir` and `:project-dir` are absolute and canonical wherever config is resolved, and whatever is written to a snapshot is absolute. | `persist-test/a-stored-directory-is-absolute` |
 | Every key the kernel reads is declared with a type and a doc; `agent/default-config` is the schema's defaults; values are validated against their type. | `config-test/the-schema-declares-what-the-kernel-reads` |

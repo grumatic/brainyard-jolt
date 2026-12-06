@@ -641,13 +641,15 @@
     "agents" "commands" "skills" "hooks" "tools" "programs" "predictors"
     "loops" "mcp" "analytics.edn" "prices.edn" "terminal.edn" "emacs"})
 
+(declare user-home)
+
 (defn- byj-homes
   "The directories whose `.brainyard/` is byj's home, not a project's: the
   person's, and one the registry was given (a test run's)."
   []
   (set (keep #(some-> % str not-empty io/file .getCanonicalPath)
              [(System/getenv "HOME") (System/getProperty "brainyard.projects-home")
-              (System/getenv "BY_PROJECTS_HOME")])))
+              (System/getenv "BY_PROJECTS_HOME") (user-home)])))
 
 (defn find-brainyard-root
   "The nearest directory at or above `dir` whose `.brainyard/` holds
@@ -685,6 +687,18 @@
        (remove nil?) distinct vec))
 
 (defn config-file [dir] (io/file dir ".brainyard" "config.edn"))
+
+(defn user-home
+  "The folder whose `.brainyard/config.edn` is the person's own config: the
+  `brainyard.user-home` property, else — in a process a test started — the
+  environment's `BY_USER_HOME`, both a test run's empty home, so no test reads
+  the person's servers, hooks or model (byj-tazd: a byj a test started
+  launched the person's MCP servers, whose output hid its prompt), as
+  `projects/projects-root` keeps the registry; else $HOME."
+  []
+  (or (not-empty (System/getProperty "brainyard.user-home"))
+      (not-empty (System/getenv "BY_USER_HOME"))
+      (System/getenv "HOME")))
 
 (defn local-config-file
   "The person's own config for `project-dir`'s project, beside what else is
@@ -843,7 +857,7 @@
   "The effective config, and where each key came from.
 
   opts: :working-dir, :overrides (the caller's — CLI flags), :env-fn,
-        :user-dir (default $HOME), :project-dir (default: the git root above
+        :user-dir (default `user-home`: $HOME outside a test), :project-dir (default: the git root above
         the working dir, else the working dir).
 
   → {:config {k v} :sources {k :default|:user|:project|:local|:caller|:env}
@@ -854,7 +868,7 @@
   home (`local-config-file`, byj-1yz3), over the project's."
   [{:keys [working-dir overrides env-fn user-dir project-dir]
     :or {working-dir "." env-fn (fn [_] nil)}}]
-  (let [user-dir (or user-dir (System/getenv "HOME"))
+  (let [user-dir (or user-dir (user-home))
         user-file (when user-dir (config-file user-dir))
         project-dir (resolve-project-dir working-dir (or (:project-dir overrides) project-dir))
         project-file (config-file project-dir)

@@ -225,7 +225,7 @@
   the way in instead (divergence `search-has-no-memory-section`)."
   [{:keys [query]} ctx]
   (let [config-files (fn [] (->> [(config/config-file (get-in ctx [:config :working-dir] "."))
-                                  (some-> (System/getenv "HOME") config/config-file)]
+                                  (some-> (config/user-home) config/config-file)]
                                  (filter #(some-> % .isFile))
                                  (map #(.getPath %))))
         tokens (->> (str/split (str/trim (str query)) #"\s+")

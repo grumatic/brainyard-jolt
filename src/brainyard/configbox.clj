@@ -167,7 +167,7 @@
   blast radius is the reason: a project write affects this repository, and a
   user write affects everything."
   [{:keys [project-dir user-dir]} scope]
-  (let [user-dir (or user-dir (System/getenv "HOME"))
+  (let [user-dir (or user-dir (config/user-home))
         pf (when project-dir (config/config-file project-dir))
         uf (when user-dir (config/config-file user-dir))]
     (case (or scope :auto)

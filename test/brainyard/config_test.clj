@@ -300,6 +300,22 @@
                                                                       :user-dir (fresh-dir "no-user")
                                                                       :overrides {:project-dir "/elsewhere"}}))))))))
 
+;; byj-tazd: a byj a test started read ~/.brainyard/config.edn, launched the
+;; person's MCP servers, and their output hid the prompt sim-test waits for
+(deftest a-test-reads-no-config-of-the-persons
+  (let [home (config/user-home)]
+    (is (not-empty home))
+    (is (not= (System/getenv "HOME") home) "the run's own home, not the person's")
+    (is (= (System/getProperty "brainyard.projects-home") home) "the one the registry is kept in")
+    (let [project (fresh-dir "user-home-project")
+          f (config/config-file home)]
+      (io/make-parents f)
+      (try
+        (spit f (pr-str {:agent {:config {:max-iterations 7}}}))
+        (let [{:keys [config sources]} (config/load-config {:working-dir project :project-dir project})]
+          (is (= [7 :user] [(:max-iterations config) (:max-iterations sources)]) "a load that names no user dir reads it"))
+        (finally (io/delete-file f true))))))
+
 (deftest a-shares-allowed-dirs-come-from-the-environment
   ;; byj-1wv.115.40: an A2A gateway gives a caller's turn its project and the temp
   ;; dir alone, as BY_ALLOWED_DIRS, over the project's own config

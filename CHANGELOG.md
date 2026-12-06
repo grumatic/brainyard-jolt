@@ -6,6 +6,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **The test suite no longer reads your `~/.brainyard/config.edn`.** A byj
+  started by a test launched your own MCP servers, whose sign-in output hid the
+  prompt the session simulation waits for, so the suite hung for two minutes
+  whenever your config named servers. Tests now read the user config from the
+  run's own empty home (`brainyard.user-home`, `BY_USER_HOME`).
 - **`byj deps` in a workflow run's worktree finds projects by their `:path`.**
   The worktree shares the committed `.brainyard/deps.edn`, whose paths are
   written from the main checkout (`../core` beside it), so every project
