@@ -896,6 +896,16 @@
     (is (some #{"~/Library/Application Support/ms-365-mcp-server"}
               (get-in config/config-items [:denied-paths :default])))))
 
+;; Slack's own server registers no client: the workspace's app, its secret a
+;; placeholder mcp-remote expands itself, and the callback port its app lists (byj-ywdn).
+(deftest slack-signs-in-with-the-workspaces-app
+  (let [e (first (filter #(= "slack" (:name %)) (mcp/catalog nil)))]
+    (is e)
+    (is (some #{"https://mcp.slack.com/mcp"} (:args e)))
+    (is (some #{"3118"} (:args e)) "a fixed callback port, the one the app's redirect URL names")
+    (is (some #(str/includes? (str %) "${SLACK_CLIENT_SECRET}") (:args e)) "a placeholder, never the secret")
+    (is (= ["SLACK_CLIENT_ID" "SLACK_CLIENT_SECRET"] (:needs e)))))
+
 (deftest google-workspaces-tokens-are-denied
   ;; workspace-mcp keeps its refresh tokens as JSON files in its own folder (byj-raf5)
   (is (some #{"~/.google_workspace_mcp"} (get-in config/config-items [:denied-paths :default]))))

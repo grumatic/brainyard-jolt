@@ -76,6 +76,13 @@
   :args ["-c" "GOOGLE_OAUTH_CLIENT_ID=\"$GCP_OAUTH_CLIENT_ID\" GOOGLE_OAUTH_CLIENT_SECRET=\"$GCP_OAUTH_CLIENT_SECRET\" OAUTHLIB_INSECURE_TRANSPORT=1 exec uvx workspace-mcp --single-user --tools gmail calendar"]
   :needs ["GCP_OAUTH_CLIENT_ID" "GCP_OAUTH_CLIENT_SECRET"]
   :connect-timeout-ms 180000 :timeout-ms 120000}
+ {:name "slack" :tags ["chat" "slack" "hosted"]
+  :description "Slack's own hosted server: search, read and write messages, channels and canvases as you, through the mcp-remote bridge (your workspace's Slack app, approved by an admin, with http://localhost:3118/oauth/callback among its redirect URLs; a browser sign-in on first use)"
+  :command "npx"
+  :args ["-y" "mcp-remote@0.16.6" "https://mcp.slack.com/mcp" "3118"
+         "--static-oauth-client-info" "{\"client_id\":\"${SLACK_CLIENT_ID}\",\"client_secret\":\"${SLACK_CLIENT_SECRET}\"}"]
+  :needs ["SLACK_CLIENT_ID" "SLACK_CLIENT_SECRET"]
+  :connect-timeout-ms 180000}
  {:name "microsoft-365" :tags ["mail" "calendar" "microsoft" "outlook" "teams"]
   :description "Outlook mail, calendar and contacts through Microsoft Graph, read only (Softeria's community server; your organization's Entra app; sign in once with the same flags and --login in a terminal, the token kept in the OS keychain, or in a folder of its own no tool of byj's reaches)"
   :command "npx"
