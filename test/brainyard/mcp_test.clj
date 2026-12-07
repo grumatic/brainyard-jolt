@@ -886,12 +886,15 @@
       (is (some #{mcp-registry/mcp-remote} (:args e)) (str (:name e) " names the pinned version")))))
 
 ;; Microsoft 365 through Softeria's community server (byj-77br): one version,
-;; read only, its own Entra app; the folder its token falls back to is denied.
-(deftest microsoft-365-is-pinned-and-read-only
+;; its own Entra app; the folder its token falls back to is denied. Signed in
+;; through the browser, not a device code, and mail sent too (byj-u4w3): its
+;; write tools have no readOnlyHint, so byj asks for them as :mcp/write.
+(deftest microsoft-365-is-pinned-and-signs-in-through-the-browser
   (let [e (first (filter #(= "microsoft-365" (:name %)) (mcp/catalog nil)))]
     (is e)
     (is (some #(re-matches #"@softeria/ms-365-mcp-server@\d+\.\d+\.\d+" (str %)) (:args e)) "one version, not the latest")
-    (is (some #{"--read-only"} (:args e)))
+    (is (some #{"--auth-browser"} (:args e)) "the browser's sign-in, not a device code")
+    (is (not-any? #{"--read-only"} (:args e)) "it sends mail")
     (is (= ["MS365_MCP_CLIENT_ID" "MS365_MCP_TENANT_ID"] (:needs e)) "the organization's app, never the built-in one")
     (is (some #{"~/Library/Application Support/ms-365-mcp-server"}
               (get-in config/config-items [:denied-paths :default])))))
