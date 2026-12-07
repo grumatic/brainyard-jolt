@@ -623,6 +623,20 @@
     (is (some? (get @(:tools (agent/make-ctx {:config (only dir :agent-authoring? true)}))
                     "meta-agent$create")))))
 
+;; byj-lt2s: where the project's profile lets its agent add assistants, it is offered the tools that write their
+;; personas, as :agent-authoring? would
+(deftest the-profile-offers-the-authoring-tools-where-its-agent-adds-assistants
+  (let [dir (fresh-dir "authoring-profile")
+        f (io/file dir ".brainyard" "profile.edn")
+        offered? (fn [] (some? (get @(:tools (agent/make-ctx {:config (only dir)})) "meta-agent$create")))]
+    (io/make-parents f)
+    (is (not (offered?)) "no profile, no setting: none")
+    (doseq [[profile want] [[{:preset :conservative} true]
+                            [{:preset :autopilot} true]
+                            [{:preset :autopilot :autonomy {:team/assistant :never}} false]]]
+      (spit f (pr-str (merge {:profile/version 1} profile)))
+      (is (= want (offered?)) (pr-str profile)))))
+
 (deftest defining-an-agent-is-checked-and-versioned
   (let [dir (fresh-dir "authoring-checks")
         ctx (agent/make-ctx {:config (only dir :agent-authoring? true)

@@ -46,7 +46,8 @@
             [brainyard.history :as history]
             [brainyard.llm :as llm]
             [brainyard.schema :as schema]
-            [brainyard.permission :as permission]))
+            [brainyard.permission :as permission]
+            [brainyard.profile :as profile]))
 
 (def name-re
   "brainyard's `user_agents.clj` name regex, and its error string."
@@ -1229,7 +1230,7 @@
     :description (tool-words/description "meta-agent$delete")
     :input-schema [:map [:name :string]]
     :output-schema [:or [:map [:deleted :string]] [:map [:error :string]]]
-    :effects #{:fs/write}
+    :effects #{:fs/write :agents/define}
     :fn (fn [{:keys [name]} ctx]
           (let [a (first (filter #(= name (:name %)) (:agents (load-agents (:config ctx)))))]
             (cond
@@ -1242,6 +1243,17 @@
                 (when-let [reg (:tools ctx)] (swap! reg dissoc (tool-id name)))
                 (events/emit! ctx :agents/deleted {:name name :dir (.getPath d)})
                 {:deleted name}))))}])
+
+(defn authoring?
+  "Are the `meta-agent$*` tools offered? When `:agent-authoring?` says so, or where the project's profile has
+  `:team/assistant` above `:never` (byj-lt2s): its agent adds assistants, whose personas these write, on its own
+  or asking the person, as the profile says."
+  [config]
+  (boolean
+   (or (:agent-authoring? config)
+       (when-let [p (try (profile/read-profile (or (:project-dir config) (:working-dir config)))
+                         (catch Throwable _ nil))]
+         (not= :never (or (profile/level p :team/assistant) :never))))))
 
 (defn agents-and-tools
   "The roster and the registry entries for it. Empty when subagent calls are
@@ -1259,5 +1271,5 @@
                                ;; off unless asked for: the five specs and their
                                ;; guidance are the layer's expensive half, and
                                ;; the half a session is least likely to use
-                               (when (:agent-authoring? config)
+                               (when (authoring? config)
                                  (authoring-tools config run-turn)))))))

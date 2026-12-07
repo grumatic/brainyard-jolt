@@ -1156,6 +1156,48 @@
       (.delete f)
       (is (= [false 0] (held? :auto-approve "git commit -m x && git push"))))))
 
+;; byj-lt2s: an assistant's persona and its routines are the profile's :team/assistant, by the effects a call carries
+(deftest the-profile-decides-a-projects-assistants
+  (let [dir (.getAbsolutePath (io/file (fresh-dir "profile-assistants")))
+        f (io/file dir ".brainyard" "profile.edn")
+        _ (io/make-parents f)
+        profile! #(spit f (pr-str (merge {:profile/version 1} %)))
+        asked (atom [])
+        tools {"define-x" {:name "define-x" :effects #{:fs/write :agents/define}}
+               "routine-x" {:name "routine-x" :effects #{:fs/write}
+                            :effects-for (fn [{:keys [member]}] (when member #{:team/routine}))}}
+        gate (fn [mode tool args & [answer]]
+               (reset! asked [])
+               (let [r (permission/permission-gate
+                        {:tool-name tool :args args}
+                        {:tools (atom tools)
+                         :config {:project-dir dir :working-dir dir :permission-mode mode
+                                  :tool-ask-effects #{:team/routine :agents/define}}
+                         :permission-fn (fn [req] (swap! asked conj req) (or answer {:allowed true}))}
+                        nil)]
+                 [(some? r) (mapv :profile/axis @asked)]))]
+    (testing "conservative and collaborator ask the person, :auto-approve too, never the classifier"
+      (doseq [preset [:conservative :collaborator]
+              mode [:auto-approve :auto]]
+        (profile! {:preset preset})
+        (is (= [true [:team/assistant]] (gate mode "define-x" {} {:denied true :reason "no"})) (str preset " " mode))
+        (is (= [true [:team/assistant]] (gate mode "routine-x" {:member "mail"} {:denied true :reason "no"})))
+        (is (= [false [:team/assistant]] (gate mode "routine-x" {:member "mail"})) "a yes lets it through")))
+    (testing "autopilot: the agent's own, asked of nobody whatever :tool-ask-effects says"
+      (profile! {:preset :autopilot})
+      (is (= [false []] (gate :ask-each-time "define-x" {})))
+      (is (= [false []] (gate :ask-each-time "routine-x" {:member "mail"}))))
+    (testing ":never refuses without asking"
+      (profile! {:preset :autopilot :autonomy {:team/assistant :never}})
+      (is (= [true []] (gate :auto-approve "routine-x" {:member "mail"}))))
+    (testing "a call carrying none of its effects is not the axis's"
+      (profile! {:preset :conservative})
+      (is (= [false []] (gate :auto-approve "routine-x" {}))))
+    (testing "no profile, a chat's home: :tool-ask-effects as before"
+      (.delete f)
+      (let [[_ axes] (gate :ask-each-time "routine-x" {:member "mail"})]
+        (is (= [nil] axes) "asked as an effect, not as the profile's")))))
+
 ;; byj-yvx: a commit the profile lets the agent make was put to the person by
 ;; the classifier, which cannot see the profile (RFC-073 "Measured")
 (deftest a-line-the-profile-lets-run-is-not-classified

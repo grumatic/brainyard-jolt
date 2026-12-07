@@ -117,6 +117,7 @@ Each **axis** of `:autonomy` is `:act` (do it, and say so at handoff),
 | `:decision/local` | a decision that changes no scope, stack or goal, recorded in `docs/decisions/` |
 | `:decision/scope` | anything that changes the goal, the scope, the stack, or the done criteria |
 | `:git/push` | publishing; never above `:ask` ("Decided") |
+| `:team/assistant` | adding an assistant, or changing one's persona or routines (`byj-lt2s`) |
 
 Two axes have a **floor** no preset or override goes under:
 `:decision/scope` and `:git/push` are `:ask` at most. Installing a tool and
@@ -133,6 +134,7 @@ deleting what is not the agent's own stay as RFC-040 and RFC-012 ask today.
 | `:decision/local` | ask | ask | act |
 | `:decision/scope` | ask | ask | ask |
 | `:git/push` | ask | ask | ask |
+| `:team/assistant` | ask | ask | act |
 | bd's profile named in AGENTS.md | Conservative | Team-maintainer, never pushes | Team-maintainer, never pushes |
 
 The presets live in `resources/brainyard/profile/presets.edn`: behaviour, so
@@ -279,6 +281,12 @@ the path relative to the project.
 | `:issue/create` | `bd create`, `bd q`, `bd new` |
 | `:issue/close` | `bd close`, `bd done` |
 | `:decision/local` | a write under `docs/decisions/` |
+| `:team/assistant` | a call of byj's own tools carrying `:agents/define` (`meta-agent$create`, `meta-agent$delete`: an assistant's persona) or `:team/routine` (`schedule$*` with `:member`: a member's routine) |
+
+An axis that governs effects (`presets.edn`'s `:gates` `:effects`, `byj-lt2s`) is held by the tool permission gate:
+`:never` refuses, `:ask` asks as below, `:act` lets the call through unasked, in place of `:tool-ask-effects`, which a
+project with no profile (a chat's home) keeps. Where the profile has `:team/assistant` above `:never`, the session is
+offered the `meta-agent$*` tools that write a persona, as `:agent-authoring?` offers them elsewhere.
 
 The command gate checks them after its tripwires and before
 `:bash-ask-commands`; the path gate after the loop and profile tripwires.
@@ -446,6 +454,7 @@ steps offer `/drive` first (`init/next-steps.edn` `:drive`,
 | The AGENTS.md block is the data's rendering, or `/init check` says it is not, and `/init` writes it again | `profile-test/the-block-is-checked-against-the-data-never-read-for-it`, `init-test/init-writes-the-profiles-block-and-the-check-holds-it-to-the-data` |
 | The block names every axis once under its level, and names bd's profile, so bd's default no longer stands | `profile-test/agents-md-shows-the-profile-rendered-from-the-data`, `init-test/init-writes-the-profiles-block-and-the-check-holds-it-to-the-data` |
 | An axis at `:ask` asks the person in every mode, `:auto-approve` included, never the classifier; refused headless and in `:deny-by-default`; `:never` refuses unasked; `:act` holds nothing | `permission-test/the-gate-follows-the-projects-profile` |
+| `:team/assistant` holds a call by the effects it carries (`:agents/define`, `:team/routine`): `:ask` asks the person in every mode, `:act` lets it through whatever `:tool-ask-effects` says, `:never` refuses; with no profile `:tool-ask-effects` decides; the persona tools are offered where it is above `:never` | `permission-test/the-profile-decides-a-projects-assistants`, `agents-test/the-profile-offers-the-authoring-tools-where-its-agent-adds-assistants` |
 | A line made only of `:act` axes' commands and their companions, with no redirection, is not put to the `:auto` classifier; anything else in it, and every other check of the gate, still applies | `permission-test/a-line-the-profile-lets-run-is-not-classified` |
 | Through byj's hook, Claude Code asks what the profile asks about, and Codex is refused it | `tool-hook-test/another-agent-is-held-to-the-projects-profile` |
 | `/drive` works only under a profile and a tracker it works, not where the profile keeps the issues only in Linear or Jira, the project's ready beads, asks the person first at `:issue/work :ask`, and stops at the profile's limits | `drive-test/the-next-bead-or-why-the-run-stops` |

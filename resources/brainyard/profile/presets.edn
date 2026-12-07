@@ -16,7 +16,8 @@
         {:id :issue/close    :covers "closing a bead whose work is done and checked"}
         {:id :decision/local :covers "a decision that changes no scope, stack or goal, recorded in docs/decisions/"}
         {:id :decision/scope :covers "anything that changes the goal, the scope, the stack, or the done criteria"}
-        {:id :git/push       :covers "publishing: git push, bd dolt push"}]
+        {:id :git/push       :covers "publishing: git push, bd dolt push"}
+        {:id :team/assistant :covers "adding an assistant, or changing one's persona or routines"}]
 
  :ceilings {:decision/scope :ask
             :git/push       :ask}
@@ -38,6 +39,11 @@
  ;; one the profile lets the agent run, so the :auto classifier, which cannot
  ;; see the profile, is not asked about it (byj-yvx). The rest of the gate
  ;; still applies to it.
+ ;;
+ ;; :effects names the effects of byj's own tools an axis governs (byj-lt2s):
+ ;; a call that carries one is held to the axis — :act lets it through
+ ;; unasked, :ask asks the person, :never refuses — in place of
+ ;; :tool-ask-effects, which a project with no profile keeps.
  :gates {:git/commit     {:commands ["git commit" "git commit *" "git -C * commit" "git -C * commit *" "git -c * commit *"]
                           :with ["git add *" "git -C * add *" "git status" "git status *" "git log *" "git diff *"
                                  "git show *" "git rev-parse *" "echo *" "tail *" "head *"]}
@@ -46,12 +52,15 @@
          :issue/create   {:commands ["bd create *" "bd q *" "bd new *"]}
          :issue/close    {:commands ["bd close *" "bd done *"]
                           :with ["bd show *" "bd list *" "bd ready" "bd ready *" "echo *" "tail *" "head *"]}
-         :decision/local {:paths ["docs/decisions/*"]}}
+         :decision/local {:paths ["docs/decisions/*"]}
+         ;; an assistant's persona written or deleted (meta-agent$*), a
+         ;; member's routine set or changed (schedule$* with :member)
+         :team/assistant {:effects [:agents/define :team/routine]}}
 
  :presets
  {:conservative {:autonomy {:issue/create :ask :issue/work :ask :git/commit :ask :issue/close :ask
-                            :decision/local :ask :decision/scope :ask :git/push :ask}}
+                            :decision/local :ask :decision/scope :ask :git/push :ask :team/assistant :ask}}
   :collaborator {:autonomy {:issue/create :act :issue/work :act :git/commit :act :issue/close :act
-                            :decision/local :ask :decision/scope :ask :git/push :ask}}
+                            :decision/local :ask :decision/scope :ask :git/push :ask :team/assistant :ask}}
   :autopilot    {:autonomy {:issue/create :act :issue/work :act :git/commit :act :issue/close :act
-                            :decision/local :act :decision/scope :ask :git/push :ask}}}}
+                            :decision/local :act :decision/scope :ask :git/push :ask :team/assistant :act}}}}

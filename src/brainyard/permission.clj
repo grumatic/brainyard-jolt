@@ -29,6 +29,7 @@
             [brainyard.persist :as persist]
             [brainyard.projects :as projects]
             [brainyard.profile :as profile]
+            [clojure.set]
             [brainyard.toolbox :as toolbox]))
 
 ;; --- matching ---------------------------------------------------------------------
@@ -303,6 +304,8 @@
       (when (seq globs)
         (some->> (first-match globs tool) (str "mcp$" server "$"))))))
 
+(declare project-profile profile-effect-rule profile-effects profile-hold)
+
 (defn permission-gate
   "Priority 85. A tool matching `:tool-approval-patterns` or its MCP
   server's own `:ask-tools` (and not `:tool-allow-tools`), or with an effect
@@ -316,12 +319,20 @@
     its message, and no fn at all refuses (headless is fail-closed)."
   [{:keys [tool-name args]} ctx _opts]
   (let [approve (config ctx :tool-approval-patterns [])
-        ask-fx (config ctx :tool-ask-effects #{})
-        allow (config ctx :tool-allow-tools [])]
+        allow (config ctx :tool-allow-tools [])
+        ;; an effect the project's profile governs is the profile's to decide, not :tool-ask-effects' (byj-lt2s)
+        spec (profile/presets)
+        fx (effects-of ctx tool-name args)
+        prule (when (some (profile-effects spec) fx)
+                (profile-effect-rule (project-profile ctx) spec fx))
+        ask-fx (cond-> (set (config ctx :tool-ask-effects #{})) prule (clojure.set/difference (:effects prule)))]
+    (if (and prule (not= :act (:level prule)))
+      (profile-hold ctx "tool-permission-gate" prule tool-name
+                    {:type :tool-use :action :call :tool tool-name :display tool-name :args args :effects fx})
     (when-not (and (seq allow) (first-match allow tool-name))
       (let [pattern (or (when (seq approve) (first-match approve tool-name))
                         (some->> (server-asks ctx tool-name) pr-str (str ":mcp-servers' :ask-tools ")))
-            effect (when (seq ask-fx) (first (sort (filter (set ask-fx) (effects-of ctx tool-name args)))))]
+            effect (when (seq ask-fx) (first (sort (filter ask-fx fx))))]
         (when (or pattern effect)
           (case (resolve-mode (mode ctx))
             :auto-approve nil
@@ -330,12 +341,12 @@
                       :pattern (or pattern effect) :display tool-name
                       ;; brainyard sends the name alone; a human
                       ;; deciding about `bash` needs the command
-                      :args args :effects (effects-of ctx tool-name args)
+                      :args args :effects fx
                       :why (if pattern
                              (said :why-tool-pattern {:pattern (pr-str pattern)})
                              (said :why-tool-effect {:effect effect}))}
                  #(refuse-approval tool-name %)
-                 "no interactive permission channel (headless)")))))))
+                 "no interactive permission channel (headless)"))))))))
 
 (defn tool-verdict
   "What a call of `tool-name` meets at `deny-gate` and `permission-gate` now,
@@ -733,6 +744,24 @@
                        :let [g (first-match paths rel)]
                        :when g]
                    {:axis axis :level lvl :path rel :glob g})))))))
+
+(defn profile-effect-rule
+  "Where `profile` holds a call whose effects are `fx` (byj-lt2s): the first axis whose `presets.edn` `:gates`
+  `:effects` the call carries, at whatever level, as `{:axis :level :effects}` (those of its effects the axis
+  governs); nil when none does, or with no profile."
+  [profile spec fx]
+  (when (and profile (seq fx))
+    (first (for [[axis {:keys [effects]}] (:gates spec)
+                 :let [hit (filter (set effects) fx)]
+                 :when (seq hit)
+                 :let [lvl (profile/level profile axis)]
+                 :when lvl]
+             {:axis axis :level lvl :effects (set hit)}))))
+
+(defn- profile-effects
+  "Every effect `presets.edn`'s `:gates` give an axis: a call carrying none of them never reads the profile."
+  [spec]
+  (into #{} (mapcat (comp :effects val)) (:gates spec)))
 
 (defn- profile-hold
   "What the gate does where the project's profile holds a call (`rule`):
