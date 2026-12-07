@@ -184,6 +184,8 @@
           ("-t" "--timeout") (recur (rest more) (assoc opts :timeout-secs (parse-long (first more))))
           "--live" (recur more (assoc opts :live true))
           "--all" (recur more (assoc opts :all true))
+          ;; `project add|list`: a project's kind, default or chats (byj-vpaj)
+          "--kind" (recur (rest more) (assoc opts :kind (str (first more))))
           "--force" (recur more (assoc opts :force true))
           "--by" (recur (rest more) (assoc opts :by (mapv keyword (globs (first more)))))
           "--judge" (recur (rest more) (assoc opts :judge (first more)))
@@ -853,14 +855,19 @@
         ttl (:session-ttl-days config 14)
         folder #(io/file root (str (:slug %)))]
     (case sub
-      "list" (let [rows (cond->> (projects/list-projects root {:unlisted? (:all opts)})
-                          ;; a worktree is a project of its own (S4), listed
-                          ;; with its main checkout's only when asked
-                          (not (:all opts)) (remove :worktree-of))]
-               (cond json (out rows)
-                     (empty? rows) (println "No registered projects.")
-                     :else (doseq [l (projects/table rows)] (println l)))
-               0)
+      "list" (let [kind (some-> (:kind opts) keyword)]
+               (if (and kind (not (projects/kinds kind)))
+                 (do (err-println (str "--kind is one of " (str/join ", " (sort (map name projects/kinds))))) 2)
+                 (let [rows (cond->> (projects/list-projects root {:unlisted? (:all opts)})
+                              ;; a worktree is a project of its own (S4), listed
+                              ;; with its main checkout's only when asked
+                              (not (:all opts)) (remove :worktree-of)
+                              ;; one kind only: chats, or projects of work (byj-vpaj)
+                              kind (filter #(= kind (:kind %))))]
+                   (cond json (out rows)
+                         (empty? rows) (println "No registered projects.")
+                         :else (doseq [l (projects/table rows)] (println l)))
+                   0)))
       "path" (cond
                ;; this project's folder in the home, or one kind of it
                (or (str/blank? (str arg)) (some #{arg} home-kinds)) (project-path arg json config)
@@ -870,12 +877,15 @@
                                              ") nor a registered project slug: " arg))
                            1)))
       "add" (let [raw (or arg working-dir ".")
+                  kind (some-> (:kind opts) keyword)
                   dir (io/file (or (projects/canonical-path raw) raw))
                   ;; a folder of another project is not one of its own: a
                   ;; session started in it works in that one (byj-661)
                   in (when (.isDirectory dir)
                        (projects/inside-of root (str dir) (config/resolve-project-dir (str dir) nil)))]
               (cond
+                (and kind (not (projects/kinds kind)))
+                (do (err-println (str "--kind is one of " (str/join ", " (sort (map name projects/kinds))))) 2)
                 (not (.isDirectory dir)) (do (err-println (str "Not a directory: " dir)) 1)
                 in (let [why (str dir " is a folder of " (:path in)
                                   (cond (:listed? in) (str ", the registered project " (:slug in))
@@ -887,7 +897,8 @@
                        (println (json/write-str {:error why :inside in}))
                        (err-println why))
                      1)
-                :else (if-let [rec (projects/register-project! root (str dir))]
+                ;; a chat's home is added --kind chats; without --kind, the kind it had (byj-vpaj)
+                :else (if-let [rec (projects/register-project! root (str dir) {:kind kind})]
                         (let [holds (projects/contained-in root (str dir))]
                           (if json
                             (out (cond-> rec (seq holds) (assoc :contains holds)))

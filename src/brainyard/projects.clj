@@ -20,6 +20,12 @@
     registering again harmless. Two checkouts of one name differ by the hash.
   - slug -> path is read from the slug's `project.edn`, never worked out from
     the slug: a path cannot be recovered from a name that stands for it.
+  - A record says its `:kind` (byj-vpaj): `:default`, a project of work, or
+    `:chats`, the home of a client's conversation on a topic (the
+    workbench's chats), which `byj project add --kind chats` registers; a
+    record without one (`by`'s) is `:default`. `:listed? false` is only a
+    project taken off the list, or a folder a run left unregistered. The
+    kind is the record's alone: the index stays `by`'s shape.
   - `index.edn`, slug -> path, is derived from the records and rewritten after
     every change; nothing reads it as the truth. Each process writes only its
     own slug's record, so two at once do not contend, and an index left stale
@@ -38,6 +44,18 @@
 (def index-file
   "slug -> path for every record: derived, never read as the truth."
   "index.edn")
+
+(def kinds
+  "What a project is (byj-vpaj): one of work, or a chat's home."
+  #{:default :chats})
+
+(defn kind-of
+  "A record's `:kind`, `:default` when it says none or one this byj does not
+  know."
+  [r]
+  (let [k (:kind r)
+        k (if (string? k) (keyword k) k)]
+    (if (contains? kinds k) k :default)))
 
 (def schema-version
   "Stamped on the record and the index, brainyard's: a later shape can tell
@@ -228,7 +246,7 @@
                   (filter #(.isDirectory %))
                   (keep #(read-record (io/file % project-file)))
                   (remove #(and (false? (:listed? %)) (not unlisted?)))
-                  (map #(assoc % :missing? (not (.isDirectory (io/file (str (:path %)))))))
+                  (map #(assoc % :missing? (not (.isDirectory (io/file (str (:path %))))) :kind (kind-of %)))
                   (sort-by opened-ms >)
                   vec))
        [])))
@@ -307,10 +325,12 @@
 (defn register-project!
   "`path`'s record written, or brought up to date, and returned: its
   `:created-at` kept, keys this byj does not know (a newer `by`'s) kept,
-  `:last-opened-at` now; then the index rewritten. nil when there is no root
-  or the write fails — the registry is bookkeeping, and a read-only home
-  stops no session."
-  [root path]
+  `:last-opened-at` now; then the index rewritten. Its `:kind` the one
+  `opts` names, else the one it had, else `:default` (byj-vpaj). nil when
+  there is no root or the write fails — the registry is bookkeeping, and a
+  read-only home stops no session."
+  ([root path] (register-project! root path nil))
+  ([root path {:keys [kind]}]
   (when-let [dir (project-user-dir root path)]
     (try
       (let [cp (canonical-path path)
@@ -324,6 +344,7 @@
                         :slug (project-slug cp)
                         :name (.getName (io/file cp))
                         :git-remote (read-git-remote cp)
+                        :kind (if (contains? kinds kind) kind (kind-of prev))
                         :created-at (or (:created-at prev) now)
                         :last-opened-at now
                         :schema-version schema-version})]
@@ -331,7 +352,7 @@
         (write-edn! f rec)
         (refresh-index! root)
         rec)
-      (catch Throwable _ nil))))
+      (catch Throwable _ nil)))))
 
 (defn- under?
   "Is canonical path `p` strictly inside canonical directory `dir`?"
@@ -392,6 +413,7 @@
                        :slug (project-slug cp)
                        :name (.getName (io/file cp))
                        :listed? false
+                       :kind :default
                        :worktree-of (:worktree-of (worktree-of cp))
                        :created-at now
                        :last-opened-at now
@@ -581,16 +603,16 @@
        (catch Throwable _ "")))
 
 (defn table
-  "The list as `by projects list` prints it: SLUG NAME OPENED PATH, OPENED
-  the local day (UTC's when the OS cannot say its offset), a missing
-  directory marked `(missing)`."
+  "The list as `by projects list` prints it, with KIND (byj-vpaj): SLUG NAME
+  KIND OPENED PATH, OPENED the local day (UTC's when the OS cannot say its
+  offset), a missing directory marked `(missing)`."
   ([rows] (table rows (clock/offset-seconds)))
   ([rows offset]
    (let [cells (for [r rows]
-                 [(str (:slug r)) (str (:name r)) (day (:last-opened-at r) offset)
+                 [(str (:slug r)) (str (:name r)) (name (kind-of r)) (day (:last-opened-at r) offset)
                   (str (:path r) (when (:missing? r) "  (missing)"))])
-         all (cons ["SLUG" "NAME" "OPENED" "PATH"] cells)
-         ws (for [i (range 3)] (reduce max (map #(count (nth % i)) all)))]
+         all (cons ["SLUG" "NAME" "KIND" "OPENED" "PATH"] cells)
+         ws (for [i (range 4)] (reduce max (map #(count (nth % i)) all)))]
      (for [row all]
-       (str/join "  " (concat (map (fn [w c] (str c (apply str (repeat (- w (count c)) " ")))) ws (take 3 row))
-                              [(nth row 3)]))))))
+       (str/join "  " (concat (map (fn [w c] (str c (apply str (repeat (- w (count c)) " ")))) ws (take 4 row))
+                              [(nth row 4)]))))))

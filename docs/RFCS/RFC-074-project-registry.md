@@ -52,6 +52,7 @@ registration saw (RFC-075, `byj-339`).
  :git-remote     "git@example.com:o/r.git" ; [remote "origin"] url, read from .git/config; nil when none
  :created-at     #inst "…"                 ; kept across registrations
  :last-opened-at #inst "…"                 ; stamped at each
+ :kind           :default                  ; or :chats, a client's conversation home (byj-vpaj); none (by's) is :default
  :listed?        false                     ; only on a record ensure-record! wrote; a registration drops it
  :worktree-of    "my-app-acd543c9"         ; a linked worktree's main checkout's slug (S4); none otherwise
  :schema-version 1}
@@ -116,9 +117,10 @@ registry's, and the run goes on.
 - `projects-root [home]` — `<home>/.brainyard/projects`; `home` defaults to
   the `brainyard.projects-home` property, then `BY_PROJECTS_HOME`, then `$HOME`.
 - `project-slug [path]`, `canonical-path [path]`, `project-user-dir [root path]`.
-- `register-project! [root path]` — the record written and returned, or nil.
+- `register-project! [root path] [root path {:kind}]` — the record written and returned, or nil; its `:kind` the one given, else the one it had, else `:default`.
+- `kinds` (`#{:default :chats}`), `kind-of [record]` — a record's kind, `:default` when it says none.
 - `ensure-record! [root path]` — a record `:listed? false` written when the folder has none; the record, or nil.
-- `list-projects [root] [root {:unlisted?}]` — the records, the last opened first, each with `:missing?`; `:listed? false` ones only with `:unlisted?`.
+- `list-projects [root] [root {:unlisted?}]` — the records, the last opened first, each with `:missing?` and its `:kind`; `:listed? false` ones only with `:unlisted?`.
 - `project-path-for-slug [root slug]`.
 - `prune-projects! [root] [root keep?]` — every missing record removed, its folder whole, but one `keep?` says to keep; the records removed.
 - `move-project! [root old-slug new-path]` — the old folder made the new path's; `{:record}` or `{:error}`.
@@ -130,10 +132,10 @@ registry's, and the run goes on.
 The CLI, brainyard's `by projects`:
 
 ```
-byj project [list] [--all] [--json]   every project, the last opened first; --all adds worktrees and unlisted folders
+byj project [list] [--all] [--kind K] [--json]   every project, the last opened first, with its kind; --all adds worktrees and unlisted folders; --kind one kind
 byj project path [KIND] [--json]      this project's folder in the registry, or one KIND of what its runs leave (RFC-016)
 byj project path SLUG               a registered project's directory; exit 1 when not registered
-byj project add [DIR] [--json]      register DIR (the working directory) without a session; a folder of another project is refused
+byj project add [DIR] [--kind K] [--json]   register DIR (the working directory) without a session, of kind K (default, chats); a folder of another project is refused
 byj project prune [--yes] [--json]  forget every missing project; asks first
 byj project remove SLUG [--yes] [--json]   forget one, there or not; asks first
 byj project move OLD-SLUG [DIR] [--json]    a moved project's folder adopted at DIR (the working directory)
@@ -161,6 +163,20 @@ the index; `byj project add` lists it again, no longer deleted. `remove` still r
 too, but has none, so a client can list what byj recorded on its own apart from what the person removed (the
 workbench's Hidden projects). Added again, both marks go.
 
+### A project's kind (`byj-vpaj`)
+
+A record says what the project is, `:kind`: `:default`, a project of work, or `:chats`, the home of a client's
+conversation on a topic — the workbench's chats (`~/.brainyard/chats/<slug>/`), which it registers with `byj project
+add DIR --kind chats` when it makes one. A record that says none, as `by`'s, is `:default`; a registration without
+`--kind` (a session, a question, a teammate's `byj run`, a move) keeps the kind the record had. The kind is the
+record's alone: `index.edn` stays slug -> path, the shape `by` writes too. `byj project list` shows it (KIND) and
+`--kind` lists one kind; `--json` gives `kind`.
+
+So a chat's home is told apart by its kind, not by being off the list: before, the workbench kept a chat's home off
+the list (`unlist` after a move, or `ensure-record!`'s unregistered record), and a teammate's `byj run`, which
+registers its folder, put one chat back on it — the list named that chat and no other. `:listed? false` keeps the
+meaning it had: a project the person took off the list, or a folder a run left unregistered.
+
 ### A folder of another project is not added (`byj-661`)
 
 `byj project add DIR` refuses a DIR that is not where its own project is: a session started in it works in
@@ -185,6 +201,7 @@ that holds registered projects is added, and says them (`contains`, `projects/co
 | A missing project is listed, and removed only by prune or remove | `projects-test/a-missing-project-is-listed-and-only-pruned-when-asked` |
 | A slug read off disk never aims the delete outside the registry | `projects-test/a-slug-off-disk-never-aims-the-delete-elsewhere` |
 | `byj project` lists, adds and forgets; prune asks, and removes nothing unanswered | `projects-test/byj-projects-lists-adds-and-forgets` |
+| A record says its kind, kept by a registration that names none; `add --kind` sets it, `list --kind` lists one kind; the index stays slug -> path | `projects-test/a-project-says-its-kind-and-keeps-it` |
 | A folder of another project is not added as one of its own, and the refusal names that project; a nested repository is its own; a folder holding projects is added, and says them | `projects-test/a-folder-of-another-project-is-not-added-as-one-of-its-own` |
 | A folder a run keeps sessions in holds a record, unlisted until the project is registered | `persist-test/a-session-is-kept-in-the-persons-home` |
 | A question registers its project, and a run with `:register-project?` false does not | `projects-test/a-question-registers-its-project-and-a-clones-does-not` |

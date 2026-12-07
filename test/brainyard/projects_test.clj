@@ -185,7 +185,7 @@
           (is (= 0 (:exit (run-main nil "-C" gone "projects" "add" "--json")))))
         (testing "list: the table, the last opened first, and --json"
           (let [lines (str/split-lines (:out (run-main nil "projects" "list")))]
-            (is (re-matches #"SLUG\s+NAME\s+OPENED\s+PATH" (first lines)))
+            (is (re-matches #"SLUG\s+NAME\s+KIND\s+OPENED\s+PATH" (first lines)))
             (is (str/includes? (second lines) gone))
             (is (str/ends-with? (nth lines 2) p)))
           (let [rows (json/read-str (:out (run-main nil "projects" "list" "--json")))]
@@ -208,6 +208,51 @@
           (is (.isDirectory (io/file p)) "the project itself is never touched")
           (is (= 1 (:exit (run-main nil "projects" "remove" slug))))))
       (is (= 2 (:exit (run-main nil "projects" "bogus"))))
+      (finally
+        (if before
+          (System/setProperty "brainyard.projects-home" before)
+          (System/clearProperty "brainyard.projects-home"))))))
+
+;; byj-vpaj: a chat's home is told apart by its kind, not by being off the list
+(deftest a-project-says-its-kind-and-keeps-it
+  (let [home (temp-dir "proj-home")
+        root (root-in home)
+        work (temp-dir "proj-work")
+        chat (temp-dir "proj-chat")
+        before (System/getProperty "brainyard.projects-home")]
+    (System/setProperty "brainyard.projects-home" home)
+    (try
+      (testing "add --kind chats says so in the record; a project of work is default"
+        (is (= 0 (:exit (run-main nil "project" "add" work))))
+        (let [{:keys [exit out]} (run-main nil "project" "add" chat "--kind" "chats" "--json")]
+          (is (= 0 exit))
+          (is (= "chats" (:kind (json/read-str out)))))
+        (is (= :chats (:kind (edn/read-string (slurp (io/file root (projects/project-slug chat) "project.edn"))))))
+        (is (= :default (:kind (edn/read-string (slurp (io/file root (projects/project-slug work) "project.edn")))))))
+      (testing "a registration that names no kind keeps the one it had: a session's, a teammate's run, a move"
+        (is (= :chats (:kind (projects/register-project! root chat))))
+        (is (= 0 (:exit (run-main nil "project" "add" chat))))
+        (is (= :chats (:kind (edn/read-string (slurp (io/file root (projects/project-slug chat) "project.edn")))))))
+      (testing "a record that says none, as by's, is default"
+        (let [f (io/file root (projects/project-slug work) "project.edn")]
+          (spit f (pr-str (dissoc (edn/read-string (slurp f)) :kind)))
+          (is (= :default (:kind (first (filter #(= work (:path %)) (projects/list-projects root))))))))
+      (testing "both listed, each with its kind; --kind lists one"
+        (let [lines (str/split-lines (:out (run-main nil "project" "list")))]
+          (is (some #(and (str/includes? % chat) (re-find #"\schats\s" %)) lines))
+          (is (some #(and (str/includes? % work) (re-find #"\sdefault\s" %)) lines)))
+        (is (= [chat] (map :path (json/read-str (:out (run-main nil "project" "list" "--kind" "chats" "--json"))))))
+        (is (= [work] (map :path (json/read-str (:out (run-main nil "project" "list" "--kind" "default" "--json"))))))
+        (is (= 2 (:exit (run-main nil "project" "list" "--kind" "bogus"))))
+        (is (= 2 (:exit (run-main nil "project" "add" chat "--kind" "bogus")))))
+      (testing "unlist still takes one off the list, and add lists it again, its kind kept"
+        (is (= 0 (:exit (run-main nil "project" "unlist" (projects/project-slug chat)))))
+        (is (= [] (json/read-str (:out (run-main nil "project" "list" "--kind" "chats" "--json")))))
+        (is (= 0 (:exit (run-main nil "project" "add" chat))))
+        (is (= [chat] (map :path (json/read-str (:out (run-main nil "project" "list" "--kind" "chats" "--json")))))))
+      (testing "the index stays slug -> path"
+        (is (= {(projects/project-slug work) work (projects/project-slug chat) chat}
+               (:projects (edn/read-string (slurp (io/file root "index.edn")))))))
       (finally
         (if before
           (System/setProperty "brainyard.projects-home" before)
