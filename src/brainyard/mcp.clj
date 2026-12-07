@@ -560,11 +560,17 @@
   (vec (remove #(not (str/blank? (str (env-fn %)))) (vars-of spec))))
 
 (defn spec-vars
-  "The values `env-fn` gives the variables `spec` names (`vars-of`), blank
-  for one unset: what a server was started with, compared at a turn's start
-  with what a session's .env says now (byj-tbku)."
-  [spec env-fn]
-  (into {} (for [v (vars-of spec)] [v (str (env-fn v))])))
+  "The values `env-fn` gives the variables `spec` names, blank for one unset:
+  what a server was started with, compared at a turn's start with what a
+  session's .env says now (byj-tbku). Each it names, one with a default too
+  (`${MS365_MCP_PRESET:-outlook}`): setting that one changes how it starts
+  as much as any (byj-50m4)."
+  [{:keys [args env headers] :as spec} env-fn]
+  (let [named (concat (vars-of spec)
+                      (for [s (concat args (vals env) (vals headers))
+                            [_ v] (re-seq var-re (str s))]
+                        v))]
+    (into {} (for [v (distinct named)] [v (str (env-fn v))]))))
 
 (defn resolve-spec
   "A spec as it is started: `${VAR}` expanded in `:args` and `:env`, and each
@@ -913,10 +919,32 @@
   "`mcp$servers` — what is connected and what it offers. The tools themselves
   are bound as `mcp$<server>$<tool>`, so this is discovery, not a proxy:
   brainyard also routes calls through `mcp$tools :op :call`, which is a second
-  way to do what the bindings already do (divergence `mcp-has-no-call-proxy`)."
-  [config clients]
+  way to do what the bindings already do (divergence `mcp-has-no-call-proxy`).
+  With the session's box, `mcp$restart` too: a configured server stopped and
+  started again as /mcp NAME restart does, when the person asks for it in a
+  conversation that has no /mcp (a program's, over ACP; byj-50m4)."
+  [config clients & [box]]
   (when (and (:mcp? config true) (seq clients))
-    [{:name "mcp$servers" :kind :command
+    (->>
+    [(when box
+       {:name "mcp$restart" :kind :command
+        :description (tool-words/description "mcp$restart")
+        :input-schema [:map [:server :string]]
+        :output-schema [:map [:server :string] [:result :string]]
+        :effects #{:process}
+        :fn (fn [_ {:keys [server]}]
+              (let [server (str server)
+                    spec (some (fn [[k v]] (when (= (name k) server) v)) (:mcp-servers config))]
+                (if (or (nil? spec) (false? (:enabled spec true)))
+                  {:server server :result (str "no enabled MCP server " server " in this conversation's config")}
+                  (let [_ (unhold! box server)
+                        r (restart-server! box server spec)]
+                    {:server server
+                     :result (cond (:error r) (str "not restarted: " (:error r))
+                                   (:restarting r) (str server " is still starting · it is restarted as soon as it is up")
+                                   :else (str "restarted " server " · " (:tools r) " tool(s), bound from the next turn"
+                                              (when (:problem r) (str " · " (:problem r)))))}))))})
+     {:name "mcp$servers" :kind :command
       :description (tool-words/description "mcp$servers")
       :input-schema [:map]
       :output-schema [:map [:servers [:vector [:map [:name :string] [:running :boolean]
@@ -930,4 +958,5 @@
                               :running (alive? c)
                               :server-info (:server-info c)
                               :tools (vec (sort (:tool-names c)))}))
-             :count (count clients)})}]))
+             :count (count clients)})}]
+     (filterv some?))))

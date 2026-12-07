@@ -292,6 +292,33 @@
         (is (str/includes? (get-in @b [:problems "broken"]) "broken")))
       (finally (mcp/disconnect-all! (mcp/box-clients b))))))
 
+;; A conversation over ACP has no /mcp: its agent restarts a server itself,
+;; when the person asks (byj-50m4)
+(deftest the-agent-restarts-a-server-the-person-asks-it-to
+  (let [b (mcp/box)
+        spec (get-in stub [:mcp-servers "stub"])]
+    (try
+      (mcp/start-server! b "stub" spec)
+      (is (= ["mcp$servers"] (mapv :name (mcp/commands stub (mcp/box-clients b)))) "no box, no restart")
+      (let [t (first (filter #(= "mcp$restart" (:name %)) (mcp/commands stub (mcp/box-clients b) b)))
+            v (:version @b)]
+        (is t)
+        (is (= #{:process} (:effects t)))
+        (is (re-find #"^restarted stub · 3 tool" (:result ((:fn t) {} {:server "stub"}))))
+        (is (> (:version @b) v) "stopped and started: a turn built next binds its tools again")
+        (is (= 3 (count (mcp/box-tools b))))
+        (is (re-find #"no enabled MCP server nope" (:result ((:fn t) {} {:server "nope"})))))
+      (finally (mcp/disconnect-all! (mcp/box-clients b))))))
+
+;; A variable with a default changes how a server starts as much as one
+;; without: setting it restarts the server at the next turn (byj-50m4)
+(deftest a-defaulted-variable-is-watched-too
+  (let [spec {:command "npx" :args ["--preset" "${PRESET:-outlook}" "${TOKEN}"] :needs ["ID"]}]
+    (is (= ["TOKEN"] (remove #{"ID"} (mcp/vars-of spec))) "needed: only one without a default")
+    (is (= {"ID" "i" "TOKEN" "t" "PRESET" "outlook,teams"}
+           (mcp/spec-vars spec {"ID" "i" "TOKEN" "t" "PRESET" "outlook,teams"})))
+    (is (= "" (get (mcp/spec-vars spec {}) "PRESET")) "unset: blank, as any")))
+
 (deftest a-server-that-finishes-starting-while-a-context-is-built-is-not-lost
   ;; GitHub #1, byj-dyr: make-ctx read the box's tools, then its version and
   ;; the servers starting, apart. A server that finished between them left

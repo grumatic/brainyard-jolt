@@ -1713,7 +1713,7 @@
         _ (swap! reg into (map (juxt :name identity)) profile-cmds)
         ;; MCP servers connected by the caller (RFC-024). Their tools arrive in
         ;; `:tools` like any other; this is the discovery command beside them.
-        mcp-cmds (mcp/commands config mcp-clients)
+        mcp-cmds (mcp/commands config mcp-clients mcp-box)
         _ (swap! reg into (map (juxt :name identity)) mcp-cmds)
         _ (when on-event
             (doseq [s (:shadowed loaded)] (events/emit! on-event :agents/shadowed s))

@@ -333,7 +333,10 @@ need name only what it adds or changes (`byj-xf4`, #2).
 
 `:mcp-servers` and `:mcp?` are read as a turn goes, like other keys (RFC-013):
 an edit starts what was added or enabled, stops what was removed or disabled,
-and restarts a running server whose spec changed (`apply-mcp-servers!`). The
+and restarts a running server whose spec changed (`apply-mcp-servers!`), or
+a variable its spec names, one with a default (`${MS365_MCP_PRESET:-outlook}`)
+among them (`spec-vars`, `byj-50m4`,
+`mcp-test/a-defaulted-variable-is-watched-too`). The
 full-screen renderer opens `/mcp` as a picker (RFC-028): a group per server,
 its tools under it; Enter starts or stops a server or hides or shows a tool,
 ctrl-r restarts.
@@ -357,7 +360,12 @@ Config (RFC-013): `:mcp-servers` (`{}`), `:mcp?` (true). A server entry takes
 `:command`, `:args`, `:env`, `:working-dir`, `:enabled`, `:timeout-ms`,
 `:connect-timeout-ms`.
 
-Command: `mcp$servers` — what is connected and what it offers.
+Commands: `mcp$servers` — what is connected and what it offers; and, given
+the session's box, `mcp$restart SERVER` — a configured server stopped and
+started again as `/mcp NAME restart` does, its tools bound from the next turn:
+a conversation over ACP has no `/mcp`, so its agent restarts one when the
+person asks (`:process`, `byj-50m4`,
+`mcp-test/the-agent-restarts-a-server-the-person-asks-it-to`).
 
 ## Invariants
 

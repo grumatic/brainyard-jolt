@@ -3,6 +3,8 @@
 ;; resource (RFC-001).
 {"mcp$servers"
   "List the connected MCP servers and the tools each offers. Their tools are bound as `mcp$<server>$<tool>` and called directly, like any other tool."
+ "mcp$restart"
+  "Stop one configured MCP server and start it again, as `/mcp NAME restart` does: when the person asks for it, or a server's tools stopped answering. Its tools are bound again from the next turn."
  "mcp$<server>$<tool>"
   "{description}  (from the MCP server `{server}`)"
  "mcp$<server>$<tool> read-only"
