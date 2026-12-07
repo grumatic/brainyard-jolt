@@ -895,6 +895,7 @@
     (is (some #(re-matches #"@softeria/ms-365-mcp-server@\d+\.\d+\.\d+" (str %)) (:args e)) "one version, not the latest")
     (is (some #{"--auth-browser"} (:args e)) "the browser's sign-in, not a device code")
     (is (not-any? #{"--read-only"} (:args e)) "it sends mail")
+    (is (= "login" (:sign-in-tool e) (:sign-in-tool (mcp/entry->spec e))) "a connector's check signs it in through the browser (byj-2ztz)")
     (is (= ["MS365_MCP_CLIENT_ID" "MS365_MCP_TENANT_ID"] (:needs e)) "the organization's app, never the built-in one")
     (is (some #{"~/Library/Application Support/ms-365-mcp-server"}
               (get-in config/config-items [:denied-paths :default])))))

@@ -609,7 +609,7 @@
   "What `/mcp add` writes for a catalogue entry: the spec, without the
   catalogue's own description, tags and name."
   [entry]
-  (select-keys entry [:command :args :env :headers :working-dir :timeout-ms :connect-timeout-ms :needs :read-only-tools :only-named?]))
+  (select-keys entry [:command :args :env :headers :working-dir :timeout-ms :connect-timeout-ms :needs :read-only-tools :only-named? :sign-in-tool]))
 
 (defn- as-of
   "A box's state: `b` itself when it is one already read — a snapshot, so

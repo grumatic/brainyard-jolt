@@ -2630,7 +2630,7 @@
         configured (into (sorted-map) (for [[k spec] (:mcp-servers config)] [(name k) spec]))
         row (fn [e source]
               (cond-> (merge (select-keys e [:name :description :tags :command :args :env :headers :needs
-                                             :timeout-ms :connect-timeout-ms :registry-name :version :kind :unsupported])
+                                             :timeout-ms :connect-timeout-ms :sign-in-tool :registry-name :version :kind :unsupported])
                              {:source source
                               :configured (contains? configured (str (:name e)))
                               :missing (if (:unsupported e) [] (mcp/missing e env))})
@@ -2673,15 +2673,32 @@
                 stderr #(vec (take-last 20 @lines))]
             (if (:error c)
               (fail (:error c) {:stderr (stderr)})
-              (let [r (try (mcp/list-tools c) (finally (mcp/disconnect! c)))]
+              ;; a server that signs in through a tool of its own, not at its
+              ;; start (`:sign-in-tool`): called once its tools are listed, so
+              ;; the check is the sign-in, the browser's wait its own (byj-2ztz)
+              (let [sign-in (some-> (:sign-in-tool spec) str not-empty)
+                    r (try (let [r (mcp/list-tools c)]
+                             (cond-> r
+                               (and sign-in (not (:error r)))
+                               (assoc :sign-in (if (some #(= sign-in (:name %)) (:tools r))
+                                                 (mcp/call-tool c sign-in {})
+                                                 {:error-message (str server " offers no tool " sign-in)}))))
+                           (finally (mcp/disconnect! c)))]
                 (if (:error r)
                   (fail (str server ": " (:error r)) {:stderr (stderr)})
                   (let [tools (vec (for [t (:tools r)]
                                      (cond-> {:name (:name t) :description (first (str/split-lines (str (:description t))))}
-                                       (get-in t [:annotations :readOnlyHint]) (assoc :readOnly true))))]
+                                       (get-in t [:annotations :readOnlyHint]) (assoc :readOnly true))))
+                        signed (when-let [s (:sign-in r)]
+                                 (if (:error-message s)
+                                   {:ok false :error (str (:error-message s))}
+                                   {:ok true :text (str (:result s))}))]
                     (if json
-                      (out {:server (str server) :serverInfo (:server-info c) :tools tools})
-                      (doseq [{:keys [name description]} tools] (println (format "%-32s %s" name description))))
+                      (out (cond-> {:server (str server) :serverInfo (:server-info c) :tools tools}
+                             signed (assoc :signIn signed)))
+                      (do (doseq [{:keys [name description]} tools] (println (format "%-32s %s" name description)))
+                          (when signed
+                            (println (str "sign-in (" sign-in "): " (if (:ok signed) (:text signed) (str "failed: " (:error signed))))))))
                     0)))))))
 
       ;; one server written into, or taken out of, one scope's :mcp-servers,

@@ -299,7 +299,7 @@
    :mcp? {:type "boolean" :default true :family :tools
           :doc "Offer mcp$servers when any MCP server is connected."}
    :mcp-servers {:family :tools :type "object" :default {} :merge :entries
-                 :doc "MCP servers to start, {name {:command :args :env :headers :needs :enabled}}; :only-named? true offers a server's tools only to an agent whose :tools names them; :hide-tools and :ask-tools, globs over its own tools' names, hide one or ask before calling it. stdio only; a remote server is reachable through `npx -y mcp-remote <url>`. Merged per server across the config files: a project entry changes only what it names, e.g. {\"github\" {:enabled false}}."}
+                 :doc "MCP servers to start, {name {:command :args :env :headers :needs :enabled}}; :only-named? true offers a server's tools only to an agent whose :tools names them; :hide-tools and :ask-tools, globs over its own tools' names, hide one or ask before calling it. :sign-in-tool names a tool of its own `byj mcp tools` (a connector's check) calls once its tools are listed, for a server that signs in through one. stdio only; a remote server is reachable through `npx -y mcp-remote <url>`. Merged per server across the config files: a project entry changes only what it names, e.g. {\"github\" {:enabled false}}."}
    :mcp-wait-ms {:type "integer" :default 30000 :family :tools
                  :doc "How long a turn's start waits for an MCP server still starting when a user tool calls one of its tools; past it, the turn goes on without that user tool."}
    ;; work that outlives the turn (RFC-023)

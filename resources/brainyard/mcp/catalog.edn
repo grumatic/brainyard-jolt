@@ -101,8 +101,9 @@
   :needs ["SLACK_CLIENT_ID" "SLACK_CLIENT_SECRET"]
   :connect-timeout-ms 180000}
  {:name "microsoft-365" :tags ["mail" "calendar" "microsoft" "outlook" "teams"]
-  :description "Outlook mail, calendar and contacts through Microsoft Graph, sending mail too (Softeria's community server; your organization's Entra app, a public client with the redirect http://localhost; signed in through the browser: its login tool, or the same flags and --login in a terminal; the token kept in the OS keychain, or in a folder of its own no tool of byj's reaches)"
+  :description "Outlook mail, calendar and contacts through Microsoft Graph, sending mail too (Softeria's community server; your organization's Entra app, a public client with the redirect http://localhost; signed in through the browser: a connector's check (its :sign-in-tool, login), its login tool in a session, or the same flags and --login in a terminal; the token kept in the OS keychain, or in a folder of its own no tool of byj's reaches)"
   :command "npx"
   :args ["-y" "@softeria/ms-365-mcp-server@0.192.0" "--org-mode" "--auth-browser" "--preset" "${MS365_MCP_PRESET:-outlook}"]
   :needs ["MS365_MCP_CLIENT_ID" "MS365_MCP_TENANT_ID"]
+  :sign-in-tool "login"
   :connect-timeout-ms 180000 :timeout-ms 120000}]

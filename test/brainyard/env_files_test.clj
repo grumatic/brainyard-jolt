@@ -311,13 +311,23 @@
   (let [dir (str (fresh-dir "mcp-cli"))
         stub {:command "python3" :args [(.getAbsolutePath (io/file "test/fixtures/mcp/stub_server.py"))]}
         cfg {:project-dir dir :working-dir dir
-             :mcp-servers {"stub" stub "tokened" (assoc stub :needs ["BYJT_NOT_SET_ANYWHERE"])}}
+             :mcp-servers {"stub" stub "tokened" (assoc stub :needs ["BYJT_NOT_SET_ANYWHERE"])
+                           "signs-in" (assoc stub :sign-in-tool "echo")
+                           "fails-to" (assoc stub :sign-in-tool "boom")
+                           "lacks-it" (assoc stub :sign-in-tool "login")}}
         run (fn [qs & [opts]] (json/read-str (with-out-str ((requiring-resolve 'brainyard.main/mcp-command)
                                                             (merge {:json true :questions qs} opts) cfg))))]
     (let [r (run ["tools" "stub"])]
       (is (= "stub" (:server r)))
       (is (some #(= "echo" (:name %)) (:tools r)) (pr-str r)))
     (is (= ["BYJT_NOT_SET_ANYWHERE"] (:missing (run ["tools" "tokened"]))) "what it needs, said before it is started")
+    (testing "one that signs in through a tool of its own: called once its tools are listed (byj-2ztz)"
+      (is (nil? (:signIn (run ["tools" "stub"]))) "none named, none called")
+      (let [r (run ["tools" "signs-in"])]
+        (is (some #(= "echo" (:name %)) (:tools r)))
+        (is (= {:ok true :text "echo: None"} (:signIn r)) (pr-str r)))
+      (is (false? (:ok (:signIn (run ["tools" "fails-to"])))) "the tool's error said, its tools still listed")
+      (is (re-find #"offers no tool login" (str (:error (:signIn (run ["tools" "lacks-it"])))))))
     (is (:error (run ["tools" "nothing-here"])))
     (testing "the catalogue, each entry saying whether it is configured and what it needs"
       (let [{:keys [entries]} (run ["catalog" "google"])

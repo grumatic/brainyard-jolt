@@ -312,6 +312,12 @@ marked `source: registry` — and `byj mcp tools NAME --json` starts a
 configured server once with the folder's environment (and `--session`'s),
 lists its tools and stops it: a check of a connector, which signs a hosted
 one in (`env-files-test/byj-mcp-tools-starts-a-server-once-and-says-its-tools`).
+A server that signs in through a tool of its own, not at its start (Softeria's
+Microsoft 365 server: its `login`, the browser's with `--auth-browser`), names
+it in its spec's `:sign-in-tool`; the check calls it with no arguments once the
+tools are listed and says `signIn {ok, text | error}`, its tools listed either
+way. The catalogue's entry carries it into the spec it writes (`entry->spec`,
+`byj-2ztz`).
 `byj mcp set NAME [--scope project|local|user]` writes one server's spec
 (JSON on stdin) into one scope's `:mcp-servers`, the scope's others kept,
 through every check `byj config set` makes; `byj mcp remove NAME` takes it
