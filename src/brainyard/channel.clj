@@ -56,6 +56,7 @@
             [brainyard.effect :as fx]
             [brainyard.events :as events]
             [brainyard.persist :as persist]
+            [brainyard.projects :as projects]
             [brainyard.tasks :as tasks]
             [brainyard.unix-socket :as us]
             [brainyard.worktree :as worktree]))
@@ -536,21 +537,27 @@
   :ask-socket-path :ops` — with where it is kept (`:dir :project-dir`,
   `persist/location`), and the `:label` (the conversation's title) and
   `:last-question` a person picks one by. Live means its lock names a running
-  process and its socket is there to answer."
-  [config]
+  process and its socket is there to answer. `{:live-only? true}` leaves the
+  others out before reading what they were (byj-cczg): every project's
+  sessions are many, its live ones few."
+  ([config] (sessions config nil))
+  ([config {:keys [live-only?]}]
   (->> (persist/session-dirs config)
          (keep (fn [d]
                  (let [id (.getName d)
                        {:keys [ask-socket-path ops label]} (read-meta config id)]
                    (when ask-socket-path
                      (let [pid (lock-pid config id)
-                           snap (let [f (io/file d "session.edn")]
-                                  (when (.isFile f) (persist/read-session config id)))]
+                           live? (boolean (and pid (persist/alive? pid) (.exists (io/file ask-socket-path))))
+                           snap (when (or live? (not live-only?))
+                                  (let [f (io/file d "session.edn")]
+                                    (when (.isFile f) (persist/read-session config id))))]
+                      (when (or live? (not live-only?))
                        {:session-id id
                         ;; where it is kept, as byj's protocol (byj-7sp.1)
                         :dir (.getCanonicalPath d)
                         :project-dir (persist/project-of config)
-                        :live? (boolean (and pid (persist/alive? pid) (.exists (io/file ask-socket-path))))
+                        :live? live?
                         :owner-pid pid
                         :ask-socket-path ask-socket-path
                         :ops ops
@@ -560,9 +567,9 @@
                         ;; the session leading it, a member's (byj-cm4.13)
                         :leader (:leader snap)
                         :last-question (:last-question snap)
-                        :updated-at (or (:updated-at snap) (.lastModified (io/file d "meta.edn")))})))))
+                        :updated-at (or (:updated-at snap) (.lastModified (io/file d "meta.edn")))}))))))
          (sort-by #(- (or (:updated-at %) 0)))
-         vec))
+         vec)))
 
 (defn- other-checkouts
   "The other checkouts of the repository `config`'s project is in — a main
@@ -580,23 +587,86 @@
   [config]
   (mapcat #(sessions (assoc config :project-dir % :working-dir %)) (other-checkouts config)))
 
+;; --- another project's sessions (byj-cczg) ------------------------------------------------
+
+(def session-id-re
+  "A byj session's id: unique across every project, so a full one names one session wherever it is kept."
+  #"\d{13}-[0-9a-z]{8}")
+
+(defn- project-of-record
+  "What a row says of the project a session is kept for: its slug, name, kind and directory."
+  [r]
+  {:slug (:slug r) :name (:name r) :kind (name (projects/kind-of r)) :path (:path r)})
+
+(defn- registered
+  "The person's registered projects whose directory is there, not deleted (`projects/list-projects`)."
+  []
+  (remove #(or (:missing? %) (:deleted %)) (projects/list-projects (projects/projects-root))))
+
+(defn projects-named
+  "The registered projects `p` names: its slug, its name or its directory; `*`, every one (byj-cczg)."
+  [p]
+  (let [p (str/trim (str p))
+        cp (projects/canonical-path p)]
+    (if (= "*" p)
+      (registered)
+      (filter #(or (= p (:slug %)) (= p (:name %)) (= cp (:path %))) (registered)))))
+
+(defn- own-projects
+  "The directories `config`'s sessions are its own in: its project and the repository's other checkouts."
+  [config]
+  (set (cons (persist/project-of config) (other-checkouts config))))
+
+(defn project-sessions
+  "`sessions` (`opts`) of registered project record `r`, each row saying its `:project`, and `:elsewhere` when it is
+  none of `config`'s own (`own-projects`): a session there is reached across projects, which asks first
+  (`:session/other-project`, byj-cczg)."
+  [config r & [opts]]
+  (let [mine (own-projects config)]
+    (mapv #(cond-> (assoc % :project (project-of-record r))
+             (not (mine (:path r))) (assoc :elsewhere true))
+          (sessions (assoc config :project-dir (:path r) :working-dir (:path r)) opts))))
+
+(defn- elsewhere-sessions
+  "The live sessions `target` may name outside `config`'s own projects: for a full session id, the one project whose
+  folder of the home keeps it; for `PROJECT/label` (a label, an id or a prefix of one), PROJECT's — its slug, name or
+  directory, which may be this one; else none. Each row says its project (`project-sessions`)."
+  [config target]
+  (cond
+    (re-matches session-id-re target)
+    (let [mine (own-projects config)]
+      (->> (registered)
+           (remove #(mine (:path %)))
+           (filter #(.isDirectory (io/file (persist/sessions-dir (assoc config :project-dir (:path %) :working-dir (:path %)))
+                                           target)))
+           (mapcat #(project-sessions config % {:live-only? true}))))
+    (str/includes? target "/")
+    (let [[p _] (str/split target #"/" 2)]
+      (mapcat #(project-sessions config % {:live-only? true}) (projects-named p)))))
+
 (defn find-session
   "The live session `target` names — its id, a prefix of one id, or its label
   — or `{:error}` saying why there is none: among the project's, else among
-  the repository's other checkouts' (`checkout-sessions`, byj-9f8). The
-  session asking is never its own target. `hint` ends an error that a list
-  would answer: how the asker lists sessions — the model and a person do it
-  differently."
+  the repository's other checkouts' (`checkout-sessions`, byj-9f8), else in
+  another registered project (byj-cczg) by its full id, or as `PROJECT/label`
+  (`elsewhere-sessions`), its row then `:elsewhere`. The session asking is
+  never its own target. `hint` ends an error that a list would answer: how
+  the asker lists sessions — the model and a person do it differently."
   [config target & [hint]]
   (let [target (str/trim (str target))
         mine (:session-id config)
-        pick (fn [ss]
+        pick (fn [ss t]
                (let [live (remove #(= mine (:session-id %)) (filter :live? ss))]
-                 (or (seq (filter #(= target (:session-id %)) live))
-                     (seq (filter #(= target (:label %)) live))
-                     (seq (filter #(str/starts-with? (:session-id %) target) live)))))
-        hits (or (pick (sessions config))
-                 (when-not (str/blank? target) (pick (checkout-sessions config))))]
+                 (or (seq (filter #(= t (:session-id %)) live))
+                     (seq (filter #(= t (:label %)) live))
+                     (seq (filter #(str/starts-with? (:session-id %) t) live)))))
+        qualified (second (str/split target #"/" 2))
+        hits (or (pick (sessions config) target)
+                 (when-not (str/blank? target) (pick (checkout-sessions config) target))
+                 (when-not (str/blank? target)
+                   (let [ss (elsewhere-sessions config target)]
+                     (or (when (re-matches session-id-re target) (pick ss target))
+                         (when-not (str/blank? qualified) (pick ss qualified))))))]
     (cond
       (str/blank? target) {:error (str "session is required" hint)}
       (= target mine) {:error "that is this session"}
@@ -623,7 +693,7 @@
 
 ;; --- the model's side ------------------------------------------------------------------
 
-(def ^:private tool-hint " — session$list names the live ones")
+(def ^:private tool-hint " — session$list names the live ones, with :project \"*\" every project's")
 
 (defn- find-other
   "`find-session` for the model's session tools: its own id is refused with
@@ -658,6 +728,21 @@
       (assoc s :status :error)
       (try (request! (:ask-socket-path s) (assoc msg :from (:session-id config)) timeout-ms)
            (catch Throwable e {:status :error :error (ex-message e)})))))
+
+(defn crosses-project?
+  "Does `session` name a live byj session of another project than `config`'s own (`find-session`'s `:elsewhere`)?
+  What `:effects-for` of the tools that hand it work says as `:session/other-project`, which the person's permission
+  mode asks about (`:tool-ask-effects`, byj-cczg)."
+  [config session]
+  (boolean (and (not (str/blank? (str session)))
+                (not (claude-reach/claude-target? session))
+                (not (codex-reach/codex-target? session))
+                (:elsewhere (find-session config session)))))
+
+(defn- other-project-effect
+  "A tool's `:effects-for`: `#{:session/other-project}` for a call whose `:session` is another project's."
+  [config]
+  (fn [{:keys [session]}] (when (crosses-project? config session) #{:session/other-project})))
 
 (defn- session-param []
   [:session [:string {:desc (tool-words/description "session$* :session")}]])
@@ -776,17 +861,29 @@
     (into
     [{:name "session$list" :kind :command
       :description (tool-words/description "session$list")
-      :input-schema [:map [:all {:optional true} [:boolean {:desc (tool-words/description "session$list :all")}]]]
+      :input-schema [:map [:all {:optional true} [:boolean {:desc (tool-words/description "session$list :all")}]]
+                     [:project {:optional true} [:string {:desc (tool-words/description "session$list :project")}]]]
       :output-schema [:map [:sessions [:vector :any]] [:count :int]]
       :effects #{:fs/read}
-      :fn (fn [{:keys [all]} _]
+      :fn (fn [{:keys [all project]} _]
+            (if-not (str/blank? (str project))
+              ;; another project's, or every one's (byj-cczg): byj sessions, each saying its project
+              (let [rs (projects-named project)
+                    ss (->> rs
+                            (mapcat #(project-sessions config % (when-not all {:live-only? true})))
+                            (remove #(= (:session-id config) (:session-id %)))
+                            (filter #(or all (:live? %)))
+                            (mapv #(select-keys % [:session-id :live? :label :last-question :project])))]
+                (if (empty? rs)
+                  {:sessions [] :count 0 :error (str "no registered project " (pr-str project) ": its slug, its name or its directory, or \"*\" every one")}
+                  {:sessions ss :count (count ss)}))
             (let [ss (into (->> (sessions config)
                                 (remove #(= (:session-id config) (:session-id %)))
                                 (filter #(or all (:live? %)))
                                 (mapv #(select-keys % [:session-id :live? :label :last-question])))
                            (concat (claude-reach/sessions config (claude-opts config))
                                    (codex-reach/sessions config (codex-opts config))))]
-              {:sessions ss :count (count ss)}))}
+              {:sessions ss :count (count ss)})))}
      {:name "session$status" :kind :command
       :description (tool-words/description "session$status")
       :input-schema [:map (session-param)]
@@ -805,6 +902,7 @@
                      [:timeout-ms {:optional true} [:int {:desc (tool-words/description "session$ask :timeout-ms")}]]]
       :output-schema [:or [:map [:status :keyword] [:answer :string]] [:map [:status :keyword] [:error :string]]]
       :effects #{:session/send}
+      :effects-for (other-project-effect config)
       :fn (fn [args ctx] (ask-session config ctx (select-keys args [:session :question :timeout-ms])))}
      {:name "session$send" :kind :command
       :description (tool-words/description "session$send")
@@ -812,6 +910,7 @@
                      [:question [:string {:desc (tool-words/description "session$send :question")}]]]
       :output-schema [:or [:map [:task-id :string] [:session-id :string]] [:map [:error :string]]]
       :effects #{:session/send}
+      :effects-for (other-project-effect config)
       :fn (fn [{:keys [session question]} ctx]
             (let [t (target-of config session)
                   s (or (:byj t) (:claude t) (:codex t) t)]
@@ -847,6 +946,7 @@
       :input-schema [:map (session-param)]
       :output-schema [:map [:status :keyword]]
       :effects #{:session/send}
+      :effects-for (other-project-effect config)
       :fn (fn [{:keys [session]} _]
             (let [t (target-of config session)]
               (cond (:error t) (assoc t :status :error)

@@ -223,9 +223,17 @@
 
 ;; --- the gates --------------------------------------------------------------------
 
-(defn- effects-of [ctx tool-name]
-  (when-let [reg (:tools ctx)]
-    (when (get @reg tool-name) (toolbox/effects reg tool-name))))
+(defn- effects-of
+  "`tool-name`'s effects: its static set (`toolbox/effects`), and with the call's `args` what its `:effects-for`
+  adds for that call — `session$send` to another project's session, `:session/other-project` (byj-cczg). A failing
+  `:effects-for` adds nothing."
+  ([ctx tool-name] (effects-of ctx tool-name nil))
+  ([ctx tool-name args]
+   (when-let [reg (:tools ctx)]
+     (when-let [t (get @reg tool-name)]
+       (into (toolbox/effects reg tool-name)
+             (when-let [f (and (map? args) (:effects-for t))]
+               (try (set (f args)) (catch Throwable _ #{}))))))))
 
 (defn- config [ctx k default] (get-in ctx [:config k] default))
 
@@ -269,11 +277,11 @@
   `:tool-deny-effects`, is refused whatever the mode and whatever
   `:tool-allow-tools` says — brainyard's `::tool-deny-gate`, plus the effect
   rule (divergence `permission-by-effects`)."
-  [{:keys [tool-name]} ctx _opts]
+  [{:keys [tool-name args]} ctx _opts]
   (let [deny (config ctx :tool-deny-tools [])
         deny-fx (config ctx :tool-deny-effects #{})
         pattern (when (seq deny) (first-match deny tool-name))
-        effect (when (seq deny-fx) (first (sort (filter (set deny-fx) (effects-of ctx tool-name)))))]
+        effect (when (seq deny-fx) (first (sort (filter (set deny-fx) (effects-of ctx tool-name args)))))]
     (when (or pattern effect)
       (deny-replace {:by "tool-deny-gate" :display tool-name
                      :reason (if pattern
@@ -313,7 +321,7 @@
     (when-not (and (seq allow) (first-match allow tool-name))
       (let [pattern (or (when (seq approve) (first-match approve tool-name))
                         (some->> (server-asks ctx tool-name) pr-str (str ":mcp-servers' :ask-tools ")))
-            effect (when (seq ask-fx) (first (sort (filter (set ask-fx) (effects-of ctx tool-name)))))]
+            effect (when (seq ask-fx) (first (sort (filter (set ask-fx) (effects-of ctx tool-name args)))))]
         (when (or pattern effect)
           (case (resolve-mode (mode ctx))
             :auto-approve nil
@@ -322,7 +330,7 @@
                       :pattern (or pattern effect) :display tool-name
                       ;; brainyard sends the name alone; a human
                       ;; deciding about `bash` needs the command
-                      :args args :effects (effects-of ctx tool-name)
+                      :args args :effects (effects-of ctx tool-name args)
                       :why (if pattern
                              (said :why-tool-pattern {:pattern (pr-str pattern)})
                              (said :why-tool-effect {:effect effect}))}

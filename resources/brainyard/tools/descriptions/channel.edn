@@ -2,7 +2,7 @@
 ;; by tool id (brainyard.tool-words, byj-2e8.5). Read by the model, so a
 ;; resource (RFC-001).
 {"session$list"
-  "The live sessions of this project other than this one — byj's, Claude Code's as claude:<id>, and Codex's as codex:<thread> — their ids, labels and what each last asked. Their ids are what session$ask and session$send take. A Claude Code session is reachable only when it runs in tmux: one that is not says why. A Codex session is reachable wherever it runs."
+  "The live sessions of this project other than this one — byj's, Claude Code's as claude:<id>, and Codex's as codex:<thread> — their ids, labels and what each last asked. Their ids are what session$ask and session$send take. A Claude Code session is reachable only when it runs in tmux: one that is not says why. A Codex session is reachable wherever it runs. With :project, another registered project's byj sessions — a chat's too — or every project's with \"*\", each saying its project: reach one by its full id, or as PROJECT/label; handing it work, asking or cancelling there asks the person first."
  "session$status"
   "Whether another live session is idle or running a turn, how many requests wait for it, and its model — no cost. Never this session: the session tools reach only the other live ones. This session's own turns and cost are session$analytics with :session-id, this session's id."
  "session$send"
@@ -16,6 +16,8 @@
  ;; arguments, as "<tool> :arg", and result fields, as "<tool> result :field" (byj-2e8.9)
  "session$list :all"
   "include byj sessions no longer live"
+ "session$list :project"
+  "another registered project's sessions instead of this one's — its slug, its name or its directory (byj project list names them), a chat's as well — or \"*\" for every project's"
  "session$ask :question"
   "what that session should do or answer — self-contained: it has not seen this conversation"
  "session$ask :timeout-ms"
@@ -25,7 +27,7 @@
  "session$start :question"
   "its first turn — self-contained: the new session has not seen this conversation"
  "session$* :session"
-  "another live session's id, a prefix of it, or its label (session$list) — a byj session's, a Claude Code session's as claude:<id>, or a Codex session's as codex:<thread>; never this session's own"
+  "another live session's id, a prefix of it, or its label (session$list) — a byj session's, a Claude Code session's as claude:<id>, or a Codex session's as codex:<thread>; never this session's own. Another project's byj session by its full id, or as PROJECT/label (session$list :project)"
  ;; what its tools say back to the model, as "<namespace>/<definition>" (byj-2e8.9)
  "channel/commands"
   "{session-id} cannot be reached: {why}. Run it inside tmux, or from byj's agent page, to hand it work; or give the task to a new Claude Code session (agent$claude)."

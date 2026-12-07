@@ -13,7 +13,9 @@
             [brainyard.json :as json]
             [brainyard.main]
             [brainyard.effect :as fx]
+            [brainyard.permission]
             [brainyard.persist :as persist]
+            [brainyard.projects]
             [brainyard.tasks]
             [brainyard.session :as session]
             [brainyard.unix-socket :as us]
@@ -368,10 +370,10 @@
 (defn- live-channel
   "A channel for session `id` in `dir`, locked as a live session is, answered
   by a fake session that records what it was asked."
-  [dir id seen answer-of]
+  [dir id seen answer-of & [label]]
   (let [config {:project-dir dir :working-dir dir :ask-timeout-ms 5000}
         _ (persist/lock! config id)
-        ch (channel/open! config id {:describe (constantly {:provider "mock" :model "m"})})
+        ch (channel/open! config id (cond-> {:describe (constantly {:provider "mock" :model "m"})} label (assoc :label label)))
         stop? (atom false)]
     (.start (Thread. #(loop []
                         (when-not @stop?
@@ -435,7 +437,7 @@
             (is (= "done: run the tests" (get-in t [:result :answer]))))))
       (testing "status and an unknown peer"
         (is (= :idle (:state (call "session$status" {:session "1790000000001"}))))
-        (is (= {:status :error :error "no live session \"nobody\" — session$list names the live ones"}
+        (is (= {:status :error :error "no live session \"nobody\" — session$list names the live ones, with :project \"*\" every project's"}
                (call "session$ask" {:session "nobody" :question "x"}))))
       (testing "a session that has closed is listed as not live, and cannot be asked"
         ((:stop! a))
@@ -524,6 +526,68 @@
         (channel/close! leader)
         (is (str/starts-with? (:reason (ask {:tool "bash" :display "bash ls"})) "no leader to ask: no live session")))
       (finally (channel/close! leader) (persist/unlock! config leader-id)))))
+
+;; byj-cczg: a handover to a chat's or another project's session
+(deftest a-session-reaches-another-projects-session-and-is-asked-first
+  (let [home (fresh-dir "elsewhere-home")
+        before (System/getProperty "brainyard.projects-home")
+        _ (System/setProperty "brainyard.projects-home" home)
+        root (brainyard.projects/projects-root)
+        here (fresh-dir "elsewhere-here")
+        there (fresh-dir "elsewhere-chat")
+        _ (brainyard.projects/register-project! root here)
+        _ (brainyard.projects/register-project! root there {:kind :chats})
+        seen (atom [])
+        local (live-channel here "1790000000401-local001" seen #(hash-map :answer (str "here: " %) :terminated-by :answer-channel) "helper")
+        other (live-channel there "1790000000402-other002" seen #(hash-map :answer (str "there: " %) :terminated-by :answer-channel) "helper")
+        asker {:project-dir here :working-dir here :session-id "1790000000409-asker009" :ask-timeout-ms 5000}
+        cmds (channel/commands asker)
+        tools (into {} (map (juxt :name identity)) cmds)
+        call (fn [n args & [ctx]] ((:fn (tools n)) args (or ctx {})))]
+    (try
+      (testing "this project's own are found as before; a label names one here, never elsewhere"
+        (is (= "1790000000401-local001" (:session-id (channel/find-session asker "helper"))))
+        (is (not (:elsewhere (channel/find-session asker "helper")))))
+      (testing "another project's by its full id, or as PROJECT/label, saying where it is"
+        (let [s (channel/find-session asker "1790000000402-other002")]
+          (is (= "1790000000402-other002" (:session-id s)))
+          (is (:elsewhere s))
+          (is (= {:name "elsewhere-chat" :kind "chats"} (select-keys (:project s) [:name :kind]))))
+        (is (= "1790000000402-other002" (:session-id (channel/find-session asker "elsewhere-chat/helper"))))
+        (is (str/includes? (:error (channel/find-session asker "1790000000402")) "no live session")
+            "a prefix names one here only"))
+      (testing "session$list :project lists another project's, or every one's, each with its project"
+        (is (= ["1790000000402-other002"] (map :session-id (:sessions (call "session$list" {:project "elsewhere-chat"})))))
+        (is (= #{"1790000000401-local001" "1790000000402-other002"}
+               (set (map :session-id (:sessions (call "session$list" {:project "*"}))))))
+        (is (= "chats" (get-in (first (:sessions (call "session$list" {:project "elsewhere-chat"}))) [:project :kind])))
+        (is (str/includes? (:error (call "session$list" {:project "nope"})) "no registered project")))
+      (testing "byj session list --project P and --projects [--kind K]: each row led by its project"
+        (let [cli (fn [opts] (with-out-str (#'brainyard.main/session-command (merge {:questions ["list"] :live true} opts)
+                                                                             {:project-dir here :working-dir here})))]
+          (is (re-find #"elsewhere-chat\s+1790000000402-other002" (cli {:project "elsewhere-chat"})))
+          (is (not (str/includes? (cli {:project "elsewhere-chat"}) "1790000000401")))
+          (let [rows (json/read-str (cli {:project "*" :kind "chats" :json true}))]
+            (is (= ["1790000000402-other002"] (map :session-id rows)))
+            (is (= "chats" (get-in (first rows) [:project :kind]))))))
+      (testing "handing it work reaches it"
+        (is (= "there: carry on" (:answer (call "session$ask" {:session "elsewhere-chat/helper" :question "carry on"})))))
+      (testing "crossing projects is an effect of its own, which the person's mode asks about; here it is not"
+        (is (true? (channel/crosses-project? asker "1790000000402-other002")))
+        (is (false? (channel/crosses-project? asker "helper")))
+        (let [asked (atom [])
+              ctx {:tools (atom tools)
+                   :config {:tool-ask-effects #{:session/other-project} :permission-mode :ask-each-time}
+                   :permission-fn (fn [req] (swap! asked conj req) {:denied true :reason "not there"})}
+              gate (fn [session] (brainyard.permission/permission-gate {:tool-name "session$send" :args {:session session :question "x"}} ctx nil))]
+          (is (nil? (gate "helper")) "this project's: not asked")
+          (is (empty? @asked))
+          (is (some? (gate "1790000000402-other002")) "another project's: asked, and refused when the person says no")
+          (is (= [:session/other-project] (map :pattern @asked)))
+          (is (contains? (:effects (first @asked)) :session/other-project))))
+      (finally
+        ((:stop! local)) ((:stop! other))
+        (if before (System/setProperty "brainyard.projects-home" before) (System/clearProperty "brainyard.projects-home"))))))
 
 (deftest a-member-in-a-worktree-and-its-leader-find-each-other
   ;; byj-9f8: a member working in a linked worktree has it as its project, so

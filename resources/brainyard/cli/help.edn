@@ -30,8 +30,9 @@
   {:name "session" :aliases ["sessions"]
    :summary "This project's sessions, and a live one's events (RFC-031)"
    :subcommands
-   [{:subs [{:name "list" :args "[--live] [--json]"
-             :summary "this project's sessions: those that listen, then saved ones; --json says where each is kept"}
+   [{:subs [{:name "list" :args "[--live] [--project P | --projects [--kind default|chats]] [--json]"
+             :summary "this project's sessions: those that listen, then saved ones; --json says where each is kept"
+             :doc "--project P lists another registered project's instead — P its slug, its name or its directory (byj project list), a chat's home too — and --projects every registered project's, each row led by its project's name; --kind keeps one kind of project. A session elsewhere is reached by its full id, or as PROJECT/label, from session$send, session$ask and /handover, which ask the person first (:session/other-project)."}
             {:name "path" :args "[ID] [--json]"
              :summary "where a session is kept, for a program to read it there (exit 1 when there is none); with no ID, the folder of this project's sessions"}
             {:name "teams" :args "[--json]"

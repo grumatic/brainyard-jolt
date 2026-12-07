@@ -303,6 +303,24 @@ Port-only, each with its own divergence entry when built:
   a request means polling the input, and a poll cannot tell the end of a pipe
   from a pause.
 
+### Another project's session as a target (byj-cczg)
+
+`find-session` looks in this project, then in the repository's other checkouts (byj-9f8), and then — so `/handover`
+reaches a chat's or another project's session — in the person's other registered projects (RFC-074; a chat's home
+is one, kind chats, byj-vpaj): by a full session id, unique across projects, in the one project whose folder of the
+home keeps it; or as `PROJECT/label`, PROJECT its slug, name or directory and label a label, an id or a prefix of one
+there. A bare label or prefix names a session of this project's only, so a name never reaches across by chance. A row
+found so says its `:project` (slug, name, kind, path) and `:elsewhere`.
+
+- `session$list :project P` lists P's byj sessions instead of this one's, `"*"` every registered project's, each row
+  with its project; `byj session list --project P`, `--projects` and `--kind` give the same to a person, each row led
+  by its project's name. Only live sessions' records are read, unless `:all` (`--live` off on the CLI).
+- **Crossing projects asks first.** `session$send`, `session$ask` and `session$cancel` to a session `:elsewhere` carry
+  the effect `:session/other-project` for that call (a tool's `:effects-for`, which the gates add to its static
+  effects with the call's arguments); `:tool-ask-effects` has it by default, so the person's permission mode decides:
+  asked (ask each time; the classifier first in auto), let through (auto-approve) or refused (deny by default).
+  `session$status` only reads, and is not asked about.
+
 ### A live Claude Code session as a target (byj-gly.429)
 
 The session tools reach a live Claude Code session of the project too, named
@@ -437,6 +455,7 @@ channel; RFC-039 "For a program" (`byj-oer`).
 | A Claude Code session with an inbox is reachable through it outside tmux; it is handed the whole brief under a line naming the byj session, the token then the message a JSON line each, and the turn's answer comes back; the transcript reads the peer's turn as the turn, its prompt the message alone; no handover file is written. A message taken into a running turn is refused; one with no inbox, or not idle, is refused before anything is sent. | `claude-reach-test/a-claude-code-session-with-an-inbox-is-handed-the-whole-brief-through-it`, `claude-reach-test/a-message-taken-into-a-running-turn-is-refused` |
 | A live Codex session is listed as `codex:<thread>`, found by thread, prefix or label; one in this run's tmux is typed into and one anywhere else is queued to, each answered from its rollout; a long brief is a file the line points at; the session tools route `codex:` names to it. | `codex-reach-test/a-codex-session-in-byjs-tmux-is-typed-into-and-answers`, `a-codex-session-anywhere-else-is-queued-to` |
 | The session tools refuse this session's own id, naming `session$analytics :session-id` for its turns and cost. | `channel-test/a-session-finds-and-asks-its-peers` |
+| Another registered project's live session is found by its full id or as `PROJECT/label`, never by a bare label or prefix; `session$list :project` and `byj session list --project/--projects --kind` list it with its project; a call to it carries `:session/other-project`, which the permission gate asks about, and one to this project's does not | `channel-test/a-session-reaches-another-projects-session-and-is-asked-first` |
 | The mailbox alternative delivers 200 concurrent requests exactly once, and the socket stops in ~100 ms. | `dev/brainyard/dev/handoff_spike.clj` (a spike, not a test) |
 
 ## Known gaps

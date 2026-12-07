@@ -186,6 +186,9 @@
           "--all" (recur more (assoc opts :all true))
           ;; `project add|list`: a project's kind, default or chats (byj-vpaj)
           "--kind" (recur (rest more) (assoc opts :kind (str (first more))))
+          ;; `session list`: another registered project's sessions, or every one's (byj-cczg)
+          "--project" (recur (rest more) (assoc opts :project (str (first more))))
+          "--projects" (recur more (assoc opts :project "*"))
           "--force" (recur more (assoc opts :force true))
           "--by" (recur (rest more) (assoc opts :by (mapv keyword (globs (first more)))))
           "--judge" (recur (rest more) (assoc opts :judge (first more)))
@@ -620,7 +623,8 @@
         0))))
 
 (defn- session-command
-  "`byj session list [--live] [--json]` — brainyard's `cmd-sessions-list`,
+  "`byj session list [--live] [--project P | --projects [--kind K]] [--json]` — brainyard's `cmd-sessions-list`,
+  another registered project's or every one's with `--project`/`--projects` (byj-cczg),
   `teams [--json]`, the project's teams (byj-6psj.4),
   and `delegates [--json]` and `attach ID [--json]`, a project's delegated
   Claude Code and Codex sessions (`brainyard.delegates`, byj-oer) —
@@ -702,14 +706,30 @@
       (do (err-println (str "session: unknown subcommand " (pr-str sub) " — list | path ID | teams | migrate [--all] | watch SESSION | delegates | attach ID")) (System/exit 2)))
     (if (not= "list" sub)
       nil
-      (let [rows (session-rows config live)]
-        (if json
-          (println (json/write-str (mapv #(update % :ops (fn [ops] (mapv name ops))) rows)))
-          (if (empty? rows)
-            (println (if live "no live sessions" "no sessions here"))
-            (doseq [{:keys [session-id live? saved? owner-pid label last-question]} rows]
-              (println (format "%-24s %-5s %-7s %s" session-id (cond live? "live" saved? "saved" :else "-") (or (when live? owner-pid) "")
-                               (or label (some-> last-question (subs 0 (min 60 (count last-question)))) ""))))))))))
+      ;; --project P, or --projects: another registered project's, or every one's, one kind with --kind (byj-cczg)
+      (let [across (not (str/blank? (str (:project opts))))
+            kind (some-> (:kind opts) keyword)
+            recs (when across
+                   (cond->> (channel/projects-named (:project opts))
+                     kind (filter #(= kind (projects/kind-of %)))))
+            rows (if across
+                   (vec (for [r recs
+                              row (session-rows (assoc config :project-dir (:path r) :working-dir (:path r)) live)]
+                          (assoc row :project {:slug (:slug r) :name (:name r) :kind (name (projects/kind-of r)) :path (:path r)})))
+                   (session-rows config live))
+            pw (reduce max 7 (map #(count (str (get-in % [:project :name]))) rows))]
+        (cond
+          (and kind (not (projects/kinds kind)))
+          (do (err-println (str "--kind is one of " (str/join ", " (sort (map name projects/kinds))))) (System/exit 2))
+          (and across (empty? recs))
+          (do (err-println (str "no registered project " (pr-str (:project opts)) " — byj project list names them")) (System/exit 1))
+          json (println (json/write-str (mapv #(update % :ops (fn [ops] (mapv name ops))) rows)))
+          (empty? rows) (println (if live "no live sessions" "no sessions here"))
+          :else
+          (doseq [{:keys [session-id live? saved? owner-pid label last-question project]} rows]
+            (println (str (when across (format (str "%-" pw "s  ") (:name project)))
+                          (format "%-24s %-5s %-7s %s" session-id (cond live? "live" saved? "saved" :else "-") (or (when live? owner-pid) "")
+                                  (or label (some-> last-question (subs 0 (min 60 (count last-question)))) ""))))))))))
 
 (defn- turns-diff
   "What turn TURN of a session changed (`more` is `[SESSION TURN?]`), git's
