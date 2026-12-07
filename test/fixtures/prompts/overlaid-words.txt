@@ -211,7 +211,7 @@ The other families, one line each — their names say what they do. `get-tool-in
 - `memory$…` (1) — what this project remembers between sessions: recall it, read it, add to it: `memory$history`
 - `profile$…` (1): `profile$edit`
 - `program$…` (5) — measure a predictor on a dataset and propose better demos: `program$list`, `program$build-dataset`, `program$eval`, `program$compile`, `program$proposals`
-- `schedule$…` (7) — turns of this session set to come later: a prompt on a cron or after a delay (how a /loop paces itself), or a watch on a command or file that wakes you when it changes (how to follow a long job): `schedule$add`, `schedule$watch`, `schedule$list`, `schedule$remove`, `schedule$enable`, `schedule$disable`, `schedule$run-now`
+- `schedule$…` (8) — turns of this session set to come later: a prompt on a cron or after a delay (how a /loop paces itself), or a watch on a command or file that wakes you when it changes (how to follow a long job); with :member, the routines of an assistant this session leads: `schedule$add`, `schedule$watch`, `schedule$list`, `schedule$remove`, `schedule$enable`, `schedule$disable`, `schedule$run-now`, `schedule$update`
 - `session$…` (5) — how this project's sessions have gone: turns, cost, outcomes: `session$list`, `session$status`, `session$ask`, `session$send`, `session$cancel`
 - `share$…` (6): `share$status`, `share$ls`, `share$start`, `share$login`, `share$record`, `share$control`
 - `skills$…` (9) — named multi-step procedures: find one, read it, then follow it: `skills$list`, `skills$find`, `skills$read`, `skills$write`, `skills$reload`, `skills$install`, `skills$search`, `skills$import`, `skills$sync`

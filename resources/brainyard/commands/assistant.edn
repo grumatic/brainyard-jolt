@@ -1,0 +1,30 @@
+;; /assistant WORDS (byj-034t): an assistant of the team this session leads — a
+;; live session of its own with a persona (an agent spec, RFC-018) that works on
+;; what it is given and repeats its routines on its own — added, or changed:
+;; its persona, its work, its routines. What a front end's form does (the
+;; workbench's rail), in words: meta-agent$* writes the persona, team$* starts
+;; and restarts it and hands it work, schedule$* with :member sets its routines
+;; (byj-p5x0). /team splits one piece of work across members; this keeps an
+;; assistant.
+;;
+;; Not in brainyard, which has no /assistant.
+{:command "/assistant"
+ :tools ["team$*" "meta-agent$*" "schedule$*"]
+ :rephrase :predictor
+
+ :purpose
+ "add an assistant to the team this session leads — a session of its own with a persona, working on what it is given and repeating its routines on its own — or change one: its persona, the work it has, or its routines"
+
+ :usage
+ "Call team$status first: the team this session leads, its assistants and their work; when it leads none, team$create opens one with a short :name when an assistant is to be added. Then do what the words ask, and only that.
+
+To add one: settle its name (a short slug), what it does, the model (its leader's when the words name none), what it may use, its routines and where each routine's answer goes — quiet (kept in its own conversation), leader (a turn of this session) or note (a note here) — and ask the person only what the words leave open and you cannot settle from the conversation. When the project's instructions name personas or presets for assistants, start from those. Write its persona with meta-agent$create: an instruction that stands on its own, since the assistant has not seen this conversation — what it is for, how it works, what it reports and when, what it must not do. Try it once with meta-agent$validate and a sample question it would get, and fix the persona when the answer is wrong. Start it with team$spawn, :agent its persona's name. Set each routine with schedule$add (a :cron in local time) or schedule$watch (a :cmd that changes), :member its name, with :report and, for a routine that runs often, :max-runs-per-day.
+
+To change one: read its persona with meta-agent$read and its routines with schedule$list :member NAME. A change to what it is or how it works rewrites its persona (meta-agent$create with the same name), which it takes when started again: team$close :member NAME, then team$resume :member NAME. A change to a routine is schedule$update :member NAME with the routine's :id, never a second one beside it; schedule$disable, schedule$enable and schedule$remove pause, resume or end one. Work for it now is team$assign :member NAME, a task that stands on its own.
+
+Setting or changing a routine, and starting an assistant, ask the person first: say plainly what each will do before you call it. End with what changed — the assistant, its persona in a line, each routine as when it runs and where its answer goes — and that its leader's view (the team strip, an assistants tab) shows it."
+
+ :template
+ "{request}
+
+[{command}] This is {command}: {purpose}. {usage}"}

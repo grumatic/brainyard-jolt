@@ -2,11 +2,11 @@
 ;; by tool id (brainyard.tool-words, byj-2e8.5). Read by the model, so a
 ;; resource (RFC-001).
 {"schedule$add"
-  "Set a prompt to run as a turn of this session later: on a cron (recurring), at a time, or after a delay (once). It fires only while this session is open, between turns, as if typed; a recurring one expires after 7 days. To pace a loop yourself, add a one-shot with :in and the same prompt, once per iteration."
+  "Set a prompt to run as a turn of this session later: on a cron (recurring), at a time, or after a delay (once). It fires only while this session is open, between turns, as if typed; a recurring one expires after 7 days. With :member, it is a routine of an assistant of the team this session leads instead: its turn, kept until removed. To pace a loop yourself, add a one-shot with :in and the same prompt, once per iteration."
  "schedule$watch"
   "Watch something in the background and be woken with a turn when it changes — Claude Code's Monitor. Give :cmd (run every :every, its output and exit compared) or :path (a file's modification time). It fires when :when holds: changed (the default; the first look is the baseline), matches (:re against the output), zero-exit, nonzero-exit, increased, threshold (:cmp :value). Use it to follow a long job — a task$run, a server, a CI run, a log — instead of waiting with task$wait or polling in this turn: end the turn, and the watch brings you back. :once (default true) stops it after it fires; it lives :for (default 1 day). Fires only while this session is open, between turns."
  "schedule$list"
-  "This session's scheduled prompts and watches: id, cron, once or what it watches, next fire, expiry, last run."
+  "This session's scheduled prompts and watches: id, cron, once or what it watches, next fire, expiry, last run. With :member, an assistant's of the team this session leads — its routines — or with \"*\" every assistant's, each saying whose."
  "schedule$remove"
   "Remove a scheduled prompt — how a loop is stopped."
  "schedule$enable"
@@ -15,6 +15,8 @@
   "Disable a scheduled prompt; it is kept, and does not fire."
  "schedule$run-now"
   "Run a scheduled prompt at the session's next idle moment; its schedule after that is unchanged."
+ "schedule$update"
+  "Change a scheduled prompt or watch in place, its id kept: a prompt's text, cron or title; a watch's command, interval or note; where its answer goes (:report) and its day's cap. What you do not give stays. With :member, an assistant's routine."
  ;; arguments, as "<tool> :arg", and result fields, as "<tool> result :field" (byj-2e8.9)
  "schedule$add :prompt"
   "What to run, as the person would type it — a question, or a /command."
@@ -50,6 +52,12 @@
   "A line to yourself, given back when it fires."
  "schedule$* :id"
   "The job's id, as schedule$list gives it."
+ "schedule$* :member"
+  "An assistant of the team this session leads (team$status names them): the call works on its routines — they run as its turns while it runs, do not expire, and a watch keeps watching — and asks the person first. Without it, this session's own."
+ "schedule$* :report"
+  "Where each run's answer goes: quiet (kept in that session's conversation, the default), leader (put into the session leading it as a turn), note (a note in the leader's conversation)."
+ "schedule$* :max-runs-per-day"
+  "At most this many runs a local day; past it, a run waits for the next day."
  ;; what its tools say back to the model, as "<namespace>/<definition>" (byj-2e8.9)
  "schedule/add!"
   "give :cron \"m h dom mon dow\" (recurring), or :at epoch-ms or :in a delay like \"20m\" (once)"

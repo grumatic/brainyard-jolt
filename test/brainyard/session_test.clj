@@ -1653,6 +1653,28 @@
     (is (= 1 (count (filter #(str/starts-with? % "question: ") @seen))) "and runs no turn")
     (is (some #(and (= :info (first %)) (str/includes? (str (second %)) "/handover")) out) "listed in /help")))
 
+(deftest assistant-adds-or-changes-a-teams-assistant
+  ;; byj-034t: /assistant WORDS — the leader's agent adds an assistant (persona written and tried, started, its
+  ;; routines set for it) or changes one in place; a bare /assistant says its usage
+  (let [dir (.getCanonicalPath (doto (java.io.File. (str "target/session-test/assistant-cmd-" (System/nanoTime))) .mkdirs))
+        none [(str dir "/none")]
+        seen (atom [])
+        {:keys [out]} (run-session ["/assistant" "/assistant add a mail assistant that sorts the inbox at 9 on weekdays" "/help"]
+                                   (fn [messages] (swap! seen conj (str (:content (second messages))))
+                                     (json/write-str {:reasoning "r" :tool-calls [] :answer "ok"}))
+                                   :config {:working-dir dir :project-dir dir :max-iterations 3 :persist-session? false
+                                            :command-roots none :command-rephrase? false})
+        [e] (session/agent-command {:command-roots none} "/assistant")]
+    (is (= ["team$*" "meta-agent$*" "schedule$*"] (:tools e)))
+    (is (some #(and (str/starts-with? % "question: add a mail assistant that sorts the inbox at 9 on weekdays")
+                    (str/includes? % "team$status first") (str/includes? % "meta-agent$create")
+                    (str/includes? % "meta-agent$validate") (str/includes? % "team$spawn")
+                    (str/includes? % ":member") (str/includes? % "schedule$update"))
+              @seen)
+        "/assistant WORDS: a turn that writes and tries the persona, starts it, and sets its routines for it")
+    (is (some #(and (= :error (first %)) (str/includes? (str (second %)) "usage: /assistant WORDS")) out) "a bare /assistant says its usage")
+    (is (some #(and (= :info (first %)) (str/includes? (str (second %)) "/assistant")) out) "listed in /help")))
+
 (deftest a-project-defines-its-own-command-for-an-agent
   ;; byj-gly.351: .brainyard/commands/<name>.edn — :command, :agent and
   ;; :purpose are enough; the rest comes from commands/defaults.edn. It is a

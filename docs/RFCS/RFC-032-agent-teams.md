@@ -117,6 +117,16 @@ and to RFC-019 as background tasks of the leader's. An assignment is RFC-031's
   `:report :note` as a note for the leader's people, never a turn
   (`byj-6psj.5`): the person's assistants tell the leader what their routines
   found without the member's model having to send it.
+- **A leader sets its members' routines** (`byj-p5x0`). The `schedule$*` tools take `:member`, a member of the team
+  the session leads (closed ones too, so a stopped assistant's routines are still its own): the job is the member's —
+  its session's, in its project (its worktree's when it has one) — kept until removed, and a member's watch repeats;
+  `:report` and `:max-runs-per-day` are the job's, as `byj schedule add --session` gives them; `schedule$list :member
+  "*"` lists every member's; `schedule$update` changes a job in place. A call with `:member` carries
+  `:team/routine` (its `:effects-for`), which `:tool-ask-effects` asks about by default: an assistant repeats a
+  routine on its own. `/assistant WORDS` (`commands/assistant.edn`, `byj-034t`) is the leader's agent adding an
+  assistant — its persona written (`meta-agent$create`) and tried (`meta-agent$validate`), started (`team$spawn
+  :agent`), its routines set — or changing one: its persona rewritten and the member closed and resumed to take it, a
+  routine updated in place, work assigned.
 - **What a member spends is the leader's.** Each answer's usage is added to the
   leader's session usage through RFC-031's `channel/spent!`, so `/usage` and
   the footer count the team.
@@ -207,6 +217,8 @@ Config (RFC-013): `:team-tools?` (true), `:max-team-members` (4),
 | A team refuses work before it is created, a member past `:max-team-members`, an assignment to no member and an empty one; `question` is taken as the task. | `teams-test/what-a-team-refuses` |
 | A client opens a team, starts a live member, hands it work answered as the leader's task, reads where it stands and closes the member over ACP, no model turn running. | `acp-test/a-client-drives-a-leaders-team-with-no-model-turn` |
 | A member's routine turn reports to its leader as its job asks: a turn from it, a note, or kept. | `teams-test/a-members-routine-reports-to-its-leader-as-it-asks` |
+| A leader sets, lists, changes, pauses, runs and removes its members' routines with `:member` — the member's session's, no expiry, a watch repeating, its report and cap, another session's job refused — and each such call carries `:team/routine` | `schedule-test/a-leader-works-on-its-assistants-routines` |
+| `/assistant` is bundled and stands for the `team$*`, `meta-agent$*` and `schedule$*` tools: `/assistant WORDS` checks `team$status`, writes and tries a persona, starts the member, sets its routines with `:member`, or changes one in place | `session-test/assistant-adds-or-changes-a-teams-assistant` |
 | The project's teams are listed newest first, each its leader, members (closed or not, live or not) and board; none where there is none; `byj session teams --json` gives what `contract/session/teams.json` holds. | `teams-test/the-projects-teams-are-listed-for-a-program-that-starts-again`, `contract-test/a-projects-sessions-are-byjs-contract` |
 | A closed member is started again by name as the same session, live and the team's again; with no name a closed one stays closed; a live one is left alone. | `teams-test/a-closed-member-is-started-again-by-name`, `acp-test/a-client-drives-a-leaders-team-with-no-model-turn` |
 | A member's shell line names the leader's process in `BYJ_PARENT_PID`, and a served session closes when the process it names is gone. | `teams-test/a-member-lives-under-its-leaders-process`, `main-test/a-served-session-closes-when-its-starter-is-gone` |

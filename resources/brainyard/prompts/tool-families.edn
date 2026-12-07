@@ -14,7 +14,7 @@
  "mcp" "the connected MCP servers and what each offers"
  "memory" "what this project remembers between sessions: recall it, read it, add to it"
  "program" "measure a predictor on a dataset and propose better demos"
- "schedule" "turns of this session set to come later: a prompt on a cron or after a delay (how a /loop paces itself), or a watch on a command or file that wakes you when it changes (how to follow a long job)"
+ "schedule" "turns of this session set to come later: a prompt on a cron or after a delay (how a /loop paces itself), or a watch on a command or file that wakes you when it changes (how to follow a long job); with :member, the routines of an assistant this session leads"
  "session" "how this project's sessions have gone: turns, cost, outcomes"
  "skills" "named multi-step procedures: find one, read it, then follow it"
  "task" "work that outlives a tool call: run it in the background, wait for it, cancel it"

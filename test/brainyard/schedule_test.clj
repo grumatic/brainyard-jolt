@@ -10,7 +10,8 @@
             [brainyard.agent :as agent]
             [brainyard.json :as json]
             [brainyard.persist :as persist]
-            [brainyard.schedule :as s]))
+            [brainyard.schedule :as s]
+            [brainyard.teams]))
 
 (defn- fresh-dir [n]
   (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "sched-" n "-" (System/nanoTime))) .mkdirs)))
@@ -102,7 +103,7 @@
   (let [ctx (agent/make-ctx {:config {:project-dir (fresh-dir "listed") :working-dir "." :compact-agent-tools true
                                       :tool-discovery? true}})
         listing (get-in ctx [:zones :session-context])]
-    (is (re-find #"- `schedule\$…` \(7\) — turns of this session set to come later" (str listing)))
+    (is (re-find #"- `schedule\$…` \(8\) — turns of this session set to come later" (str listing)))
     (is (str/includes? (str listing) "`schedule$watch`"))
     (is (str/includes? (str listing) "`schedule$add`")))
   (testing "a subagent has none: its turn ends before a job could fire"
@@ -296,3 +297,59 @@
       (is (= "/schedule" (s/ready-turn! p "s1" (+ t0 180000))))
       (s/ready-turn! p "s1" (+ t0 180001))
       (is (nil? (s/take-fired! p "s1"))))))
+
+;; byj-p5x0: a leader sets and changes its assistants' routines, as the workbench's rail does through
+;; `byj schedule --session`, and each such call is asked about first
+(deftest a-leader-works-on-its-assistants-routines
+  (let [p (fresh-dir "members")
+        leader "1790000000501-leader01"
+        mail "1790000000502-mail0002"
+        cfg {:project-dir p :working-dir p :session-id leader}
+        _ (let [f (io/file (brainyard.teams/teams-dir cfg) "inbox" "team.edn")]
+            (io/make-parents f)
+            (spit f (pr-str {:id "inbox" :leader leader :created-at 1
+                             :members [{:name "mail" :session-id mail :agent "mail"}
+                                       {:name "gone" :session-id "1790000000503-gone0003" :closed? true}]})))
+        tools (into {} (map (juxt :name identity)) (s/commands {}))
+        call (fn [n args] ((:fn (tools n)) args {:config cfg :wakeups (atom [])}))]
+    (testing "a routine of the member's: its session's, no expiry, its report and cap"
+      (let [r (call "schedule$add" {:member "mail" :prompt "sort the inbox" :cron "0 9 * * 1-5" :report "leader" :max-runs-per-day 3})
+            spec (s/read-spec p (:id r))]
+        (is (= "mail" (:member r)))
+        (is (= mail (:session spec)))
+        (is (nil? (:expires-at spec)) "kept until removed")
+        (is (= [:leader 3] [(:report spec) (:max-runs-per-day spec)]))
+        (testing "listed as the member's, and every member's with *"
+          (is (= [(:id r)] (map :id (:schedules (call "schedule$list" {:member "mail"})))))
+          (is (= [["mail" (:id r)]] (map (juxt :member :id) (:schedules (call "schedule$list" {:member "*"})))))
+          (is (empty? (:schedules (call "schedule$list" {}))) "not the leader's own"))
+        (testing "changed in place: its cron and next fire, its report off, its cap; the rest kept"
+          (let [u (call "schedule$update" {:member "mail" :id (:id r) :cron "30 8 * * *" :report "quiet" :max-runs-per-day 1})
+                spec (s/read-spec p (:id r))]
+            (is (= (:id r) (:id u)))
+            (is (= ["30 8 * * *" "sort the inbox" nil 1] [(:cron spec) (:prompt spec) (:report spec) (:max-runs-per-day spec)]))
+            (is (= (:next-fire spec) (:next-fire u))))
+          (is (str/includes? (:error (call "schedule$update" {:member "mail" :id (:id r) :cron "bad"})) "invalid :cron"))
+          (is (str/includes? (:error (call "schedule$update" {:member "mail" :id (:id r) :cmd "ls"})) "only a watch")))
+        (testing "disabled, run now and removed as the member's"
+          (is (= {:id (:id r) :enabled false} (call "schedule$disable" {:member "mail" :id (:id r)})))
+          (is (= {:id (:id r) :queued true} (call "schedule$run-now" {:member "mail" :id (:id r)})))
+          (is (= {:removed (:id r)} (call "schedule$remove" {:member "mail" :id (:id r)}))))))
+    (testing "a member's watch repeats and stays until removed"
+      (let [r (call "schedule$watch" {:member "mail" :cmd "ls" :every "5m"})
+            spec (s/read-spec p (:id r))]
+        (is (= [false nil mail] [(:once spec) (:expires-at spec) (:session spec)]))
+        (is (= (* 10 60000) (:every (s/read-spec p (:id (call "schedule$update" {:member "mail" :id (:id r) :every "10m"})))))))
+      (is (str/includes? (:error (call "schedule$update" {:member "mail" :id (:id (first (:schedules (call "schedule$list" {:member "mail"})))) :prompt "x"}))
+                         "a watch has no prompt")))
+    (testing "another session's job is not the member's"
+      (let [own (s/add! p {:prompt "mine" :cron "0 * * * *" :session leader})]
+        (is (str/includes? (:error (call "schedule$remove" {:member "mail" :id (:id own)})) "is not mail's"))))
+    (testing "what names no member, and a session that leads no team, are refused"
+      (is (str/includes? (:error (call "schedule$add" {:member "nobody" :prompt "x" :cron "0 9 * * *"})) "no member \"nobody\""))
+      (is (str/includes? (:error ((:fn (tools "schedule$add")) {:member "mail" :prompt "x" :cron "0 9 * * *"}
+                                  {:config (assoc cfg :session-id "1790000000599-other099") :wakeups (atom [])}))
+                         "no open team")))
+    (testing "a call on a member's routines carries :team/routine; one on this session's own does not"
+      (is (= #{:team/routine} ((:effects-for (tools "schedule$add")) {:member "mail" :prompt "x"})))
+      (is (nil? ((:effects-for (tools "schedule$add")) {:prompt "x"}))))))

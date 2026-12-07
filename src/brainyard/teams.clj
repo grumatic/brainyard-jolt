@@ -280,6 +280,20 @@
   (let [n (slug name)]
     (first (filter #(and (= n (:name %)) (not (:closed? %))) (:members team)))))
 
+(defn member-named
+  "The member `name` names of the open team `config`'s session leads — open or closed, so a stopped
+  assistant's routines are still its own (byj-p5x0) — or nil."
+  [config name]
+  (when-let [team (current-team config)]
+    (let [n (slug name)]
+      (or (member-of team name)
+          (last (filter #(= n (:name %)) (:members team)))))))
+
+(defn open-members
+  "The members of the open team `config`'s session leads, not closed."
+  [config]
+  (some->> (current-team config) :members (remove :closed?) vec))
+
 (defn assign!
   "Hand member `name` of the open team `task`, without waiting: the answer is a
   background task of the leader's. Recorded on the roster."

@@ -325,7 +325,10 @@ tools. The session's agent finds the session that takes the work
 person which. It then writes a brief that stands on its own — the goal, what
 is done with exact files and results, the decisions, what is open, and how to
 tell it is finished — sends it, and does no more of that work itself. A bare
-`/handover` says its usage. A command another program installs among the person's own (below) is
+`/handover` says its usage. `/assistant WORDS` (`commands/assistant.edn`, byj-034t) stands for the `team$*`,
+`meta-agent$*` and `schedule$*` tools: an assistant of the team the session leads added (its persona written and
+tried, started, its routines set with `:member`) or changed (its persona rewritten and the member restarted, a routine
+updated in place, work assigned), as a front end's form does (RFC-032). A command another program installs among the person's own (below) is
 listed and run the same way; byj ships none of another program's.
 `/codex WORDS`
 (`commands/codex.edn`, byj-gly.430.6) is `/claude` for Codex: the session's

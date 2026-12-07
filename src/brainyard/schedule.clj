@@ -23,6 +23,7 @@
   (:require [brainyard.tool-words :as tool-words]
             [brainyard.words :as words]
             [brainyard.projects :as projects]
+            [brainyard.teams :as teams]
             [clojure.edn :as edn]
             [brainyard.clock :as clock]
             [clojure.java.io :as io]
@@ -265,6 +266,37 @@
   [project id & [now]]
   (if-let [s (read-spec project id)]
     (write-spec! project (assoc s :enabled true :run-now true :next-fire (or (:next-fire s) (or now (System/currentTimeMillis)))))
+    {:error (str "no schedule '" id "'")}))
+
+(defn update!
+  "Job `id` changed in place (byj-p5x0): its `:prompt`, `:cron` (its next fire worked out again), `:title`,
+  `:report` (`:quiet` takes it off) and `:max-runs-per-day`; a watch's `:cmd`, `:every` and `:note`. What a change
+  does not name stays. The spec, or `{:error}`."
+  [project id {:keys [prompt cron title report max-runs-per-day cmd every note] :as changes} & [now]]
+  (if-let [s (read-spec project id)]
+    (let [now (or now (System/currentTimeMillis))
+          watch? (= :watch (:kind s))
+          parsed (when-not (str/blank? (str cron)) (parse-cron cron))
+          mode (some-> report (#(if (keyword? %) % (keyword (str %)))))]
+      (cond
+        (limits-error changes) {:error (limits-error changes)}
+        (and (not (str/blank? (str cron))) (nil? parsed))
+        {:error (str "invalid :cron '" cron "' — five fields: minute hour day-of-month month day-of-week")}
+        (and watch? (not (str/blank? (str prompt)))) {:error "a watch has no prompt: change its :cmd, :every or :note"}
+        (and (not watch?) (or cmd every note)) {:error "only a watch has a :cmd, an :every or a :note"}
+        (and (some? every) (not (pos? (or (delay-ms every) 0)))) {:error (str "invalid :every '" every "' — 30s, 5m, 1h")}
+        :else
+        (write-spec! project
+                     (cond-> s
+                       (not (str/blank? (str prompt))) (assoc :prompt (str prompt))
+                       (not (str/blank? (str title))) (assoc :title (str title))
+                       parsed (-> (assoc :cron (str/trim (str cron)) :next-fire (next-fire-after parsed now)) (dissoc :fire-at))
+                       (not (str/blank? (str cmd))) (assoc :probe {:type :shell :cmd (str cmd)} :last-observation nil)
+                       (some? every) (assoc :every (max 5000 (delay-ms every)))
+                       (some? note) (assoc :note (str note))
+                       (= :quiet mode) (dissoc :report)
+                       (and mode (not= :quiet mode)) (assoc :report mode)
+                       max-runs-per-day (assoc :max-runs-per-day max-runs-per-day)))))
     {:error (str "no schedule '" id "'")}))
 
 (defn- mine? [s session] (or (nil? (:session s)) (nil? session) (= (str session) (:session s))))
@@ -601,88 +633,208 @@
   [s]
   (cond-> (summary s) (:session s) (assoc :session (:session s))))
 
+(defn- target
+  "Whose jobs a call works on (byj-p5x0): this session's, or with `member` the assistant of that name in the
+  team this session leads — its session, and its project (its worktree when it has one). `{:project :session
+  :member}`, or `{:error}`."
+  [ctx member]
+  (if (str/blank? (str member))
+    {:project (project-of ctx) :session (session-of ctx)}
+    (let [config (:config ctx)
+          m (teams/member-named config member)]
+      (cond
+        (nil? (teams/current-team config))
+        {:error "no open team: :member names an assistant of the team this session leads (team$create, team$spawn)"}
+        (nil? m) {:error (str "no member " (pr-str member) " in this session's team — team$status names them")}
+        (str/blank? (str (:session-id m))) {:error (str "member " (:name m) " has no session yet")}
+        :else {:project (or (:worktree m) (project-of ctx)) :session (str (:session-id m)) :member (:name m)}))))
+
+(defn- job-of
+  "Job `id` where `t` (`target`) keeps its jobs, or `{:error}`: a member's must be that member's."
+  [t id]
+  (let [s (read-spec (:project t) id)]
+    (cond (nil? s) {:error (str "no schedule '" id "'")}
+          (and (:member t) (not= (:session t) (:session s))) {:error (str "schedule '" id "' is not " (:member t) "'s")}
+          :else s)))
+
+(defn- member-effect
+  "A tool's `:effects-for` (byj-p5x0): a call that works on a team member's routines carries `:team/routine`,
+  which `:tool-ask-effects` asks about by default — an assistant repeats it on its own."
+  [{:keys [member]}]
+  (when-not (str/blank? (str member)) #{:team/routine}))
+
+(defn- member-arg [] [:member {:optional true} [:string {:desc (tool-words/description "schedule$* :member")}]])
+(defn- limit-args []
+  [[:report {:optional true} [:enum {:desc (tool-words/description "schedule$* :report")} "quiet" "leader" "note"]]
+   [:max-runs-per-day {:optional true} [:int {:desc (tool-words/description "schedule$* :max-runs-per-day")}]]])
+
+(defn- with-member
+  "A tool's `fn` working where `target` says, or its error."
+  [f]
+  (fn [{:keys [member] :as args} ctx]
+    (let [t (target ctx member)]
+      (if (:error t) t (f args ctx t)))))
+
 (defn commands
-  "`schedule$add|list|remove|enable|disable|run-now` — brainyard's names. A
-  job fires as a turn of this session (`ready-turn!`), so only a session's
-  top-level agent has them; `schedule$run-due`, brainyard's ticker pass, has
-  no counterpart, as the front end's idle poll is that pass."
+  "`schedule$add|watch|list|remove|enable|disable|run-now|update` — brainyard's names, and update (byj-p5x0). A
+  job fires as a turn of its session (`ready-turn!`), so only a session's top-level agent sets its own; with
+  `:member`, a leader sets its team's assistants' routines, which fire as their turns, do not expire, and are
+  asked about first (`:team/routine`). `schedule$run-due`, brainyard's ticker pass, has no counterpart, as the
+  front end's idle poll is that pass."
   [_config]
   [{:name "schedule$add" :kind :command
     :description (tool-words/description "schedule$add")
-    :input-schema [:map
-                   [:prompt [:string {:desc (tool-words/description "schedule$add :prompt")}]]
-                   [:cron {:optional true} [:string {:desc (tool-words/description "schedule$add :cron")}]]
-                   [:in {:optional true} [:string {:desc (tool-words/description "schedule$add :in")}]]
-                   [:at {:optional true} [:int {:desc (tool-words/description "schedule$add :at")}]]
-                   [:title {:optional true} [:string {:desc (tool-words/description "schedule$add :title")}]]]
+    :input-schema (into [:map
+                         [:prompt [:string {:desc (tool-words/description "schedule$add :prompt")}]]
+                         [:cron {:optional true} [:string {:desc (tool-words/description "schedule$add :cron")}]]
+                         [:in {:optional true} [:string {:desc (tool-words/description "schedule$add :in")}]]
+                         [:at {:optional true} [:int {:desc (tool-words/description "schedule$add :at")}]]
+                         [:title {:optional true} [:string {:desc (tool-words/description "schedule$add :title")}]]
+                         (member-arg)]
+                        (limit-args))
     :output-schema [:or [:map [:id :string] [:next-fire [:maybe :int]] [:expires-at {:optional true} :int] [:note :string]] err]
     :effects #{:fs/write}
-    :fn (fn [{:keys [prompt cron in at title]} ctx]
-          (cond
-            (nil? (:wakeups ctx))
-            {:error "nothing here runs a later turn — this is a one-shot run; schedule from a session"}
-            (not= "root" (or (:agent-instance-id (:config ctx)) "root"))
-            {:error "schedule$add is for the top-level agent only: a subagent's turn ends before a job could fire"}
-            :else
-            (let [r (add! (project-of ctx) {:prompt prompt :cron cron :in in :at at :title title :session (session-of ctx)})]
-              (if (:error r)
-                r
-                (cond-> {:id (:id r) :next-fire (:next-fire r)
-                         :note (tool-words/says "schedule/commands")}
-                  (:expires-at r) (assoc :expires-at (:expires-at r)))))))}
+    :effects-for member-effect
+    :fn (with-member
+          (fn [{:keys [prompt cron in at title report max-runs-per-day]} ctx {:keys [project session member]}]
+            (cond
+              (and (not member) (nil? (:wakeups ctx)))
+              {:error "nothing here runs a later turn — this is a one-shot run; schedule from a session"}
+              (and (not member) (not= "root" (or (:agent-instance-id (:config ctx)) "root")))
+              {:error "schedule$add is for the top-level agent only: a subagent's turn ends before a job could fire"}
+              :else
+              (let [r (add! project (cond-> {:prompt prompt :cron cron :in in :at at :title title :session session
+                                             :report report :max-runs-per-day max-runs-per-day}
+                                      member (assoc :expires? false)))]
+                (if (:error r)
+                  r
+                  (cond-> {:id (:id r) :next-fire (:next-fire r)
+                           :note (if member
+                                   (str "set: a routine of " member "'s, a turn of its own when due while it runs")
+                                   (tool-words/says "schedule/commands"))}
+                    member (assoc :member member)
+                    (:expires-at r) (assoc :expires-at (:expires-at r))))))))}
    {:name "schedule$watch" :kind :command
     :description (tool-words/description "schedule$watch")
-    :input-schema [:map
-                   [:cmd {:optional true} [:string {:desc (tool-words/description "schedule$watch :cmd")}]]
-                   [:path {:optional true} [:string {:desc (tool-words/description "schedule$watch :path")}]]
-                   [:when {:optional true} [:enum {:desc (tool-words/description "schedule$watch :when")} "changed" "matches" "zero-exit" "nonzero-exit" "increased" "threshold"]]
-                   [:re {:optional true} [:string {:desc (tool-words/description "schedule$watch :re")}]]
-                   [:cmp {:optional true} [:enum {:desc (tool-words/description "schedule$watch :cmp")} "gt" "ge" "lt" "le" "eq"]]
-                   [:value {:optional true} [:string {:desc (tool-words/description "schedule$watch :value")}]]
-                   [:every {:optional true} [:string {:desc (tool-words/description "schedule$watch :every")}]]
-                   [:once {:optional true} [:boolean {:desc (tool-words/description "schedule$watch :once")}]]
-                   [:for {:optional true} [:string {:desc (tool-words/description "schedule$watch :for")}]]
-                   [:title {:optional true} [:string {:desc (tool-words/description "schedule$watch :title")}]]
-                   [:note {:optional true} [:string {:desc (tool-words/description "schedule$watch :note")}]]]
-    :output-schema [:or [:map [:id :string] [:next-fire :int] [:expires-at :int] [:note :string]] err]
+    :input-schema (into [:map
+                         [:cmd {:optional true} [:string {:desc (tool-words/description "schedule$watch :cmd")}]]
+                         [:path {:optional true} [:string {:desc (tool-words/description "schedule$watch :path")}]]
+                         [:when {:optional true} [:enum {:desc (tool-words/description "schedule$watch :when")} "changed" "matches" "zero-exit" "nonzero-exit" "increased" "threshold"]]
+                         [:re {:optional true} [:string {:desc (tool-words/description "schedule$watch :re")}]]
+                         [:cmp {:optional true} [:enum {:desc (tool-words/description "schedule$watch :cmp")} "gt" "ge" "lt" "le" "eq"]]
+                         [:value {:optional true} [:string {:desc (tool-words/description "schedule$watch :value")}]]
+                         [:every {:optional true} [:string {:desc (tool-words/description "schedule$watch :every")}]]
+                         [:once {:optional true} [:boolean {:desc (tool-words/description "schedule$watch :once")}]]
+                         [:for {:optional true} [:string {:desc (tool-words/description "schedule$watch :for")}]]
+                         [:title {:optional true} [:string {:desc (tool-words/description "schedule$watch :title")}]]
+                         [:note {:optional true} [:string {:desc (tool-words/description "schedule$watch :note")}]]
+                         (member-arg)]
+                        (limit-args))
+    :output-schema [:or [:map [:id :string] [:next-fire :int] [:expires-at {:optional true} [:maybe :int]] [:note :string]] err]
     :command-params [:cmd]
     :effects #{:process :dynamic}
-    :fn (fn [{:keys [cmd path re cmp value every once for title note] w :when} ctx]
-          (cond
-            (nil? (:wakeups ctx))
-            {:error "nothing here runs a later turn — this is a one-shot run; watch from a session"}
-            (not= "root" (or (:agent-instance-id (:config ctx)) "root"))
-            {:error "schedule$watch is for the top-level agent only: a subagent's turn ends before a watch could fire"}
-            :else
-            (let [r (add-watch! (project-of ctx)
-                                {:cmd cmd :path path :every every :once once :for for :title title :note note
-                                 :session (session-of ctx)
-                                 :when (cond-> {:op (keyword (or w "changed"))}
-                                         re (assoc :re re) cmp (assoc :cmp (keyword cmp)) value (assoc :value value))})]
-              (if (:error r)
-                r
-                {:id (:id r) :next-fire (:next-fire r) :expires-at (:expires-at r)
-                 :note (str "Watching. End this turn; you will be woken with a turn when it fires"
-                            (when (:once r) ", once") ". schedule$remove " (:id r) " stops it.")}))))}
+    :effects-for member-effect
+    :fn (with-member
+          (fn [{:keys [cmd path re cmp value every once for title note report max-runs-per-day] w :when} ctx
+               {:keys [project session member]}]
+            (cond
+              (and (not member) (nil? (:wakeups ctx)))
+              {:error "nothing here runs a later turn — this is a one-shot run; watch from a session"}
+              (and (not member) (not= "root" (or (:agent-instance-id (:config ctx)) "root")))
+              {:error "schedule$watch is for the top-level agent only: a subagent's turn ends before a watch could fire"}
+              :else
+              (let [r (add-watch! project
+                                  (cond-> {:cmd cmd :path path :every every :once once :for for :title title :note note
+                                           :session session :report report :max-runs-per-day max-runs-per-day
+                                           :when (cond-> {:op (keyword (or w "changed"))}
+                                                   re (assoc :re re) cmp (assoc :cmp (keyword cmp)) value (assoc :value value))}
+                                    ;; an assistant's watch repeats and stays until removed, as the rail's does
+                                    (and member (nil? once)) (assoc :once false)
+                                    (and member (nil? for)) (assoc :expires? false)))]
+                (if (:error r)
+                  r
+                  (cond-> {:id (:id r) :next-fire (:next-fire r) :expires-at (:expires-at r)
+                           :note (if member
+                                   (str "watching for " member ": a turn of its own when it fires while it runs")
+                                   (str "Watching. End this turn; you will be woken with a turn when it fires"
+                                        (when (:once r) ", once") ". schedule$remove " (:id r) " stops it."))}
+                    member (assoc :member member)))))))}
    {:name "schedule$list" :kind :command
     :description (tool-words/description "schedule$list")
-    :input-schema [:map]
+    :input-schema [:map (member-arg)]
     :output-schema [:map [:schedules [:vector :any]]]
     :effects #{:fs/read}
-    :fn (fn [_ ctx] {:schedules (mapv summary (filter #(mine? % (session-of ctx)) (specs (project-of ctx))))})}
+    :fn (fn [{:keys [member]} ctx]
+          (if (= "*" (str/trim (str member)))
+            ;; every assistant's of the team this session leads, each saying whose
+            {:schedules (vec (for [m (teams/open-members (:config ctx))
+                                   :let [sid (some-> (:session-id m) str)]
+                                   :when sid
+                                   s (specs (or (:worktree m) (project-of ctx)))
+                                   :when (= sid (:session s))]
+                               (assoc (summary s) :member (:name m))))}
+            (let [t (target ctx member)]
+              (if (:error t)
+                (assoc t :schedules [])
+                {:schedules (mapv #(cond-> (summary %) (:member t) (assoc :member (:member t)))
+                                  (filter (if (:member t) #(= (:session t) (:session %)) #(mine? % (:session t)))
+                                          (specs (:project t))))}))))}
    {:name "schedule$remove" :kind :command
     :description (tool-words/description "schedule$remove")
-    :input-schema (id-arg) :output-schema [:or [:map [:removed :string]] err] :effects #{:fs/write}
-    :fn (fn [{:keys [id]} ctx] (if (remove! (project-of ctx) id) {:removed id} {:error (str "no schedule '" id "'")}))}
+    :input-schema (conj (id-arg) (member-arg)) :output-schema [:or [:map [:removed :string]] err] :effects #{:fs/write}
+    :effects-for member-effect
+    :fn (with-member
+          (fn [{:keys [id]} _ t]
+            (let [s (job-of t id)]
+              (cond (:error s) s
+                    (remove! (:project t) id) {:removed id}
+                    :else {:error (str "no schedule '" id "'")}))))}
    {:name "schedule$enable" :kind :command
     :description (tool-words/description "schedule$enable")
-    :input-schema (id-arg) :output-schema [:or [:map [:id :string] [:enabled :boolean]] err] :effects #{:fs/write}
-    :fn (fn [{:keys [id]} ctx] (let [r (set-enabled! (project-of ctx) id true)] (if (:error r) r {:id id :enabled true})))}
+    :input-schema (conj (id-arg) (member-arg)) :output-schema [:or [:map [:id :string] [:enabled :boolean]] err] :effects #{:fs/write}
+    :effects-for member-effect
+    :fn (with-member
+          (fn [{:keys [id]} _ t]
+            (let [s (job-of t id)
+                  r (if (:error s) s (set-enabled! (:project t) id true))]
+              (if (:error r) r {:id id :enabled true}))))}
    {:name "schedule$disable" :kind :command
     :description (tool-words/description "schedule$disable")
-    :input-schema (id-arg) :output-schema [:or [:map [:id :string] [:enabled :boolean]] err] :effects #{:fs/write}
-    :fn (fn [{:keys [id]} ctx] (let [r (set-enabled! (project-of ctx) id false)] (if (:error r) r {:id id :enabled false})))}
+    :input-schema (conj (id-arg) (member-arg)) :output-schema [:or [:map [:id :string] [:enabled :boolean]] err] :effects #{:fs/write}
+    :effects-for member-effect
+    :fn (with-member
+          (fn [{:keys [id]} _ t]
+            (let [s (job-of t id)
+                  r (if (:error s) s (set-enabled! (:project t) id false))]
+              (if (:error r) r {:id id :enabled false}))))}
    {:name "schedule$run-now" :kind :command
     :description (tool-words/description "schedule$run-now")
-    :input-schema (id-arg) :output-schema [:or [:map [:id :string] [:queued :boolean]] err] :effects #{:fs/write}
-    :fn (fn [{:keys [id]} ctx] (let [r (run-now! (project-of ctx) id)] (if (:error r) r {:id id :queued true})))}])
+    :input-schema (conj (id-arg) (member-arg)) :output-schema [:or [:map [:id :string] [:queued :boolean]] err] :effects #{:fs/write}
+    :effects-for member-effect
+    :fn (with-member
+          (fn [{:keys [id]} _ t]
+            (let [s (job-of t id)
+                  r (if (:error s) s (run-now! (:project t) id))]
+              (if (:error r) r {:id id :queued true}))))}
+   {:name "schedule$update" :kind :command
+    :description (tool-words/description "schedule$update")
+    :input-schema (into (conj (id-arg)
+                              [:prompt {:optional true} [:string {:desc (tool-words/description "schedule$add :prompt")}]]
+                              [:cron {:optional true} [:string {:desc (tool-words/description "schedule$add :cron")}]]
+                              [:title {:optional true} [:string {:desc (tool-words/description "schedule$add :title")}]]
+                              [:cmd {:optional true} [:string {:desc (tool-words/description "schedule$watch :cmd")}]]
+                              [:every {:optional true} [:string {:desc (tool-words/description "schedule$watch :every")}]]
+                              [:note {:optional true} [:string {:desc (tool-words/description "schedule$watch :note")}]]
+                              (member-arg))
+                        (limit-args))
+    :output-schema [:or [:map [:id :string] [:next-fire {:optional true} [:maybe :int]]] err]
+    :command-params [:cmd]
+    :effects #{:fs/write :process :dynamic}
+    :effects-for member-effect
+    :fn (with-member
+          (fn [{:keys [id] :as args} _ t]
+            (let [s (job-of t id)
+                  r (if (:error s) s (update! (:project t) id (select-keys args [:prompt :cron :title :report :max-runs-per-day :cmd :every :note])))]
+              (if (:error r)
+                r
+                (cond-> {:id id :next-fire (:next-fire r)} (:member t) (assoc :member (:member t)))))))}])
