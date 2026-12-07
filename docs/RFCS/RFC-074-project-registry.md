@@ -172,6 +172,11 @@ add DIR --kind chats` when it makes one. A record that says none, as `by`'s, is 
 record's alone: `index.edn` stays slug -> path, the shape `by` writes too. `byj project list` shows it (KIND) and
 `--kind` lists one kind; `--json` gives `kind`.
 
+The table marks what sets a row apart after its path (`marks`, `byj-1wfm`), as it marked a missing one: `(missing)`,
+`(deleted)`, `(unlisted)` — the person took it off the list (`:unlisted-at`) — `(unregistered)` — a folder a run left
+its sessions in, never registered — and `(worktree of SLUG)`, several at once joined by commas, so `--all` tells them
+apart as `--json` does.
+
 So a chat's home is told apart by its kind, not by being off the list: before, the workbench kept a chat's home off
 the list (`unlist` after a move, or `ensure-record!`'s unregistered record), and a teammate's `byj run`, which
 registers its folder, put one chat back on it — the list named that chat and no other. `:listed? false` keeps the
@@ -202,6 +207,7 @@ that holds registered projects is added, and says them (`contains`, `projects/co
 | A slug read off disk never aims the delete outside the registry | `projects-test/a-slug-off-disk-never-aims-the-delete-elsewhere` |
 | `byj project` lists, adds and forgets; prune asks, and removes nothing unanswered | `projects-test/byj-projects-lists-adds-and-forgets` |
 | A record says its kind, kept by a registration that names none; `add --kind` sets it, `list --kind` lists one kind; the index stays slug -> path | `projects-test/a-project-says-its-kind-and-keeps-it` |
+| The table marks a row missing, deleted, unlisted, unregistered or a worktree | `projects-test/the-table-marks-what-sets-a-row-apart` |
 | A folder of another project is not added as one of its own, and the refusal names that project; a nested repository is its own; a folder holding projects is added, and says them | `projects-test/a-folder-of-another-project-is-not-added-as-one-of-its-own` |
 | A folder a run keeps sessions in holds a record, unlisted until the project is registered | `persist-test/a-session-is-kept-in-the-persons-home` |
 | A question registers its project, and a run with `:register-project?` false does not | `projects-test/a-question-registers-its-project-and-a-clones-does-not` |

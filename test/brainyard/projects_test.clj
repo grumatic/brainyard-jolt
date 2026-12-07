@@ -258,6 +258,28 @@
           (System/setProperty "brainyard.projects-home" before)
           (System/clearProperty "brainyard.projects-home"))))))
 
+;; byj-1wfm: --all's rows told apart in the table, as --json tells them
+(deftest the-table-marks-what-sets-a-row-apart
+  (let [at #inst "2026-12-07T00:00:00Z"
+        row (fn [slug & {:as m}] (merge {:slug slug :name slug :path (str "/p/" slug) :last-opened-at at} m))
+        lines (vec (projects/table [(row "plain")
+                                    (row "gone" :missing? true)
+                                    (row "del" :deleted true)
+                                    (row "off" :listed? false :unlisted-at "2026-12-07T01:00:00Z")
+                                    (row "run" :listed? false)
+                                    (row "wt" :worktree-of "plain")
+                                    (row "both" :missing? true :deleted true :kind :chats)]
+                                   0))]
+    (is (re-matches #"SLUG\s+NAME\s+KIND\s+OPENED\s+PATH" (first lines)))
+    (is (str/ends-with? (nth lines 1) "/p/plain") "nothing to say, nothing said")
+    (is (str/ends-with? (nth lines 2) "/p/gone  (missing)"))
+    (is (str/ends-with? (nth lines 3) "/p/del  (deleted)"))
+    (is (str/ends-with? (nth lines 4) "/p/off  (unlisted)"))
+    (is (str/ends-with? (nth lines 5) "/p/run  (unregistered)"))
+    (is (str/ends-with? (nth lines 6) "/p/wt  (worktree of plain)"))
+    (is (str/ends-with? (nth lines 7) "/p/both  (missing, deleted)"))
+    (is (re-find #"\schats\s" (nth lines 7)))))
+
 (deftest a-folder-of-another-project-is-not-added-as-one-of-its-own
   ;; byj-661: brainyard-apps/apps/rag added was the same repository as two
   ;; projects; a session started in it works in brainyard-apps

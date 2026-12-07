@@ -602,15 +602,30 @@
   (try (subs (clock/stamp (inst-ms t) (or offset 0) false) 0 10)
        (catch Throwable _ "")))
 
+(defn marks
+  "What sets a row of the list apart, as the table says it after the path
+  (byj-1wfm): `missing`, its directory gone; `deleted`, deleted softly;
+  `unlisted`, taken off the list by the person (`:unlisted-at`);
+  `unregistered`, a folder a run left its sessions in, never registered
+  (`ensure-record!`'s `:listed? false`); `worktree of SLUG`."
+  [r]
+  (cond-> []
+    (:missing? r) (conj "missing")
+    (:deleted r) (conj "deleted")
+    (and (false? (:listed? r)) (:unlisted-at r)) (conj "unlisted")
+    (and (false? (:listed? r)) (not (:unlisted-at r))) (conj "unregistered")
+    (:worktree-of r) (conj (str "worktree of " (:worktree-of r)))))
+
 (defn table
   "The list as `by projects list` prints it, with KIND (byj-vpaj): SLUG NAME
   KIND OPENED PATH, OPENED the local day (UTC's when the OS cannot say its
-  offset), a missing directory marked `(missing)`."
+  offset), the path followed by what sets the row apart (`marks`)."
   ([rows] (table rows (clock/offset-seconds)))
   ([rows offset]
-   (let [cells (for [r rows]
+   (let [cells (for [r rows
+                     :let [m (marks r)]]
                  [(str (:slug r)) (str (:name r)) (name (kind-of r)) (day (:last-opened-at r) offset)
-                  (str (:path r) (when (:missing? r) "  (missing)"))])
+                  (str (:path r) (when (seq m) (str "  (" (str/join ", " m) ")")))])
          all (cons ["SLUG" "NAME" "KIND" "OPENED" "PATH"] cells)
          ws (for [i (range 4)] (reduce max (map #(count (nth % i)) all)))]
      (for [row all]
