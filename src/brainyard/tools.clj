@@ -100,15 +100,15 @@
   `:fast-eval-timeout-ms` positive, not a subagent's call — `tasks/detachable?`
   on `config`, which this namespace cannot require), it runs until the
   hand-over at `:auto-background-timeout-ms` and then `:task-timeout-ms` as a
-  task, 300000 with the defaults — under the 600000 backstop, which is what a
-  root and a subagent's call both get with the defaults. Killed under the
+  task, 780000 with the defaults (byj-jyyo) — over the 600000 backstop,
+  which is what a call that cannot go to the background (a subagent's) gets. Killed under the
   hand-over, a call never reached it (byj-jdnl). A `:timeout` the model gives holds as given."
   [config]
   (let [fast (:fast-eval-timeout-ms config 30000)]
     (if (and (:tasks? config true) (pos? fast) (nil? (:agent-instance-id config)))
       (max bash-backstop-ms
            (+ (max fast (:auto-background-timeout-ms config 180000))
-              (:task-timeout-ms config 120000)))
+              (:task-timeout-ms config 600000)))
       bash-backstop-ms)))
 
 (defn bash [{:keys [command timeout]} ctx]

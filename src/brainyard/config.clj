@@ -336,7 +336,7 @@
                           :doc "How long a tool call may run inline before it becomes a background task. 0 disables detaching."}
    :auto-background-timeout-ms {:family :tasks :type "integer" :default 180000
                                 :doc "Total time a call may run before the model is handed a marker. Past :fast-eval-timeout-ms it is already a task; this is when the caller stops waiting for it."}
-   :task-timeout-ms {:family :tasks :type "integer" :default 120000 :doc "Default deadline for a task$run job."}
+   :task-timeout-ms {:family :tasks :type "integer" :default 600000 :doc "Default deadline for a background job: a task$run job's from its start, and a call that went to the background by itself gets as long past :auto-background-timeout-ms (bash's default kill is that sum, never under 600000), so a job sent to the background on purpose lives as long as one that went there by itself (byj-jyyo; brainyard's is 120000)."}
    :max-wakeups-per-session {:family :tasks :type "integer" :default 20 :doc "Turns one session may park on a task."}
    :max-task-output-chars {:family :tasks :type "integer" :default 30000 :doc "Cap on a task's captured output."}
    :task-retention-count {:family :tasks :type "integer" :default 100 :doc "Task directories kept, whatever their age."}

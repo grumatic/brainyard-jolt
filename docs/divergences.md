@@ -679,6 +679,16 @@ new agent is a standing decision about how this project delegates.
 
 ## Background tasks
 
+<!-- divergence: a-background-job-lives-as-long-however-it-got-there -->
+**A background job's default deadline is 600000, not 120000.** brainyard's
+`:task-timeout-ms` is 120000. Here a call that goes to the background by
+itself lives until bash's default kill, the larger of the 600000 backstop and
+the hand-over plus `:task-timeout-ms` (byj-jdnl), so with 120000 a command
+merely run lived ten minutes while the same one sent to the background with
+`task$run` was killed at two (byj-jyyo). With 600000 a background job gets
+ten minutes both ways, and bash's default is 780000 for the root agent, 600000
+for a subagent (RFC-019).
+
 <!-- divergence: task-output-is-not-streamed -->
 **A task's output is streamed to its record, but written to disk once.**
 brainyard keeps a 500-line ring in memory, appends every line to `output.log` as

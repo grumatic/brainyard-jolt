@@ -5,7 +5,7 @@
 {:name "bash"
  :description "Run a bash command in the working directory. stdout and stderr are merged; stdin is closed."
  :input-schema [:map [:command [:string {:desc "The bash command to run"}]]
-                     [:timeout {:optional true} [:int {:desc "Timeout in ms (default 600000). Past it the command and every process it started are killed, so for a long build or test run give a larger value, or split the chain into separate calls"}]]]
+                     [:timeout {:optional true} [:int {:desc "Default 780000 ms (subagent: 600000)"}]]]
  :output-schema [:map [:status [:enum "completed" "failed" "timeout"]] [:exit-code [:maybe :int]] [:output :string] [:left-running {:optional true} [:vector :any]]]
  ;; read as a shell command line by the command gate (RFC-012)
  :command-params [:command]

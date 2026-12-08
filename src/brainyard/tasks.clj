@@ -607,7 +607,7 @@
     :effects #{:process :dynamic}
     :fn (fn [{:keys [job-type command tool-id tool-args name timeout]} ctx]
           (let [config (:config ctx)
-                timeout (or timeout (:task-timeout-ms config 120000))]
+                timeout (or timeout (:task-timeout-ms config 600000))]
             (cond
               (not (:tasks? config true)) {:error "background tasks are disabled"}
 

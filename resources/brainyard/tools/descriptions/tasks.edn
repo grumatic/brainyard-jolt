@@ -31,7 +31,7 @@
  "task$run :name"
   "A label for listings."
  "task$run :timeout"
-  "ms before the job is killed (default 120000)"
+  "ms before the job is killed (default 600000); give more for a job you expect to run longer"
  "task$list :status"
   "Filter: running, completed, failed, cancelled"
  "task$list result :tasks :job-type"

@@ -6,8 +6,17 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
-- **A `bash` call with no `:timeout` is stopped at 600000 ms (10 min), in the
-  root agent and a subagent alike.** A subagent's call was killed at 120000 and
+- **A command sent to the background lives as long as one that went there by
+  itself.** `task$run`'s default deadline (`:task-timeout-ms`) was 2 minutes,
+  while a command the model merely ran went to the background after 3 minutes
+  on its own and was stopped only at 10, so a long build or test run (five
+  minutes, say) died when sent to the background on purpose. A background job
+  now gets 10 minutes however it got there, so bash's own default limit is 13
+  minutes (10 for a subagent's command, which never goes to the background);
+  give `:timeout` for anything longer.
+- **A `bash` call with no `:timeout` is stopped at 600000 ms (10 min) in a
+  subagent, and at 13 min in the root agent, whose call can go to the
+  background first (above).** A subagent's call was killed at 120000 and
   the root agent's at 300000, so a long build or test run in a workflow stage
   timed out where the same command in the main session did not. A `:timeout`
   the model gives still holds as given.

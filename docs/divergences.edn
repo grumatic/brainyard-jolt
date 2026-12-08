@@ -535,6 +535,9 @@
  {:id "session-env-file"
   :brainyard "components/agent core/env_files.clj (an agent's .env overlaid on what it spawns); the CLI reads one .env, the nearest up, else ~/.brainyard/.env"
   :test "brainyard.env-files-test/the-files-are-layered-and-the-process-wins"}
+ {:id "a-background-job-lives-as-long-however-it-got-there"
+  :brainyard "components/agent core/config.clj :task-timeout-ms (default 120000)"
+  :test "brainyard.tasks-test/a-background-job-lives-as-long-however-it-got-there"}
  {:id "context-window-per-model"
   :brainyard "agent/core/config.clj :max-context-tokens (default 128000, one value for every model); context_budget.clj model->budget"
   :test "brainyard.context-test/the-window-is-the-models-own-unless-set"}

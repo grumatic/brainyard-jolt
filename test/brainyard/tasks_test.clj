@@ -379,21 +379,32 @@
         (is (true? (:harvested? (get @reg id))))
         (is (empty? (:completed (tasks/harvest! reg "root"))))))))
 
+;; byj-jyyo: brainyard's 120000 killed a job sent to the background with
+;; task$run at two minutes, while the same command merely run went there by
+;; itself and lived ten
+(deftest a-background-job-lives-as-long-however-it-got-there
+  (let [c agent/default-config
+        handover (:auto-background-timeout-ms c)]
+    (is (= 600000 (:task-timeout-ms c)) "ten minutes, not brainyard's two")
+    (is (= (:task-timeout-ms c) (- (tools/default-bash-timeout c) handover))
+        "past the hand-over, a call that went by itself lives :task-timeout-ms, as a task$run job does")))
+
 (deftest a-bash-call-with-no-timeout-is-not-killed-before-it-can-go-to-the-background
   ;; byj-jdnl: bash's own default (120000) sat under the hand-over (180000), so a
   ;; slow call was killed before it could become a background task
   (testing "its default sits above the hand-over where a call can detach, the backstop where it cannot"
-    (is (= 600000 (tools/default-bash-timeout {})))
-    (is (= 600000 (tools/default-bash-timeout {:tasks? true :fast-eval-timeout-ms 30000})))
+    (is (= 780000 (tools/default-bash-timeout {})) "the hand-over and a task's ten minutes (byj-jyyo)")
+    (is (= 780000 (tools/default-bash-timeout {:tasks? true :fast-eval-timeout-ms 30000})))
     (is (= 600000 (tools/default-bash-timeout {:tasks? false})))
     (is (= 600000 (tools/default-bash-timeout {:fast-eval-timeout-ms 0})))
-    (is (= (tools/default-bash-timeout {}) (tools/default-bash-timeout {:agent-instance-id "sub-1"}))
-        "a subagent's call gets the root agent's default")
-    (is (= 600000 (tools/default-bash-timeout {:agent-instance-id "sub-1"})))
+    (is (= 600000 (tools/default-bash-timeout {:agent-instance-id "sub-1"}))
+        "a subagent's call never goes to the background: the backstop")
     (is (= 600000 (tools/default-bash-timeout {:fast-eval-timeout-ms 100 :auto-background-timeout-ms 200000 :task-timeout-ms 50000})))
     (is (= 800000 (tools/default-bash-timeout {:auto-background-timeout-ms 500000 :task-timeout-ms 300000}))
         "never under the hand-over a config raises above the backstop")
-    (is (= 600000 (tools/default-bash-timeout {:auto-background-timeout-ms 5000 :task-timeout-ms 20000})) "never under the backstop"))
+    (is (= 600000 (tools/default-bash-timeout {:auto-background-timeout-ms 5000 :task-timeout-ms 20000})) "never under the backstop")
+    (is (= (tools/default-bash-timeout {}) (tools/default-bash-timeout agent/default-config))
+        "the fallbacks are the schema's defaults"))
   (with-redefs [tools/bash-backstop-ms 300]
     (let [run (fn [config]
                 (let [dir (fresh-dir "bash-backstop")
