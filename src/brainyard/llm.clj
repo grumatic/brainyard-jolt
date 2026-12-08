@@ -111,6 +111,17 @@
   (or (some (fn [[re n]] (when (re-find re (str model)) n)) @max-tokens-by-model)
       8192))
 
+(def ^:private context-tokens-by-model
+  "`resources/brainyard/sampling.edn`'s `:context-tokens`, each pattern compiled."
+  (delay (mapv (fn [[re n]] [(re-pattern re) n])
+               (:context-tokens (edn/read-string (slurp (io/resource "brainyard/sampling.edn")))))))
+
+(defn model-context-tokens
+  "`model`'s context window: the first of `sampling.edn`'s `:context-tokens`
+  whose pattern is in its id, else nil (byj-gm6m)."
+  [model]
+  (some (fn [[re n]] (when (re-find re (str model)) n)) @context-tokens-by-model))
+
 (defn with-max-tokens
   "`lm` asking at most `n` tokens a reply — the person's `:max-output-tokens` —
   or, `n` nil, its model's own (`default-max-tokens`); `lm` as it is when its

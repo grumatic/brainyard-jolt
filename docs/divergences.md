@@ -2038,3 +2038,14 @@ reads, is the application's here, read for one more release. A session's
 files never set a permission or sandbox key, a fork reads its parent's rather
 than a copy, and every file is closed to the session's tools (RFC-013 "The
 environment", `byj-tbku`, `byj-o2mg`).
+
+<!-- divergence: context-window-per-model -->
+**The prompt budget uses each model's own context window.** brainyard budgets
+every model from one config value, `:max-context-tokens` 128000, though its
+design says the window should come from the model record. byj reads the
+window from `resources/brainyard/sampling.edn`'s `:context-tokens`, model-id
+patterns with their sources, so a 128K model compacts before the provider
+refuses it and a 1M model is not compacted early. `:max-context-tokens` is
+unset by default; set, it wins for every model. A model the table does not
+name gets 200000. ACP's `usage_update` size is the same window (RFC-014
+"Measuring", `byj-gm6m`).

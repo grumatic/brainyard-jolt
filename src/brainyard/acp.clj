@@ -367,7 +367,8 @@
 (defn- usage-update
   "ACP's `usage_update` for session `sid` as a turn ends: `used` the tokens
   the session's last call sent (its context now), `size` the window byj
-  budgets for (`:max-context-tokens`, RFC-014), and `cost` the dollars its
+  budgets for (`context/window`: `:max-context-tokens`, else the model's own,
+  RFC-014, byj-gm6m), and `cost` the dollars its
   turns on this connection have cost — absent while no call was priced, as
   an absent cost says unknown where 0 would say free (`cost/summary`), and
   `_meta.brainyard.unpriced` counting the calls it leaves out (RFC-077,
@@ -376,7 +377,8 @@
   (let [{:keys [cost unpriced]} (get-in st [:spent sid])]
     (cond-> {:sessionUpdate "usage_update"
              :used (or (get-in st [:context sid]) 0)
-             :size (or (get-in st [:sessions sid :config :max-context-tokens]) 200000)}
+             :size (let [s (get-in st [:sessions sid])]
+                     (context/window (:config s) (:model (some-> s sdk/current-lm))))}
       cost (assoc :cost {:amount cost :currency "USD"})
       (pos? (or unpriced 0)) (assoc-in [:_meta :brainyard :unpriced] unpriced))))
 

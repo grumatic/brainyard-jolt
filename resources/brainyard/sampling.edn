@@ -31,9 +31,43 @@
 ;; high, Opus and Sonnet 4.6 all but xhigh (it came with Opus 4.7); `.` as
 ;; OpenRouter writes the version. OpenAI's non-reasoning GPT-4 family takes
 ;; none; o3, o4-mini and GPT-5 to 5.1 low to high.
+;;
+;; :context-tokens — [model-id regex, tokens] pairs, the first that matches
+;; the id giving a model's context window: what the prompt budget
+;; (context/window, RFC-014) and ACP's usage_update size are reckoned from
+;; when `:max-context-tokens` is unset; any other model gets 200000
+;; (byj-gm6m). A "K" in a source is read as 1000, the smaller reading.
+;; Sources, read 2026-12-08: Claude, platform.claude.com/docs/en/models/
+;; overview.md (1M for Opus and Sonnet 4.6 and later and every 5.x model,
+;; 200K for 4.5 and earlier); OpenAI, each model's page under
+;; platform.openai.com/docs/models; Bedrock's other models, their cards at
+;; docs.aws.amazon.com/bedrock/latest/userguide/model-card-*.md. The
+;; claude-code aliases (opus, sonnet, haiku) name no version: 200000.
 {:no-temperature ["claude-(opus|sonnet|haiku|fable)-(4-[7-9]|5)"
                   "gpt-5\\.6"]
  :max-tokens [["claude-(opus|sonnet|haiku|fable)-(4-[5-9]|5)" 32000]]
+ :context-tokens [["claude-(opus|sonnet)-4[-.][6-9]" 1000000]
+                  ["claude-(opus|sonnet|haiku|fable|mythos)-5" 1000000]
+                  ["claude-(3|opus-4|sonnet-4|haiku-4)" 200000]
+                  ["gpt-5\\.[4-6](-(sol|luna|terra))?$" 1050000]
+                  ["gpt-5\\.4-mini$" 400000]
+                  ["gpt-5(\\.[12])?(-mini)?$" 400000]
+                  ["gpt-4\\.1$" 1047576]
+                  ["(^|/)o3$|(^|/)o4-mini$" 200000]
+                  ["nova-2-lite" 1000000]
+                  ["nova-(pro|lite)-" 300000]
+                  ["llama3-3-70b" 128000]
+                  ["gpt-oss-(120|20)b" 128000]
+                  ["qwen3-32b" 32000]
+                  ["qwen3-(coder-30b|vl-235b)" 256000]
+                  ["deepseek\\.r1" 128000]
+                  ["deepseek\\.v3\\.2" 164000]
+                  ["mistral-large-3" 256000]
+                  ["glm-5" 200000]
+                  ["minimax-m2\\.5" 196000]
+                  ["kimi-k2\\.5" 256000]
+                  ["jamba-1-5-large" 256000]
+                  ["palmyra-x5" 128000]]
  :efforts [["claude-3|(sonnet|haiku)-4[-.]5" []]
            ["opus-4[-.]5" [:low :medium :high]]
            ["(opus|sonnet)-4[-.]6" [:low :medium :high :max]]

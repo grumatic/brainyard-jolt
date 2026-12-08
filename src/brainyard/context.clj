@@ -25,6 +25,7 @@
             [clojure.string :as str]
             [brainyard.effect :as fx]
             [brainyard.events :as events]
+            [brainyard.llm :as llm]
             [brainyard.persist :as persist]))
 
 ;; --- measuring --------------------------------------------------------------------
@@ -39,8 +40,15 @@
   "usable = window − reply; budget = usable − margin."
   [{:keys [max-context-tokens max-output-tokens context-budget-safety-ratio]
     :or {max-context-tokens 200000 context-budget-safety-ratio 0.10}}]
-  (let [usable (max 0 (- max-context-tokens (max 0 (or max-output-tokens 8192))))]
+  (let [usable (max 0 (- (or max-context-tokens 200000) (max 0 (or max-output-tokens 8192))))]
     (long (- usable (Math/ceil (* usable context-budget-safety-ratio))))))
+
+(defn window
+  "The context window the prompt budget is reckoned from: `:max-context-tokens`
+  when it is set, for every model; else `model`'s own, from `sampling.edn`'s
+  `:context-tokens` (`llm/model-context-tokens`); else 200000 (byj-gm6m)."
+  [config model]
+  (or (:max-context-tokens config) (llm/model-context-tokens model) 200000))
 
 (defn prompt-tokens
   "What the next call will cost: the stable zones, the turn's own text, and the
@@ -351,7 +359,10 @@
         ;; the reply's room is what the model may write: the max-tokens its
         ;; LM sends (byj-hzp), which is the setting when one is set (byj-3dr);
         ;; for an LM that sends none (claude -p), the setting, else 8192
-        b (budget (assoc config :max-output-tokens
+        b (budget (assoc config
+                         ;; the window: the setting, else the model's own (byj-gm6m)
+                         :max-context-tokens (window config (get-in ctx [:lm :model]))
+                         :max-output-tokens
                          (or (get-in ctx [:lm :max-tokens]) (:max-output-tokens config))))
         fixed (- (prompt-tokens ctx mem) (estimate-tokens (pr-str (:iterations mem))))
         cost (fn [records] (+ fixed (estimate-tokens (pr-str records))))

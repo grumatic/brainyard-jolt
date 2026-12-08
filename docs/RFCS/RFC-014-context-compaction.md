@@ -161,13 +161,25 @@ safety margin is cheaper than a dependency, though a real count would let the
 budget run closer to the window.
 
 ```
-usable = :max-context-tokens − :max-output-tokens
+window = :max-context-tokens, else the model's own, else 200000
+usable = window − :max-output-tokens
 budget = usable − ceil(usable × :context-budget-safety-ratio)
 ```
 
-Defaults `200000`, `8192`, `0.10` → a budget near 172K. brainyard's numbers are
-`128000`/`4096`/`0.10` → 111,513; ours follow the models this port actually
-calls. `:max-output-tokens` is unset by default, and `enforce` reserves what
+The window is the model's own: `resources/brainyard/sampling.edn`'s
+`:context-tokens`, [model-id regex, tokens] pairs with their sources, the
+first pattern found in the model id giving it (`context/window`,
+`llm/model-context-tokens`). Claude Opus and Sonnet 4.6 and later get 1M,
+Claude 4.5 and earlier 200K, Llama 3.3 70B and DeepSeek R1 128K. A model the
+table does not name, the claude-code aliases among them, gets 200000.
+`:max-context-tokens` is unset by default; set, it is the window for every
+model, as `:max-output-tokens` is the reply's room. ACP's `usage_update`
+reports the same window as its `size` (byj-gm6m,
+`context-test/the-window-is-the-models-own-unless-set`).
+
+At `200000`, `8192`, `0.10` the budget is near 172K. brainyard's numbers are
+`128000`/`4096`/`0.10` → 111,513, one config value for every model; ours
+follow the models this port actually calls. `:max-output-tokens` is unset by default, and `enforce` reserves what
 the turn's LM asks for, its `:max-tokens`: the model's own unless the person
 set `:max-output-tokens`, which every LM then asks for (RFC-006). A Claude 4.5
 or later writes up to 32000, so 200000 − 32000 less 10% = 151,200, and the
@@ -344,7 +356,7 @@ work, so hooks can observe or a user hook can log the cost.
 
 ## API (proposed)
 
-`brainyard.context`: `estimate-tokens`, `budget`, `prompt-tokens`, `enforce`
+`brainyard.context`: `estimate-tokens`, `budget`, `window`, `prompt-tokens`, `enforce`
 (`[ctx mem]`, or `[ctx mem summarize]` with tier 2's `(fn [span]) → text`),
 `reduce-history`, `summary-record`, `superseded?`, `spill!`, `stub`,
 `enforce-action` (leaf `:context/enforce`; its node's `:predictor` is tier 2's
@@ -367,6 +379,7 @@ Config keys, all in the schema (RFC-013): `:max-context-tokens`,
 | A prompt over budget comes back under it, or reports `:over-budget?` with what it tried. | `context-test/dropping-is-the-last-resort` |
 | Reasoning, tool names, tool args and small navigation results are never elided. | `context-test/tier-1-elides-old-content-results` |
 | The estimate and the budget arithmetic are brainyard's. | `context-test/measuring` |
+| The window is `:max-context-tokens` when set, for every model; else the model's own from `sampling.edn`'s `:context-tokens`; else 200000. | `context-test/the-window-is-the-models-own-unless-set` |
 | An elided result leaves a stub naming its size and file, and that file is readable for the rest of the session; the last N records stay verbatim. | `context-test/tier-1-elides-old-content-results` |
 | A superseded read is stubbed first, and the newest read of a path stays verbatim. | `context-test/superseded-reads-go-first` |
 | Compaction is visible: `:elided` in the transcript and an `:agent.context/budgeted` event saying what it did. | `context-test/the-loop-budgets-and-says-so` |

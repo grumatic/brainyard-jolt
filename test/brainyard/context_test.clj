@@ -55,6 +55,26 @@
               (context/estimate-tokens (pr-str [{:a 1}])))
            (context/prompt-tokens {:zones {:z "zone"}} {:question "q" :iterations [{:a 1}]})))))
 
+(deftest the-window-is-the-models-own-unless-set
+  (testing "unset, a model's own window from sampling.edn's :context-tokens (byj-gm6m)"
+    (is (= 1000000 (context/window {} "claude-opus-4-7")))
+    (is (= 1000000 (context/window {} "global.anthropic.claude-sonnet-4-6")))
+    (is (= 200000 (context/window {} "claude-haiku-4-5")))
+    (is (= 128000 (context/window {} "meta.llama3-3-70b-instruct-v1:0")))
+    (is (= 1047576 (context/window {} "gpt-4.1")))
+    (is (= 200000 (context/window {} "sonnet")) "an alias naming no version: the fallback")
+    (is (= 200000 (context/window {} nil)) "no model: the fallback"))
+  (testing "set, :max-context-tokens wins for every model"
+    (is (= 64000 (context/window {:max-context-tokens 64000} "claude-opus-4-7"))))
+  (testing "enforce budgets from the turn's model's window"
+    (let [dir (fresh-dir "window")
+          b (fn [model] (:budget (context/enforce (assoc (ctx-with dir :max-context-tokens nil :max-output-tokens 8000)
+                                                         :lm {:model model})
+                                                  (mem []))))]
+      (is (= 108000 (b "meta.llama3-3-70b-instruct-v1:0")) "128000 − 8000, less 10%")
+      (is (= 892800 (b "claude-opus-4-7")) "1000000 − 8000, less 10%")
+      (is (= 172800 (b "some-unknown-model")) "200000 − 8000, less 10%"))))
+
 (deftest inert-under-budget
   (testing "a prompt that fits is returned untouched — byte-identical, so prompt caching survives"
     (let [dir (fresh-dir "inert")
