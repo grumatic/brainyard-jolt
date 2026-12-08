@@ -534,8 +534,8 @@
   "What a session with `tools` can make happen (byj-1wv.47), read from the
   tools' `:effects`: whether it reads files, what it writes with, which
   programs its shell may run (`bash-allow-commands`, none meaning any), what
-  reaches the network, and what hands work on — to another agent, or to
-  Claude Code. `:level` is the most it reaches, in `reach-order`: an agent
+  reaches the network, and what hands work on — to another agent, Claude
+  Code or Codex: a tool whose effects say `:agent/dispatch`. `:level` is the most it reaches, in `reach-order`: an agent
   that writes is `:writes` whatever else it does; a shell held to an
   allow-list stays `:reads` — unless the list allows a program that runs
   other code (`code-runners`), which runs, or one that reaches the network
@@ -554,7 +554,10 @@
         services (vec (sort (distinct (keep #(when ((has :mcp/call) %) (get-in % [:mcp :server])) tools))))
         service-writes (names (has :mcp/write))
         network (names (has :network))
-        hands-off (names #(or ((has :agent/dispatch) %) (str/starts-with? (str (:name %)) "claude$")))
+        ;; what drives another agent says so: agent$*, and the claude$ and
+        ;; codex$ commands that open, talk to and finish a session, not a
+        ;; name's prefix, which missed codex$ (byj-4odu)
+        hands-off (names (has :agent/dispatch))
         shell (when (some #(= "bash" (:name %)) tools)
                 {:any (empty? bash-allow-commands) :programs (vec bash-allow-commands)})
         network (vec (concat network (for [p (:programs shell) :when (network-programs p)] (str "bash: " p))))]

@@ -11,6 +11,8 @@
             [brainyard.agent :as agent]
             [brainyard.schema :as schema]
             [brainyard.agents :as agents]
+            [brainyard.claude-agent :as claude-agent]
+            [brainyard.codex-agent :as codex-agent]
             [brainyard.trajectory :as trajectory]
             [brainyard.history :as history]
             [brainyard.discovery :as discovery]
@@ -1257,10 +1259,21 @@
     (is (= :writes (lvl [(t "write-file" :fs/write) (t "agent$explore" :agent/dispatch)] {})) "writing outranks the rest")
     (is (= :every-tool (lvl [(t "read-file" :fs/read)] {:every-tool? true})))
     (let [r (agents/tool-reach [(t "write-file" :fs/write) (t "update-file" :fs/read :fs/write) (t "bash" :process)
-                                (t "claude$open" :process :fs/write)] {:bash-allow-commands ["git"]})]
+                                (t "claude$open" :process :fs/write :agent/dispatch)] {:bash-allow-commands ["git"]})]
       (is (= ["claude$open" "update-file" "write-file"] (:writes r)))
       (is (= {:any false :programs ["git"]} (:shell r)))
-      (is (= ["claude$open"] (:hands-off r))))))
+      (is (= ["claude$open"] (:hands-off r))))
+    (testing "what hands work on is said by its effects, not its name (byj-4odu)"
+      (is (= ["codex$say"] (:hands-off (agents/tool-reach [(t "codex$say" :process :agent/dispatch)] {})))
+          "codex$ as claude$")
+      (is (= [] (:hands-off (agents/tool-reach [(t "claude$sessions" :fs/read)] {})))
+          "a list of sessions drives none"))
+    (testing "the claude$ and codex$ commands that drive a session say so, and the same ones"
+      (let [driving (fn [cmds prefix]
+                      (set (keep #(when (some #{:agent/dispatch} (:effects %)) (subs (:name %) (count prefix))) cmds)))]
+        (is (= #{"open" "await" "say" "choose" "handoff" "finish"}
+               (driving (claude-agent/commands {}) "claude$")
+               (driving (codex-agent/commands {}) "codex$")))))))
 
 (deftest an-only-named-servers-tools-are-for-the-agents-that-name-them
   (let [config {:mcp-servers {"kits" {:command "some-server" :only-named? true}

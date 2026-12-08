@@ -280,6 +280,12 @@ byj-kjs.4), predictor `codex/progress` (done, guide, ask-person) and
 `claude/pr`'s title and description and `codex$handoff`; `codex$finish`
 records how it ended in `codex-agents/<thread>.edn`, in the project's folder of the home (RFC-016). `/codex`
 (`commands/codex.edn`) stands for it as `/claude` does for agent$claude.
+The commands that drive a session — `codex$open`, `$await`, `$say`,
+`$choose`, `$handoff`, `$finish` — carry the `:agent/dispatch` effect, as
+claude$'s same six and `agent$*` do, so `byj agent --json` names them under
+`hands-off` (`agents/tool-reach`); listing sessions or making a worktree
+hands nothing on (byj-4odu,
+`agents-test/what-an-agent-can-make-happen-is-read-from-its-tools`).
 
 What differs from agent$claude is what the sandbox decides (decision 7). A
 delegated session starts with `-s workspace-write` and claude-agent's

@@ -871,7 +871,7 @@
                    [:publish {:optional true} [:any {:desc (tool-words/description "claude$open :publish")}]]
                    [:branch {:optional true} :string]]
     :output-schema [:or [:map [:session-id :string] [:dir :string] [:how :string] [:where :string] [:branch :string]] [:map [:error :string]]]
-    :effects #{:process :fs/write}
+    :effects #{:process :fs/write :agent/dispatch}
     :fn (fn [args _] (open config args))}
    {:name "claude$await" :kind :command
     :description (tool-words/description "claude$await")
@@ -880,19 +880,19 @@
                    [:max-cost-usd {:optional true} :double]]
     :output-schema [:map [:settled :string] [:answer :string] [:prompt :string] [:screen :string]
                     [:round :string] [:cost-usd :double] [:usage-cost-usd :double] [:over-budget :string]]
-    :effects #{:fs/read :fs/write}
+    :effects #{:fs/read :fs/write :agent/dispatch}
     :fn (fn [args ctx] (await-turn config args ctx))}
    {:name "claude$say" :kind :command
     :description (tool-words/description "claude$say")
     :input-schema [:map [:session-id :string] [:text :string]]
     :output-schema [:or [:map [:sent :boolean]] [:map [:error :string]]]
-    :effects #{:process}
+    :effects #{:process :agent/dispatch}
     :fn (fn [{:keys [session-id text]} _] (say config session-id text))}
    {:name "claude$choose" :kind :command
     :description (tool-words/description "claude$choose")
     :input-schema [:map [:session-id :string] [:choice :string]]
     :output-schema [:or [:map [:chosen :any] [:session-id :string] [:where :string] [:branch :string]] [:map [:error :string]]]
-    :effects #{:process}
+    :effects #{:process :agent/dispatch}
     :fn (fn [{:keys [session-id choice]} _] (choose config session-id choice))}
    {:name "claude$handoff" :kind :command
     :description (tool-words/description "claude$handoff")
@@ -902,11 +902,11 @@
                    [:title {:optional true} :string]
                    [:body {:optional true} :string]]
     :output-schema [:map [:summary :string] [:pr-url {:optional true} :string]]
-    :effects #{:process :fs/write}
+    :effects #{:process :fs/write :agent/dispatch}
     :fn (fn [args _] (handoff config args))}
    {:name "claude$finish" :kind :command
     :description (tool-words/description "claude$finish")
     :input-schema [:map [:session-id :string] [:verdict {:optional true} :string] [:report {:optional true} :string]]
     :output-schema [:or [:map [:recorded :string] [:noted :boolean]] [:map [:error :string]]]
-    :effects #{:fs/write :process}
+    :effects #{:fs/write :process :agent/dispatch}
     :fn (fn [args _] (finish config args))}])

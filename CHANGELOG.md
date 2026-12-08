@@ -6,6 +6,12 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **`byj agent --json` says the codex agent hands work on.** Its `hands-off`
+  was empty, though it opens, talks to and finishes Codex sessions as the
+  claude agent does Claude Code's: only a `claude$` name was counted. Both now
+  list the six commands that drive a session (open, await, say, choose,
+  handoff, finish); claude's no longer lists `claude$sessions` and
+  `claude$worktree`, which hand nothing on.
 - **The test suite no longer reads your `~/.brainyard/config.edn`.** A byj
   started by a test launched your own MCP servers, whose sign-in output hid the
   prompt the session simulation waits for, so the suite hung for two minutes

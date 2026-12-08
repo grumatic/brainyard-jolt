@@ -426,36 +426,36 @@
                    [:bead {:optional true} :string]
                    [:branch {:optional true} :string]]
     :output-schema [:or [:map [:session-id :string] [:dir :string] [:how :string] [:where :string] [:branch :string]] [:map [:error :string]]]
-    :effects #{:process :fs/write}
+    :effects #{:process :fs/write :agent/dispatch}
     :fn (fn [args _] (open config args))}
    {:name "codex$await" :kind :command
     :description (tool-words/description "codex$await")
     :input-schema [:map [:session-id :string] [:timeout-ms {:optional true} :int]]
     :output-schema [:map [:settled :string] [:answer :string] [:prompt :string] [:screen :string]
                     [:round :string] [:over-budget :string]]
-    :effects #{:fs/read :fs/write}
+    :effects #{:fs/read :fs/write :agent/dispatch}
     :fn (fn [args _] (await-turn config args))}
    {:name "codex$say" :kind :command
     :description (tool-words/description "codex$say")
     :input-schema [:map [:session-id :string] [:text :string]]
     :output-schema [:or [:map [:sent :boolean]] [:map [:error :string]]]
-    :effects #{:process}
+    :effects #{:process :agent/dispatch}
     :fn (fn [{:keys [session-id text]} _] (say config session-id text))}
    {:name "codex$choose" :kind :command
     :description (tool-words/description "codex$choose")
     :input-schema [:map [:session-id :string] [:choice :string]]
     :output-schema [:or [:map [:chosen :any] [:session-id :string] [:where :string] [:branch :string]] [:map [:error :string]]]
-    :effects #{:process}
+    :effects #{:process :agent/dispatch}
     :fn (fn [{:keys [session-id choice]} _] (choose config session-id choice))}
    {:name "codex$handoff" :kind :command
     :description (tool-words/description "codex$handoff")
     :input-schema [:map [:session-id :string] [:title {:optional true} :string] [:body {:optional true} :string]]
     :output-schema [:map [:summary :string] [:committed? {:optional true} :boolean]]
-    :effects #{:process :fs/write}
+    :effects #{:process :fs/write :agent/dispatch}
     :fn (fn [args _] (handoff config args))}
    {:name "codex$finish" :kind :command
     :description (tool-words/description "codex$finish")
     :input-schema [:map [:session-id :string] [:verdict {:optional true} :string] [:report {:optional true} :string]]
     :output-schema [:or [:map [:recorded :string]] [:map [:error :string]]]
-    :effects #{:fs/write}
+    :effects #{:fs/write :agent/dispatch}
     :fn (fn [args _] (finish config args))}])

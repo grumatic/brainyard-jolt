@@ -274,6 +274,7 @@
     (is (get-in (r "plan") [:shell :any]) "plan's shell has no allow-list")
     (is (= :writes (:level (r "edit"))))
     (is (seq (:hands-off (r "claude"))) "claude hands work to Claude Code")
+    (is (some #{"codex$open"} (:hands-off (r "codex"))) "codex hands work to Codex (byj-4odu)")
     (is (= :every-tool (:level (r "default"))))
     (is (= :auto-approve (:permission-mode (r "explore"))))
     (is (nil? (r "no-such-agent")))))
