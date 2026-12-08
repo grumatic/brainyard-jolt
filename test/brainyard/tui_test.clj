@@ -1471,6 +1471,48 @@
       (g/frame!)
       (is (str/includes? (rule) "port-the-renderer")))))
 
+(deftest scrolled-back-the-view-holds-still-while-rows-stream-in
+  ;; a turn in flight with the transcript scrolled back and no input: the offset
+  ;; counts rows from the bottom, so rows arriving below used to move the
+  ;; screen on their own. Only a person's scroll moves it.
+  (let [r (mounted {:cols 60 :rows 12})
+        c (:cells r)
+        ;; the transcript's own rows: the chrome (the rule that counts what is
+        ;; below, the input, the footer) changes as the offset does
+        body #(vec (take-while (fn [l] (not (str/includes? l "turn 0"))) (scr/lines (:screen r))))
+        has? (fn [s] (some #(str/includes? % s) (body)))]
+    (dotimes [i 40] ((:say! r) :info (str "line " i)))
+    (g/frame!)
+    (reset! (:offset c) 10)
+    (g/frame!)
+    (let [before (body)]
+      (is (= 10 @(:offset c)))
+      (testing "rows said below the view leave the screen as it was"
+        (dotimes [i 5] ((:say! r) :info (str "later " i)))
+        (g/frame!)
+        (is (= before (body)))
+        (is (= 15 @(:offset c)) "the offset follows the rows, so the rule counts what is below"))
+      (testing "a reply streaming in below it does not move it either"
+        ((:on-event r) :agent.llm/chunk {:field :answer :text "one\n\ntwo\n\nthree"})
+        (g/frame!)
+        (is (= before (body)))
+        (is (not (has? "three"))))
+      (testing "a person's scroll moves it, and the view then holds at the new place"
+        (reset! (:offset c) (+ @(:offset c) 3))
+        (g/frame!)
+        (is (not= before (body)))
+        (let [moved (body)]
+          ((:say! r) :info "one more")
+          (g/frame!)
+          (is (= moved (body))))))
+    (testing "at the bottom the view still follows"
+      (reset! (:offset c) 0)
+      (g/frame!)
+      (is (has? "three") "the streaming reply is at the bottom, in view")
+      ((:on-event r) :agent.llm/chunk {:field :answer :text "one\n\ntwo\n\nthree\n\nfour"})
+      (g/frame!)
+      (is (has? "four") "and what streams in next is followed"))))
+
 (deftest scrolled-back-the-rule-over-the-input-says-so-and-jumps-to-the-bottom
   ;; brainyard's draw-separator! centres its scroll indicator on the rule over
   ;; the input; here it was the footer's right end, which went unseen

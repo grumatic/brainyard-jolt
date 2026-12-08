@@ -3017,8 +3017,68 @@
         h (transcript-height c)]
     (min want (max 0 (- (rows-back c (+ want h)) h)))))
 
+;; --- holding the view still while rows stream in -----------------------------------
+;;
+;; `offset` counts rows from the BOTTOM, so a transcript scrolled back and left
+;; alone moved on its own whenever a row arrived below it: the reply streaming,
+;; a tool result landing, a line said. The view is held by remembering what its
+;; bottom row sits on - an entry's id and how far above that entry's bottom
+;; edge - and re-deriving the offset from it when the rows below change.
+
+(defn- anchor-at
+  "What the view's bottom row, `offset` rows above the transcript's end, rests
+  on: `{:id :up}`, the nearest entry with an `:id` (live text and the block in
+  flight have none) whose rows reach it, and how many rows above that entry's
+  bottom edge the view's bottom is (negative when it is below it, among the
+  live rows). Nil when no entry holds it."
+  [entries width offset rows-of]
+  (loop [i (dec (count entries)) below 0]
+    (when-not (neg? i)
+      (let [e (nth entries i)
+            n (count (rows-of e width))]
+        (if (and (:id e) (> (+ below n) offset))
+          {:id (:id e) :up (- offset below)}
+          (recur (dec i) (+ below n)))))))
+
+(defn- offset-from-anchor
+  "The offset that puts the view's bottom on `anchor` again, or nil when its
+  entry has left the transcript."
+  [entries width {:keys [id up]} rows-of]
+  (loop [i (dec (count entries)) below 0]
+    (when-not (neg? i)
+      (let [e (nth entries i)]
+        (if (= id (:id e))
+          (max 0 (+ below up))
+          (recur (dec i) (+ below (count (rows-of e width)))))))))
+
+(defn- hold-view!
+  "The offset to draw with. A person's scroll (an offset this did not set)
+  is taken as it is and anchored; after it, rows that arrive below move the
+  offset by as many rows, so the same rows stay on screen until the person
+  scrolls again. At the bottom (offset 0) the view follows, as ever. A width
+  change or another transcript shown anchors afresh."
+  [anchor offset entries width viewing rows-of]
+  (let [off @offset
+        a @anchor]
+    (cond
+      (not (pos? off)) (do (reset! anchor nil) off)
+
+      (and a (= (:set a) off) (= (:w a) width) (= (:viewing a) viewing))
+      (let [want (offset-from-anchor entries width a rows-of)]
+        (if (and want (not= want off))
+          (do (reset! offset want)
+              (reset! anchor (assoc a :set want))
+              want)
+          off))
+
+      :else
+      (do (reset! anchor (some-> (anchor-at entries width off rows-of)
+                                 (assoc :set off :w width :viewing viewing)))
+          off))))
+
 (defn- transcript-view [{:keys [size offset layouts search rows-of selection viewing] :as cells} open!]
   (let [under (atom nil)
+        anchor (atom nil)
         ;; a path or a URL under a click opens (byj-gly.270): found on the row,
         ;; widened against the row's entry, opened by the :open-link seam
         link! (fn [row col]
@@ -3043,11 +3103,15 @@
       (reset! under now))
     (let [{:keys [w]} @size
           rows (transcript-height cells)
-          shown (visible (view-entries cells) w rows @offset rows-of)
+          entries (view-entries cells)
+          ;; scrolled back, the rows on screen stay put while others arrive
+          ;; below them: only a person's scroll moves them
+          off (hold-view! anchor offset entries w @viewing rows-of)
+          shown (visible entries w rows off rows-of)
           ;; the match being looked at, as a row of what is shown
           mark (when-let [{:keys [hits at]} @search]
                  (when-let [k (get hits at)]
-                   (let [i (- (count shown) 1 (- k @offset))]
+                   (let [i (- (count shown) 1 (- k off))]
                      (when (< -1 i (count shown)) i))))]
       [:transcript {:vexpand true :hexpand true :on-open open! :on-link link!
                     :marks marks
