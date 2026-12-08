@@ -383,13 +383,17 @@
   ;; byj-jdnl: bash's own default (120000) sat under the hand-over (180000), so a
   ;; slow call was killed before it could become a background task
   (testing "its default sits above the hand-over where a call can detach, the backstop where it cannot"
-    (is (= 300000 (tools/default-bash-timeout {})))
-    (is (= 300000 (tools/default-bash-timeout {:tasks? true :fast-eval-timeout-ms 30000})))
-    (is (= 120000 (tools/default-bash-timeout {:tasks? false})))
-    (is (= 120000 (tools/default-bash-timeout {:fast-eval-timeout-ms 0})))
-    (is (= 120000 (tools/default-bash-timeout {:agent-instance-id "sub-1"})) "a subagent's call never detaches")
-    (is (= 250000 (tools/default-bash-timeout {:fast-eval-timeout-ms 100 :auto-background-timeout-ms 200000 :task-timeout-ms 50000})))
-    (is (= 120000 (tools/default-bash-timeout {:auto-background-timeout-ms 5000 :task-timeout-ms 20000})) "never under the backstop"))
+    (is (= 600000 (tools/default-bash-timeout {})))
+    (is (= 600000 (tools/default-bash-timeout {:tasks? true :fast-eval-timeout-ms 30000})))
+    (is (= 600000 (tools/default-bash-timeout {:tasks? false})))
+    (is (= 600000 (tools/default-bash-timeout {:fast-eval-timeout-ms 0})))
+    (is (= (tools/default-bash-timeout {}) (tools/default-bash-timeout {:agent-instance-id "sub-1"}))
+        "a subagent's call gets the root agent's default")
+    (is (= 600000 (tools/default-bash-timeout {:agent-instance-id "sub-1"})))
+    (is (= 600000 (tools/default-bash-timeout {:fast-eval-timeout-ms 100 :auto-background-timeout-ms 200000 :task-timeout-ms 50000})))
+    (is (= 800000 (tools/default-bash-timeout {:auto-background-timeout-ms 500000 :task-timeout-ms 300000}))
+        "never under the hand-over a config raises above the backstop")
+    (is (= 600000 (tools/default-bash-timeout {:auto-background-timeout-ms 5000 :task-timeout-ms 20000})) "never under the backstop"))
   (with-redefs [tools/bash-backstop-ms 300]
     (let [run (fn [config]
                 (let [dir (fresh-dir "bash-backstop")

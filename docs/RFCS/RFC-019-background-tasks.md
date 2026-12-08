@@ -103,11 +103,13 @@ every process it started at its `:timeout`; with none given, a backstop of
 killed before it could become a task, and what it did was lost. As brainyard
 reads its `:user-tool-timeout-ms` (the max of it and the two thresholds), a
 backstop does not preempt the layer that decides: `tools/default-bash-timeout`
-is `:auto-background-timeout-ms` plus `:task-timeout-ms` (300000 with the
+is the larger of the 600000 backstop (`tools/bash-backstop-ms`) and
+`:auto-background-timeout-ms` plus `:task-timeout-ms` (300000 with the
 defaults) where the call can detach (`:tasks?`, a positive
-`:fast-eval-timeout-ms`, not a subagent's call), the 120000 backstop where it
-cannot, and never under it. A `:timeout` the model gives holds as given. The
-tool's description says the usual default, 300000: the tools pane has a line
+`:fast-eval-timeout-ms`, not a subagent's call), and the backstop alone where it
+cannot. With the defaults that is 600000 for the root agent and a subagent
+alike. A `:timeout` the model gives holds as given. The
+tool's description says that default, 600000: the tools pane has a line
 for it, not two.
 
 A tool call is **not** detachable when:
@@ -544,7 +546,7 @@ Config (RFC-013): `:tasks?` (true), `:max-wakeups-per-session` (20),
 | The person's release ends a waiting call's wait at once — adopted now if it was not yet, its marker saying who moved it — while the work runs on; a call that does not detach is never offered, and calls waited on together are released together. | `tasks-test/the-person-moves-a-waiting-call-to-the-background` |
 | A wakeup is taken back once its task's result is read — `task$wait` to its end, or `task$detail` on it ended — and a running task's stays. | `tasks-test/a-task-already-read-does-not-wake-the-turn-again` |
 | Between the two deadlines the call is a task AND still the caller's answer, and what the caller collected is not announced again. | `tasks-test/a-detached-call-is-still-waited-for` |
-| A bash call with no `:timeout` is not killed before it can go to the background: its default is the hand-over plus `:task-timeout-ms` where it can detach, the 120000 backstop where it cannot, never under it; a `:timeout` given holds. | `tasks-test/a-bash-call-with-no-timeout-is-not-killed-before-it-can-go-to-the-background` |
+| A bash call with no `:timeout` is not killed before it can go to the background: its default is the larger of the 600000 backstop and the hand-over plus `:task-timeout-ms`, so 600000 for the root agent and a subagent alike with the defaults; a `:timeout` given holds. | `tasks-test/a-bash-call-with-no-timeout-is-not-killed-before-it-can-go-to-the-background` |
 | Past both, the marker comes back and the turn goes on. | `tasks-test/past-both-deadlines-the-marker-comes-back` |
 | A cancelled turn still kills a call that has not detached, subprocess and all. | `cancellation-test/a-cancelled-turn-kills-its-bash-tool` |
 | `task$cancel` ends a running task and its process tree; the task reports `:cancelled`. | `tasks-test/cancelling-a-task-kills-its-process-tree` |

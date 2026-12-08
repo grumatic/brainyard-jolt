@@ -6,6 +6,12 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **A `bash` call with no `:timeout` is stopped at 600000 ms (10 min), in the
+  root agent and a subagent alike.** A subagent's call was killed at 120000 and
+  the root agent's at 300000, so a long build or test run in a workflow stage
+  timed out where the same command in the main session did not. A `:timeout`
+  the model gives still holds as given.
+
 - **`byj agent --json` says the codex agent hands work on.** Its `hands-off`
   was empty, though it opens, talks to and finishes Codex sessions as the
   claude agent does Claude Code's: only a `claude$` name was counted. Both now

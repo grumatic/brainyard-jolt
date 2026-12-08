@@ -87,8 +87,9 @@
   (delay (.addShutdownHook (Runtime/getRuntime) (Thread. (fn [] (stop-background!))))))
 
 (def bash-backstop-ms
-  "The kill a bash call with no `:timeout` gets where nothing else bounds it."
-  120000)
+  "The kill a bash call with no `:timeout` gets where nothing else bounds it:
+  600000, the root agent's and a subagent's alike."
+  600000)
 
 (defn default-bash-timeout
   "How long a bash call with no `:timeout` of its own may run before it and
@@ -99,8 +100,9 @@
   `:fast-eval-timeout-ms` positive, not a subagent's call — `tasks/detachable?`
   on `config`, which this namespace cannot require), it runs until the
   hand-over at `:auto-background-timeout-ms` and then `:task-timeout-ms` as a
-  task, 300000 with the defaults. Killed at 120000, a call never reached the
-  hand-over at 180000 (byj-jdnl). A `:timeout` the model gives holds as given."
+  task, 300000 with the defaults — under the 600000 backstop, which is what a
+  root and a subagent's call both get with the defaults. Killed under the
+  hand-over, a call never reached it (byj-jdnl). A `:timeout` the model gives holds as given."
   [config]
   (let [fast (:fast-eval-timeout-ms config 30000)]
     (if (and (:tasks? config true) (pos? fast) (nil? (:agent-instance-id config)))
