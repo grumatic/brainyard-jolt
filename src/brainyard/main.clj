@@ -267,6 +267,8 @@
           "--name" (recur (rest more) (assoc opts :name (first more)))
           "--teacher-tier" (recur (rest more) (assoc opts :teacher-tier (first more)))
           "--max-bootstrapped" (recur (rest more) (assoc opts :max-bootstrapped (parse-long (first more))))
+          ;; `programs build-dataset`: at most N examples (byj-pqln)
+          "--max-examples" (recur (rest more) (assoc opts :max-examples (parse-long (first more))))
           "--tier" (recur (rest more) (assoc opts :tier (first more)))
           "--yes" (recur more (assoc opts :yes true))
           "--sure" (recur more (assoc opts :sure true))
@@ -2178,6 +2180,13 @@
                                                                  (programs/commands config))))
                                              {} {:config config}))})
       "proposals" (out {:proposals (programs/list-proposals config a)})
+      ;; program$build-dataset's CLI side, which brainyard's `by programs` lacks
+      ;; (divergence programs-build-dataset-on-the-cli, byj-pqln); a log with
+      ;; nothing usable is said in a line, as eval's failures are (byj-gly.440)
+      "build-dataset" (try (out (programs/build-dataset config a b {:session-id (:session opts)
+                                                                    :max-examples (:max-examples opts)}))
+                           (catch clojure.lang.ExceptionInfo e
+                             (err-println (str "programs build-dataset: " (ex-message e))) (*exit* 1)))
       ;; a model, tier, dataset or split that cannot be had is said in a line,
       ;; as `exam`'s are, not as an unhandled exception and its trace (byj-gly.440)
       "eval" (try (out (programs/eval-predictor config a b (or (:metric opts) "exact-match")
@@ -2204,7 +2213,7 @@
 
       "reject" (out (programs/reject-proposal! config a b))
       (do (err-println (str "programs: unknown subcommand " (pr-str sub)
-                            " — list|eval|compile|proposals|accept|reject"))
+                            " — list|build-dataset|eval|compile|proposals|accept|reject"))
           (System/exit 1)))))
 
 (defn sandbox-opts

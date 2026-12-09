@@ -2112,3 +2112,14 @@ short, past its 10% margin, and Korean, Japanese and Chinese a quarter of what
 they are. byj counts ASCII at 2.75 characters a token and every other character
 at 1.3 tokens (`context/estimate-tokens`, RFC-014 "Measuring"), so a prompt in
 Korean is compacted before the window, not refused at it.
+
+<!-- divergence: programs-build-dataset-on-the-cli -->
+**`byj programs build-dataset` builds a dataset from the command line.**
+brainyard's `by programs` has `list`, `eval`, `compile`, `proposals`, `accept`
+and `reject`; a dataset is built only by the model, through the
+`program$build-dataset` tool, so a person who wanted to eval or compile had
+to ask a model first. byj's `programs build-dataset ID NAME [--session S]
+[--max-examples N]` calls the same `programs/build-dataset`, and a log with
+nothing usable is said in a line, exit 1, as `eval`'s failures are (RFC-021
+"API", `byj-pqln`). It only reads the event log and writes a dataset, so it
+is not kept from the model the way accept and reject are.

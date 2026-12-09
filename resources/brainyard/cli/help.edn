@@ -50,6 +50,8 @@
    :subcommands
    [{:subs [{:name "list" :args ""
              :summary "predictors, their params source and datasets"}
+            {:name "build-dataset" :args "ID NAME [--session S] [--max-examples N] [--json]"
+             :summary "a dataset from the predictor's calls the event log recorded, for eval and compile"}
             {:name "eval" :args "ID DATASET [--metric M] [--split S] [--repeats R] [--parallel N] [--lm LM] [--tier T] [--max-calls N] [--max-tokens N]"
              :summary "measure a predictor on a dataset"}
             {:name "compile" :args "ID DATASET [--lm LM] [--tier T] [--optimizer O] [--teacher-lm LM] [--teacher-tier T] [--max-bootstrapped N] [--repeats R] [--metric M]"

@@ -261,7 +261,9 @@ directory to walk).
 Config (RFC-013): `:programs?` (true), `:prediction-notice-at` (150). The
 records themselves are the event log's, gated by `:event-log?`.
 
-CLI: `by programs list|eval|compile|proposals|accept|reject`.
+CLI: `by programs list|build-dataset|eval|compile|proposals|accept|reject`;
+`build-dataset ID NAME [--session S] [--max-examples N]` is byj's own
+(divergence `programs-build-dataset-on-the-cli`, `byj-pqln`).
 
 ## Invariants
 

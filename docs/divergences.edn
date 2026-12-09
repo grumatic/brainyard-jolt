@@ -553,4 +553,7 @@
  {:id "tokens-estimated-by-script"
   :brainyard "components/agent/src/ai/brainyard/agent/core/context_budget.clj estimate-tokens (clj-llm chars/4)"
   :test "brainyard.context-test/measuring"}
+ {:id "programs-build-dataset-on-the-cli"
+  :brainyard "projects/agent-tui-app/src/ai/brainyard/agent_tui_app/main.clj by programs (list|eval|compile|proposals|accept|reject); build-dataset only as the program$build-dataset tool (components/agent/.../programs.clj)"
+  :test "brainyard.main-test/programs-build-dataset-builds-what-the-tool-builds"}
 ]

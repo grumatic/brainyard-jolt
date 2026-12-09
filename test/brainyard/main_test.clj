@@ -558,6 +558,29 @@
           (is (str/includes? err said) err)
           (is (not (str/includes? err "Unhandled exception"))))))))
 
+(deftest programs-build-dataset-builds-what-the-tool-builds
+  ;; byj-pqln: RFC-021 said program$build-dataset was the CLI's too, and
+  ;; `byj programs` had no such subcommand. Outside this repository, on the
+  ;; mock provider, so it spends nothing
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "byj-build-dataset-" (System/nanoTime))) .mkdirs))
+        sink (eventlog/sink {:project-dir dir :working-dir dir :session-id "s1"})
+        byj #(apply run-main "-p" "mock" "-C" dir "programs" %&)]
+    (doseq [n [1 2 3]]
+      (sink :predictor/call {:predictor-id "user/double" :inputs {:n (str n)} :outputs {:doubled (str (* 2 n))}}))
+    (testing "the dataset eval and compile read, and its summary"
+      (let [{:keys [exit out]} (byj "build-dataset" "user/double" "silver" "--json")
+            r (json/read-str out)]
+        (is (contains? #{nil 0} exit))
+        (is (= [3 3 1] ((juxt :examples :records :sessions) r)) out)
+        (is (.isFile (io/file (str (:path r)))))))
+    (testing "--max-examples caps it"
+      (is (= 1 (:examples (json/read-str (:out (byj "build-dataset" "user/double" "one" "--max-examples" "1" "--json")))))))
+    (testing "nothing usable is said in a line, exit 1"
+      (let [{:keys [exit err]} (byj "build-dataset" "user/nope" "x")]
+        (is (= 1 exit))
+        (is (str/includes? err "programs build-dataset: No usable prediction records for user/nope") err)
+        (is (not (str/includes? err "Unhandled exception")))))))
+
 (deftest byj-config-gives-the-settings-as-data-and-writes-as-config-set-does
   ;; byj-d9q: for the workbench's settings page. Only the project's file is
   ;; written; the person's own is read, as any run reads it
