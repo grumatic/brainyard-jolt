@@ -63,11 +63,14 @@
                         (* non-ascii non-ascii-tokens-per-char))))))
 
 (defn budget
-  "usable = window − reply; budget = usable − margin."
-  [{:keys [max-context-tokens max-output-tokens context-budget-safety-ratio]
+  "usable = window − reply; budget = usable − margin, and no more than
+  `:max-prompt-tokens` when it is set (byj-19c6): a 1M window is room the
+  model has, not a prompt worth sending every iteration."
+  [{:keys [max-context-tokens max-output-tokens context-budget-safety-ratio max-prompt-tokens]
     :or {max-context-tokens 200000 context-budget-safety-ratio 0.10}}]
-  (let [usable (max 0 (- (or max-context-tokens 200000) (max 0 (or max-output-tokens 8192))))]
-    (long (- usable (Math/ceil (* usable context-budget-safety-ratio))))))
+  (let [usable (max 0 (- (or max-context-tokens 200000) (max 0 (or max-output-tokens 8192))))
+        b (long (- usable (Math/ceil (* usable context-budget-safety-ratio))))]
+    (if (pos-int? max-prompt-tokens) (min b max-prompt-tokens) b)))
 
 (defn window
   "The context window the prompt budget is reckoned from: `:max-context-tokens`

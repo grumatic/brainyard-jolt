@@ -42,7 +42,8 @@
 ;; 200K for 4.5 and earlier); OpenAI, each model's page under
 ;; platform.openai.com/docs/models; Bedrock's other models, their cards at
 ;; docs.aws.amazon.com/bedrock/latest/userguide/model-card-*.md. The
-;; claude-code aliases (opus, sonnet, haiku) name no version: 200000.
+;; claude-code aliases (opus, sonnet, haiku) name no version: 200000 until
+;; the CLI reports the window of the model one resolved to (byj-19c6).
 {:no-temperature ["claude-(opus|sonnet|haiku|fable)-(4-[7-9]|5)"
                   "gpt-5\\.6"]
  :max-tokens [["claude-(opus|sonnet|haiku|fable)-(4-[5-9]|5)" 32000]]

@@ -11,7 +11,8 @@
             [brainyard.agent :as agent]
             [brainyard.config :as config]
             [brainyard.context :as context]
-            [brainyard.json :as json]))
+            [brainyard.json :as json]
+            [brainyard.llm :as llm]))
 
 (defn- fresh-dir [name]
   (let [d (io/file "target/context-test" name)]
@@ -90,7 +91,7 @@
     (is (= 64000 (context/window {:max-context-tokens 64000} "claude-opus-4-7"))))
   (testing "enforce budgets from the turn's model's window"
     (let [dir (fresh-dir "window")
-          b (fn [model] (:budget (context/enforce (assoc (ctx-with dir :max-context-tokens nil :max-output-tokens 8000 :exact? true)
+          b (fn [model] (:budget (context/enforce (assoc (ctx-with dir :max-context-tokens nil :max-output-tokens 8000 :exact? true :max-prompt-tokens nil)
                                                          :lm {:model model})
                                                   (mem []))))]
       (is (= 108000 (b "meta.llama3-3-70b-instruct-v1:0")) "128000 − 8000, less 10%")
@@ -538,3 +539,26 @@
             (context/enforce (ctx-with dir :keep-verbatim-iterations 2 :compaction-summary? false) (mem (nav-records 7)))]
         (is (= [{:step :dropped :n 1}] steps))
         (is (< target after budget) "under the budget, though over the target")))))
+
+(deftest the-window-is-what-the-cli-reports-for-the-model-it-ran
+  ;; byj-19c6: claude-code's aliases name no version, and were budgeted at
+  ;; 200000; the CLI says in each result which model ran and its window
+  (let [alias (str "test-alias-" (System/nanoTime))
+        id (str "claude-test-" (System/nanoTime))]
+    (try
+      (is (nil? (llm/model-context-tokens alias)) "unknown before a call")
+      (is (= 1000000 (llm/note-cli-window! alias {:modelUsage {(keyword id) {:inputTokens 2 :cacheReadInputTokens 140000 :contextWindow 1000000}
+                                                                :claude-side-model {:inputTokens 300 :contextWindow 200000}}})))
+      (is (= 1000000 (llm/model-context-tokens alias)) "the alias, from the model that read the call")
+      (is (= 1000000 (llm/model-context-tokens id)) "and the id it resolved to")
+      (is (= 1000000 (context/window {} alias)))
+      (is (nil? (llm/note-cli-window! alias {:usage {}})) "a result that reports none changes nothing")
+      (is (= 1000000 (llm/model-context-tokens alias)))
+      (finally (swap! llm/reported-context-tokens dissoc alias id)))))
+
+(deftest the-prompt-budget-has-a-ceiling-of-its-own
+  ;; byj-19c6: a 1M window budgets 892,627 tokens, resent every iteration
+  (is (= 400000 (get-in config/config-items [:max-prompt-tokens :default])))
+  (is (= 400000 (context/budget (assoc config/defaults :max-context-tokens 1000000))) "a 1M window, at the ceiling")
+  (is (= 172627 (context/budget config/defaults)) "a 200K window is under it, as before")
+  (is (= 892627 (context/budget (assoc config/defaults :max-context-tokens 1000000 :max-prompt-tokens nil))) "unset: the window's"))

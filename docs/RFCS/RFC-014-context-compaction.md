@@ -184,7 +184,7 @@ window. The tables below were measured at chars/4.
 ```
 window = :max-context-tokens, else the model's own, else 200000
 usable = window − :max-output-tokens
-budget = usable − ceil(usable × :context-budget-safety-ratio)
+budget = min(usable − ceil(usable × :context-budget-safety-ratio), :max-prompt-tokens)
 ```
 
 The window is the model's own: `resources/brainyard/sampling.edn`'s
@@ -192,7 +192,23 @@ The window is the model's own: `resources/brainyard/sampling.edn`'s
 first pattern found in the model id giving it (`context/window`,
 `llm/model-context-tokens`). Claude Opus and Sonnet 4.6 and later get 1M,
 Claude 4.5 and earlier 200K, Llama 3.3 70B and DeepSeek R1 128K. A model the
-table does not name, the claude-code aliases among them, gets 200000.
+table does not name gets 200000 — but before the table comes what the provider
+REPORTED for the model it ran (`llm/reported-context-tokens`, byj-19c6): the
+claude CLI's result names, in `modelUsage`, the model an alias resolved to and
+its `contextWindow`, so the claude-code aliases, which name no version, are
+budgeted from their real window once a call has run (`sonnet`, `opus` and
+`haiku` were Claude 5.5 models with 1M windows on CLI 2.1.339, 2026-12-09), and
+at 200000 before it.
+
+**A ceiling apart from the window** (`:max-prompt-tokens`, 400000, byj-19c6).
+A 1M window budgets 892,627 tokens, and a prompt that size is sent again every
+iteration: about $1.80 a call on Sonnet 5.5 and $3.60 on Opus 5.5 when the
+cache misses ($0.09 and $0.18 when it holds), and a model reads a long context
+less well — the API's own server-side compaction triggers at 150K by default.
+The window is still what ACP reports and what a model can take; the budget
+stops at 400000, over every prompt recorded on one machine (the largest
+about 62K tokens at today's estimate) and twice the 200K the aliases had.
+Unset, the budget is the window's.
 `:max-context-tokens` is unset by default; set, it is the window for every
 model, as `:max-output-tokens` is the reply's room. ACP's `usage_update`
 reports the same window as its `size` (byj-gm6m,
@@ -432,7 +448,7 @@ Config keys, all in the schema (RFC-013): `:max-context-tokens`,
 `:enable-context-budget`, `:rebudget-every-n-iter`,
 `:keep-verbatim-iterations`, `:elide-superseded-reads?`,
 `:compaction-summary?`, `:summarize-window?`, `:context-budget-target-ratio`,
-plus the existing
+`:max-prompt-tokens`, plus the existing
 `:max-output-chars`, `:max-thought-chars`, `:max-history-iterations`.
 
 ## Invariants
@@ -445,6 +461,8 @@ plus the existing
 | Reasoning, tool names, tool args and small navigation results are never elided. | `context-test/tier-1-elides-old-content-results` |
 | The budget arithmetic is brainyard's; the estimate counts ASCII at 2.75 characters a token and the rest at 1.3 tokens a character, a measured Korean sample within a few percent of the tokenizer's count (byj-qp7p). | `context-test/measuring` |
 | The window is `:max-context-tokens` when set, for every model; else the model's own from `sampling.edn`'s `:context-tokens`; else 200000. | `context-test/the-window-is-the-models-own-unless-set` |
+| What the claude CLI reports for the model it ran — the `modelUsage` entry that read the call — is that model's window, under the alias asked for and the id it resolved to, before the table; a result that reports none changes nothing (byj-19c6). | `context-test/the-window-is-what-the-cli-reports-for-the-model-it-ran` |
+| The budget is no more than `:max-prompt-tokens` (400000) whatever the window; unset, the window's (byj-19c6). | `context-test/the-prompt-budget-has-a-ceiling-of-its-own` |
 | An elided result leaves a stub naming its size and file, and that file is readable for the rest of the session; the last N records stay verbatim. | `context-test/tier-1-elides-old-content-results` |
 | A superseded read is stubbed first, and the newest read of a path stays verbatim. | `context-test/superseded-reads-go-first` |
 | Compaction is visible: `:elided` in the transcript and an `:agent.context/budgeted` event saying what it did. | `context-test/the-loop-budgets-and-says-so` |

@@ -6,6 +6,12 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **The Claude Code models get room past 200K.** `sonnet`, `opus` and `haiku`
+  name no version, so byj gave them a 200K window, though the CLI runs them on
+  Claude 5.5 models with 1M. byj now takes the window the CLI reports for the
+  model it ran, and caps the prompt at 400K tokens (`:max-prompt-tokens`):
+  a prompt near 1M is sent again every step, costs dollars a call when the
+  cache misses, and is read less well.
 - **The context budget counts Korean, and code, as the model does.** A token
   was taken as four characters, which counted a prompt of code and EDN a third
   short and one in Korean, Japanese or Chinese a quarter of what it is, so such

@@ -56,6 +56,8 @@
                         :doc "The context window the prompt budget is reckoned from, for every model. Unset, each model's own (resources/brainyard/sampling.edn), else 200000."}
    :max-output-tokens {:family :context :type "integer" :default nil
                        :doc "The most a reply may be: every model's max_tokens, and the room the prompt budget keeps for it. Unset, each model's own: 32000 for Claude 4.5 and later, else 8192 (resources/brainyard/sampling.edn)."}
+   :max-prompt-tokens {:family :context :type "integer" :default 400000
+                       :doc "The most the prompt budget may be, whatever the window: a 1M window budgets 892,627 tokens, and a prompt that size is resent every iteration — about $1.80 a call on Sonnet 5.5 and $3.60 on Opus 5.5 when the cache misses — and is read less well. Unset, the budget is the window's (byj-19c6)."}
    :context-budget-safety-ratio {:family :context :type "number" :default 0.10 :doc "Margin held back, since tokens are estimated as chars/4."}
    :context-budget-target-ratio {:family :context :type "number" :default 0.8
                                  :doc "Over the budget, eliding and summarizing go on to this fraction of it, so the prompt is not over again at the next measurement and compacted again; dropping stops at the budget (byj-vigs). 1.0 stops at the budget, as brainyard's does."}

@@ -2072,9 +2072,12 @@ design says the window should come from the model record. byj reads the
 window from `resources/brainyard/sampling.edn`'s `:context-tokens`, model-id
 patterns with their sources, so a 128K model compacts before the provider
 refuses it and a 1M model is not compacted early. `:max-context-tokens` is
-unset by default; set, it wins for every model. A model the table does not
-name gets 200000. ACP's `usage_update` size is the same window (RFC-014
-"Measuring", `byj-gm6m`).
+unset by default; set, it wins for every model. What a provider reports for
+the model it ran comes first — the claude CLI's `contextWindow`, so the
+claude-code aliases are budgeted from their real window (byj-19c6) — and a
+model the table does not name gets 200000. The budget stops at
+`:max-prompt-tokens` (400000) whatever the window. ACP's `usage_update` size is
+the window (RFC-014 "Measuring", `byj-gm6m`).
 
 <!-- divergence: what-the-window-lets-go-is-summarized -->
 **An iteration the prompt's window lets go is summarized, not dropped.**

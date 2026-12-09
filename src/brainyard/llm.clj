@@ -116,11 +116,38 @@
   (delay (mapv (fn [[re n]] [(re-pattern re) n])
                (:context-tokens (edn/read-string (slurp (io/resource "brainyard/sampling.edn")))))))
 
+(defonce ^{:doc "The context window a provider REPORTED for a model it ran, by the model as
+  byj asked for it and as the provider named it: `{model tokens}` (byj-19c6).
+  The claude CLI says it in each result's `modelUsage` — `contextWindow`, for
+  the model an alias resolved to — so `sonnet`, which names no version, is
+  known once a call has run."}
+  reported-context-tokens
+  (atom {}))
+
+(defn note-cli-window!
+  "Keep the context window the claude CLI's `result` reports for the call that
+  asked for `model`: the `modelUsage` entry that read the most input — the
+  call's own model, not one the CLI asked on the side — under `model` and under
+  the id it resolved to. Nothing when it reports none (byj-19c6)."
+  [model result]
+  (when-let [[id u] (->> (:modelUsage result)
+                         (filter (fn [[_ u]] (pos-int? (:contextWindow u))))
+                         (sort-by (fn [[_ u]] (- (+ (or (:inputTokens u) 0) (or (:cacheReadInputTokens u) 0)
+                                                    (or (:cacheCreationInputTokens u) 0)))))
+                         first)]
+    (let [n (:contextWindow u)]
+      (swap! reported-context-tokens assoc (name id) n)
+      (when-not (str/blank? (str model))
+        (swap! reported-context-tokens assoc (str model) n))
+      n)))
+
 (defn model-context-tokens
-  "`model`'s context window: the first of `sampling.edn`'s `:context-tokens`
-  whose pattern is in its id, else nil (byj-gm6m)."
+  "`model`'s context window: what its provider reported for it
+  (`reported-context-tokens`, byj-19c6), else the first of `sampling.edn`'s
+  `:context-tokens` whose pattern is in its id, else nil (byj-gm6m)."
   [model]
-  (some (fn [[re n]] (when (re-find re (str model)) n)) @context-tokens-by-model))
+  (or (get @reported-context-tokens (str model))
+      (some (fn [[re n]] (when (re-find re (str model)) n)) @context-tokens-by-model)))
 
 (defn with-max-tokens
   "`lm` asking at most `n` tokens a reply — the person's `:max-output-tokens` —
@@ -1722,6 +1749,8 @@
         (throw (ex-info (str "claude CLI failed (exit " (:exit r) "): "
                              (or (:result result) (str/trim (str (:err r) (:out r)))))
                         {:retryable? false})))
+      ;; the window the model it ran has, which an alias does not say (byj-19c6)
+      (note-cli-window! (:model lm) result)
       (events/emit! on-event :llm.cli/result
                     (cond-> (merge {:duration-ms (- (System/currentTimeMillis) t0)
                                     :usage (anthropic-usage (:usage result))
