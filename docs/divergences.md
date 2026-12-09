@@ -2089,3 +2089,12 @@ at the next measurement, through `react/compact`; a summary at the head is
 kept as the window moves. `:summarize-window? false`, or
 `:compaction-summary? false`, drops them as brainyard does (RFC-014
 "The record window", `byj-jl43`).
+
+<!-- divergence: compaction-aims-below-the-budget -->
+**A prompt over the budget is compacted to a target under it.** brainyard's
+turn reducer (`context_budget.clj`) stops as soon as the prompt fits, so it
+sits at the budget and the next measurement compacts again, spending the
+prompt cache each time. byj elides and summarizes on to
+`:context-budget-target-ratio` (0.8) of the budget; dropping whole records,
+which loses work, still stops at the budget. 1.0 is brainyard's (RFC-014
+"The tiers", `byj-vigs`).

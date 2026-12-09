@@ -350,9 +350,15 @@
   record (tier 2), and only then whole oldest records. The last
   `:keep-verbatim-iterations` are never elided, summarized or dropped.
 
+  `under?` is where eliding and summarizing stop; `fits?`, where dropping does
+  (byj-vigs): a target under the budget for the first, which lose nothing that
+  cannot be read back, and the budget itself for dropping, which loses work. With
+  no `fits?` both are `under?`.
+
   Returns {:records :steps [{:step :superseded|:elided|:summarized|:dropped :n}]}."
-  ([config turn records under?] (reduce-history config turn records under? nil))
-  ([config turn records under? summarize]
+  ([config turn records under?] (reduce-history config turn records under? nil under?))
+  ([config turn records under? summarize] (reduce-history config turn records under? summarize under?))
+  ([config turn records under? summarize fits?]
   (let [keep-n (:keep-verbatim-iterations config 3)
         recent? (fn [rs i] (>= i (- (count rs) keep-n)))
         count-elided (fn [rs] (count (for [r rs, x (:tool-results r) :when (elided-key x)] x)))
@@ -382,13 +388,13 @@
         ;; 3. whole records, oldest first, down to the verbatim floor
         dropped (loop [rs summarized]
                   (cond
-                    (or (under? rs) (<= (count rs) keep-n)) rs
+                    (or (fits? rs) (<= (count rs) keep-n)) rs
                     ;; the summary is the whole of the span it replaced, and
                     ;; small: it goes only when going gets the prompt under —
                     ;; and while it stays, the records after it still go, down
                     ;; to the floor; stopping at it left the prompt over budget
                     ;; whenever the summarizer had failed (byj-gly.227)
-                    (and (= "summary" (:channel (first rs))) (not (under? (vec (rest rs)))))
+                    (and (= "summary" (:channel (first rs))) (not (fits? (vec (rest rs)))))
                     (if (> (count rs) (inc keep-n))
                       (recur (into [(first rs)] (drop 2 rs)))
                       rs)
@@ -400,7 +406,10 @@
 
 (defn enforce
   "Bring the prompt under budget — tier 1, then tier 2 when `summarize` is
-  given — and report what it took.
+  given — and report what it took. Over the budget, eliding and summarizing go
+  on to `:context-budget-target-ratio` of it, so the prompt is not over again at
+  the next measurement, compacted again and its cache spent again; dropping
+  stops at the budget (byj-vigs; brainyard's reducer stops at the budget).
 
   Returns {:before :after :budget :over-budget? :steps :records}. When the
   prompt already fits, `:records` is the input, untouched — a turn under budget
@@ -422,10 +431,11 @@
         before (cost (:iterations mem))]
     (if (<= before b)
       {:before before :after before :budget b :over-budget? false :steps [] :records (:iterations mem)}
-      (let [{:keys [records steps]} (reduce-history config (:turn-number mem 1) (:iterations mem)
-                                                    #(<= (cost %) b) summarize)
+      (let [target (long (* b (min 1.0 (max 0.0 (double (:context-budget-target-ratio config 0.8))))))
+            {:keys [records steps]} (reduce-history config (:turn-number mem 1) (:iterations mem)
+                                                    #(<= (cost %) target) summarize #(<= (cost %) b))
             after (cost records)]
-        {:before before :after after :budget b :over-budget? (> after b) :steps steps :records records})))))
+        {:before before :after after :budget b :target target :over-budget? (> after b) :steps steps :records records})))))
 
 (defn summary-text
   "A tier-2 summary's text, from the predictor's outputs: its `:summary`, then

@@ -6,6 +6,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **A compacted prompt has room to grow.** When the agent's prompt passed its
+  budget, it was shortened only until it fit, and so was over again a few
+  steps later and shortened again. It now goes to 80% of the budget
+  (`:context-budget-target-ratio`) by eliding and summarizing; dropping steps
+  still stops at the budget.
 - **A long turn keeps what it found early on.** The agent's prompt holds its
   last 10 steps, and older ones were dropped with nothing kept of them, though
   the context was nowhere near full. What the window lets go is now summarized

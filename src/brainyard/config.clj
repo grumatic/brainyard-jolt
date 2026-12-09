@@ -57,6 +57,8 @@
    :max-output-tokens {:family :context :type "integer" :default nil
                        :doc "The most a reply may be: every model's max_tokens, and the room the prompt budget keeps for it. Unset, each model's own: 32000 for Claude 4.5 and later, else 8192 (resources/brainyard/sampling.edn)."}
    :context-budget-safety-ratio {:family :context :type "number" :default 0.10 :doc "Margin held back, since tokens are estimated as chars/4."}
+   :context-budget-target-ratio {:family :context :type "number" :default 0.8
+                                 :doc "Over the budget, eliding and summarizing go on to this fraction of it, so the prompt is not over again at the next measurement and compacted again; dropping stops at the budget (byj-vigs). 1.0 stops at the budget, as brainyard's does."}
    :enable-context-budget {:type "boolean" :default true :family :context
                            :doc "Measure the prompt and compact the history when it exceeds the budget."}
    :rebudget-every-n-iter {:family :context :type "integer" :default 4 :doc "Measure again every nth iteration."}

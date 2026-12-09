@@ -191,6 +191,17 @@ prompt and the longest reply fit the window together. An LM that asks none
 
 Applied in order, each until the prompt fits or the tier is exhausted.
 
+**How far: to a target under the budget** (`byj-vigs`, divergence
+`compaction-aims-below-the-budget`). Brainyard's reducer, and this one until
+then, stopped as soon as the prompt fit, so it sat at the budget: the next
+measurement, four iterations on, found it over again and compacted again,
+spending the prompt cache from the changed zone each time. Once the prompt is
+over the budget, eliding and summarizing go on to `:context-budget-target-ratio`
+(0.8) of it — they lose nothing that cannot be read back, the elided text being
+spilled and the summary keeping the span's identifiers. Dropping whole records,
+which loses work, still stops at the budget. A prompt under the budget is never
+touched, as before. 1.0 is brainyard's.
+
 **Tier 0 — caps (exists today).** Each tool result is capped at
 `:max-output-chars`, each reasoning field at `:max-thought-chars`, history at
 `:max-history-iterations` records. **A result past its cap is spilled first**
@@ -399,7 +410,8 @@ Config keys, all in the schema (RFC-013): `:max-context-tokens`,
 `:max-output-tokens`, `:context-budget-safety-ratio`,
 `:enable-context-budget`, `:rebudget-every-n-iter`,
 `:keep-verbatim-iterations`, `:elide-superseded-reads?`,
-`:compaction-summary?`, `:summarize-window?`, plus the existing
+`:compaction-summary?`, `:summarize-window?`, `:context-budget-target-ratio`,
+plus the existing
 `:max-output-chars`, `:max-thought-chars`, `:max-history-iterations`.
 
 ## Invariants
@@ -419,6 +431,7 @@ Config keys, all in the schema (RFC-013): `:max-context-tokens`,
 | A spill never writes over another: the name is claimed atomically (`~2`, `~3`, …), so tier 1 eliding one result cannot overwrite the file tier 0 gave another (byj-gly.219). | `context-test/a-spill-never-writes-over-another` |
 | A turn that never exceeds the budget is byte-identical to one with compaction off. | `context-test/inert-under-budget` |
 | Dropping whole records is the last resort, and never goes below the verbatim floor. | `context-test/dropping-is-the-last-resort` |
+| Over the budget, eliding and summarizing go on to `:context-budget-target-ratio` of it; dropping stops at the budget (byj-vigs). | `context-test/an-over-budget-prompt-is-compacted-below-the-budget` |
 | Tier 2 summarizes the span older than the floor into brainyard's summary record before anything is dropped; it is taken only when shorter, a failed summary falls back to dropping, a lone summary is not re-summarized, and the summary outlives a drop that would not help. | `context-test/tier-2-summarizes-before-dropping` |
 | The summary record holds the prose and, apart from it, the identifiers the predictor kept; a reply without them is the prose alone. | `context-test/a-summary-keeps-its-identifiers-apart-from-its-prose` |
 | Tier 2 is on unless `:compaction-summary?` is false, and runs the node's predictor, counted as a call. | `context-test/tier-2-runs-the-nodes-predictor-unless-turned-off` |

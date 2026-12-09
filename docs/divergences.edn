@@ -547,4 +547,7 @@
  {:id "what-the-window-lets-go-is-summarized"
   :brainyard "components/agent/src/ai/brainyard/agent/common/coact_agent.clj accumulate (Cap :iterations to the last 10, take-last, nothing kept of the rest)"
   :test "brainyard.context-test/what-the-window-lets-go-is-summarized-not-dropped"}
+ {:id "compaction-aims-below-the-budget"
+  :brainyard "components/agent/src/ai/brainyard/agent/core/context_budget.clj reduce loop (stops when (<= current budget))"
+  :test "brainyard.context-test/an-over-budget-prompt-is-compacted-below-the-budget"}
 ]

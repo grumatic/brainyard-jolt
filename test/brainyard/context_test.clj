@@ -94,7 +94,9 @@
                  (record 2 [(read-result "b.clj" (big 8000))])
                  (record 3 [{:tool-name "list-dir" :tool-args {} :tool-result "src/ test/"}])]
         {:keys [records steps before after over-budget?]}
-        (context/enforce (ctx-with dir :keep-verbatim-iterations 1) (mem records))]
+        ;; at the budget, as brainyard's reducer stops: what this watches is
+        ;; that tier 1 takes no more than it is asked (the target is below)
+        (context/enforce (ctx-with dir :keep-verbatim-iterations 1 :context-budget-target-ratio 1.0) (mem records))]
     (is (< after before))
     (is (false? over-budget?))
     (is (= [{:step :elided :n 1}] steps)) "it stops as soon as the prompt fits"
@@ -495,3 +497,21 @@
                           :config {:working-dir dir :project-dir dir :summarize-window? false
                                    :max-history-iterations 2 :rebudget-every-n-iter 2}})
       (is (zero? @compacts)))))
+
+(deftest an-over-budget-prompt-is-compacted-below-the-budget
+  ;; byj-vigs: compacted only until it fit, the prompt sat at the budget, and
+  ;; the next measurement compacted it again, the cache spent each time
+  (let [dir (fresh-dir "target")]
+    (testing "eliding goes on to the target, under the budget"
+      (let [records [(record 1 [(read-result "a.clj" (big 8000))])
+                     (record 2 [(read-result "b.clj" (big 8000))])
+                     (record 3 [{:tool-name "list-dir" :tool-args {} :tool-result "src/ test/"}])]
+            {:keys [steps after budget target]} (context/enforce (ctx-with dir :keep-verbatim-iterations 1) (mem records))]
+        (is (= (long (* budget 0.8)) target) "0.8 of the budget by default")
+        (is (= [{:step :elided :n 2}] steps) "one elision fit the budget; the second reaches the target")
+        (is (<= after target))))
+    (testing "dropping, which loses work, stops at the budget"
+      (let [{:keys [steps after budget target]}
+            (context/enforce (ctx-with dir :keep-verbatim-iterations 2 :compaction-summary? false) (mem (nav-records 7)))]
+        (is (= [{:step :dropped :n 1}] steps))
+        (is (< target after budget) "under the budget, though over the target")))))
