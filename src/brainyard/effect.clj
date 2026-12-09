@@ -231,14 +231,18 @@
   project registry (`projects/projects-root`, RFC-074), which keeps each
   project's sessions too (RFC-016) and the repository
   whose git refs keep no turn (`changes/repo-root`, provenance P-55), and the
-  person's own config (`config/user-home`, byj-tazd). A test
+  person's own config (`config/user-home`, byj-tazd), and the model providers
+  this machine has (`launch/providers-assumed-ready?`, byj-1uqz). A test
   run sets them in its own process; carried to every process it starts, a
   byj one of its tests starts keeps off them too, however the run was
   started — in shards, serial, one namespace, a live nREPL image (byj-9og,
   provenance P-66)."
   {"brainyard.projects-home" "BY_PROJECTS_HOME"
    "brainyard.user-home" "BY_USER_HOME"
-   "brainyard.changes-skip-root" "BY_CHANGES_SKIP_ROOT"})
+   "brainyard.changes-skip-root" "BY_CHANGES_SKIP_ROOT"
+   ;; nor the person's model providers: a test's run asks the model it names,
+   ;; never the mock a machine with none falls back to (byj-1uqz)
+   "brainyard.assume-providers-ready" "BY_ASSUME_PROVIDERS_READY"})
 
 (defn carried-env
   "`env` with each of `carried-properties` set in this process said as its

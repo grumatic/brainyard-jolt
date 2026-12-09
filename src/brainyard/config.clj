@@ -65,6 +65,8 @@
              :doc "Read the reply as it is generated, emitting :agent.llm/chunk. Unset, it is on where someone watches — a session, an ACP client, a one-shot run under -v — and off elsewhere; set, it is obeyed (byj-2m9.5). Streams: the claude CLI's stream-json, and Anthropic's and the OpenAI format's server-sent events through curl (byj-2m9.2), and Bedrock's event stream, signed here, through curl (byj-2m9.4). Codex waits for the whole reply (RFC-006)."}
    :default-lm {:type "string" :default "claude-code/sonnet" :family :provider
                 :doc "The model a run asks unless -p/-m say otherwise, as provider/model (e.g. claude-code/haiku, anthropic/claude-sonnet-5, openai/gpt-4.1-mini). Sonnet through the Claude Code CLI unless set (byj-gly.366; haiku before). An API key in the environment does not choose it."}
+   :mock-when-no-provider? {:type "boolean" :default true :family :provider
+                            :doc "With no model provider ready, a run that names none (no -p/-m, no provider or model from an ACP client) answers with the mock and says each turn what to set up, rather than failing at its first turn: the default provider's need read quickly, then the others (byj doctor's Model providers say each). Off, the run asks :default-lm whatever its state (byj-1uqz)."}
    :effort {:family :provider :type "keyword" :default nil
             :enum [:low :medium :high :xhigh :max]
             :doc "How hard the model thinks, for the providers that take it: low, medium, high, xhigh or max. Unset, the model's own default. Sent as `claude -p --effort`, Anthropic's and Bedrock's output_config.effort, OpenAI's reasoning_effort, OpenRouter's reasoning.effort and Codex's model_reasoning_effort; ollama and freellm take none and drop it. Which levels a provider and a model take is `byj config --json`'s choices (byj-zpx9)."}
@@ -797,6 +799,8 @@
     :scrollback-max-entries
     :tool-result-rows
     :prompt-cache? :prompt-cache-key :cache-ttl :max-output-tokens
+    ;; which model a run asks is settled as it starts (byj-1uqz)
+    :mock-when-no-provider?
     ;; not :effort, which is put on the LM in force from the next turn, as a
     ;; /model switch is (byj-fzrc)
     :max-turns})

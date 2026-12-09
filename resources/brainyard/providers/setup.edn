@@ -1,0 +1,45 @@
+;; What each model provider needs to answer a turn, and how a person sets it
+;; up (byj-t0mz): `byj doctor`'s Model providers section and its --json
+;; `providers`, and the line a run answering with the mock says, because no
+;; provider is ready (byj-1uqz). Read by `brainyard.provider-ready`; words a
+;; person reads, never the model. A provider's `:needs` is said when it is not
+;; ready; `:setup` is what to do, in order.
+{:claude-code {:label "Claude Code: your Claude subscription, through the claude CLI; no API key"
+               :needs {:cli-missing "the claude CLI"
+                       :not-signed-in "a sign-in to Claude Code"}
+               :setup ["install it: curl -fsSL https://claude.ai/install.sh | bash"
+                       "sign in: run claude and follow its login (in a session: /login claude)"
+                       "or, with no browser: claude setup-token, then the token as CLAUDE_CODE_OAUTH_TOKEN: printf %s TOKEN | byj env set CLAUDE_CODE_OAUTH_TOKEN --secret --scope user"]}
+ :anthropic {:label "Anthropic's API, on a key"
+             :needs "ANTHROPIC_API_KEY (or ANTHROPIC_AUTH_TOKEN)"
+             :setup ["make a key: https://console.anthropic.com/settings/keys"
+                     "keep it as your secret: printf %s KEY | byj env set ANTHROPIC_API_KEY --secret --scope user"]}
+ :openai {:label "OpenAI's API, on a key"
+          :needs "OPENAI_API_KEY"
+          :setup ["make a key: https://platform.openai.com/api-keys"
+                  "keep it as your secret: printf %s KEY | byj env set OPENAI_API_KEY --secret --scope user"]}
+ :openrouter {:label "OpenRouter, on a key"
+              :needs "OPENROUTER_API_KEY"
+              :setup ["make a key: https://openrouter.ai/keys"
+                      "keep it as your secret: printf %s KEY | byj env set OPENROUTER_API_KEY --secret --scope user"]}
+ :ollama {:label "Ollama: models on this machine, free"
+          :needs {:not-running "a local Ollama answering on localhost:11434"
+                  :no-model "a model pulled"}
+          :setup ["install and start it: brew install ollama, then ollama serve"
+                  "pull a model: ollama pull gemma4:12b"
+                  "ask it: -p ollama -m MODEL, or :default-lm \"ollama/MODEL\""]}
+ :bedrock {:label "Amazon Bedrock, through the aws CLI's profile or SSO"
+           :needs {:cli-missing "the aws CLI"
+                   :not-signed-in "AWS credentials the aws CLI can use"}
+           :setup ["install the aws CLI: brew install awscli"
+                   "sign in: aws configure (a key) or aws sso login (in a session: /login bedrock); AWS_PROFILE names a profile"]}
+ :freellm {:label "Any OpenAI-compatible server"
+           :needs "FREELLM_BASE_URL"
+           :setup ["name its address: printf %s URL | byj env set FREELLM_BASE_URL --scope user"
+                   "and its key, when it takes one: printf %s KEY | byj env set FREELLM_API_KEY --secret --scope user"]}
+ :codex {:label "Codex: your ChatGPT plan, through the codex CLI"
+         :needs {:cli-missing "the codex CLI"
+                 :not-signed-in "a sign-in to Codex"}
+         :setup ["install it: brew install --cask codex"
+                 "sign in: codex login (in a session: /login codex)"]}
+ :mock {:label "The mock: echoes each question, offline; what a run answers with while no provider is ready"}}

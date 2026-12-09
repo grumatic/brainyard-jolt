@@ -22,7 +22,7 @@ so it never reads byj's tree, and byj's own suite never reads its tree either.
 | `project/path.json` | `byj project path --json` for that project: `{project-dir dir kinds}`, the folder in the home that keeps what its runs leave and each kind's place in it — where a program reads a log, a workflow run, a delegation's record (byj-84c) | RFC-016 |
 | `schedule/list.json` | `byj schedule list --session ID --json` for a session with a prompt set to a moment and a watch a person set, which lives until removed: what a program sets an assistant's routines with and reads back (byj-6psj.2) | RFC-019 |
 | `workflow/runs.json` | `byj workflow runs --json` in a project outside git whose run of a two-stage workflow handed its first stage on, stopped on its second's question, and has the person's verdict | RFC-076 |
-| `doctor/doctor.json` | `byj doctor --json` in a project with AGENTS.md alone, two copies of byj on PATH, a signed-in account, and every tool said missing so that it is not the machine's | RFC-040 |
+| `doctor/doctor.json` | `byj doctor --json` in a project with AGENTS.md alone, two copies of byj on PATH, a signed-in account, every tool said missing so that it is not the machine's, and the model providers read from an environment of the test's own (Claude Code signed in, an Anthropic key, no Ollama, no aws CLI) | RFC-040 |
 | `prices.edn` | the price table byj costs a run by | RFC-006 |
 | `loops/slots.edn` | every slot the bundled loops offer a project: its id, keys and place | RFC-072 |
 

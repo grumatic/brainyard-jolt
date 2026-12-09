@@ -281,6 +281,20 @@
       (let [{:keys [values secrets]} (:snapshot @b)]
         (and (nil? (real k)) (not (contains? values k)) (contains? secrets k))))))
 
+(defn source-of
+  "Where the run `f` (an env-fn) has `k` from, never its value: \"env\" (the
+  process's own), else the layer and kind of the file that gives it —
+  \"user-env\", \"project-secret\", \"session-env\"… — or nil when it has none.
+  An env-fn of no box (a test's map) says \"env\" for a name it gives
+  (byj-t0mz: where `byj doctor` says a provider's key comes from)."
+  [f k]
+  (cond
+    (real k) "env"
+    (box-of f) (let [{:keys [values sources secrets secret-sources]} (:snapshot @(box-of f))]
+                 (cond (contains? values k) (str (name (get sources k)) "-env")
+                       (contains? secrets k) (str (name (get secret-sources k)) "-secret")))
+    (not (str/blank? (str (f k)))) "env"))
+
 (defn file-env
   "What the files give a child of the run `f` (an env-fn) starts: {k v} of
   every `.env` value the process does not have itself, and `keys-var` naming

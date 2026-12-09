@@ -1796,6 +1796,20 @@ Here `:default-lm` is a `provider/model` label that `config.edn` or
 pick the provider: an OpenAI key in a `.env` had made `openai/gpt-4.1-mini`
 every new session's model without anyone choosing it.
 
+<!-- divergence: no-provider-answers-with-the-mock -->
+**With no model provider ready, a run that names none answers with the mock,
+and says each turn what to set up** (byj-1uqz). brainyard's first-run ladder
+detects the providers (env-detect's `detect-all-providers`) and, with none,
+stops with instructions (`applies-g?`, its last rung). Here a run — the
+terminal, `byj ask`, an ACP session — that names no provider asks whether its
+default, then any other, would answer, read quickly (`provider-ready`), and
+with none answers with the mock rather than failing at its first turn: the
+session opens, is used and kept, and says as it opens and under each answer
+why and how to set up the provider it would have asked; an ACP client is told
+`lm.fallback` to show its own notice. A provider named is never replaced, and
+`:mock-when-no-provider? false` asks the default whatever its state.
+`byj doctor` says each provider's state (byj-t0mz).
+
 <!-- divergence: update-file-takes-old-new -->
 **update-file also takes `old`/`new` and `replace_all`, and a name given
 twice with two values is refused** (byj-gly.394, byj-gly.395). brainyard maps

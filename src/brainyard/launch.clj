@@ -15,7 +15,8 @@
             [brainyard.env-files :as env-files]
             [brainyard.eventlog :as eventlog]
             [brainyard.llm :as llm]
-            [brainyard.predictions :as predictions]))
+            [brainyard.predictions :as predictions]
+            [brainyard.provider-ready :as provider-ready]))
 
 ;; --- the environment -------------------------------------------------------------
 
@@ -58,6 +59,36 @@
                          (llm/split-lm-label fallback-lm)))
           [p m] parsed]
       [(keyword p) (or model m)])))
+
+(def providers-assumed-ready?
+  "`provider-ready/assumed-ready?`: the test runner's every provider ready."
+  provider-ready/assumed-ready?)
+
+(defn fallback-reason
+  "Why a run that names no provider, asking `provider`, answers with the mock
+  instead, or nil (`provider-ready/fallback-reason`, read quickly from `env`):
+  nil too when this process takes every provider for ready. A test rebinds it."
+  [provider env]
+  (when-not (providers-assumed-ready?)
+    (provider-ready/fallback-reason provider {:env env})))
+
+(defn no-provider-fallback
+  "With no model provider ready, the mock for a run that names none (byj-1uqz):
+  `[provider model why]` — `:mock` and `\"mock\"` and why, when `named?` is
+  false (no -p/-m, no provider or model from a client), `:mock-when-no-provider?`
+  is on and `fallback-reason` gives one; else `provider` and `model` as chosen,
+  `why` nil. Nothing is kept of it: the next run asks again."
+  [[provider model] {:keys [named? config env]}]
+  (let [why (when (and (not named?) (not= :mock provider) (:mock-when-no-provider? config true))
+              (fallback-reason provider env))]
+    (if why [:mock "mock" why] [provider model nil])))
+
+(defn on-fallback
+  "`lm` marked as the mock a run fell back to, `why` and the provider it would
+  have asked (`from`) on it: what a session says each turn, and an ACP client
+  is told (`:fallback {:reason :from}`). `lm` as it is with no `why`."
+  [lm why from]
+  (cond-> lm why (assoc :fallback {:reason why :from from})))
 
 (defn mock-lm
   "An offline LM that answers every call, echoing the question and how much

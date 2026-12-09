@@ -11,6 +11,7 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [brainyard.acp :as acp]
+            [brainyard.launch :as launch]
             [brainyard.channel :as channel]
             [brainyard.effect :as fx]
             [brainyard.json :as json]
@@ -403,6 +404,30 @@
     (testing "session/list says the model a session chose"
       (let [row (some #(when (= sessionId (:sessionId %)) %) (:sessions (:result (call c "session/list" {:cwd dir}))))]
         (is (= "mock/another" (get-in row [:_meta :brainyard :model])))))
+    (acp/end! (:conn c))))
+
+(deftest a-session-naming-no-provider-runs-on-the-mock-while-none-is-ready
+  ;; byj-1uqz: it answers rather than failing at its first turn, and the
+  ;; client is told why, to show its own notice
+  (let [dir (fresh-dir "fallback")
+        c (client)
+        _ (call c "initialize" {:protocolVersion 1 :_meta {:brainyard {}}})]
+    (with-redefs [launch/fallback-reason (fn [p _] (str "no model provider is ready — " (name p) " needs a sign-in to Claude Code"))]
+      (let [r (:result (call c "session/new" {:cwd dir :mcpServers [] :_meta {:brainyard {:config {:builtin-agents? false}}}}))
+            lm (get-in r [:_meta :brainyard :lm])]
+        (is (= {:provider "mock" :model "mock" :label "mock/mock" :fallback true :fallbackFrom "claude-code"
+                :fallbackReason "no model provider is ready — claude-code needs a sign-in to Claude Code"}
+               (dissoc lm :effort)))
+        (testing "its turn is answered, by the mock's echo"
+          (let [p (call c "session/prompt" {:sessionId (:sessionId r) :prompt [{:type "text" :text "hello"}]})]
+            (is (= "end_turn" (get-in p [:result :stopReason])))
+            (is (true? (get-in p [:result :_meta :brainyard :lm :fallback])))))
+        (call c "session/close" {:sessionId (:sessionId r)}))
+      (testing "a session that names its provider is never replaced"
+        (let [r (new-session c dir (script! dir [{:answer "a"}]))]
+          (is (nil? (get-in r [:_meta :brainyard :lm :fallback])))
+          (is (= "mock" (get-in r [:_meta :brainyard :lm :provider])))
+          (call c "session/close" {:sessionId (:sessionId r)}))))
     (acp/end! (:conn c))))
 
 ;; byj-lie: a 92-turn session's snapshot kept 500 transcript entries, which

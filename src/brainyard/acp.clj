@@ -307,10 +307,15 @@
   "An LM as a client is told it: `{provider model label effort}`, the model
   null when the provider's own default is asked, `label` as `/model` takes it,
   `effort` the level it runs at, from whichever layer set it, absent at the
-  model's own default (byj-225h)."
+  model's own default (byj-225h); `fallback` true, and `fallbackReason` and
+  `fallbackFrom` (the provider it would have asked), when it is the mock a
+  session that named none fell back to, no provider being ready (byj-1uqz)."
   [lm]
   (cond-> {:provider (some-> (:provider lm) name) :model (not-empty (str (:model lm))) :label (llm/lm-label lm)}
-    (:effort lm) (assoc :effort (name (:effort lm)))))
+    (:effort lm) (assoc :effort (name (:effort lm)))
+    (:fallback lm) (assoc :fallback true
+                          :fallbackReason (get-in lm [:fallback :reason])
+                          :fallbackFrom (some-> (get-in lm [:fallback :from]) name))))
 
 (defn- notice
   "What session `sid` said beside its answer, `kind` `:info` or `:error`, as

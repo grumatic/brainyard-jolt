@@ -100,6 +100,7 @@
             [brainyard.schedule-test]
             [brainyard.init-test]
             [brainyard.auth-test]
+            [brainyard.provider-ready-test]
             [brainyard.sim-test]
             [brainyard.line-input-test]
             [brainyard.children-test]
@@ -212,6 +213,7 @@
     brainyard.test-shards-test
     brainyard.init-test
     brainyard.auth-test
+    brainyard.provider-ready-test
     brainyard.sim-test
     brainyard.line-input-test
     brainyard.children-test

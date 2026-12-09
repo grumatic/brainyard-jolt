@@ -1349,6 +1349,10 @@
           json (println (json/write-str (update result :terminated-by #(some-> % name))))
           (:error result) (err-println "error:" (:error result))
           :else (do (println (:answer result))
+                    ;; answered by the mock a run fell back to: why, on
+                    ;; stderr, so the answer on stdout stays the answer (byj-1uqz)
+                    (when-let [f (:fallback (:lm base))]
+                      (err-println (session/fallback-line f)))
                     (when verbose
                       (err-println (str "\n[" (name (or (:terminated-by result) :unknown))
                                         " · " (:iterations result) " iteration(s) · "
@@ -3077,12 +3081,14 @@
       (= :doctor command)
       (let [wd (or working-dir (System/getProperty "user.dir") ".")
             {:keys [config]} (config/load-config {:working-dir wd :overrides overrides :env-fn (env-fn wd)})
+            ;; the environment the report reads a provider's key from (byj-t0mz)
+            ctx {:config config :env-fn (env-fn wd)}
             code (if (:json opts)
-                   (try (println (json/write-str (session/doctor-data {:config config}))) 0
+                   (try (println (json/write-str (session/doctor-data ctx))) 0
                         (catch Throwable e
                           (println (json/write-str {:error (str "no doctor report: " (or (ex-message e) (str e)))}))
                           1))
-                   (do (println (session/doctor-report {:config config})) 0))]
+                   (do (println (session/doctor-report ctx)) 0))]
         (*exit* code))
 
       ;; what each agent can make happen, as a shared session would run it
@@ -3211,7 +3217,12 @@
             config (config/stream-where-watched config sources watched?)
             _ (doseq [p problems] (err-println (str "config: " p)))
             [provider model] (run-lm-choice provider model config)
-            lm (launch/make-lm provider model config env)
+            ;; no model provider ready: the mock, said each turn (byj-1uqz)
+            from provider
+            [provider model fallback] (launch/no-provider-fallback
+                                       [provider model]
+                                       {:named? (boolean (or (:provider opts) (:model opts))) :config config :env env})
+            lm (launch/on-fallback (launch/make-lm provider model config env) fallback from)
             ;; before the sinks below capture it (`byj-gly.76`)
             config (run-config opts config command)
             ;; the project in the person's registry, as brainyard's run-tui! and

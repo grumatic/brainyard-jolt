@@ -62,6 +62,7 @@
             [brainyard.schedule :as schedule]
             [brainyard.teams]
             [brainyard.session :as session]
+            [brainyard.provider-ready :as provider-ready]
             [brainyard.update :as update]
             [brainyard.workflow :as workflow]))
 
@@ -386,6 +387,15 @@
                 :codex-fn (constantly {:available? true :signed-in? true :method "ChatGPT" :plan "plus" :at 1700000000000
                                        :limits [{:label "5-hour" :percent 12 :resets-at "2026-01-01T00:00:00Z"}
                                                 {:label "Weekly" :percent 30 :resets-at nil}]})
+                ;; each model provider, read from an environment of the test's
+                ;; own (byj-t0mz): Claude Code signed in, a key for Anthropic,
+                ;; no Ollama, no aws CLI
+                :providers-fn #(let [claude (io/file dir "bin" "claude")]
+                                 (spit claude "x") (.setExecutable claude true)
+                                 (provider-ready/readiness
+                                  {:env {"PATH" path-env "ANTHROPIC_API_KEY" "k" "CLAUDE_CONFIG_DIR" dir "CODEX_HOME" dir}
+                                   :claude true :codex {:available? false} :ollama-fn (constantly nil)
+                                   :aws-fn (constantly :cli-missing) :default-lm "claude-code/sonnet"}))
                 :claude-usage-fn (constantly {:logged-in? true
                                               :limits [;; a reset already past: one to come is said in
                                                        ;; hours from now, which moves

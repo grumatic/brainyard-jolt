@@ -174,6 +174,11 @@
         ;; a test that runs one without a project of its own kept it here, 200
         ;; at a time (provenance P-55)
         _ (System/setProperty "brainyard.changes-skip-root" (repo-root))
+        ;; nor the person's model providers: a run that names none answers
+        ;; with the mock on a machine with none ready (byj-1uqz), so a test's
+        ;; run would ask another model on another machine: every provider is
+        ;; taken for ready, and a test of the fallback rebinds it
+        _ (System/setProperty "brainyard.assume-providers-ready" "true")
         before (own-sessions)
         registered (person-registered (repo-root))
         nested (nested-deftests)

@@ -19,6 +19,7 @@
             [brainyard.schedule]
             [brainyard.agent-host :as ah]
             [brainyard.session :as session]
+            [brainyard.provider-ready :as provider-ready]
             [brainyard.terminal :as terminal]
             [brainyard.tasks :as tasks]
             [brainyard.todo :as todo]))
@@ -331,8 +332,9 @@
       (is (re-find #"\n  loop +8 settings · 1 changed" (said 3)))
       (is (re-find #"\n  session +\d+/\d+ on · " (said 3)) "a family with switches counts them"))
     (testing "/config FAMILY lists its settings, a secret-shaped value masked"
-      ;; five since :default-lm (byj-gly.257), six since :effort (byj-zpx9)
-      (is (str/starts-with? (said 4) "provider (6)"))
+      ;; five since :default-lm (byj-gly.257), six since :effort (byj-zpx9),
+      ;; seven since :mock-when-no-provider? (byj-1uqz)
+      (is (str/starts-with? (said 4) "provider (7)"))
       (is (str/includes? (said 4) "default-lm"))
       (is (str/includes? (said 4) "● prompt-cache?"))
       (is (str/includes? (said 4) "•••• (secret-shaped)"))
@@ -797,8 +799,16 @@
         as-json (comp json/read-str json/write-str)
         j (as-json (session/doctor-data ctx))]
     (testing "every field, and the report as doctor prints it"
-      (is (= #{:tools :missingRequired :project :loops :installed :checkout :claude :subscription :subscriptionUnknown :codex :text}
+      (is (= #{:tools :missingRequired :project :loops :installed :checkout :claude :subscription :subscriptionUnknown :codex :providers :text}
              (set (keys j))))
+      (testing "each model provider, under the test runner read as none (byj-t0mz)"
+        (is (= (mapv name provider-ready/order) (mapv :id (:providers j))))
+        (is (every? #(nil? (:ready %)) (:providers j)))
+        (is (= [{:id "claude-code" :ready false :needs "a sign-in to Claude Code" :setup ["sign in: run claude"] :default true}
+                {:id "ollama" :ready true :via "local" :models ["m:1"]}]
+               (:providers (as-json (session/doctor-data (assoc ctx :providers-fn (fn [] [{:id :claude-code :ready false :needs "a sign-in to Claude Code"
+                                                                                            :setup ["sign in: run claude"] :default? true}
+                                                                                           {:id :ollama :ready true :via "local" :models ["m:1"]}]))))))))
       (is (= (session/doctor-report ctx) (:text j)) "the text is the report byj doctor prints"))
     (testing "the tools, each with what it is for and how to get it"
       (is (= {:name "bd" :need "optional" :available false :version nil :path nil :for "beads"
@@ -1904,9 +1914,22 @@
              :claude-usage-fn (fn [] {:logged-in? true
                                       :account {:email "a@example.invalid" :plan "max"
                                                 :refresh-expires-at (+ (System/currentTimeMillis) (* 3 86400000) 3600000)}
-                                      :limits [{:label "5h" :percent 40}]})}
+                                      :limits [{:label "5h" :percent 40}]})
+             ;; byj-t0mz: each model provider, after the checks
+             :providers-fn (fn [] [{:id :claude-code :ready false :needs "a sign-in to Claude Code"
+                                    :setup ["sign in: run claude"] :default? true}
+                                   {:id :anthropic :ready true :via "user-secret" :key "ANTHROPIC_API_KEY"}
+                                   {:id :mock :ready true :via "built-in"}])}
         r (session/doctor-report ctx)]
-    (is (str/starts-with? r "Tools:\n  bd 1.0\n\nInstalled:\n  byj v9 (binary)\n\nClaude Code:\n  signed in as a@example.invalid, plan max"))
+    (is (str/starts-with? r (str "Tools:\n  bd 1.0\n\n"
+                                 "Model providers:\n  ✗ claude-code (default) — needs a sign-in to Claude Code\n"
+                                 "  ✓ anthropic — ANTHROPIC_API_KEY (user-secret)\n  ✓ mock — always\n\n"
+                                 "Installed:\n  byj v9 (binary)\n\nClaude Code:\n  signed in as a@example.invalid, plan max")))
+    (testing "none but the mock ready: a run naming none answers with it, and the default's steps"
+      (is (str/includes? (session/doctor-report (assoc ctx :providers-fn (fn [] [{:id :claude-code :ready false :needs "a sign-in to Claude Code"
+                                                                                  :setup ["sign in: run claude"] :default? true}
+                                                                                 {:id :mock :ready true :via "built-in"}])))
+                         "  no provider is ready: a run that names none answers with the mock — set up claude-code:\n    sign in: run claude")))
     (is (str/includes? r "refresh token: 3 day(s) left — /login claude soon"))
     (is (re-find #"Claude Code subscription \(max, a@example.invalid\):\n  5h .* 40%" r))
     (is (not (str/includes? r "Loops")) "a project with no loop of its own says nothing of loops")
@@ -1915,7 +1938,7 @@
         (project-loops/write-loop! dir "react" (into [k (assoc o :doc "mine")] cs)
                                    {:action :accept :based-on {:loop "react" :hash "000000000000" :byj "v0"}}))
       (let [r (session/doctor-report (assoc ctx :checkout "/src/byj"))]
-        (is (re-find #"(?s)bd 1.0\n\nLoops \(the project's own.*\n  react: the project's .brainyard/loops/react.edn was made from an older bundled react.*byj loops propose --bundled react.*\n\nInstalled \(this run is from the checkout /src/byj\):\n  byj v9 \(/src/byj\)" r))))
+        (is (re-find #"(?s)bd 1.0\n\nModel providers:\n.*?\n\nLoops \(the project's own.*\n  react: the project's .brainyard/loops/react.edn was made from an older bundled react.*byj loops propose --bundled react.*\n\nInstalled \(this run is from the checkout /src/byj\):\n  byj v9 \(/src/byj\)" r))))
     (testing "signed out"
       (is (str/includes? (session/doctor-report (assoc ctx :claude-usage-fn (fn [] {:logged-in? false})))
                          "Claude Code:\n  not signed in — /login claude")))))

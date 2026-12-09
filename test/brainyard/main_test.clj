@@ -15,6 +15,7 @@
             [clojure.test :refer [deftest is testing]]
             [brainyard.config :as config]
             [brainyard.main :as main]
+            [brainyard.launch :as launch]
             [brainyard.changes :as changes]
             [brainyard.effect]
             [brainyard.agent-reach :as agent-reach]
@@ -478,6 +479,24 @@
                      (catch clojure.lang.ExceptionInfo e
                        (if-let [c (::exit (ex-data e))] (reset! code c) (throw e))))))]
     {:exit @code :out out :err (str err)}))
+
+;; --- no model provider ready: the mock (byj-1uqz) -------------------------------------
+
+(deftest a-question-naming-no-provider-is-answered-by-the-mock-while-none-is-ready
+  ;; a project of its own outside this repository, so its turns are kept there (byj-gly.88)
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "fallback-ask-" (System/nanoTime))) .mkdirs))]
+    (with-redefs [launch/fallback-reason (fn [p _] (str "no model provider is ready — " (name p) " needs a sign-in to Claude Code"))]
+      (let [{:keys [out err]} (run-main "-C" dir "ask" "hello there")]
+        (testing "the answer on stdout is the mock's echo"
+          (is (str/starts-with? out "(mock) hello there")))
+        (testing "why, and what to set up, on stderr"
+          (is (str/includes? err "answered by the mock: no model provider is ready — claude-code needs a sign-in to Claude Code"))
+          (is (str/includes? err "set up claude-code: install it")))))
+    (testing "-p names one: asked as named, nothing said"
+      (with-redefs [launch/fallback-reason (fn [_ _] "no model provider is ready")]
+        (let [{:keys [out err]} (run-main "-C" dir "-p" "mock" "ask" "hi")]
+          (is (str/starts-with? out "(mock) hi"))
+          (is (not (str/includes? err "answered by the mock"))))))))
 
 (deftest the-hook-installs-are-named-for-their-agents
   ;; `byj hook claude-settings` beside `byj hook codex-flags`; `settings`, its

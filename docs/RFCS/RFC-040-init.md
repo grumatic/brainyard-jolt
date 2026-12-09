@@ -513,7 +513,9 @@ for the next stage (`byj-gly.340`, fixed in `sim/run!`).
   - Seen on a new directory that was not a repository: `bd init` ran
     `git init` itself, then committed its files.
 - **`byj doctor [-C DIR] [--json]`** prints the report `/doctor` gives: the
-  check, the project's loops, what is installed (byj's copies on PATH, then
+  check, each model provider — ready, or what it lacks, the default marked, and
+  when none but the mock is ready, that a run naming none answers with it and
+  how to set up the default (RFC-006, byj-t0mz) — the project's loops, what is installed (byj's copies on PATH, then
   byj-share's, the CLI `/share` runs), Claude Code's sign-in and the
   subscription's windows, then, when codex is installed, Codex's sign-in, as
   `codex login status` says it, and its plan's windows as its rollouts last
@@ -539,6 +541,7 @@ the text alike (`session/doctor-data`):
 | `subscription` | `{plan, windows [{name, label, usedPercent, resetsAt}]}` with `error` and `fetchedAt` when the last reading is shown, or null when the windows are unknown |
 | `subscriptionUnknown` | why the windows are unknown, or null |
 | `codex` | `{available, signedIn}`, with `method` (`ChatGPT` or `API key`) when signed in, `plan`, `error` when `codex login status` gave no answer, and `subscription` `{plan, windows, fetchedAt}` as Claude Code's when its rollouts reported limits. Not asked when codex is not found (byj-rys) |
+| `providers` | each model provider, in order (`provider-ready/readiness`): `{id, ready}` — `ready` true, false, or null when it could not be read — with `via` (where it is ready from: `signed-in`, `env` the process's own, a file's layer and kind such as `user-secret` or `project-env`, `claude-settings`, `local`, `aws`, `built-in`) and `key` (the variable, never its value) when ready, `needs` and `setup` (the steps, in words) when not, `default` true on the one `:default-lm` names, and `models` for a local Ollama (RFC-006, byj-t0mz) |
 | `text` | the report as `byj doctor` prints it |
 
 The account's email and organization are the person's own; a client shows
@@ -743,7 +746,7 @@ All of them are planned. Nothing enforces them until their beads are built.
 | A person's call of an agent (a typed `:agent$…`) hands its suggestion to the session, which offers it in the input line; a model's call of an agent is never given one in its tool result — in a turn a command became (`/init`), the subagent's suggestion is offered at the turn's end instead. | `session-test/init-is-a-turn-that-drives-agent-init`, `agents-test/delegation-runs-a-child-turn`, `tui-test/the-models-next-question-is-offered-in-the-input` |
 | bd's git default is the person's to state: `git-profile` says `:unstated` only when bd's block holds its conservative default and nothing outside bd's blocks names a profile; the next steps then say so with prompts that write either answer and suggest nothing, and the starter issues ask the person once; named outside the blocks, neither appears. | `init-test/the-git-default-bds-block-sets-is-the-persons-to-state` |
 | `byj init` ends with the next steps, `--check` too; the AGENTS.md template's brainyard block says where a newcomer starts. | `init-test/byj-init-says-what-to-do-next` |
-| `byj doctor --json` gives the report as data: the tools, the project's lines as `{id, ok, label, detail}` with ✓ and ✗ as true and false and a note as null, what is installed (byj's copies, then byj-share's), the account, the windows or null with why, and Codex's sign-in and windows; its `text` is what `byj doctor` prints, unchanged. It exits 0 whatever the checks say and 1 only when no report could be made. | `session-test/doctor-gives-its-report-as-data-for-a-clients-panel`, `main-test/byj-doctor-json-gives-the-report-as-data`, `update-test/the-other-copies-on-path-are-said-and-left`; its shape is byj's contract, `contract/doctor/doctor.json` (`contract-test/the-doctor-report-is-byjs-contract`) |
+| `byj doctor --json` gives the report as data: the tools, the project's lines as `{id, ok, label, detail}` with ✓ and ✗ as true and false and a note as null, what is installed (byj's copies, then byj-share's), the account, the windows or null with why, Codex's sign-in and windows, and each model provider ready or what it lacks and how to set it up; its `text` is what `byj doctor` prints, the providers after the checks. It exits 0 whatever the checks say and 1 only when no report could be made. | `session-test/doctor-gives-its-report-as-data-for-a-clients-panel`, `session-test/the-doctor-report-says-each-part-in-order`, `main-test/byj-doctor-json-gives-the-report-as-data`, `update-test/the-other-copies-on-path-are-said-and-left`; its shape is byj's contract, `contract/doctor/doctor.json` (`contract-test/the-doctor-report-is-byjs-contract`) |
 | `byj init` has a help page. | nothing enforces it: `cli-help-test/every-dispatched-subcommand-has-help` covers only subcommands with subcommands of their own |
 
 ## Not in scope

@@ -186,7 +186,15 @@
         _ (doseq [p problems] (problem! on-problem (str "config: " p)))
         provider (some-> provider keyword)
         [provider model] (launch/lm-choice provider model config #(problem! on-problem %))
-        lm (or (:lm opts) (launch/make-lm provider model config env))
+        ;; no model provider ready: the mock for a session that names none,
+        ;; told to the client as lm.fallback (byj-1uqz)
+        from provider
+        [provider model fallback] (if (:lm opts)
+                                    [provider model nil]
+                                    (launch/no-provider-fallback
+                                     [provider model]
+                                     {:named? (boolean (or (:provider opts) (:model opts))) :config config :env env}))
+        lm (or (:lm opts) (launch/on-fallback (launch/make-lm provider model config env) fallback from))
         ;; a fork is a new session resumed from a copy of another's snapshot
         ;; (`persist/fork!`), the other left as it was
         fork-from (:fork-from opts)

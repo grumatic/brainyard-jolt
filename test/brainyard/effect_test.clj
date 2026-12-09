@@ -593,8 +593,11 @@
     (testing "the person's own config's home too (byj-tazd)"
       (is (= (System/getProperty "brainyard.user-home")
              (str/trim (str (:out (fx/sh {:out :string :err :string} "sh" "-c" "printf %s \"$BY_USER_HOME\"")))))))
+    (testing "the providers taken for ready, so a byj a test starts asks the model it names (byj-1uqz)"
+      (is (= "true" (get (fx/carried-env {}) "BY_ASSUME_PROVIDERS_READY"))))
     (testing "nothing to carry, nothing added"
-      (is (nil? (fx/carried-env {"BY_PROJECTS_HOME" "x" "BY_USER_HOME" "z" "BY_CHANGES_SKIP_ROOT" "y"}))))))
+      (is (nil? (fx/carried-env {"BY_PROJECTS_HOME" "x" "BY_USER_HOME" "z" "BY_CHANGES_SKIP_ROOT" "y"
+                                 "BY_ASSUME_PROVIDERS_READY" "true"}))))))
 
 (deftest a-throwing-line-callback-is-not-forgotten
   ;; byj-ku1.6: an on-line that threw was swallowed line by line, and nothing

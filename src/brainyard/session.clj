@@ -50,6 +50,7 @@
             [brainyard.persist :as persist]
             [brainyard.proposals :as proposals]
             [brainyard.project-loops :as project-loops]
+            [brainyard.provider-ready :as provider-ready]
             [brainyard.tool-distill :as tool-distill]
             [brainyard.toolbox :as toolbox]
             [brainyard.schema :as schema]
@@ -210,6 +211,13 @@
     (snapshot! ctx))
   (fire-session! ctx (if (:resumed-from @st-memory) :agent.session/resumed :agent.session/created)))
 
+(defn fallback-line
+  "What a session answering with the mock a run fell back to says (byj-1uqz):
+  why, and what to set up (`provider-ready/setup-line`). `f` is the LM's
+  `:fallback`, `{:reason :from}`."
+  [{:keys [reason from]}]
+  (str "answered by the mock: " reason "; " (provider-ready/setup-line from)))
+
 (defn- restore-or-start!
   "Start empty, or from the snapshot `:resume` names (RFC-016). A snapshot that
   cannot be read is reported and the session starts fresh: losing history is
@@ -223,6 +231,11 @@
           :skill-distill-tally 0 :skill-distill-candidates []
           ;; the tools the person called directly since the last turn (byj-gly.273.3)
           :console-activity []})
+  ;; a new session on the mock a run fell back to, no provider being ready:
+  ;; said as it opens, before its first question, and not recorded (byj-1uqz)
+  (when-not (:resume config)
+    (when-let [f (:fallback (agent/current-lm ctx))]
+      ((:emit ctx) :info (fallback-line f))))
   (when-let [id (:resume config)]
     (let [snap (persist/read-session config id)]
       (if-let [problem (:problem snap)]
@@ -1672,6 +1685,24 @@
      :u (claude-usage-now ctx)
      :codex (codex-now ctx checked)}))
 
+(defn- with-providers
+  "`g`, `doctor-gather`'s reading, with each model provider's (byj-t0mz):
+  Claude Code's sign-in and Codex's as `g` read them, the rest from the run's
+  environment (`provider-ready/readiness`). A test gives `:providers-fn` in
+  `ctx` (→ the readings) instead; under the test runner none is read."
+  [ctx g]
+  (assoc g :providers
+         (cond
+           (:providers-fn ctx) ((:providers-fn ctx))
+           ;; a test's doctor reads none of this machine's (the runner's
+           ;; assume-providers-ready): each said not read
+           (provider-ready/assumed-ready?) (mapv (fn [id] {:id id :ready nil}) provider-ready/order)
+           :else
+           (provider-ready/readiness {:env (:env-fn ctx)
+                                      :claude (boolean (:logged-in? (:u g)))
+                                      :codex (:codex g)
+                                      :default-lm (get-in ctx [:config :default-lm])}))))
+
 (defn- refresh-days [u]
   (when-let [t (get-in u [:account :refresh-expires-at])]
     (quot (- t (System/currentTimeMillis)) 86400000)))
@@ -1689,10 +1720,36 @@
            (:error cx) (str "  sign-in unknown — " (:error cx))
            :else "  not signed in — codex login"))))
 
-(defn- doctor-text [{:keys [checked loops checkout installed u codex]}]
+(defn- provider-text
+  "/doctor's Model providers lines (byj-t0mz): each provider, ready or what it
+  lacks, the default marked; and, when none but the mock is ready, that a run
+  naming none answers with it, and how to set up the default."
+  [providers]
+  (when (seq providers)
+    (let [ready-word (fn [{:keys [via key models]}]
+                       (cond (= "signed-in" via) "signed in"
+                             (= "local" via) (str "running, " (count models) " model(s)")
+                             (= "built-in" via) "always"
+                             (= "aws" via) "aws credentials"
+                             key (str key (when (and via (not= "env" via)) (str " (" via ")")))
+                             :else "ready"))
+          real (remove #(= :mock (:id %)) providers)
+          d (some #(when (:default? %) %) providers)]
+      (str "\n\nModel providers:\n"
+           (str/join "\n" (for [{:keys [id ready needs default?] :as p} providers]
+                            (str "  " (case ready true "✓" false "✗" "?") " " (name id) (when default? " (default)")
+                                 " — " (case ready true (ready-word p) false (str "needs " needs) "not read"))))
+           (when (and (seq real) (not-any? :ready real))
+             (str "\n  no provider is ready: a run that names none answers with the mock"
+                  (when-let [steps (seq (:setup d))]
+                    (str " — set up " (name (:id d)) ":\n"
+                         (str/join "\n" (map #(str "    " %) steps))))))))))
+
+(defn- doctor-text [{:keys [checked loops checkout installed u codex providers]}]
   (let [{:keys [email organization plan]} (:account u)
         days (refresh-days u)]
     (str (:text checked)
+         (provider-text providers)
          (some->> (project-loops/report-text nil loops) (str "\n\n"))
          "\n\nInstalled" (when checkout (str " (this run is from the checkout " checkout ")")) ":\n"
          (str/join "\n" (map :text installed))
@@ -1715,15 +1772,17 @@
   the same way — then Claude
   Code's sign-in — the account, when its refresh token runs out, which is
   what forces a new login — and the subscription's windows (byj-gly.324), then
-  Codex's sign-in and its plan's windows when codex is installed.
+  Codex's sign-in and its plan's windows when codex is installed. Each model
+  provider, ready or what it lacks, comes after the checks (byj-t0mz).
 
   What it reads of the machine can be given in `ctx`, as a test gives it
   (byj-ng7.13): `:claude-usage-fn`, `:codex-fn` (→ `codex-now`'s map),
+  `:providers-fn` (→ `provider-ready/readiness`'s readings),
   `:doctor-check-fn` (config → `{:text}`),
   `:install-lines-fn` (checkout → `[{:text}]`), `:checkout` (the source
   root, nil for none)."
   [ctx]
-  (doctor-text (doctor-gather ctx)))
+  (doctor-text (with-providers ctx (doctor-gather ctx))))
 
 (defn- json-safe
   "`x` with what JSON has no word for said in words: a keyword as its name
@@ -1748,7 +1807,7 @@
   `:text` too; `ctx` as `doctor-report` takes it. RFC-040 \"byj doctor
   --json\" says each field."
   [ctx]
-  (let [{:keys [checked loops checkout installed u codex] :as g} (doctor-gather ctx)
+  (let [{:keys [checked loops checkout installed u codex providers] :as g} (with-providers ctx (doctor-gather ctx))
         {:keys [email organization plan]} (:account u)
         p (:project checked)]
     (json-safe
@@ -1794,6 +1853,15 @@
                  (:error cx) (assoc :error (:error cx))
                  (seq (:limits cx)) (assoc :subscription (cond-> {:plan (:plan cx) :windows (windows-of (:limits cx))}
                                                            (:at cx) (assoc :fetchedAt (:at cx))))))
+      ;; each model provider, ready or what it lacks (byj-t0mz)
+      :providers (vec (for [{:keys [id ready via key needs setup default? models]} providers]
+                        (cond-> {:id (name id) :ready ready}
+                          via (assoc :via via)
+                          key (assoc :key key)
+                          needs (assoc :needs needs)
+                          (seq setup) (assoc :setup (vec setup))
+                          default? (assoc :default true)
+                          models (assoc :models (vec models)))))
       :text (doctor-text g)})))
 
 (defn- capture-file
@@ -3092,6 +3160,10 @@
     ;; session that dies before /quit would otherwise resume without its last
     ;; answer on the screen
     (emit ctx :answer (:answer result))
+    ;; answered by the mock a run fell back to, no provider being ready: said
+    ;; under each answer until one is set up, and not recorded (byj-1uqz)
+    (when-let [f (:fallback (agent/current-lm ctx))]
+      ((:emit ctx) :info (fallback-line f)))
     (snapshot! ctx)
     ;; the answer goes back to whoever asked over the session channel, if the
     ;; turn came from there (RFC-031) — only AFTER the snapshot: an asker that

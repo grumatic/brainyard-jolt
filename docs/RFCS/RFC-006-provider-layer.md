@@ -66,6 +66,37 @@ in the environment does not choose the model: that had made
 `.env` (divergence `the-default-model-is-config`). A subagent, a team member
 and a params file choose theirs as before (RFC-018, RFC-032, RFC-021).
 
+### Whether a provider is ready, and the mock when none is
+
+`provider-ready/check` reads whether each provider would answer, with no model
+call (byj-t0mz): claude-code the claude CLI on PATH and signed in (its
+credentials file or keychain item) or given `CLAUDE_CODE_OAUTH_TOKEN`,
+`ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` (in the run's environment or
+Claude Code's own settings); anthropic, openai, openrouter their key and
+freellm its base URL in the run's environment (the process's, then the
+`.env` and `.secrets.env` layers — `env-files/source-of` says which, never the
+value); ollama its server answering with a model pulled; bedrock the aws CLI
+with credentials (`aws sts get-caller-identity`, `/login`'s check); codex the
+codex CLI signed in or given a key; the mock always. Read `:quick?`, what a run
+asks before its first turn, nothing is run: files, the environment and a local
+socket (bedrock a profile, a key or an `~/.aws` file; codex its `auth.json`).
+What each needs and how it is set up, in words, is
+`resources/brainyard/providers/setup.edn`. `byj doctor` says each (RFC-040).
+
+A run that names no provider — no `-p`/`-m`, none from an ACP client
+(`_meta.brainyard`) nor `byj acp`'s own flags — asks `launch/no-provider-fallback`
+after its choice above: while no provider is ready, read quickly, the
+default's state first and the rest only when it is not ready, it answers with
+the mock rather than failing at its first turn (byj-1uqz, divergence
+`no-provider-answers-with-the-mock`). The LM carries `:fallback {:reason :from}`;
+a session says, as it opens and under each answer, why and how to set up the
+provider it would have asked (`session/fallback-line`), not recorded; `byj ask`
+says it on stderr; an ACP client is told `lm.fallback` (RFC-053). Nothing of it
+is kept: the next run, or a session loaded again, asks anew. A provider named
+is never replaced, ready or not; `:mock-when-no-provider? false` turns it off.
+The test runner takes every provider for ready (`brainyard.assume-providers-ready`,
+carried to a process it starts), so a test asks the model it names on any machine.
+
 ### LM config
 
 `(create-lm provider env overrides)` merges `{:temperature 0.0 :max-tokens N
@@ -701,6 +732,8 @@ brainyard-playground-apps' Desktop (`claude-usage.ts`).
 | The status line warns of a window at 90% from the last snapshot only. | `tui-test/a-subscription-window-near-its-limit-is-shown-beside-the-counts` |
 | `/login` reaches the front end's terminal through the session (`:hand-terminal`), and a session with none runs nothing. | `session-test/login-signs-in-through-the-front-ends-terminal` |
 | A run asks `-p`/`-m`, else `:default-lm`, else `claude-code/sonnet`; an API key in the environment does not choose; a malformed label falls back. | `main-test/a-run-asks-the-configured-model-not-whichever-key-is-set` |
+| Each provider's readiness is read from what it needs, with no model call and never a key's value; each provider has words for what it needs and how it is set up. | `provider-ready-test/each-provider-is-read-from-what-it-needs`, `provider-ready-test/every-provider-has-words-for-a-person` |
+| With no provider ready, a run that names none answers with the mock and says why and what to set up — as a session opens and under each answer, on `byj ask`'s stderr, as an ACP session's `lm.fallback`; a provider named is never replaced; `:mock-when-no-provider? false` asks the default. | `provider-ready-test/a-run-that-names-none-answers-with-the-mock-while-no-provider-is-ready`, `provider-ready-test/a-session-on-the-fallback-says-so-as-it-opens-and-under-each-answer`, `main-test/a-question-naming-no-provider-is-answered-by-the-mock-while-none-is-ready`, `acp-test/a-session-naming-no-provider-runs-on-the-mock-while-none-is-ready` |
 | A character outside the BMP reaches a provider as itself and comes back as itself: `brainyard.json` writes non-ASCII as UTF-8 rather than as escapes, and reads a surrogate-pair escape as one character (provenance P-20). | `json-test/a-character-outside-the-bmp-survives-a-round-trip`, `json-test/a-surrogate-pair-from-a-provider-is-one-character` |
 | A streamed reply arrives in fragments as it is written, and parses to exactly what the unstreamed one does. | `agent-test/the-reply-can-arrive-as-it-is-written` |
 | Each fragment says which reply field it is, decoded as far as it has arrived. | `agent-test/the-reply-can-arrive-as-it-is-written`, `agent-test/a-field-is-decoded-as-far-as-it-has-arrived` |
