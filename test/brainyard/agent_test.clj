@@ -258,6 +258,10 @@
         (is (seq (:left-running r)) "the shell and its sleep, both in the group")
         (is (str/includes? (:output r) "still running, started by this command"))
         (is (seq (str/trim (:out (p/sh {:out :string :err :string} "pgrep" "-f" mark)))) "it is still running after the call")
+        (let [left (tools/left-running (get-in ctx [:config :session-id]))]
+          (is (seq left) "what the auto-mode classifier is told the session started (byj-3325)")
+          (is (some #(and (str/includes? (:started-by %) mark) (re-matches #"\d+" (:pid %))) left))
+          (is (empty? (tools/left-running "another-session")) "another session's are not its own"))
         (is (pos? (tools/stop-background!)))
         (Thread/sleep 300)
         (is (str/blank? (:out (p/sh {:out :string :err :string} "pgrep" "-f" mark))) "and stopped with the session"))

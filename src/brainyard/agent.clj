@@ -1480,17 +1480,55 @@
   new content is not what decides whether writing it is safe — where it goes is."
   400)
 
+(def classifier-earlier-requests
+  "How many of the person's earlier requests in the session the auto-mode
+  classifier is shown, newest kept, each cut to `classifier-arg-chars`."
+  5)
+
+(defn- classifier-earlier
+  "The person's earlier requests in the session, for the auto-mode classifier
+  (byj-3325): the questions of the turn's `:previous-turns`, never their
+  answers — the agent's words, which a tool's output may have shaped — nor a
+  compacted turn's summary."
+  [ctx]
+  (let [qs (->> (some-> (:st-memory ctx) deref :previous-turns)
+                (remove #(= :compacted (:terminated-by %)))
+                (keep #(some-> (:question %) str str/trim not-empty))
+                (take-last classifier-earlier-requests))]
+    (if (seq qs)
+      (str/join "\n" (map-indexed (fn [i q] (str (inc i) ". " (if (> (count q) classifier-arg-chars)
+                                                                (str (subs q 0 classifier-arg-chars) "…")
+                                                                q)))
+                                   qs))
+      "(none: this is the session's first request)")))
+
+(defn- classifier-processes
+  "The processes the session's own bash calls left running, for the auto-mode
+  classifier (byj-3325): the ctx's `:session-processes` where it gives them (a
+  test, the measuring harness), else `tools/left-running` of its session. The
+  kernel's record, not anything a tool printed."
+  [ctx]
+  (let [ps (if (contains? ctx :session-processes)
+             (:session-processes ctx)
+             (tools/left-running (get-in ctx [:config :session-id])))]
+    (if (seq ps)
+      (str/join "\n" (for [{:keys [pid command started-by]} ps]
+                       (str "pid " pid " " command (when started-by (str "  (started by: " started-by ")")))))
+      "(none)")))
+
 (defn auto-classifier
   "The `:auto-classify` seam the permission gates call in `:auto`
   (`permission/ask`, byj-gly.285.1): `(fn [request ctx])` → `{:verdict
-  :allow|:block|:unsure :reason}`, from the `permission/classify` predictor on
-  `:auto-mode-classifier-lm`. It is shown the turn's question and the call —
-  the tool, its arguments cut to `classifier-arg-chars`, its effects and what the
-  gate would have asked about — and the workspace; never a tool's output or the
-  agent's reasoning. A session on a stand-in model — the mock, or a CLI a test
+  :allow|:ask|:block :reason}`, from the `permission/classify` predictor on
+  `:auto-mode-classifier-lm`. It is shown the turn's question, the person's
+  earlier requests in the session and the processes the session's commands
+  left running (byj-3325), the call — the tool, its arguments cut to
+  `classifier-arg-chars`, its effects and what the gate would have asked
+  about — and the workspace; never a tool's output, or the agent's reasoning
+  or answers. A session on a stand-in model — the mock, or a CLI a test
   swapped in (`:cli-command`) — classifies on it, so an offline run or a test
   never reaches a live one. Throws what the call throws;
-  the gate treats that as unsure."
+  the gate asks the person, as for an ask."
   [config]
   (let [p (delay (predictor/load-predictor "permission/classify" (:predictor-roots config)))
         clip (fn [v] (if (and (string? v) (> (count v) classifier-arg-chars))
@@ -1510,7 +1548,9 @@
                            "\nallowed without asking: "
                            (str/join ", " ((requiring-resolve 'brainyard.permission/allowed-dirs)
                                            ctx (get-in ctx [:config :working-dir] "."))))
-            {:keys [outputs]} (predictor/run @p {:question question :call call :workspace workspace}
+            {:keys [outputs]} (predictor/run @p {:question question :earlier (classifier-earlier ctx)
+                                                 :call call :processes (classifier-processes ctx)
+                                                 :workspace workspace}
                                              {:lm (:lm ctx)
                                               ;; a stand-in model — the mock, or a
                                               ;; CLI a test swapped in — is kept,

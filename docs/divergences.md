@@ -475,8 +475,10 @@ change settings from another session (RFC-031, byj-gly.282).
 **`:auto` asks a classifier before it asks the person.** brainyard's `:auto` is
 `:auto-approve` in a container and `:ask-each-time` outside one. Here, outside a
 container, a gate that would ask runs the `permission/classify` predictor first:
-allow runs the call, block refuses it with a reason, unsure asks as before. It
-sees the question and the call, never a tool's output (RFC-012, byj-gly.285).
+allow runs the call, block refuses it with a reason, ask puts it to the person
+only where their yes is needed (byj-3325). It sees the person's requests, the
+processes the session started and the call, never a tool's output or the
+agent's words (RFC-012, byj-gly.285).
 `:auto-mode-classifier? false` restores brainyard's behaviour.
 
 <!-- divergence: allow-path-is-the-persons -->

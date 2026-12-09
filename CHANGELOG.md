@@ -6,6 +6,15 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **Auto mode asks you less, and only where your yes is needed.** Its
+  classifier asked whenever it could not tell, and most of what it asked about
+  was a call within your request it could not check: stopping a dev server the
+  session had started itself, or a deletion you had agreed to a turn earlier.
+  It now sees your earlier requests in the session and the processes the
+  session's commands left running, lets through what you asked for, and asks
+  only when a call is consequential and your requests do not settle it —
+  spending money, sending something to someone, stopping a process the
+  session did not start.
 - **A command sent to the background lives as long as one that went there by
   itself.** `task$run`'s default deadline (`:task-timeout-ms`) was 2 minutes,
   while a command the model merely ran went to the background after 3 minutes

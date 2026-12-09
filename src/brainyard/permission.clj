@@ -137,14 +137,15 @@
   "The auto-mode classifier's verdict on `request`, or nil when it does not
   run: it runs only when the mode in force is `:auto` (outside a container,
   where `:auto` would ask), `:auto-mode-classifier?` is on and the ctx carries
-  `:auto-classify` (byj-gly.285.1). Anything but allow or block — and a
-  classifier that throws — is `:unsure`; a cancelled turn is not swallowed."
+  `:auto-classify` (byj-gly.285.1). Anything but allow or block — ask, the
+  `unsure` of a project's older params, and a classifier that throws — is
+  `:ask`, the person's (byj-3325); a cancelled turn is not swallowed."
   [ctx request]
   (when (and (= :auto (mode ctx)) (config ctx :auto-mode-classifier? true))
     (when-let [f (:auto-classify ctx)]
       ;; an allow or a block is remembered for the session, so the same call
-      ;; for the same request costs one model call (byj-gly.285.2); an unsure
-      ;; one is not — the person was asked, and may be asked about it again
+      ;; for the same request costs one model call (byj-gly.285.2); an ask is
+      ;; not — the person was asked, and may be asked about it again
       (let [cache (:classifier-verdicts ctx)
             k (verdict-key request (str (some-> (:st-memory ctx) deref :question)))
             t0 (System/currentTimeMillis)
@@ -152,11 +153,11 @@
                 (assoc hit :cached? true)
                 (let [r (try
                           (let [{:keys [verdict] :as r} (f request ctx)]
-                            (if (#{:allow :block} verdict) r (assoc r :verdict :unsure)))
+                            (if (#{:allow :block} verdict) r (assoc r :verdict :ask)))
                           (catch Throwable e
                             (if (fx/cancelled? e)
                               (throw e)
-                              {:verdict :unsure :reason (str "the classifier failed: " (ex-message e))})))]
+                              {:verdict :ask :reason (str "the classifier failed: " (ex-message e))})))]
                   (when (and cache (#{:allow :block} (:verdict r)))
                     (swap! cache assoc k (select-keys r [:verdict :reason])))
                   r))]
@@ -201,18 +202,18 @@
 (defn- ask
   "What a gate does where it would ask the person about `request`. In `:auto`,
   the classifier decides first: allow lets the call run, block refuses it with
-  the classifier's reason and how a person lets such a call through, unsure
-  asks as before — or refuses, with `:auto-mode-on-unsure :deny`. Then the
-  person (`ask-person`)."
+  the classifier's reason and how a person lets such a call through, ask (or a
+  classifier that failed) asks as before — or refuses, with
+  `:auto-mode-on-unsure :deny`. Then the person (`ask-person`)."
   [ctx request refuse headless]
   (let [{:keys [verdict reason]} (classify ctx request)]
     (cond
       (= :allow verdict) nil
       (= :block verdict) (refuse (str "blocked by auto mode: " reason ". " (classifier-hint)))
-      (and (= :unsure verdict) (= :deny (config ctx :auto-mode-on-unsure :ask)))
-      (refuse (str "the auto-mode classifier was unsure (" reason ") and :auto-mode-on-unsure is :deny"))
+      (and (= :ask verdict) (= :deny (config ctx :auto-mode-on-unsure :ask)))
+      (refuse (str "the auto-mode classifier left it to the person (" reason ") and :auto-mode-on-unsure is :deny"))
       :else (ask-person ctx (cond-> request
-                              (= :unsure verdict)
+                              (= :ask verdict)
                               (update :why #(str/join "; " (remove str/blank? [% (said :why-unsure {:reason reason})]))))
                         refuse headless))))
 
@@ -257,7 +258,7 @@
 (def modes
   "Every permission mode, named and said for a person choosing one: ACP's
   session modes, and `byj config --json`'s choices (byj-d9q)."
-  [{:id "auto" :name "Auto" :description "A classifier decides each gated call, asking when unsure"}
+  [{:id "auto" :name "Auto" :description "A classifier decides each gated call and asks only when needed"}
    {:id "ask-each-time" :name "Ask each time" :description "Every gated call is asked about"}
    {:id "auto-approve" :name "Auto-approve" :description "Gated calls run without asking"}
    {:id "deny-by-default" :name "Deny by default" :description "Gated calls are refused"}])

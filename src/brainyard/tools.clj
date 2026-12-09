@@ -69,6 +69,18 @@
                    :when pid]
                {:pid pid :command (let [c (str/trim cmd)] (if (> (count c) 120) (str (subs c 0 120) "…") c))}))))))
 
+(defn left-running
+  "The processes `session-id`'s bash calls left running that are still there,
+  `[{:pid :command :started-by}]`: what the auto-mode classifier is told the
+  session started, so stopping one is not put to the person as a stranger's
+  (byj-3325). Asks the OS only when such a group is recorded."
+  [session-id]
+  (vec (for [[pgid v] @background
+             :when (= session-id (:session v))
+             p (group-survivors pgid)]
+         (assoc p :started-by (let [c (str/trim (str (:command v)))]
+                                (if (> (count c) 200) (str (subs c 0 200) "…") c))))))
+
 (defn stop-background!
   "Stop the process groups bash calls left running — `session-id`'s, or every
   one with no session given — and forget them. How many it stopped."

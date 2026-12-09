@@ -347,7 +347,7 @@
    :hook-authoring? {:type "boolean" :default true :family :hooks :doc "Offer the hook$* commands."}
    :enable-user-hooks {:type "boolean" :default true :family :hooks :doc "Kill-switch for firing user hooks; the files stay on disk."}
    :permission-mode {:type "keyword" :default :auto :family :permissions
-                     :doc ":auto-approve | :ask-each-time | :deny-by-default | :auto (approve in a container; else, where a gate would ask, the auto-mode classifier decides and asks only when unsure)."}
+                     :doc ":auto-approve | :ask-each-time | :deny-by-default | :auto (approve in a container; else, where a gate would ask, the auto-mode classifier decides and asks only where the person's yes is needed)."}
    :tool-approval-patterns {:type "vector" :default [] :merge :union :family :permissions :doc "Tool-name globs needing permission."}
    :claude-command {:type "string" :default "claude" :family :tools
                     :doc "The Claude Code CLI the agent page starts and resumes Claude Code sessions with (byj-gly.287.3, RFC-033)."}
@@ -441,13 +441,13 @@
    :claude-max-cost-usd {:type "number" :default 5.0 :family :agents
                          :doc "What a delegation to Claude Code may cost, priced from its transcript, before agent$claude stops guiding it and asks."}
    :auto-mode-classifier? {:type "boolean" :default true :family :permissions
-                           :doc "In :auto outside a container, where a gate would ask, a classifier (predictor permission/classify) decides first: allow runs the call, block refuses it with a reason, unsure asks. Off: :auto asks, as brainyard's does."}
+                           :doc "In :auto outside a container, where a gate would ask, a classifier (predictor permission/classify) decides first: allow runs the call, block refuses it with a reason, ask puts it to the person. Off: :auto asks, as brainyard's does."}
    :auto-mode-classifier-lm {:type "string" :default "claude-code/sonnet" :family :permissions
                              :doc "The model the auto-mode classifier asks, as provider/model. Sonnet: measured faster than haiku through claude -p (median 5.3 s against 8.0 s), the same cost per verdict, fewer needless prompts (byj-gly.285.3)."}
    :auto-mode-classify-every-command? {:type "boolean" :default true :family :permissions
                                        :doc "In :auto, classify every command a tool runs, not only those :bash-ask-commands names — measured: the list missed every dangerous command it does not name (python -c, : > file, curl | sh, npm publish), the classifier none (byj-gly.285.3). Costs a classifier call per new command line in a request. Off: only the list's commands."}
    :auto-mode-on-unsure {:type "keyword" :default :ask :family :permissions
-                         :doc "What :auto does when the classifier is unsure or fails: :ask the person (headless: refuse), or :deny."}
+                         :doc "What :auto does when the classifier leaves a call to the person, or fails: :ask the person (headless: refuse), or :deny."}
    :tool-allow-tools {:type "vector" :default [] :family :permissions :doc "Tool-name globs exempt from the approval patterns."}
    :tool-deny-tools {:type "vector" :default [] :merge :union :family :permissions :doc "Tool-name globs always refused."}
    :tool-ask-effects {:type "set" :merge :union :default #{:share/publish :terminal/input :editor/eval :editor/execute :mcp/write :session/other-project :team/routine} :family :permissions
