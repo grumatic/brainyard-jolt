@@ -2075,3 +2075,17 @@ refuses it and a 1M model is not compacted early. `:max-context-tokens` is
 unset by default; set, it wins for every model. A model the table does not
 name gets 200000. ACP's `usage_update` size is the same window (RFC-014
 "Measuring", `byj-gm6m`).
+
+<!-- divergence: what-the-window-lets-go-is-summarized -->
+**An iteration the prompt's window lets go is summarized, not dropped.**
+brainyard keeps a turn's last 10 iteration records in the prompt and drops
+the older ones with nothing kept of them (`coact_agent.clj`, "Cap
+:iterations to the last 10"). On one machine the budget never fired — 433
+measurements, the largest prompt 42.8K of a 172,627 budget — so that window
+was the only compaction a long turn met, and it lost its early work with
+three quarters of the room free. byj folds what the window
+(`:max-history-iterations`) lets go into tier 2's summary record at the head,
+at the next measurement, through `react/compact`; a summary at the head is
+kept as the window moves. `:summarize-window? false`, or
+`:compaction-summary? false`, drops them as brainyard does (RFC-014
+"The record window", `byj-jl43`).

@@ -178,6 +178,8 @@
    :min-elide-chars {:family :context :type "integer" :default 2000 :doc "Tool results smaller than this are left alone: the stub would cost as much."}
    :elide-superseded-reads? {:type "boolean" :default true :family :context
                              :doc "Elide a file read whose path a later read supersedes."}
+   :summarize-window? {:type "boolean" :default true :family :context
+                       :doc "An iteration record the prompt's window (:max-history-iterations) lets go is folded into tier 2's summary at its head at the next measurement (every :rebudget-every-n-iter), not dropped: a model call each time, on :compaction-summary?'s predictor. Off, or with that off, the window drops it, as brainyard's does (byj-jl43)."}
    :compaction-summary? {:type "boolean" :default true :family :context
                          :doc "Tier 2 (RFC-014): when eliding is not enough, summarize the iterations older than the verbatim floor into one record (the react/compact predictor) before dropping any. A model call, made only where records would otherwise be dropped."}
    :max-tool-calls {:family :loop :type "integer" :default 30 :doc "Tool calls dispatched per iteration."}

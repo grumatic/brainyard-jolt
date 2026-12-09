@@ -1079,7 +1079,9 @@
                               last-tool-results)))
                  (= :answer last-channel) (assoc :answer answer)
                  (= :llm-error last-channel) (assoc :error last-error))
-        keep-n (:max-history-iterations config)]
+        ;; the window: :max-history-iterations, and those the next measurement
+        ;; folds into the summary at the head, which stays (byj-jl43)
+        keep-n (context/window-cap config)]
     (swap! st-memory
            #(if (= :llm-error last-channel)
               (update % :trajectory-iterations conj record)
@@ -1088,7 +1090,7 @@
                 (cond-> (-> % (update :trajectory-iterations conj record)
                             (assoc :pending-notices []))
                   (not= :answer last-channel)
-                  (update :iterations (fn [its] (vec (take-last keep-n (conj its (untimed record))))))))))))
+                  (update :iterations (fn [its] (context/keep-window (conj (vec its) (untimed record)) keep-n)))))))))
 
 (defn ^{:reads #{:started-at} :writes #{}}
   arm-task-notify-action

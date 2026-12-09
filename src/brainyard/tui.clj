@@ -1225,6 +1225,18 @@
       (sub-say! c id {:kind :info :text (str "context compacted · " (:total-tokens data) " → " (:after-tokens data) " tokens")})))
   nil)
 
+(defn compaction-steps
+  "What a compaction did, as the line says it: each step of
+  `:agent.context/budgeted`'s `:compactions` — `{:step :n}`, as
+  `context/reduce-history` and `context/fold-window` report them — as its name
+  and how many records or results it took. A bare keyword is its name. Naming
+  the maps themselves threw, the first time a compaction was said (byj-jl43)."
+  [steps]
+  (str/join ", " (for [s steps]
+                   (if (map? s)
+                     (str (name (:step s)) (when (:n s) (str " " (:n s))))
+                     (name s)))))
+
 (defn- one-line
   "A tool result as the one line there is room for — cut in cells, not
   characters, so a wide glyph is never left half-drawn."
@@ -4879,7 +4891,7 @@
          :agent.context/budgeted
          (when (seq (:compactions data))
            (say! c :info (str "context compacted · " (:total-tokens data) " → " (:after-tokens data)
-                              " tokens · " (str/join ", " (map name (:compactions data))))))
+                              " tokens · " (compaction-steps (:compactions data)))))
 
          :agent.iteration/start (do (freeze-block!)
                                     (swap! (:live c) drop-reasoning)

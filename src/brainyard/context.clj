@@ -273,6 +273,59 @@
   [text]
   {:iteration 0 :channel "summary" :thought text :tool-results []})
 
+(defn summary?
+  "Is `record` a tier-2 summary record?"
+  [record]
+  (= "summary" (:channel record)))
+
+(defn window-cap
+  "How many records past a summary at the head the turn keeps as each one is
+  added (`agent/accumulate-action`): `:max-history-iterations`, and — where
+  what the window lets go is folded into the summary (`:summarize-window?`,
+  with the budget measured) — the records that arrive between two
+  measurements (`:rebudget-every-n-iter`), which the next one folds
+  (byj-jl43)."
+  [config]
+  (+ (:max-history-iterations config 10)
+     (if (and (:summarize-window? config true) (:compaction-summary? config true)
+              (:enable-context-budget config true))
+       (max 0 (:rebudget-every-n-iter config 4))
+       0)))
+
+(defn keep-window
+  "`records` cut to the window as one is added: the last `n` past a summary
+  at the head, which stays — the summary is the whole of what went before it,
+  and the window let it go with the record it was cut to (byj-jl43)."
+  [records n]
+  (let [records (vec records)]
+    (if (summary? (first records))
+      (into [(first records)] (take-last n (subvec records 1)))
+      (vec (take-last n records)))))
+
+(defn fold-window
+  "The records past `:max-history-iterations` — those older than its last that
+  many, a summary at the head among them — as ONE summary record, through
+  `summarize` (`(fn [span]) → text or nil`), or, with none, or one that fails or
+  is no shorter, dropped as the window drops them, a summary at the head kept
+  (byj-jl43: brainyard and this port let a long turn's early iterations go
+  with nothing kept of them, while the budget was far from full).
+
+  Returns {:records :step}, `:step` nil when nothing was past the window."
+  [config records summarize]
+  (let [records (vec records)
+        keep-n (:max-history-iterations config 10)
+        head? (summary? (first records))
+        n (- (count records) keep-n)
+        past (- n (if head? 1 0))]
+    (if (<= past 0)
+      {:records records}
+      (let [span (subvec records 0 n)
+            text (when summarize (summarize span))
+            rec (when-not (str/blank? (str text)) (summary-record (str/trim (str text))))]
+        (if (and rec (< (estimate-tokens (pr-str rec)) (estimate-tokens (pr-str span))))
+          {:records (into [rec] (subvec records n)) :step {:step :window-summarized :n past}}
+          {:records (keep-window records keep-n) :step {:step :window-dropped :n past}})))))
+
 (defn- summarize-span
   "Tier 2: the records older than the verbatim floor as ONE summary record, via
   `summarize` — `(fn [span]) → text or nil`. Taken only when the summary is
@@ -410,7 +463,11 @@
 
   `:every-n` runs it on every nth iteration (brainyard's rebudget cadence), as
   a number or a `:config/…` key. `:enable-context-budget` false makes it a
-  no-op."
+  no-op.
+
+  First, what the record window let go since the last measurement is folded
+  into the summary at the head (`fold-window`, `:summarize-window?`,
+  byj-jl43); then the budget."
   [{:keys [st-memory config node on-event] :as ctx}]
   (let [mem @st-memory
         every-n (let [v (:every-n node)]
@@ -420,8 +477,14 @@
         iter (:iteration-count mem 0)]
     (when (and (:enable-context-budget config true)
                (or (nil? every-n) (zero? (mod (max 1 iter) (max 1 every-n)))))
-      (let [{:keys [records steps before after budget over-budget?] :as report}
-            (enforce ctx mem (node-summarizer ctx))]
+      (let [summarize (node-summarizer ctx)
+            folded (when (and (:summarize-window? config true) summarize)
+                     (fold-window config (:iterations mem) summarize))
+            mem (cond-> mem folded (assoc :iterations (:records folded)))
+            {:keys [records steps before after budget over-budget?] :as report}
+            (enforce ctx mem summarize)
+            steps (into (if-let [st (:step folded)] [st] []) steps)
+            report (assoc report :steps steps :records records)]
         (when (seq steps)
           (swap! st-memory assoc :iterations records))
         (when on-event

@@ -6,6 +6,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **A long turn keeps what it found early on.** The agent's prompt holds its
+  last 10 steps, and older ones were dropped with nothing kept of them, though
+  the context was nowhere near full. What the window lets go is now summarized
+  into one note at the head of the history, so the agent does not redo work
+  from a turn's start; `:summarize-window? false` turns it off.
 - **When auto mode does ask, it asks a question you can answer at a glance,
   in your language.** The prompt opened with the raw command and a config key,
   and the reason came last, in English. It now opens with the question —

@@ -274,6 +274,38 @@ summary's 250 words (`context/summary-text`, byj-gly.383).
   under budget: it is the whole of what it replaced, and small.
 - **Its call is counted** in the turn's usage like any other.
 
+### The record window (`byj-jl43`)
+
+The prompt keeps the turn's last `:max-history-iterations` (10) records, as
+brainyard does — and brainyard drops the older ones with nothing kept of them.
+Here what the window lets go is folded into tier 2's summary record at the
+head instead (`context/fold-window`, divergence
+`what-the-window-lets-go-is-summarized`). On one machine the budget never
+fired (433 measurements, 2026-12-09: p50 14.6K, p99 39.5K, the largest 42.8K
+tokens of a 172,627 budget, no compaction), so the window was the only
+compaction a long turn met, and a 30-iteration turn's first 20 left the prompt
+with three quarters of the budget free.
+
+- **Where.** `:context/enforce` folds first, then budgets: what lies before the
+  window's last records — a summary at the head among them, folded in — becomes
+  one summary record, through the node's predictor, before the budget is
+  measured. The step is `:window-summarized` (or `:window-dropped`) in
+  `:agent.context/budgeted`'s `:compactions`.
+- **Batched.** `agent/accumulate-action` keeps the window and the records that
+  arrive before the next measurement (`context/window-cap`: 10 +
+  `:rebudget-every-n-iter`, 4), so the summary is one model call per
+  measurement past the window, not one per iteration: a 30-iteration turn makes
+  about five. On the same machine 92 of 383 turns ran past 10 iterations (40
+  past 20, the longest 49); folding would have added about 343 light-tier calls
+  to their 2,144 iterations (~16% more calls in those turns, none in the rest).
+  What it buys — work not redone — is not measured live. A summary at the head is kept as the window moves; it was cut
+  with the record it sat before.
+- **Taken only when shorter**, as tier 2's; an empty, failed or longer summary
+  drops what the window let go, as before, and keeps a summary already there.
+- **Off** with `:summarize-window? false`, and with `:compaction-summary?
+  false` or `:enable-context-budget false`, which leave no summarizer or no
+  measurement: the window is then 10, and drops as brainyard's does.
+
 **On, because it was measured** (`:compaction-summary?` true since
 `byj-gly.168`; false turns it off). It was built off, because the literature's
 repeated lesson is that the trivial baseline is rarely beaten, and turned on
@@ -367,7 +399,7 @@ Config keys, all in the schema (RFC-013): `:max-context-tokens`,
 `:max-output-tokens`, `:context-budget-safety-ratio`,
 `:enable-context-budget`, `:rebudget-every-n-iter`,
 `:keep-verbatim-iterations`, `:elide-superseded-reads?`,
-`:compaction-summary?`, plus the existing
+`:compaction-summary?`, `:summarize-window?`, plus the existing
 `:max-output-chars`, `:max-thought-chars`, `:max-history-iterations`.
 
 ## Invariants
@@ -391,6 +423,8 @@ Config keys, all in the schema (RFC-013): `:max-context-tokens`,
 | The summary record holds the prose and, apart from it, the identifiers the predictor kept; a reply without them is the prose alone. | `context-test/a-summary-keeps-its-identifiers-apart-from-its-prose` |
 | Tier 2 is on unless `:compaction-summary?` is false, and runs the node's predictor, counted as a call. | `context-test/tier-2-runs-the-nodes-predictor-unless-turned-off` |
 | A loop can decline to budget at all. | `context-test/a-loop-can-decline-to-budget` |
+| What the record window lets go is folded into one summary record at the head at the next measurement, a summary there folded in; with no summarizer, or one that fails or is no shorter, it is dropped and a summary at the head kept; the window holds the records until then, and is `:max-history-iterations` when nothing folds (byj-jl43). | `context-test/what-the-window-lets-go-is-summarized-not-dropped`, `context-test/a-long-turn-keeps-a-summary-of-its-early-iterations` |
+| A compaction's steps, `{:step :n}`, are said by the full-screen renderer as each step's name and count. | `tui-test/what-is-in-flight-says-so-while-it-is` |
 
 That last one matters for cost: prompt caching keys on a byte-identical
 prefix, so compaction must not perturb the prompt until it has to.

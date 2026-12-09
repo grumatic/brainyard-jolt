@@ -544,4 +544,7 @@
  {:id "context-window-per-model"
   :brainyard "agent/core/config.clj :max-context-tokens (default 128000, one value for every model); context_budget.clj model->budget"
   :test "brainyard.context-test/the-window-is-the-models-own-unless-set"}
+ {:id "what-the-window-lets-go-is-summarized"
+  :brainyard "components/agent/src/ai/brainyard/agent/common/coact_agent.clj accumulate (Cap :iterations to the last 10, take-last, nothing kept of the rest)"
+  :test "brainyard.context-test/what-the-window-lets-go-is-summarized-not-dropped"}
 ]

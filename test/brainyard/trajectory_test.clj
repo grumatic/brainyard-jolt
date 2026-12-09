@@ -194,7 +194,10 @@
   (let [dir (fresh-dir "trajectory-uncapped")
         cfg {:working-dir (.getPath dir) :project-dir (.getPath dir)
              :session-id "s1"
-             :max-history-iterations 2 :max-iterations 6}]
+             :max-history-iterations 2 :max-iterations 6
+             ;; the window drops, as brainyard's: a summary of what it let go
+             ;; (byj-jl43) would take one of the scripted replies
+             :summarize-window? false}]
     ;; DISTINCT calls: a built-in hook ends a turn that repeats one identically
     (agent/ask "dig"
                {:lm (replying (concat (for [p ["." "src" "test" "docs"]]

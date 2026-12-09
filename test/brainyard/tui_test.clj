@@ -1616,7 +1616,10 @@
       ((:on-event r) :agent.context/budgeted {:total-tokens 120000 :after-tokens 60000
                                               :compactions [:tier-1 :drop-oldest]})
       (g/frame!)
-      (is (str/includes? (screen-text r) "120000 → 60000")))))
+      (is (str/includes? (screen-text r) "120000 → 60000"))
+      (testing "as the event carries them: a step and how many (byj-jl43)"
+        (is (= "window-summarized 4, elided 2, tier-1"
+               (tui/compaction-steps [{:step :window-summarized :n 4} {:step :elided :n 2} :tier-1])))))))
 
 (deftest a-line-typed-while-a-turn-runs-is-queued-not-swallowed
   (let [r (mounted {:cols 60 :rows 10})]

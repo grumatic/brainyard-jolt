@@ -415,3 +415,83 @@
           ctx (assoc (ctx-with dir :enable-context-budget false) :st-memory st :node {})]
       (is (nil? (context/enforce-action ctx)))
       (is (= records (:iterations @st))))))
+
+(deftest what-the-window-lets-go-is-summarized-not-dropped
+  ;; byj-jl43: the prompt kept the last :max-history-iterations records and
+  ;; dropped the rest with nothing kept of them, while the budget was far from
+  ;; full; what the window lets go is folded into the summary at its head
+  (let [cfg {:max-history-iterations 3}
+        seen (atom [])
+        summarize (fn [span] (swap! seen conj (mapv :iteration span)) "what d1 and d2 held")
+        records (nav-records 5)]
+    (testing "past the window: one summary for the span, the window's records verbatim after it"
+      (let [{:keys [records step]} (context/fold-window cfg records summarize)]
+        (is (= [0 3 4 5] (map :iteration records)))
+        (is (= "what d1 and d2 held" (:thought (first records))))
+        (is (= {:step :window-summarized :n 2} step))
+        (is (= [[1 2]] @seen))))
+    (testing "a summary already at the head is folded in, and counts as no record"
+      (reset! seen [])
+      (let [with-head (into [(context/summary-record "earlier")] records)
+            {:keys [records step]} (context/fold-window cfg with-head summarize)]
+        (is (= [[0 1 2]] @seen) "the summary is in the span it is folded into")
+        (is (= [0 3 4 5] (map :iteration records)))
+        (is (= 2 (:n step)))))
+    (testing "no summarizer, or one that fails: dropped as before, a summary at the head kept"
+      (let [with-head (into [(context/summary-record "earlier")] records)]
+        (is (= {:step :window-dropped :n 2} (:step (context/fold-window cfg with-head nil))))
+        (is (= [0 3 4 5] (map :iteration (:records (context/fold-window cfg with-head (constantly nil))))))
+        (is (= "earlier" (:thought (first (:records (context/fold-window cfg with-head nil))))))))
+    (testing "nothing past it: nothing done, no call"
+      (reset! seen [])
+      (is (= {:records (nav-records 3)} (context/fold-window cfg (nav-records 3) summarize)))
+      (let [with-head (into [(context/summary-record "s")] (nav-records 3))]
+        (is (= {:records with-head} (context/fold-window cfg with-head summarize))
+            "the head summary is not one of the window's"))
+      (is (empty? @seen)))
+    (testing "as records are added, the window keeps a summary at the head and room for what the next measurement folds"
+      (is (= [0 4 5] (map :iteration (context/keep-window (into [(context/summary-record "s")] (nav-records 5)) 2))))
+      (is (= [4 5] (map :iteration (context/keep-window (nav-records 5) 2))))
+      (is (= 14 (context/window-cap config/defaults)) "10, and the 4 records between two measurements")
+      (is (= 10 (context/window-cap (assoc config/defaults :summarize-window? false))))
+      (is (= 10 (context/window-cap (assoc config/defaults :compaction-summary? false))) "no summarizer to fold them")
+      (is (= 10 (context/window-cap (assoc config/defaults :enable-context-budget false))) "no measurement to fold them"))))
+
+(deftest a-long-turn-keeps-a-summary-of-its-early-iterations
+  ;; byj-jl43, through the loop: past the window, the prompt holds a summary of
+  ;; the early iterations, then the last ones verbatim; the summary is the
+  ;; node's predictor, made at a measurement
+  (let [dir (fresh-dir "window-loop")
+        _ (doseq [i (range 12)] (.mkdirs (io/file dir (str "d" i))))
+        n (atom 0)
+        compacts (atom 0)
+        prompts (atom [])
+        r (agent/ask "list the dirs one by one"
+                     {:lm {:provider :mock :format :mock
+                           :responses (fn [msgs]
+                                        (let [text (str (:content (first msgs)) (:content (last msgs)))]
+                                          (if (str/includes? text "older part of an agent's working record")
+                                            (do (swap! compacts inc)
+                                                (json/write-str {:summary (str "listed up to step " @n) :kept ""}))
+                                            (do (swap! prompts conj (:content (last msgs)))
+                                                (if (< (swap! n inc) 9)
+                                                  (reply {:tool-calls [{:tool-name "list-dir" :tool-args {:path (str "d" @n)}}]})
+                                                  (reply {:answer "done"}))))))}
+                      :config {:working-dir dir :project-dir dir
+                               :max-history-iterations 2 :rebudget-every-n-iter 2}})]
+    (is (= "done" (:answer r)))
+    (is (pos? @compacts) "the window's overflow was summarized")
+    (is (str/includes? (last @prompts) "listed up to step") "and the last prompt holds the summary")
+    (testing "off: nothing summarized, as brainyard's window"
+      (reset! n 0) (reset! compacts 0)
+      (agent/ask "again" {:lm {:provider :mock :format :mock
+                               :responses (fn [msgs]
+                                            (let [text (str (:content (first msgs)) (:content (last msgs)))]
+                                              (if (str/includes? text "older part of an agent's working record")
+                                                (do (swap! compacts inc) (json/write-str {:summary "s" :kept ""}))
+                                                (if (< (swap! n inc) 9)
+                                                  (reply {:tool-calls [{:tool-name "list-dir" :tool-args {:path (str "d" @n)}}]})
+                                                  (reply {:answer "done"})))))}
+                          :config {:working-dir dir :project-dir dir :summarize-window? false
+                                   :max-history-iterations 2 :rebudget-every-n-iter 2}})
+      (is (zero? @compacts)))))

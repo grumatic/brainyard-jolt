@@ -56,7 +56,8 @@ shares rare words with, when `:memory-hint?` is on, as it is by default
 (RFC-042, divergence `memory-is-never-injected`).
 
 **History is printed data.** The `iterations` input is `(pr-str iterations)` —
-the last `:max-history-iterations` records, each
+the last `:max-history-iterations` records, after a summary of the ones
+before them when there are any (RFC-014 "The record window"), each
 `{:iteration :thought :channel "tool"|"none" :tool-results [{:tool-name
 :tool-args :tool-result}] :notices?}`. Answer and failed-call iterations go to
 `:trajectory-iterations` only.
