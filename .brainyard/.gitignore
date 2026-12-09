@@ -1,5 +1,6 @@
 # not the repository's: this machine's secrets, a handover, and what an older byj's runs left here until it is moved to ~/.brainyard/projects (byj project path)
 /.env
+/exam-kits/
 /handovers/
 /sessions/
 /transcripts/

@@ -334,7 +334,7 @@ An agent hangs on a y/n prompt it has no way to answer, and `cp`, `mv` and
 (`cp -f`, `mv -f`, `rm -f`, `rm -rf`), and likewise `apt-get -y`,
 `HOMEBREW_NO_AUTO_UPDATE=1` for `brew` and `-o BatchMode=yes` for `ssh`.
 
-<!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:1105d646 -->
+<!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:46cd31e7 -->
 ## Beads Issue Tracker
 
 This project uses **bd (beads)** for issue tracking. Run `bd prime` to see full workflow context and commands.
@@ -378,6 +378,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
    # Team-maintainer opt-in only, unless current instructions forbid it:
    git pull --rebase
+   bd dolt push
    git push
    git status
    ```
@@ -433,6 +434,7 @@ An agent here does these on its own, and says so when it hands off:
 - committing a bead's work
 - closing a bead whose work is done and checked
 - a decision that changes no scope, stack or goal, recorded in docs/decisions/
+- adding an assistant, or changing one's persona or routines
 
 It does these only with the person's yes. Where a command does it — a commit, a bead filed or closed, a decision record written, a push — it runs the command, and byj asks the person then and waits for their answer; otherwise it asks in its answer and stops:
 - anything that changes the goal, the scope, the stack, or the done criteria
@@ -440,3 +442,53 @@ It does these only with the person's yes. Where a command does it — a commit, 
 
 bd's Agent Context Profiles: this project opts in to Team-maintainer, as far as the lists above go and no further. It never pushes on its own; it asks first.
 <!-- END BRAINYARD:profile -->
+
+<!-- BEGIN BRAINYARD:project -->
+## This project
+
+byj is a coding agent whose loop is data: brainyard's agent runtime ported to jolt (Clojure on Chez Scheme, no JVM). The sections above give its rules, test commands and trackers; this adds what they leave out.
+
+Set up a fresh checkout (needs jolt at the version `dev/jolt-verified.edn` names, git, and tmux for the terminal tests; on macOS, OpenSSL from Homebrew's `openssl@3`):
+
+```bash
+brew install jolt-lang/jolt/jolt openssl@3 tmux
+jolt build:byj && target/byj --version
+byj -q "explain deps.edn"        # an installed byj: a session whose first turn is that
+byj --prompt "your question"     # one answer, then exit
+```
+
+Credentials come from the environment, then the nearest `.env`, then `~/.brainyard/.env`; `.env.example` lists them. With no `-p`, a run uses `:default-lm` from the config, else `claude-code/sonnet`.
+
+Layout, beyond `src/`, `resources/`, `contract/`, `dev/` and `docs/` described above:
+
+- `test/brainyard/` holds the tests, one `<ns>_test.clj` per namespace, run by `test/brainyard/test_runner.clj`.
+- `sdk/` holds the Agent SDK libraries; `jolt test:sdk` runs them.
+- `target/` is build output (`target/byj`, test shard logs).
+- `design.md` is the intent on one screen; `CHANGELOG.md` records releases.
+- `.github/workflows/` has `ci.yml`, `nightly.yml`, `bench.yml` and `release.yml`.
+
+Conventions:
+
+- Put tests beside the code they cover, as `test/brainyard/<ns>_test.clj`.
+- Open an issue before a large change: a bug from the bug template, a feature or a change to a bundled loop in `resources/brainyard/loops/` from the proposal template (CONTRIBUTING.md).
+<!-- END BRAINYARD:project -->
+
+<!-- BEGIN BRAINYARD -->
+<!-- byj v0.3.23-49-g88015bc wrote this block; an older byj's /init leaves it -->
+## Working here with brainyard
+
+- `.brainyard/` is the repository's, shared and committed: `profile.edn`, the
+  project's profile; `config.edn`, its settings; `deps.edn`; and its own
+  `.gitignore`, which keeps out this machine's `.env` and handovers. What the
+  project's runs leave — sessions, transcripts, logs, delegated work, workflow
+  runs — is kept in your home, `~/.brainyard/projects/<slug>/`, a worktree's
+  in its own folder there; `byj project path [KIND]` says where.
+- Run shell commands non-interactively: an agent cannot answer a y/n prompt.
+  `cp -f`, `mv -f`, `rm -f`, `apt-get -y`, `HOMEBREW_NO_AUTO_UPDATE=1` for
+  brew, `ssh -o BatchMode=yes`.
+- When this project has `.beads/`, beads (`bd`) is its task tracker: see bd's
+  own section of this file.
+- New here? `bd ready` lists what to start on, `/help` the session's
+  commands, and `/init check` what the project and this machine lack, and
+  how to install it. `/init` rewrites this block.
+<!-- END BRAINYARD -->
