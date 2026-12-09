@@ -880,6 +880,44 @@
     (testing "without a config there is no remember option, and r is not an answer"
       (is (not (str/includes? (first @prompts) "remember"))))))
 
+(deftest an-ask-the-classifier-made-says-what-it-asks-in-the-persons-words
+  ;; byj-ik7a: the ask opened with the raw command and a config key, the
+  ;; classifier's reason after them, in English whatever the person wrote; it
+  ;; now opens with the classifier's question, then what the call does and
+  ;; what could go wrong, then what runs
+  (let [dir (fresh-dir "explained")
+        seen (atom [])
+        verdict (atom {:verdict :ask :reason "이 세션이 띄우지 않은 91059 프로세스를 종료합니다"
+                       :question "91059 프로세스를 종료해도 될까요?"
+                       :risk "다른 프로그램의 프로세스라면 그 프로그램이 멈춥니다"})
+        pfn (permission/asking-permission-fn (fn [p] (swap! seen conj p) "n"))
+        c (assoc (agent/make-ctx {:config {:working-dir dir :project-dir dir :allowed-dirs [dir]} :permission-fn pfn})
+                 :lm {:provider :claude-code :model "sonnet"}
+                 :auto-classify (fn [_ _] @verdict))
+        lines #(str/split-lines (str/trim (last @seen)))]
+    (call c "bash" {:command "kill 91059"})
+    (is (= ["91059 프로세스를 종료해도 될까요?"
+            "  what it does: 이 세션이 띄우지 않은 91059 프로세스를 종료합니다"
+            "  risk: 다른 프로그램의 프로세스라면 그 프로그램이 멈춥니다"
+            "  runs: kill 91059"]
+           (take 4 (lines))))
+    (is (not-any? #(str/includes? % "auto-mode-classify-every-command") (lines))
+        "no config key where the classifier says why")
+    (testing "a classifier that wrote no question: the ask's own heading, then what it does"
+      (reset! verdict {:verdict :ask :reason "stops a process"})
+      (call c "bash" {:command "kill 91060"})
+      (is (= ["permission: kill 91060" "  what it does: stops a process"] (take 2 (lines)))))
+    (testing "a classifier that failed says so, in words"
+      (reset! seen [])
+      (let [c (assoc c :auto-classify (fn [_ _] (throw (ex-info "timed out" {}))))]
+        (call c "bash" {:command "kill 91061"})
+        (is (= ["permission: kill 91061" "  what it does: auto mode could not check this call (timed out)"]
+               (take 2 (lines))))))
+    (testing "a gate's own why stays, after them"
+      (is (= ["permission: read /etc/hosts" "  what it does: reads hosts" "  why it is asked: outside"]
+             (str/split-lines (permission/ask-description {:type :file-access :action :read :display "/etc/hosts"
+                                                            :why "outside" :explain {:reason "reads hosts"}})))))))
+
 (deftest the-ask-says-what-runs-why-and-what-each-answer-does
   ;; byj-e4fx: the question was one line; a person could not tell what was asked
   (let [prompts (atom [])

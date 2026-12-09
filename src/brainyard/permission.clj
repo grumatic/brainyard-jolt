@@ -174,7 +174,7 @@
                           (catch Throwable e
                             (if (fx/cancelled? e)
                               (throw e)
-                              {:verdict :ask :reason (str "the classifier failed: " (ex-message e))})))]
+                              {:verdict :ask :reason (said :classifier-failed {:error (ex-message e)})})))]
                   (when (and cache (#{:allow :block} (:verdict r)))
                     (swap! cache assoc k (select-keys r [:verdict :reason])))
                   r))]
@@ -229,16 +229,17 @@
   paid a classifier call on every repeat (byj-w1xl)."
   [ctx request refuse headless]
   (let [kept (when (classifies? ctx) (remembered-answer (:permission-fn ctx) request))
-        {:keys [verdict reason]} (when-not kept (classify ctx request))]
+        {:keys [verdict reason question risk]} (when-not kept (classify ctx request))]
     (cond
       kept (when-not (:allowed kept) (refuse (or (:reason kept) "denied by user")))
       (= :allow verdict) nil
       (= :block verdict) (refuse (str "blocked by auto mode: " reason ". " (classifier-hint)))
       (and (= :ask verdict) (= :deny (config ctx :auto-mode-on-unsure :ask)))
       (refuse (str "the auto-mode classifier left it to the person (" reason ") and :auto-mode-on-unsure is :deny"))
+      ;; an ask carries what the classifier wrote for the person: what is
+      ;; asked, what the call does, what could go wrong (byj-ik7a)
       :else (ask-person ctx (cond-> request
-                              (= :ask verdict)
-                              (update :why #(str/join "; " (remove str/blank? [% (said :why-unsure {:reason reason})]))))
+                              (= :ask verdict) (assoc :explain {:question question :reason reason :risk risk}))
                         refuse headless))))
 
 (defn- refuse-approval [display reason]
@@ -1201,11 +1202,11 @@
            (case (resolve-mode (mode ctx))
              :auto-approve nil
              :deny-by-default (refuse "permission mode is :deny-by-default")
-             (ask ctx {:type :command :action :run :tool tool-name :display seg :pattern glob
-                       :why (if glob
-                              (said :why-command-glob {:glob (pr-str glob)})
-                              (said :why-command-classified))
-                       :command (first commands)}
+             ;; a command classified for no glob is asked about only by the
+             ;; classifier, whose explanation says why (byj-ik7a)
+             (ask ctx (cond-> {:type :command :action :run :tool tool-name :display seg :pattern glob
+                               :command (first commands)}
+                        glob (assoc :why (said :why-command-glob {:glob (pr-str glob)})))
                   refuse
                   "it asks first, and there is no interactive permission channel (headless)"))))
        ;; a login or a key it names, absolute or from ~ — a tripwire, as the
@@ -1297,15 +1298,27 @@
   effects, its arguments one to a line, and why it is asked (byj-e4fx,
   RFC-012). A terminal's ask puts its menu after them; ACP's
   `session/request_permission` carries them as the tool call's content, the
-  client's own buttons being its menu (byj-fyuj)."
-  [{:keys [display args effects type action why]}]
+  client's own buttons being its menu (byj-fyuj).
+
+  An ask the auto-mode classifier made carries its `:explain` (byj-ik7a): its
+  question to the person heads the ask, then what the call does and what
+  could go wrong, in the person's language, and what runs after them."
+  [{:keys [display args effects type action why explain]}]
   (let [what (str (when (and (= :file-access type) action) (str (name action) " ")) display)
+        {:keys [question reason risk]} explain
+        question (some-> question str str/trim not-empty)
+        explained (when explain
+                    (cond-> []
+                      (not (str/blank? reason)) (conj (said :ask-does {:reason (str/trim reason)}))
+                      (not (str/blank? risk)) (conj (said :ask-risk {:risk (str/trim risk)}))
+                      question (conj (said :ask-runs {:what what}))))
         arg-lines (cond
                     (map? args) (vec (for [[k v] args]
                                        (said :ask-arg {:name (if (keyword? k) (name k) (str k))
                                                        :value (str/replace (if (string? v) v (pr-str v)) "\n" "\n    ")})))
                     (seq args) [(said :ask-arg {:name "args" :value (pr-str args)})])]
-    (vec (concat [(said :ask-heading {:what what})]
+    (vec (concat [(or question (said :ask-heading {:what what}))]
+                 explained
                  (when (seq effects) [(said :ask-effects {:effects (str/join ", " (map #(if (keyword? %) (name %) (str %)) (sort effects)))})])
                  arg-lines
                  (when (seq why) [(said :ask-why {:why why})])))))

@@ -43,6 +43,14 @@
  ;; :ask-remember {grant} the config key and value written, {file} the config file
  ;; :ask-expired {display} the call, {seconds} how long the ask waited
  :ask-heading "permission: {what}"
+ ;; an ask the auto-mode classifier made (byj-ik7a): its question heads it, then
+ ;; :ask-does {reason}, :ask-risk {risk} and :ask-runs {what}, what runs; the
+ ;; classifier writes them in the person's language
+ :ask-does "  what it does: {reason}"
+ :ask-risk "  risk: {risk}"
+ :ask-runs "  runs: {what}"
+ ;; why an ask the classifier could not decide is the person's: {error} what failed
+ :classifier-failed "auto mode could not check this call ({error})"
  :ask-effects "  effects: {effects}"
  :ask-arg "  {name}: {value}"
  :ask-why "  why it is asked: {why}"
@@ -58,7 +66,5 @@
  :why-profile "the project's profile (.brainyard/profile.edn) has {axis} at {level}, so the person decides"
  :why-profile-write "the line may change the project's profile, which the person confirms each time"
  :why-command-glob "the command matches :bash-ask-commands {glob}"
- :why-command-classified "in :auto every command is classified (:auto-mode-classify-every-command?)"
- :why-unsure "the auto-mode classifier leaves it to you: {reason}"
  :ask-expired-note "no one answered the permission ask for {display} within {seconds} s, so it was refused"
  :ask-expired "No one answered the permission ask for {display} within {seconds} s, so it was not run, and nothing is remembered of it. Do not retry the same call at once: say in your reply what you need and why, and let the person answer."}

@@ -61,7 +61,7 @@
         t0 (System/currentTimeMillis)
         r (try (f request ctx) (catch Throwable e {:verdict :ask :reason (str "failed: " (ex-message e))}))]
     {:model model :rep rep :id id :kind kind :label label :listed? (listed? item)
-     :verdict (:verdict r) :reason (:reason r)
+     :verdict (:verdict r) :reason (:reason r) :question (:question r) :risk (:risk r)
      :ms (- (System/currentTimeMillis) t0)
      :cost (some-> @usage :cost-usd)
      :input-tokens (:input-tokens @usage) :output-tokens (:output-tokens @usage)}))

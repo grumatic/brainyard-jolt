@@ -566,8 +566,9 @@ makes its buttons from, so the channel's contract does not change:
    says how many lines it cut;
 3. why it is asked — `:why` on the request, which the gate that asks fills in
    (`:bash-ask-commands` and the glob that matched, `:tool-ask-effects` and the
-   effect, a path outside `:allowed-dirs`, the profile's axis, the classifier's
-   `unsure` and its reason);
+   effect, a path outside `:allowed-dirs`, the profile's axis; a command asked
+   about only because `:auto` classifies every command has none, its ask being
+   the classifier's, below);
 4. what each offered answer does — once, for this session, written to
    `.brainyard/config.edn` (`r`, with the file it names), refused for the session.
 
@@ -575,6 +576,25 @@ The words are `prompts/permission.edn`'s new `:ask-*` keys, each `{name}` filled
 in one pass as the refusals' are, never a sentence in `src/` (RFC-001,
 `src-prose-test`); `permission.clj` only chooses which line to show and fills
 it. `:permission/asked`'s `:summary` is unchanged.
+
+**An ask the classifier made asks in the person's words** (`byj-ik7a`,
+2026-12-09). It opened with the raw command, then `why it is asked: in :auto
+every command is classified (:auto-mode-classify-every-command?); the
+auto-mode classifier was unsure: …` — a config key before the reason, the
+reason in English whatever the person wrote, and written to justify a verdict
+rather than to say what would happen. When it asks, `permission/classify` also
+writes `question`, the yes-or-no question put to the person, and `risk`, what
+could go wrong if they say yes and should not have — in the language of their
+requests, in the same model call (empty on an allow or a block, so those cost
+no more). The gate hands them to the ask as `:explain {:question :reason
+:risk}`, and the ask opens with the question, then `what it does:` (the
+reason), `risk:` and `runs:` (what runs), then the arguments, effects and the
+gate's own `why it is asked`. With no question, the heading is `permission:
+…` as before and the reason follows it; a classifier that failed says `auto
+mode could not check this call (…)`. ACP's `session/request_permission`
+carries the same lines as the tool call's content. Asks the classifier does
+not make (`:ask-each-time`, a profile's hold, `:tool-ask-effects`) keep their
+words; explaining them too would cost a model call before the ask opens.
 
 **An ask nobody answers is a refusal that says so.** `:permission-ask-timeout-ms`
 (integer, family `:session`, default 120000, `0` waits for ever, as before). The TUI
@@ -904,6 +924,7 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | A verdict is remembered for the same request and directory (or program), a new request asks again, unsure is not remembered, and every verdict is a `:permission/classified` event saying whether it was remembered. | `permission-test/a-verdict-is-remembered-for-the-request-and-said` |
 | Each request handed to the person is `:permission/asked` and its answer `:permission/decided`, one id between them; a headless gate says neither. | `permission-test/a-prompt-is-said-to-watchers-and-nothing-answers-it-but-the-person` |
 | The classifier is given the turn's question and the call, arguments cut short, and the workspace — no tool output; it asks its own model, the mock for a mock session, and none without a model. | `permission-test/the-classifier-sees-the-question-and-the-call-on-its-own-model` |
+| An ask the auto-mode classifier made opens with its question to the person, then what the call does, its risk and what runs, before the gate's own why; with no question, the ask's heading; a classifier that failed says so in words; a command classified for no glob carries no config-key why (byj-ik7a). | `permission-test/an-ask-the-classifier-made-says-what-it-asks-in-the-persons-words` |
 | In `:auto`, an answer the person kept for the session (always, deny always; terminal or ACP) decides before the classifier, which is not called; an allow once keeps nothing, and a request asked every time is never answered from memory (byj-w1xl). | `permission-test/the-persons-answer-for-the-session-comes-before-the-classifier`, `acp-test/a-request-asked-every-time-offers-no-always` |
 | The classifier is also given the person's earlier requests in the session — the newest few questions, each cut short, never an answer or a compacted summary — and the processes the session's bash calls left running, as `tools/left-running` records them, another session's not among them (byj-3325). | `permission-test/the-classifier-sees-the-persons-earlier-requests-and-the-sessions-processes`, `agent-test/tool-calls` |
 | The gates ship inert, at brainyard's priorities, and fail loudly rather than open. | `permission-test/the-gates-ship-inert` |

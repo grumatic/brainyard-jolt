@@ -6,6 +6,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **When auto mode does ask, it asks a question you can answer at a glance,
+  in your language.** The prompt opened with the raw command and a config key,
+  and the reason came last, in English. It now opens with the question —
+  "Stop process 4821? This session did not start it." — then what the call
+  does and what could go wrong if you say yes, then the command.
 - **In auto mode, an "always" you gave holds.** The classifier was asked again
   before your answer was looked at, so a command you had allowed for the
   session still waited on it each time it repeated, and was refused if it

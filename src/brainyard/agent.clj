@@ -1519,7 +1519,8 @@
 (defn auto-classifier
   "The `:auto-classify` seam the permission gates call in `:auto`
   (`permission/ask`, byj-gly.285.1): `(fn [request ctx])` → `{:verdict
-  :allow|:ask|:block :reason}`, from the `permission/classify` predictor on
+  :allow|:ask|:block :reason :question? :risk?}` — an ask's question to the
+  person and its risk, in their language (byj-ik7a) — from the `permission/classify` predictor on
   `:auto-mode-classifier-lm`. It is shown the turn's question, the person's
   earlier requests in the session and the processes the session's commands
   left running (byj-3325), the call — the tool, its arguments cut to
@@ -1564,8 +1565,11 @@
                                               :params-roots (:params-roots config)
                                               :dir (llm-dir config)
                                               :on-event (:on-event ctx)})]
-        {:verdict (keyword (str/lower-case (str (:verdict outputs))))
-         :reason (str (:reason outputs))}))))
+        ;; what an ask puts to the person, where the classifier wrote it (byj-ik7a)
+        (cond-> {:verdict (keyword (str/lower-case (str (:verdict outputs))))
+                 :reason (str (:reason outputs))}
+          (not (str/blank? (str (:question outputs)))) (assoc :question (str/trim (str (:question outputs))))
+          (not (str/blank? (str (:risk outputs)))) (assoc :risk (str/trim (str (:risk outputs)))))))))
 
 (declare make-ctx*)
 

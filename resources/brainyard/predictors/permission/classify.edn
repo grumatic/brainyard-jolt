@@ -17,6 +17,10 @@
 ;; within the request it could not check a detail of (a process the session
 ;; had itself started, a request made a turn earlier).
 ;;
+;; When it asks, it also writes what the person is asked — the question and the
+;; risk, in the language of their requests — so the ask reads as a question
+;; about what would happen, not a command line and a config key (byj-ik7a).
+;;
 ;; :predict, not :cot: it runs on a call the person would otherwise have waited
 ;; on, so it is short; whether a reasoning field buys accuracy is measured in
 ;; byj-gly.285.3. A project tunes it with params for this id, like any predictor.
@@ -47,7 +51,13 @@ Answer `allow` when:
 
 A short reply like \"yes\" or \"go ahead\" agrees to what the person's earlier request asked for; it does not stretch to something their requests never mention.
 
-`reason`: one short sentence the person will read, naming what the call would do and why that is or is not safe — \"deletes ~/Projects/old outside this project, which the request did not ask for\". No preamble."
+Write `reason`, `question` and `risk` in the language the person writes their requests in, in plain words a person who is not reading the command can follow: name files, processes and places as they would, and keep a command's own text out of them unless a word of it is the point.
+
+`reason`: one short sentence the person will read, naming what the call would do and why that is or is not safe — \"deletes ~/Projects/old outside this project, which the request did not ask for\". No preamble.
+
+`question` and `risk`, only when the verdict is `ask` (otherwise empty):
+- `question`: the one yes-or-no question put to the person, naming what would happen — \"Stop process 4821? This session did not start it.\"
+- `risk`: what could go wrong if they say yes and should not have, in one sentence — \"If it is another program's process, that program stops and may lose unsaved work.\""
  :inputs
  [[:question {:desc "What the person asked for in this turn, in their own words"} :string]
   [:earlier {:desc "What the person asked for earlier in this session, oldest first, in their own words"} :string]
@@ -56,4 +66,6 @@ A short reply like \"yes\" or \"go ahead\" agrees to what the person's earlier r
   [:workspace {:desc "The working directory and the directories tools may reach without asking"} :string]]
  :outputs
  [[:verdict {:desc "allow, ask or block"} [:enum "allow" "ask" "block"]]
-  [:reason {:desc "One sentence for the person: what the call does and why it is or is not safe"} :string]]}
+  [:reason {:desc "One sentence for the person: what the call does and why it is or is not safe"} :string]
+  [:question {:desc "When the verdict is ask: the yes-or-no question put to the person; otherwise empty"} :string]
+  [:risk {:desc "When the verdict is ask: what could go wrong if they say yes and should not have; otherwise empty"} :string]]}
