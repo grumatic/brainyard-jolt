@@ -550,4 +550,7 @@
  {:id "compaction-aims-below-the-budget"
   :brainyard "components/agent/src/ai/brainyard/agent/core/context_budget.clj reduce loop (stops when (<= current budget))"
   :test "brainyard.context-test/an-over-budget-prompt-is-compacted-below-the-budget"}
+ {:id "tokens-estimated-by-script"
+  :brainyard "components/agent/src/ai/brainyard/agent/core/context_budget.clj estimate-tokens (clj-llm chars/4)"
+  :test "brainyard.context-test/measuring"}
 ]

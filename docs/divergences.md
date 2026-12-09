@@ -2098,3 +2098,12 @@ prompt cache each time. byj elides and summarizes on to
 `:context-budget-target-ratio` (0.8) of the budget; dropping whole records,
 which loses work, still stops at the budget. 1.0 is brainyard's (RFC-014
 "The tiers", `byj-vigs`).
+
+<!-- divergence: tokens-estimated-by-script -->
+**Tokens are estimated by script, not as a quarter of the characters.**
+brainyard estimates `ceil(chars / 4)`. Measured against the Claude tokenizer
+(`byj-qp7p`), that counted EDN, code and Markdown — most of a prompt — a third
+short, past its 10% margin, and Korean, Japanese and Chinese a quarter of what
+they are. byj counts ASCII at 2.75 characters a token and every other character
+at 1.3 tokens (`context/estimate-tokens`, RFC-014 "Measuring"), so a prompt in
+Korean is compacted before the window, not refused at it.

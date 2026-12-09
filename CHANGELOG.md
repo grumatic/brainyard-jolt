@@ -6,6 +6,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **The context budget counts Korean, and code, as the model does.** A token
+  was taken as four characters, which counted a prompt of code and EDN a third
+  short and one in Korean, Japanese or Chinese a quarter of what it is, so such
+  a prompt could pass the model's window before byj thought to shorten it.
+  Characters are now counted by script, measured against the Claude tokenizer.
 - **A compacted prompt has room to grow.** When the agent's prompt passed its
   budget, it was shortened only until it fit, and so was over again a few
   steps later and shortened again. It now goes to 80% of the budget

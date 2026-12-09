@@ -30,11 +30,37 @@
 
 ;; --- measuring --------------------------------------------------------------------
 
+(def ascii-chars-per-token
+  "How many ASCII characters a token holds, for the estimate: measured on the
+  Claude tokenizer through `claude -p` (haiku, 2026-12-09, byj-qp7p) — 3000
+  characters of Clojure 2.71 a token, of EDN 2.56, of Markdown 2.63, of English
+  prose 3.35. brainyard's 4 counted the prompt, mostly EDN and code, 30–40%
+  short, past the 10% margin. 2.75 is within 7% of the three that make up a
+  prompt and over on prose, the safe side."
+  2.75)
+
+(def non-ascii-tokens-per-char
+  "How many tokens a character outside ASCII takes, for the estimate: measured
+  as above, Korean 1.31 a character (1005 characters, 717 of them Hangul, 1045
+  tokens), Japanese 0.93, Chinese 1.03 (byj-qp7p). brainyard's chars/4 counted
+  each a quarter, four times short. 1.3, Korean's, is over for the others: the
+  safe side."
+  1.3)
+
 (defn estimate-tokens
-  "brainyard's estimator: `ceil(chars / 4)`, ±10–20% on English. The safety
-  ratio in `budget` covers the error."
+  "A token estimate with no tokenizer: ASCII at `ascii-chars-per-token`, the
+  rest at `non-ascii-tokens-per-char` — how many are outside ASCII read from the
+  UTF-8 length, each taken as the three bytes Hangul and CJK take (byj-qp7p).
+  brainyard's is `ceil(chars / 4)`, which counted a prompt in Korean a quarter
+  of what it is (divergence `tokens-estimated-by-script`). The safety ratio in
+  `budget` covers the rest of the error."
   [text]
-  (long (Math/ceil (/ (count (str text)) 4.0))))
+  (let [s (str text)
+        n (count s)
+        extra (- (count (.getBytes s "UTF-8")) n)
+        non-ascii (min n (quot (inc extra) 2))]
+    (long (Math/ceil (+ (/ (- n non-ascii) ascii-chars-per-token)
+                        (* non-ascii non-ascii-tokens-per-char))))))
 
 (defn budget
   "usable = window − reply; budget = usable − margin."

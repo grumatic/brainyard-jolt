@@ -155,10 +155,31 @@ Reading it:
 
 ### Measuring
 
-`estimate-tokens` is `ceil(chars / 4)`, brainyard's estimator, with its stated
-±10–20% error. No tokenizer ships with jolt; a wrong-by-15% estimate with a
-safety margin is cheaper than a dependency, though a real count would let the
-budget run closer to the window.
+`estimate-tokens` counts ASCII at `context/ascii-chars-per-token` (2.75
+characters a token) and every other character at
+`context/non-ascii-tokens-per-char` (1.3 tokens), how many are outside ASCII
+read from the UTF-8 length (`byj-qp7p`, divergence `tokens-estimated-by-script`).
+It was brainyard's `ceil(chars / 4)` until 2026-12-09, measured then against the
+Claude tokenizer through `claude -p` (haiku; each sample's tokens the difference
+between it sent once and twice):
+
+| sample | chars | tokens | chars/4 said | now says |
+|---|---:|---:|---:|---:|
+| Clojure, `context.clj` | 3000 | 1105 | 750 (−32%) | 1091 (−1%) |
+| EDN, `loops/react.edn` | 3000 | 1170 | 750 (−36%) | 1091 (−7%) |
+| Markdown, this RFC | 3000 | 1139 | 750 (−34%) | 1091 (−4%) |
+| English prose | 921 | 275 | 231 (−16%) | 335 (+22%) |
+| Korean, 717 of them Hangul | 1005 | 1045 | 252 (−76%) | 1037 (−1%) |
+| Japanese | 396 | 367 | 99 (−73%) | 515 (+40%) |
+| Chinese | 279 | 286 | 70 (−76%) | 363 (+27%) |
+
+chars/4 counted the prompt — mostly EDN and code — a third short, past the 10%
+margin, and a Korean one a quarter of what it is. Now what makes up a prompt
+is within 7%, and prose and Japanese and Chinese are over, the safe side: the
+budget compacts early rather than the provider refusing. A tokenizer of other
+providers' (OpenAI's is more efficient on both) is counted over too. No
+tokenizer ships with jolt; a real count would let the budget run closer to the
+window. The tables below were measured at chars/4.
 
 ```
 window = :max-context-tokens, else the model's own, else 200000
@@ -422,7 +443,7 @@ plus the existing
 | A spilled one-line collection is pretty-printed a line an entry and reads back equal; the model is shown whole lines of it, and the marker names exactly the lines it was not shown and the `read-file` call that starts at the first of them. | `context-test/a-spilled-collection-is-a-line-an-entry` |
 | A prompt over budget comes back under it, or reports `:over-budget?` with what it tried. | `context-test/dropping-is-the-last-resort` |
 | Reasoning, tool names, tool args and small navigation results are never elided. | `context-test/tier-1-elides-old-content-results` |
-| The estimate and the budget arithmetic are brainyard's. | `context-test/measuring` |
+| The budget arithmetic is brainyard's; the estimate counts ASCII at 2.75 characters a token and the rest at 1.3 tokens a character, a measured Korean sample within a few percent of the tokenizer's count (byj-qp7p). | `context-test/measuring` |
 | The window is `:max-context-tokens` when set, for every model; else the model's own from `sampling.edn`'s `:context-tokens`; else 200000. | `context-test/the-window-is-the-models-own-unless-set` |
 | An elided result leaves a stub naming its size and file, and that file is readable for the rest of the session; the last N records stay verbatim. | `context-test/tier-1-elides-old-content-results` |
 | A superseded read is stubbed first, and the newest read of a path stays verbatim. | `context-test/superseded-reads-go-first` |

@@ -27,23 +27,45 @@
 (defn- record [i results & {:keys [thought] :or {thought "thinking"}}]
   {:iteration i :thought thought :channel "tool" :tool-results (vec results)})
 
-(defn- ctx-with [dir & {:as cfg}]
-  {:config (merge config/defaults {:working-dir dir :project-dir dir
-                                   :max-context-tokens 3000 :max-output-tokens 200}
-                  cfg)
-   :zones {:session-context "tools listing"}})
+(def ^:private ascii-scale
+  "These windows were sized when a token was four characters; their records
+  are ASCII, so the window times this is the same room at
+  `context/ascii-chars-per-token` (byj-qp7p)."
+  (/ 4.0 context/ascii-chars-per-token))
+
+(defn- ctx-with
+  "A ctx whose window and reply are given as they were sized at four characters
+  a token, scaled to the estimator's (`ascii-scale`); `:exact? true` takes them
+  as given, for a test of the budget arithmetic itself."
+  [dir & {:as cfg}]
+  (let [{:keys [exact?] :as cfg} (merge {:max-context-tokens 3000 :max-output-tokens 200} cfg)
+        scale #(when % (if exact? % (long (Math/round (* ascii-scale %)))))]
+    {:config (merge config/defaults {:working-dir dir :project-dir dir}
+                    (dissoc cfg :exact?)
+                    {:max-context-tokens (scale (:max-context-tokens cfg))
+                     :max-output-tokens (scale (:max-output-tokens cfg))})
+     :zones {:session-context "tools listing"}}))
 
 (defn- mem [records] {:question "q" :turn-number 1 :iterations (vec records)})
 
 (deftest measuring
-  (is (= 3 (context/estimate-tokens "abcdefghij")) "chars/4, rounded up")
+  (testing "ASCII at 2.75 characters a token, the rest at 1.3 tokens a character, rounded up (byj-qp7p)"
+    (is (= 4 (context/estimate-tokens "abcdefghij")))
+    (is (= 1100 (context/estimate-tokens (apply str (repeat 3025 "x")))))
+    (is (= 13 (context/estimate-tokens "가나다라마바사아자차")) "ten Hangul, 1.3 each")
+    (is (= 5 (context/estimate-tokens "ab 가나다")) "3/2.75 + 3 × 1.3, rounded up")
+    (is (= 0 (context/estimate-tokens nil)))
+    (testing "a measured Korean sample comes within a few percent of what the Claude tokenizer counted"
+      (let [ko (apply str (repeat 3 "자동 모드의 분류기는 사람에게 물어야 할 때만 묻도록 바뀌었습니다. 이전에는 판단할 정보가 없으면 확인 요청을 했고, 실제 로그에서 확인 요청의 대부분은 세션이 직접 띄운 개발 서버를 종료하거나 앞선 턴에서 사람이 동의한 삭제처럼 요청 범위 안의 호출이었습니다. 이제 분류기는 사람이 세션에서 이전에 한 요청과 세션의 명령이 남겨 둔 프로세스 목록을 함께 받고, 결과가 크거나 되돌리기 어려운데 요청만으로는 판단이 안 설 때만 묻습니다. 확인 창은 질문을 제목으로, 하는 일과 위험, 실행할 명령을 차례로 보여 줍니다. 전체 테스트는 모두 통과했고, 라이브 모델 측정 비용은 약 0.8달러였습니다. "))]
+        (is (= 1005 (count ko)))
+        (is (< 1000 (context/estimate-tokens ko) 1100) "1045 counted; chars/4 said 252"))))
   (testing "budget is the window less the reply less the margin"
     (is (= 100800 (context/budget {:max-context-tokens 120000 :max-output-tokens 8000
                                    :context-budget-safety-ratio 0.10})))
     (is (= 172627 (context/budget config/defaults)) "the shipped default: 200000 − 8192, less 10%"))
   (testing "the reply's room is what the LM asks for (byj-hzp, byj-3dr)"
     (let [dir (fresh-dir "reply-room")
-          over (fn [set lm] (:budget (context/enforce (cond-> (ctx-with dir :max-context-tokens 200000 :max-output-tokens set)
+          over (fn [set lm] (:budget (context/enforce (cond-> (ctx-with dir :max-context-tokens 200000 :max-output-tokens set :exact? true)
                                                         lm (assoc :lm lm))
                                                       (mem []))))]
       (is (= 172627 (over nil nil)) "neither: 8192")
@@ -68,7 +90,7 @@
     (is (= 64000 (context/window {:max-context-tokens 64000} "claude-opus-4-7"))))
   (testing "enforce budgets from the turn's model's window"
     (let [dir (fresh-dir "window")
-          b (fn [model] (:budget (context/enforce (assoc (ctx-with dir :max-context-tokens nil :max-output-tokens 8000)
+          b (fn [model] (:budget (context/enforce (assoc (ctx-with dir :max-context-tokens nil :max-output-tokens 8000 :exact? true)
                                                          :lm {:model model})
                                                   (mem []))))]
       (is (= 108000 (b "meta.llama3-3-70b-instruct-v1:0")) "128000 − 8000, less 10%")
@@ -263,7 +285,8 @@
                                :responses (fn [msgs] (swap! prompts conj (:content (last msgs)))
                                             (let [[x] (swap-vals! replies #(vec (rest %)))] (first x)))}
                           :config {:working-dir dir :project-dir dir
-                                   :max-context-tokens 14500 :max-output-tokens 1000
+                                   ;; sized at four characters a token (ascii-scale, byj-qp7p)
+                                   :max-context-tokens (long (* ascii-scale 14500)) :max-output-tokens (long (* ascii-scale 1000))
                                    :keep-verbatim-iterations 1 :rebudget-every-n-iter 1
                                    ;; tiers 0 and 1 are what this watches; tier 2
                                    ;; would summarize the elided record away
