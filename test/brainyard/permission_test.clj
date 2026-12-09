@@ -286,6 +286,46 @@
       (is (= "claude-code/sonnet" (get-in brainyard.config/config-items [:auto-mode-classifier-lm :default])))
       (is (true? (get-in brainyard.config/config-items [:auto-mode-classify-every-command? :default]))))))
 
+(deftest the-persons-answer-for-the-session-comes-before-the-classifier
+  ;; byj-w1xl: an always was overruled by a later block — the classifier is not
+  ;; deterministic — and paid a classifier call on every repeat; what the
+  ;; person kept for the session is read first, without asking them
+  (let [dir (fresh-dir "kept-answer")
+        answers (atom [])
+        asked (atom 0)
+        pfn (permission/asking-permission-fn (fn [_] (swap! asked inc) (let [a (first @answers)] (swap! answers rest) a)))
+        calls (atom 0)
+        verdict (atom :ask)
+        c (assoc (agent/make-ctx {:config {:working-dir dir :project-dir dir :allowed-dirs [dir]} :permission-fn pfn})
+                 :lm {:provider :claude-code :model "sonnet"}
+                 :auto-classify (fn [_ _] (swap! calls inc) {:verdict @verdict :reason "it echoes"}))
+        run! #(call c "bash" {:command (str "echo " %)})]
+    (testing "always: the next one runs with no classifier call, even where it would now block"
+      (reset! answers ["a"])
+      (is (= "completed" (:status (run! "kept-a"))))
+      (is (= [1 1] [@calls @asked]))
+      (reset! verdict :block)
+      (is (= "completed" (:status (run! "kept-a"))))
+      (is (= [1 1] [@calls @asked])))
+    (testing "deny always: refused, with no classifier call"
+      (reset! verdict :ask) (reset! calls 0) (reset! asked 0)
+      (reset! answers ["d"])
+      (is (str/includes? (str (run! "kept-d")) "denied for this session"))
+      (reset! verdict :allow)
+      (is (str/includes? (str (run! "kept-d")) "denied for this session"))
+      (is (= [1 1] [@calls @asked])))
+    (testing "allow once keeps nothing: the next one is classified again"
+      (reset! verdict :ask) (reset! calls 0) (reset! asked 0)
+      (reset! answers ["y" "y"])
+      (run! "kept-y") (run! "kept-y")
+      (is (= [2 2] [@calls @asked])))
+    (testing "the lookup asks no one, and keeps nothing of a request asked every time"
+      (is (nil? (permission/remembered-answer pfn {:display "echo never-asked"})))
+      (is (nil? (permission/remembered-answer pfn {:display "echo kept-a" :every-time? true})))
+      (is (= {:allowed true} (permission/remembered-answer pfn {:display "echo kept-a"})))
+      (is (nil? (permission/remembered-answer (fn [_] {:allowed true}) {:display "x"})) "a channel with no memory has none")
+      (is (= 2 @asked)))))
+
 (deftest a-verdict-is-remembered-for-the-request-and-said
   ;; byj-gly.285.2: the same call for the same question costs one classifier
   ;; call; a new question asks again; an ask is not remembered; each

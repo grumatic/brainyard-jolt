@@ -133,6 +133,23 @@
   []
   (said :classifier))
 
+(defn- classifies?
+  "Does the auto-mode classifier decide where `ctx`'s gates would ask? The
+  mode in force is `:auto`, `:auto-mode-classifier?` is on and the ctx carries
+  `:auto-classify`."
+  [ctx]
+  (and (= :auto (mode ctx)) (config ctx :auto-mode-classifier? true) (some? (:auto-classify ctx))))
+
+(defn remembered-answer
+  "What the person answered for the session about `request` on the ask channel
+  `pfn` — `{:allowed true}` or `{:denied true :reason}` — or nil when they kept
+  nothing of it: the channel's own memory, read without asking, through the
+  `::remembered` lookup its fn carries as metadata (`asking-permission-fn`,
+  `acp/permission-fn`). A channel with none remembers nothing here (byj-w1xl)."
+  [pfn request]
+  (when-let [look (some-> pfn meta ::remembered)]
+    (look request)))
+
 (defn- classify
   "The auto-mode classifier's verdict on `request`, or nil when it does not
   run: it runs only when the mode in force is `:auto` (outside a container,
@@ -141,8 +158,8 @@
   `unsure` of a project's older params, and a classifier that throws — is
   `:ask`, the person's (byj-3325); a cancelled turn is not swallowed."
   [ctx request]
-  (when (and (= :auto (mode ctx)) (config ctx :auto-mode-classifier? true))
-    (when-let [f (:auto-classify ctx)]
+  (when (classifies? ctx)
+    (let [f (:auto-classify ctx)]
       ;; an allow or a block is remembered for the session, so the same call
       ;; for the same request costs one model call (byj-gly.285.2); an ask is
       ;; not — the person was asked, and may be asked about it again
@@ -204,10 +221,17 @@
   the classifier decides first: allow lets the call run, block refuses it with
   the classifier's reason and how a person lets such a call through, ask (or a
   classifier that failed) asks as before — or refuses, with
-  `:auto-mode-on-unsure :deny`. Then the person (`ask-person`)."
+  `:auto-mode-on-unsure :deny`. Then the person (`ask-person`).
+
+  What the person answered for the session (an always, a deny always) comes
+  before the classifier: the person decides, not a model, and a model asked
+  again may answer otherwise — an always was overruled by a later block, and
+  paid a classifier call on every repeat (byj-w1xl)."
   [ctx request refuse headless]
-  (let [{:keys [verdict reason]} (classify ctx request)]
+  (let [kept (when (classifies? ctx) (remembered-answer (:permission-fn ctx) request))
+        {:keys [verdict reason]} (when-not kept (classify ctx request))]
     (cond
+      kept (when-not (:allowed kept) (refuse (or (:reason kept) "denied by user")))
       (= :allow verdict) nil
       (= :block verdict) (refuse (str "blocked by auto mode: " reason ". " (classifier-hint)))
       (and (= :ask verdict) (= :deny (config ctx :auto-mode-on-unsure :ask)))
@@ -1372,12 +1396,17 @@
   ([ask config say] (asking-permission-fn ask config say nil))
   ([ask config say ask-timed]
    (let [remembered (atom {})
-         can-remember? (boolean (and config (configbox/scope-file config :auto)))]
-     (fn [{:keys [display pattern args effects type action path every-time? timeout-ms] :as req}]
-       (let [key (if (= :file-access type)
-                   ;; remembered per parent directory, as brainyard does
-                   (str action " " (or (some-> path io/file .getParent) path))
-                   (or pattern display))]
+         can-remember? (boolean (and config (configbox/scope-file config :auto)))
+         key-of (fn [{:keys [display pattern type action path]}]
+                  (if (= :file-access type)
+                    ;; remembered per parent directory, as brainyard does
+                    (str action " " (or (some-> path io/file .getParent) path))
+                    (or pattern display)))]
+     ;; what it keeps, readable without asking: the gate consults it before
+     ;; the auto-mode classifier (`remembered-answer`, byj-w1xl)
+     (with-meta
+      (fn [{:keys [display pattern args effects type action path every-time? timeout-ms] :as req}]
+       (let [key (key-of req)]
          (if-let [r (when-not every-time? (get @remembered key))]
            r
            (let [question (ask-question req key can-remember? config)
@@ -1414,4 +1443,5 @@
                ("d" "deny") (let [r {:denied true :reason (str "denied for this session (" key ")")}]
                               (swap! remembered assoc key r)
                               r)
-               deny)))))))))
+               deny))))))
+      {::remembered (fn [req] (when-not (:every-time? req) (get @remembered (key-of req))))}))))

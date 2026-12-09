@@ -11,6 +11,7 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [brainyard.acp :as acp]
+            [brainyard.permission :as permission]
             [brainyard.launch :as launch]
             [brainyard.channel :as channel]
             [brainyard.effect :as fx]
@@ -308,7 +309,15 @@
       (reset! pick "allow-once")
       (is (= {:allowed true} (pfn req)))
       (is (= {:allowed true} (pfn req)))
-      (is (= 3 (count @asked)) "every one asked"))))
+      (is (= 3 (count @asked)) "every one asked")
+      (testing "what it keeps is read before the auto-mode classifier, asking no one (byj-w1xl)"
+        (is (nil? (permission/remembered-answer pfn req)) "nothing of a request asked every time")
+        (let [once {:tool "bash" :display "make deploy" :pattern "make *"}]
+          (is (nil? (permission/remembered-answer pfn once)))
+          (reset! pick "allow-always")
+          (pfn once)
+          (is (= {:allowed true} (permission/remembered-answer pfn once)))
+          (is (= 4 (count @asked))))))))
 
 (deftest an-unanswered-permission-request-is-withdrawn-and-refused
   ;; byj-fyuj: the gate's :timeout-ms (:permission-ask-timeout-ms) bounds the

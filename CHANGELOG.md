@@ -6,6 +6,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **In auto mode, an "always" you gave holds.** The classifier was asked again
+  before your answer was looked at, so a command you had allowed for the
+  session still waited on it each time it repeated, and was refused if it
+  answered differently the second time. What you allowed or refused for the
+  session now decides first.
 - **Auto mode asks you less, and only where your yes is needed.** Its
   classifier asked whenever it could not tell, and most of what it asked about
   was a call within your request it could not check: stopping a dev server the

@@ -204,7 +204,14 @@ can be right for one request and wrong for another — the kind of request, the
 tool, and what the person's prompt remembers an answer by: a path's parent
 directory, a command's program, an approval's pattern. So a sibling file read
 for the same request costs no second call, and another request is asked
-afresh. An unsure verdict is not remembered. Every verdict, remembered or not,
+afresh. An ask is not remembered. What the person answered for the session —
+an always, a deny always, on the terminal's ask or ACP's — comes before the
+classifier, which is not asked: the person decides, not a model, and a model
+asked again may answer otherwise. Each channel's fn carries its memory as a
+lookup in its metadata, read without asking (`permission/remembered-answer`);
+a channel with none (a test's fn, a team member's forwarding) remembers nothing
+there (byj-w1xl: an always was overruled by a later block, and paid a
+classifier call on every repeat). Every verdict, remembered or not,
 is a `:permission/classified` event (`:trace`; `{:verdict :reason :tool
 :display :type :cached? :ms}`), in the event log and under `-v`, and the
 full-screen renderer draws it under the call it decided — `⛔ blocked by auto
@@ -897,6 +904,7 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | A verdict is remembered for the same request and directory (or program), a new request asks again, unsure is not remembered, and every verdict is a `:permission/classified` event saying whether it was remembered. | `permission-test/a-verdict-is-remembered-for-the-request-and-said` |
 | Each request handed to the person is `:permission/asked` and its answer `:permission/decided`, one id between them; a headless gate says neither. | `permission-test/a-prompt-is-said-to-watchers-and-nothing-answers-it-but-the-person` |
 | The classifier is given the turn's question and the call, arguments cut short, and the workspace — no tool output; it asks its own model, the mock for a mock session, and none without a model. | `permission-test/the-classifier-sees-the-question-and-the-call-on-its-own-model` |
+| In `:auto`, an answer the person kept for the session (always, deny always; terminal or ACP) decides before the classifier, which is not called; an allow once keeps nothing, and a request asked every time is never answered from memory (byj-w1xl). | `permission-test/the-persons-answer-for-the-session-comes-before-the-classifier`, `acp-test/a-request-asked-every-time-offers-no-always` |
 | The classifier is also given the person's earlier requests in the session — the newest few questions, each cut short, never an answer or a compacted summary — and the processes the session's bash calls left running, as `tools/left-running` records them, another session's not among them (byj-3325). | `permission-test/the-classifier-sees-the-persons-earlier-requests-and-the-sessions-processes`, `agent-test/tool-calls` |
 | The gates ship inert, at brainyard's priorities, and fail loudly rather than open. | `permission-test/the-gates-ship-inert` |
 | A line is segmented as a shell would, and the program is read past `VAR=value`. | `permission-test/command-segmentation` |

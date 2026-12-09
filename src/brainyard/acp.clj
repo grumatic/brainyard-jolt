@@ -634,9 +634,14 @@
   terminal shows it, so a client's yes is never given to a bare title
   (byj-ci6)."
   [conn sid-box effects-of]
-  (let [remembered (atom {})]
-    (fn [{:keys [tool display pattern args type action path every-time? timeout-ms] :as req}]
-      (let [key (if (= :file-access type) (str (some-> action name) " " path) (or pattern display))]
+  (let [remembered (atom {})
+        key-of (fn [{:keys [display pattern type action path]}]
+                 (if (= :file-access type) (str (some-> action name) " " path) (or pattern display)))]
+    ;; what it keeps, readable without asking: the gate consults it before
+    ;; the auto-mode classifier (`permission/remembered-answer`, byj-w1xl)
+    (with-meta
+     (fn [{:keys [tool display pattern args type action path every-time? timeout-ms] :as req}]
+      (let [key (key-of req)]
         (or (when-not every-time? (get @remembered key))
             (let [sid @sid-box
                   title (if (= :file-access type)
@@ -680,7 +685,8 @@
                 "reject-once" deny
                 (if expired?
                   (permission/ask-expired-refusal (or display tool) (quot ms 1000))
-                  {:denied true :reason (if (:closed answer) "the client is gone" "the request was cancelled")}))))))))
+                  {:denied true :reason (if (:closed answer) "the client is gone" "the request was cancelled")}))))))
+     {:brainyard.permission/remembered (fn [req] (when-not (:every-time? req) (get @remembered (key-of req))))})))
 
 (defn- mcp-servers
   "ACP's stdio MCP servers as byj's `:mcp-servers` (RFC-024)."
