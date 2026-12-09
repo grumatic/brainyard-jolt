@@ -22,11 +22,12 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   steps later and shortened again. It now goes to 80% of the budget
   (`:context-budget-target-ratio`) by eliding and summarizing; dropping steps
   still stops at the budget.
-- **A long turn keeps what it found early on.** The agent's prompt holds its
+- **A long turn keeps what it found early on.** The agent's prompt held its
   last 10 steps, and older ones were dropped with nothing kept of them, though
-  the context was nowhere near full. What the window lets go is now summarized
-  into one note at the head of the history, so the agent does not redo work
-  from a turn's start; `:summarize-window? false` turns it off.
+  the context was nowhere near full. It now holds the last 20 word for word
+  (`:max-history-iterations`), and what goes past them is summarized into one
+  note at the head of the history, so the agent does not redo work from a
+  turn's start; `:summarize-window? false` turns the summary off.
 - **When auto mode does ask, it asks a question you can answer at a glance,
   in your language.** The prompt opened with the raw command and a config key,
   and the reason came last, in English. It now opens with the question —

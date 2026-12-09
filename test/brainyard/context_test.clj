@@ -478,10 +478,10 @@
     (testing "as records are added, the window keeps a summary at the head and room for what the next measurement folds"
       (is (= [0 4 5] (map :iteration (context/keep-window (into [(context/summary-record "s")] (nav-records 5)) 2))))
       (is (= [4 5] (map :iteration (context/keep-window (nav-records 5) 2))))
-      (is (= 14 (context/window-cap config/defaults)) "10, and the 4 records between two measurements")
-      (is (= 10 (context/window-cap (assoc config/defaults :summarize-window? false))))
-      (is (= 10 (context/window-cap (assoc config/defaults :compaction-summary? false))) "no summarizer to fold them")
-      (is (= 10 (context/window-cap (assoc config/defaults :enable-context-budget false))) "no measurement to fold them"))))
+      (is (= 24 (context/window-cap config/defaults)) "20 (byj-9i40), and the 4 records between two measurements")
+      (is (= 20 (context/window-cap (assoc config/defaults :summarize-window? false))))
+      (is (= 20 (context/window-cap (assoc config/defaults :compaction-summary? false))) "no summarizer to fold them")
+      (is (= 20 (context/window-cap (assoc config/defaults :enable-context-budget false))) "no measurement to fold them"))))
 
 (deftest a-long-turn-keeps-a-summary-of-its-early-iterations
   ;; byj-jl43, through the loop: past the window, the prompt holds a summary of

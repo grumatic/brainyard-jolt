@@ -324,8 +324,8 @@ summary's 250 words (`context/summary-text`, byj-gly.383).
 
 ### The record window (`byj-jl43`)
 
-The prompt keeps the turn's last `:max-history-iterations` (10) records, as
-brainyard does — and brainyard drops the older ones with nothing kept of them.
+The prompt keeps the turn's last `:max-history-iterations` records — 20 here,
+10 in brainyard, which drops the older ones with nothing kept of them.
 Here what the window lets go is folded into tier 2's summary record at the
 head instead (`context/fold-window`, divergence
 `what-the-window-lets-go-is-summarized`). On one machine the budget never
@@ -340,7 +340,7 @@ with three quarters of the budget free.
   measured. The step is `:window-summarized` (or `:window-dropped`) in
   `:agent.context/budgeted`'s `:compactions`.
 - **Batched.** `agent/accumulate-action` keeps the window and the records that
-  arrive before the next measurement (`context/window-cap`: 10 +
+  arrive before the next measurement (`context/window-cap`: 20 +
   `:rebudget-every-n-iter`, 4), so the summary is one model call per
   measurement past the window, not one per iteration: a 30-iteration turn makes
   about five. On the same machine 92 of 383 turns ran past 10 iterations (40
@@ -350,9 +350,27 @@ with three quarters of the budget free.
   with the record it sat before.
 - **Taken only when shorter**, as tier 2's; an empty, failed or longer summary
   drops what the window let go, as before, and keeps a summary already there.
+- **20 records, not 10** (`byj-9i40`, 2026-12-09). Once what the window lets go
+  is summarized, a small window costs summaries — a light-model call each, the
+  span's detail gone — and a large one tokens. On 568 recorded turns (2,686
+  iterations; an iteration p50 1.4K, p99 6.3K tokens in the prompt), the
+  history zone and the summaries each window would have made:
+
+  | window | zone p90 | p99 | max | turns past it | iterations folded |
+  |---:|---:|---:|---:|---:|---:|
+  | 10 | 20.8K | 30.7K | 35.8K | 62 | 660 |
+  | 15 | 27.0K | 42.9K | 48.7K | 37 | 394 |
+  | 20 | 31.5K | 52.0K | 63.7K | 22 | 241 |
+  | 30 | 36.4K | 63.7K | 76.1K | 6 | 98 |
+  | none | 37.5K | 108K | 138K | 0 | 0 |
+
+  At 20 the zone is at most 16% of the 400K budget, 96% of turns never fold,
+  and the added tokens are mostly cache reads (~$0.002 a call on Sonnet 5.5);
+  30 buys 16 turns more for 12K more at p99, where a long context's middle is
+  read less well. Divergence `what-the-window-lets-go-is-summarized`.
 - **Off** with `:summarize-window? false`, and with `:compaction-summary?
   false` or `:enable-context-budget false`, which leave no summarizer or no
-  measurement: the window is then 10, and drops as brainyard's does.
+  measurement: the window is then 20, and drops what it lets go as brainyard's does.
 
 **On, because it was measured** (`:compaction-summary?` true since
 `byj-gly.168`; false turns it off). It was built off, because the literature's

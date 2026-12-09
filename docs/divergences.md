@@ -2089,7 +2089,9 @@ was the only compaction a long turn met, and it lost its early work with
 three quarters of the room free. byj folds what the window
 (`:max-history-iterations`) lets go into tier 2's summary record at the head,
 at the next measurement, through `react/compact`; a summary at the head is
-kept as the window moves. `:summarize-window? false`, or
+kept as the window moves. The window is 20 records, not 10: measured on 568
+turns, at most 64K tokens of the prompt, and 2.7 times fewer summaries
+(`byj-9i40`). `:summarize-window? false`, or
 `:compaction-summary? false`, drops them as brainyard does (RFC-014
 "The record window", `byj-jl43`).
 

@@ -132,7 +132,7 @@
         (is (= [9 :user] [(:max-tool-calls config) (:max-tool-calls sources)])
             "the user's file is the floor, not replaced wholesale")
         (is (= 2 (count files)))
-        (is (= [10 :default] [(:max-history-iterations config) (:max-history-iterations sources)])
+        (is (= [20 :default] [(:max-history-iterations config) (:max-history-iterations sources)])
             "and the schema underneath")))
     (testing "an unset environment variable does not count as a layer"
       (is (= 6 (:max-iterations (:config (config/load-config {:user-dir user :working-dir project :project-dir project

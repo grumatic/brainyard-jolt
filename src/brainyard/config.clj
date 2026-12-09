@@ -50,7 +50,7 @@
    :max-image-bytes {:family :context :type "integer" :default 3750000
                      :doc "The largest image file read-file shows the model: Anthropic takes 5 MB of base64 an image, which is 3.75 MB of file (byj-6xl.3)."}
    :max-thought-chars {:family :context :type "integer" :default 2000 :doc "Cap on a recorded reasoning field."}
-   :max-history-iterations {:family :context :type "integer" :default 10 :doc "Iteration records kept in the prompt."}
+   :max-history-iterations {:family :context :type "integer" :default 20 :doc "Iteration records kept in the prompt, those before them summarized (:summarize-window?). 20, not brainyard's 10: measured on 568 turns, 20 records are at most 64K tokens and 2.7 times fewer summaries (byj-9i40)."}
    ;; context budget and compaction (RFC-014)
    :max-context-tokens {:family :context :type "integer" :default nil
                         :doc "The context window the prompt budget is reckoned from, for every model. Unset, each model's own (resources/brainyard/sampling.edn), else 200000."}

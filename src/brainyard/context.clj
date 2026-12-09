@@ -315,7 +315,7 @@
   measurements (`:rebudget-every-n-iter`), which the next one folds
   (byj-jl43)."
   [config]
-  (+ (:max-history-iterations config 10)
+  (+ (:max-history-iterations config 20)
      (if (and (:summarize-window? config true) (:compaction-summary? config true)
               (:enable-context-budget config true))
        (max 0 (:rebudget-every-n-iter config 4))
@@ -342,7 +342,7 @@
   Returns {:records :step}, `:step` nil when nothing was past the window."
   [config records summarize]
   (let [records (vec records)
-        keep-n (:max-history-iterations config 10)
+        keep-n (:max-history-iterations config 20)
         head? (summary? (first records))
         n (- (count records) keep-n)
         past (- n (if head? 1 0))]
