@@ -979,14 +979,25 @@ Four things follow brainyard's renderer rather than the line one:
   bottom, so a transcript left scrolled back used to move on its own whenever
   a row arrived below it (the reply streaming, a tool result, a line said),
   with a turn in flight and no input at all. The view is anchored instead
-  (`hold-view!`, `anchor-at`, `offset-from-anchor`): what the view's bottom
-  row rests on - the nearest entry with an `:id` and how far above its bottom
-  edge - is remembered, and when rows change below it the offset is
-  re-derived from it, so the same rows stay on screen and the rule's count of
-  rows below grows. Only a person's scroll (an offset the anchor did not set)
-  moves the view, and it is anchored afresh at the new place. At the bottom
-  (offset 0) the view follows the stream, as ever; a width change or another
-  transcript shown anchors afresh. `tui-test/scrolled-back-the-view-holds-still-while-rows-stream-in`.
+  (`hold-view!`, `anchor-at`, `offset-from-anchor`): what the view's TOP row
+  rests on - the nearest entry with an `:id` at or above it and how far below
+  that entry's top edge - is remembered, and the offset is re-derived from it
+  and the transcript's height, so the same rows stay on screen and the rule's
+  count of rows below grows. The top, because it is the edge fixed on the
+  screen: the transcript's height is the screen less what is in flight, and a
+  subagent's or a task's row coming or going, or the turn's at its start and
+  end, moved the bottom edge — held by its bottom row (byj-ac6k), the view
+  moved that many rows each time (byj-7qql). Only a person's scroll (an
+  offset the anchor did not set) moves the view, and it is anchored afresh at
+  the new place. At the bottom (offset 0) the view follows the stream, as
+  ever, and only a person's move puts it there: when the rows below the held
+  top no longer fill the screen (a running tool's output folded into its
+  result, under a view scrolled back a few rows), the view is held at 1, as
+  near the bottom as stays held — clamped to 0, it was taken for the person
+  back at the bottom and followed the stream from then on (byj-7qql). A width
+  change or another transcript shown anchors afresh.
+  `tui-test/scrolled-back-the-view-holds-still-while-rows-stream-in`,
+  `tui-test/scrolled-back-the-view-holds-still-while-a-turn-runs`.
 - **`/config` is an editor and `/model` a picker.** The session hands the rows
   over (`:present`, RFC-027) and the renderer opens one picker above the input,
   taking its rows from the transcript as the menu does: a title with what the
@@ -1722,6 +1733,7 @@ not repeat them (`byj-gly.252`).
 | The input holds several lines, edited in place: rows wrap by cells, the arrows move between rows and hand the key to the history or the menu at the edges, and the field grows to its limit and scrolls past it while the transcript gives up the rows. | `tui-test/the-input-is-a-field-of-several-lines`, `tui-test/a-long-message-scrolls-inside-the-field` |
 | The wheel and pgup stop at the transcript's first row, and a burst of notches is one scroll that goes further per notch. | `tui-test/scrolling-stops-at-the-top-and-a-spin-covers-ground` |
 | Scrolled back, rows arriving below the view (a streaming reply, a tool result, a said line) leave the rows on screen where they were; only a person's scroll moves it, and at the bottom the view still follows. | `tui-test/scrolled-back-the-view-holds-still-while-rows-stream-in` |
+| Scrolled back, the in-flight rows coming and going (a subagent's, a task's, the turn's at its end) leave the rows on screen where they were, and the block below shrinking under the view holds it at 1 rather than following; only a person's move to the bottom follows again (byj-7qql). | `tui-test/scrolled-back-the-view-holds-still-while-a-turn-runs` |
 | A drag selects transcript cells, drawn reversed; the release copies what they show and the footer says how; a press and release without a drag is a click. | `tui-test/a-drag-selects-and-copies`, `clipboard-test/describe-says-copied-only-when-it-knows` |
 | The OSC 52 size limit refuses only an OSC 52 copy; a tmux that fills only its own buffer does not say "copied". | `clipboard-test/a-copy-that-cannot-happen-says-why` |
 | A burst Enter submits by what the burst added, so an earlier alt+enter break does not stop it; alt+enter breaks at the caret. | `tui-test/a-burst-is-judged-by-what-it-added` |

@@ -3034,57 +3034,93 @@
 ;; `offset` counts rows from the BOTTOM, so a transcript scrolled back and left
 ;; alone moved on its own whenever a row arrived below it: the reply streaming,
 ;; a tool result landing, a line said. The view is held by remembering what its
-;; bottom row sits on - an entry's id and how far above that entry's bottom
-;; edge - and re-deriving the offset from it when the rows below change.
+;; TOP row sits on - an entry's id and how far below that entry's top edge -
+;; and re-deriving the offset from it and the transcript's height.
+;;
+;; The top, because it is the edge that is fixed on the screen: the transcript's
+;; height is the screen less what is in flight (`transcript-height`), and a
+;; subagent's or a task's row coming or going, or the turn's at its start and
+;; end, moved the bottom edge. Held by its bottom row (byj-ac6k), the view moved
+;; by as many rows each time (byj-7qql).
+;;
+;; Offset 0 is following the stream, and nothing but a person's move puts it
+;; there: when the rows below the held top no longer fill the screen — a
+;; running tool's output folded into its result, under a view scrolled back a
+;; few rows — the view goes as near the bottom as stays held, 1, and is held
+;; there. Taking the 0 that was clamped to for the person back at the bottom
+;; dropped the hold, and the view followed the stream from then on (byj-7qql).
 
 (defn- anchor-at
-  "What the view's bottom row, `offset` rows above the transcript's end, rests
-  on: `{:id :up}`, the nearest entry with an `:id` (live text and the block in
-  flight have none) whose rows reach it, and how many rows above that entry's
-  bottom edge the view's bottom is (negative when it is below it, among the
-  live rows). Nil when no entry holds it."
-  [entries width offset rows-of]
+  "What the view's TOP row rests on, the view `height` rows high and its
+  bottom `offset` rows above the transcript's end: `{:id :down}`, the nearest
+  entry with an `:id` (live text and the block in flight have none) at or above
+  that row, and how many rows below that entry's top edge the row is. Nil when
+  no entry holds it."
+  [entries width height offset rows-of]
+  (let [t (+ offset height)]
+    (loop [i (dec (count entries)) below 0]
+      (when-not (neg? i)
+        (let [e (nth entries i)
+              n (count (rows-of e width))]
+          (if (and (:id e) (>= (+ below n) t))
+            {:id (:id e) :down (- (+ below n) t)}
+            (recur (dec i) (+ below n))))))))
+
+(defn- offset-from-anchor
+  "The offset that puts the view's top row on `anchor` again at `height` rows
+  — zero or less when what is below it no longer fills them — or nil when its
+  entry has left the transcript."
+  [entries width height {:keys [id down]} rows-of]
   (loop [i (dec (count entries)) below 0]
     (when-not (neg? i)
       (let [e (nth entries i)
             n (count (rows-of e width))]
-        (if (and (:id e) (> (+ below n) offset))
-          {:id (:id e) :up (- offset below)}
+        (if (= id (:id e))
+          (- (+ below n) down height)
           (recur (dec i) (+ below n)))))))
 
-(defn- offset-from-anchor
-  "The offset that puts the view's bottom on `anchor` again, or nil when its
-  entry has left the transcript."
-  [entries width {:keys [id up]} rows-of]
-  (loop [i (dec (count entries)) below 0]
-    (when-not (neg? i)
-      (let [e (nth entries i)]
-        (if (= id (:id e))
-          (max 0 (+ below up))
-          (recur (dec i) (+ below (count (rows-of e width)))))))))
+(defn- rows-to
+  "The rows of `entries` counted from the end, no further than `enough`."
+  [entries width enough rows-of]
+  (loop [i (dec (count entries)) n 0]
+    (if (or (neg? i) (>= n enough))
+      n
+      (recur (dec i) (+ n (count (rows-of (nth entries i) width)))))))
 
 (defn- hold-view!
   "The offset to draw with. A person's scroll (an offset this did not set)
-  is taken as it is and anchored; after it, rows that arrive below move the
-  offset by as many rows, so the same rows stay on screen until the person
-  scrolls again. At the bottom (offset 0) the view follows, as ever. A width
-  change or another transcript shown anchors afresh."
-  [anchor offset entries width viewing rows-of]
+  is taken as it is and its top row anchored; after it, rows that arrive below
+  and rows the in-flight area takes or gives back move the offset so the same
+  rows stay on screen until the person scrolls again. At the bottom (offset 0)
+  the view follows, as ever, and only a person's move puts it there: when the
+  rows below the held top no longer fill `height`, the view is held at 1, as
+  near the bottom as stays held (byj-7qql). A width change or another
+  transcript shown anchors afresh."
+  [anchor offset entries width height viewing rows-of]
   (let [off @offset
-        a @anchor]
+        a @anchor
+        hold! (fn [o]
+                (reset! offset o)
+                (reset! anchor (some-> (anchor-at entries width height o rows-of)
+                                       (assoc :set o :w width :viewing viewing)))
+                o)]
     (cond
       (not (pos? off)) (do (reset! anchor nil) off)
 
       (and a (= (:set a) off) (= (:w a) width) (= (:viewing a) viewing))
-      (let [want (offset-from-anchor entries width a rows-of)]
-        (if (and want (not= want off))
-          (do (reset! offset want)
-              (reset! anchor (assoc a :set want))
-              want)
-          off))
+      (let [want (offset-from-anchor entries width height a rows-of)]
+        (cond
+          (nil? want) off
+          (= want off) off
+          (pos? want) (do (reset! offset want)
+                          (reset! anchor (assoc a :set want))
+                          want)
+          ;; nothing above the screen to hold: following is all there is
+          (<= (rows-to entries width (inc height) rows-of) height) (do (reset! offset 0) (reset! anchor nil) 0)
+          :else (hold! 1)))
 
       :else
-      (do (reset! anchor (some-> (anchor-at entries width off rows-of)
+      (do (reset! anchor (some-> (anchor-at entries width height off rows-of)
                                  (assoc :set off :w width :viewing viewing)))
           off))))
 
@@ -3118,7 +3154,7 @@
           entries (view-entries cells)
           ;; scrolled back, the rows on screen stay put while others arrive
           ;; below them: only a person's scroll moves them
-          off (hold-view! anchor offset entries w @viewing rows-of)
+          off (hold-view! anchor offset entries w rows @viewing rows-of)
           shown (visible entries w rows off rows-of)
           ;; the match being looked at, as a row of what is shown
           mark (when-let [{:keys [hits at]} @search]

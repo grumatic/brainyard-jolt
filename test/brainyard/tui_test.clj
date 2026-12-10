@@ -1513,6 +1513,64 @@
       (g/frame!)
       (is (has? "four") "and what streams in next is followed"))))
 
+;; byj-7qql: held by its bottom row, the view moved whenever the in-flight rows
+;; changed the transcript's height, and fell into following the stream when the
+;; block below shrank under it
+(deftest scrolled-back-the-view-holds-still-while-a-turn-runs
+  (let [setup (fn [off & events]
+                (let [r (mounted {:cols 60 :rows 16})
+                      c (:cells r)]
+                  (dotimes [i 60] ((:say! r) :info (str "line " i)))
+                  ((:on-event r) :session.turn/start {:turn 1})
+                  (doseq [[e d] events] ((:on-event r) e d))
+                  (g/frame!)
+                  (reset! (:offset c) off)
+                  (g/frame!)
+                  r))
+        top #(first (scr/lines (:screen %)))
+        held? (fn [r act]
+                (let [before (top r)]
+                  (act)
+                  (g/frame!)
+                  (= before (top r))))]
+    (testing "a subagent's row in flight, coming and going, takes its row from below the view"
+      (let [r (setup 15)]
+        (is (held? r #((:on-event r) :agent.subagent/dispatch {:id "s1" :agent "probe"})))
+        (is (held? r #((:on-event r) :agent.subagent/result {:id "s1"})))))
+    (testing "and so does a background task's"
+      (let [r (setup 15)]
+        (is (held? r #((:on-event r) :task/created {:id "t1" :name "jolt test"})))
+        (is (held? r #((:on-event r) :task/completed {:id "t1"})))))
+    (testing "and the turn's own, as it ends"
+      (let [r (setup 15)]
+        (is (held? r #((:on-event r) :session.turn/end {:terminated-by :answer})))))
+    (testing "scrolled back into a running tool's output, its result folding the block away does not make the view follow"
+      (let [r (setup 2 [:agent.iteration/start {:iteration 1}]
+                     [:agent.tools/calls {:tool-calls [{:tool-name "bash" :tool-args {:command "ls"}}]}])
+            c (:cells r)]
+        (dotimes [i 8] ((:on-event r) :agent.tool/output {:tool-name "bash" :line (str "out " i) :call 0}))
+        (g/frame!)
+        (reset! (:offset c) 2)
+        (g/frame!)
+        ((:on-event r) :agent.tools/results {:results [{:tool-name "bash" :tool-result {:out "a\nb"}}]})
+        (g/frame!)
+        (is (pos? @(:offset c)) "still held: 0 is the person's to choose")
+        (is (held? r #((:on-event r) :agent.llm/chunk {:field :answer :text "one\n\ntwo\n\nthree\n\nfour"})))
+        (is (held? r #((:say! r) :info "later"))))))
+  (testing "a person's move to the bottom follows again"
+    (let [r (mounted {:cols 60 :rows 16})
+          c (:cells r)]
+      (dotimes [i 60] ((:say! r) :info (str "line " i)))
+      (g/frame!)
+      (reset! (:offset c) 10)
+      (g/frame!)
+      (reset! (:offset c) 0)
+      (g/frame!)
+      ((:say! r) :info "newest")
+      (g/frame!)
+      (is (zero? @(:offset c)))
+      (is (str/includes? (screen-text r) "newest")))))
+
 (deftest scrolled-back-the-rule-over-the-input-says-so-and-jumps-to-the-bottom
   ;; brainyard's draw-separator! centres its scroll indicator on the rule over
   ;; the input; here it was the footer's right end, which went unseen

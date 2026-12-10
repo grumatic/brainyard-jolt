@@ -6,6 +6,12 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **A transcript you scrolled back stays put for the whole turn.** It still
+  moved when a subagent or a background task started or finished, and at the
+  turn's end, since the rows they take come out of the transcript's; and
+  scrolled back a little into a running command's output, the output folding
+  into its result sent the view back to following the stream. The view is
+  now held by its top row, and only your own move to the bottom follows again.
 - **The Claude Code models get room past 200K.** `sonnet`, `opus` and `haiku`
   name no version, so byj gave them a 200K window, though the CLI runs them on
   Claude 5.5 models with 1M. byj now takes the window the CLI reports for the
