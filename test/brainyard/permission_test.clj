@@ -1366,19 +1366,67 @@
                    :permission-fn (fn [req] (swap! asked conj (:display req)) answer)
                    :auto-classify (fn [req _] (swap! classified conj (:display req)) {:verdict :ask :reason "unsure"})))
         line "git push origin main 2>&1; git status -sb"]
-    (testing "a yes: asked once, about the whole line, and the classifier is not asked"
+    ;; in :auto the classifier is asked once first, only whether the request
+    ;; decided the held line (byj-jnnb); here it did not, so the person is
+    (testing "a yes: asked once, about the whole line, and the classifier not again after it"
       (let [r (call (c {:allowed true}) "bash" {:command line})]
         (is (= [line] @asked))
-        (is (empty? @classified))
+        (is (= [line] @classified))
         (is (not (str/includes? (str (:error r)) "Tool call refused")))))
     (testing "a no: refused, asked once"
       (let [r (call (c {:denied true :reason "no"}) "bash" {:command line})]
         (is (str/includes? (str (:error r)) "Tool call refused (profile)"))
         (is (= [line] @asked))
-        (is (empty? @classified))))
+        (is (= [line] @classified))))
     (testing "a line the profile does not hold is classified as before"
       (call (c {:allowed true}) "bash" {:command "git status -sb"})
       (is (= ["git status -sb"] @classified)))))
+
+;; byj-jnnb: a push the profile held at :ask was asked of the person though
+;; their own request was to push; in :auto their words decide it
+(deftest a-held-call-the-person-asked-for-runs-unasked-in-auto
+  (let [dir (.getAbsolutePath (io/file (fresh-dir "profile-requested")))
+        _ (fx/sh {:dir dir :out :string :err :string} "git" "init" "-q")
+        f (io/file dir ".brainyard" "profile.edn")
+        _ (io/make-parents f)
+        _ (spit f (pr-str {:profile/version 1 :preset :autopilot}))
+        asked (atom [])
+        seen (atom [])
+        c (fn [verdict & {:as cfg}]
+            (reset! asked []) (reset! seen [])
+            (assoc (agent/make-ctx {:config (merge {:working-dir dir :project-dir dir :allowed-dirs [dir]
+                                                    :permission-mode :auto}
+                                                   cfg)})
+                   :lm {:provider :claude-code :model "sonnet"}
+                   :st-memory (atom {:question "push the two unpushed commits to origin/main"})
+                   :permission-fn (fn [req] (swap! asked conj req) {:allowed true})
+                   :auto-classify (fn [req _] (swap! seen conj req)
+                                    (merge {:verdict verdict :reason "the person asked to push"}
+                                           (when (= :ask verdict) {:question "Push main to origin?" :risk "others see it"})))))
+        line "git push origin main 2>&1"]
+    (testing "the request asked for it: it runs, the person is not asked, and the model is told why"
+      (let [ctx (c :allow)
+            r (call ctx "bash" {:command line})]
+        (is (not (str/includes? (str (:error r)) "refused")))
+        (is (empty? @asked))
+        (is (= {:axis :git/push :level :ask} (:held (first @seen))) "the classifier is told what holds it")
+        (is (some #(str/includes? % "request asked for") (:pending-notices @(:st-memory ctx))))))
+    (testing "it did not: the person is asked, with what the classifier wrote"
+      (call (c :ask) "bash" {:command line})
+      (is (= 1 (count @asked)))
+      (is (= "Push main to origin?" (get-in (first @asked) [:explain :question]))))
+    (testing "a block is the person's to decide, never a refusal"
+      (let [r (call (c :block) "bash" {:command line})]
+        (is (= 1 (count @asked)))
+        (is (not (str/includes? (str (:error r)) "refused")))))
+    (testing "off, or in another mode, the classifier is not asked and the person is"
+      (call (c :allow :auto-mode-held-by-request? false) "bash" {:command line})
+      (is (empty? @seen)) (is (= 1 (count @asked)))
+      (call (c :allow :permission-mode :ask-each-time) "bash" {:command line})
+      (is (empty? @seen)) (is (= 1 (count @asked))))
+    (testing "a verdict on the held call is remembered apart from an unheld one"
+      (is (not= (permission/verdict-key {:type :command :tool "bash" :command line} "q")
+                (permission/verdict-key {:type :command :tool "bash" :command line :held {:axis :git/push :level :ask}} "q"))))))
 
 ;; byj-6xh: an accepted attachment's call is the project's check, run every
 ;; turn; measured, the classifier doubted one only because the person had not

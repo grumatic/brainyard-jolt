@@ -120,12 +120,15 @@
   [request question]
   (let [{:keys [type action tool path command pattern args]} request
         cmd (or command (:command args))]
-    [question type action tool pattern
-     (some-> path io/file .getParent)
-     ;; a command asked about for what it does is remembered by its whole
-     ;; line: `rm ./build/tmp` allowed must not let `rm -rf ./src` through
-     ;; (byj-gly.285.4); otherwise by its program
-     (if (= :command type) (some-> cmd str str/trim) (some-> cmd str command-segments first program-of))]))
+    (cond-> [question type action tool pattern
+             (some-> path io/file .getParent)
+             ;; a command asked about for what it does is remembered by its whole
+             ;; line: `rm ./build/tmp` allowed must not let `rm -rf ./src` through
+             ;; (byj-gly.285.4); otherwise by its program
+             (if (= :command type) (some-> cmd str str/trim) (some-> cmd str command-segments first program-of))]
+      ;; a held call is asked something else — whether the request decided it
+      ;; (byj-jnnb) — and its verdict is not an unheld one's
+      (:held request) (conj (:held request)))))
 
 (defn classifier-hint
   "What a call the auto-mode classifier blocked says about letting one through:
@@ -789,12 +792,29 @@
   [spec]
   (into #{} (mapcat (comp :effects val)) (:gates spec)))
 
+(defn- decided-by-request
+  "In `:auto`, whether the person's own words already decided a call the
+  project's profile holds for them at `:ask` (byj-jnnb): the auto-mode
+  classifier is put the call with `:held` — what holds it — and asked only
+  that, allowing it only where the person's request, this turn's or an earlier
+  one, asks for this very action. Its verdict, or nil where it does not run:
+  another mode, the classifier or `:auto-mode-held-by-request?` off, or what the
+  person answered for the session already standing (that answer decides)."
+  [ctx request held]
+  (when (and (classifies? ctx)
+             (config ctx :auto-mode-held-by-request? true)
+             (not (remembered-answer (:permission-fn ctx) request)))
+    (classify ctx (assoc request :held held))))
+
 (defn- profile-hold
   "What the gate does where the project's profile holds a call (`rule`):
   `:never` refuses; `:ask` asks the person — in every mode, `:auto-approve`
-  included, and never the auto-mode classifier, since the profile says the
-  person decides — and refuses where nobody can be asked or the mode is
-  `:deny-by-default`."
+  included — and refuses where nobody can be asked or the mode is
+  `:deny-by-default`. In `:auto`, a call the person's own words asked for is
+  their decision already, and runs unasked (`decided-by-request`, byj-jnnb):
+  a person who said \"push the commits\" was asked about the push. Otherwise
+  the ask carries what the classifier wrote for the person. It never refuses
+  a held call: the person decides."
   [ctx by {:keys [axis level]} display request]
   (let [refuse (fn [reason]
                  (deny-replace {:by by :display display :reason reason
@@ -805,16 +825,27 @@
       :never (refuse (str axis " is :never in the project's profile"))
       (if (= :deny-by-default (resolve-mode (mode ctx)))
         (refuse (said :hold-deny-by-default {:axis axis}))
-        (let [r (ask-person ctx (assoc request :profile/axis axis
-                                    :why (said :why-profile {:axis axis :level level}))
-                            refuse
-                            (said :hold-headless {:axis axis}))]
-          ;; the person's yes, said to the model: a simulation's turn took
-          ;; a commit the person allowed for one made without them (byj-71w.7)
-          (when (and (nil? r) (:st-memory ctx))
-            (swap! (:st-memory ctx) update :pending-notices (fnil conj [])
-                   (said :person-allowed {:display display :axis (name axis)})))
-          r)))))
+        (let [request (assoc request :profile/axis axis
+                             :why (said :why-profile {:axis axis :level level}))
+              {:keys [verdict reason question risk]} (decided-by-request ctx request {:axis axis :level level})]
+          (if (= :allow verdict)
+            ;; the person asked for it in their own words: said to the model,
+            ;; as their yes is (byj-71w.7), so it does not take the call for
+            ;; one made without them
+            (do (when (:st-memory ctx)
+                  (swap! (:st-memory ctx) update :pending-notices (fnil conj [])
+                         (said :person-requested {:display display :axis (name axis)})))
+                nil)
+            (let [r (ask-person ctx (cond-> request
+                                      verdict (assoc :explain {:question question :reason reason :risk risk}))
+                                refuse
+                                (said :hold-headless {:axis axis}))]
+              ;; the person's yes, said to the model: a simulation's turn took
+              ;; a commit the person allowed for one made without them (byj-71w.7)
+              (when (and (nil? r) (:st-memory ctx))
+                (swap! (:st-memory ctx) update :pending-notices (fnil conj [])
+                       (said :person-allowed {:display display :axis (name axis)})))
+              r)))))))
 
 (defn- loop-hint []
   (said :loop))

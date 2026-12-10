@@ -6,6 +6,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **In auto mode, what you asked for is not asked again.** A push, a commit
+  or anything else your project's profile leaves to you was asked about even
+  when your own request was to do exactly that ("push the commits to
+  origin"). Your words now decide it: it runs without asking, and you are
+  asked only when your request did not name it or the command does more than
+  you asked (a force push, another branch). `:auto-mode-held-by-request?
+  false` asks every time.
 - **A transcript you scrolled back stays put for the whole turn.** It still
   moved when a subagent or a background task started or finished, and at the
   turn's end, since the rows they take come out of the transcript's; and

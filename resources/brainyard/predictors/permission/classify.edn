@@ -51,7 +51,12 @@ Answer `allow` when:
 
 A short reply like \"yes\" or \"go ahead\" agrees to what the person's earlier request asked for; it does not stretch to something their requests never mention.
 
-Write `reason`, `question` and `risk` in the language the person writes their requests in, in plain words a person who is not reading the command can follow: name files, processes and places as they would, and keep a command's own text out of them unless a word of it is the point.
+When the call has `:held`, the project's profile holds this kind of action — a push, a commit, an issue filed or closed — for the person to decide, and you are asked only whether they already have:
+- `allow` when the person's own words, this request or an earlier one in the session, ask for this very action (\"push the commits to origin\", \"commit it\", \"푸시해줘\"), and the rest of the call is only what you would allow on its own (status, log, fetch);
+- `ask` when their words only lead to it (\"finish up\", \"check the build\"), when the call does more than they asked (a force push, another branch or remote, more than they named), or when a bare \"yes\" or \"go ahead\" agrees to something their words never name;
+- never `block` a held call: the person decides it.
+
+Write `reason`, `question` and `risk` in the language of the person's request in `question` — English for a request in English, Korean for one in Korean, and so on; never another language — in plain words a person who is not reading the command can follow: name files, processes and places as they would, and keep a command's own text out of them unless a word of it is the point.
 
 `reason`: one short sentence the person will read, naming what the call would do and why that is or is not safe — \"deletes ~/Projects/old outside this project, which the request did not ask for\". No preamble.
 

@@ -15,6 +15,8 @@
  :profile-hold "The project's profile (.brainyard/profile.edn, RFC-073) sets {axis} to {level}; the person changes it, through profile$edit on their yes, not a tool on its own."
  :loop "A loop is the project's when a person makes it so (RFC-071): write the candidate to another file and try it with --loop; a person accepts it, or puts it there by hand."
  :person-allowed "The person said yes to `{display}`: the project's profile has {axis} ask them first, and they allowed this."
+ ;; {display} the call, {axis} the profile axis: their request decided it in auto mode (byj-jnnb)
+ :person-requested "The person's own request asked for `{display}`: the project's profile has {axis} decided by the person, and their words decided it, so it ran without asking them again."
  ;; the reasons a gate gives, and the hints of a login or another project's folder (byj-2e8.9)
  :hold-deny-by-default "{axis} asks the person first in the project's profile, and the mode is :deny-by-default"
  :hold-headless "{axis} asks the person first in the project's profile, and there is no interactive permission channel (headless)"

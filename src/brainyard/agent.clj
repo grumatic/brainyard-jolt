@@ -1545,7 +1545,7 @@
       ;; lays an edited config over its ctx without building this again
       (let [config (merge config (:config ctx))
             question (str (some-> (:st-memory ctx) deref :question))
-            call (pr-str (cond-> (select-keys request [:type :action :tool :display :path :paths :command :effects])
+            call (pr-str (cond-> (select-keys request [:type :action :tool :display :path :paths :command :effects :held])
                            (:args request) (assoc :args (into {} (map (fn [[k v]] [k (clip v)])) (:args request)))))
             workspace (str "working directory: " (get-in ctx [:config :working-dir])
                            "\nallowed without asking: "

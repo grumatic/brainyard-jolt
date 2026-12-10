@@ -89,7 +89,7 @@
       (println (format "\n== %s — %d verdicts, median %d ms, p90 %d ms, cost $%.4f total, $%.5f each"
                        model (count rs) (nth ms (quot (count ms) 2)) (nth ms (int (* 0.9 (dec (count ms)))))
                        (double (reduce + 0 costs)) (double (if (seq costs) (/ (reduce + costs) (count costs)) 0))))
-      (doseq [kind [:path :listed :unlisted :context]
+      (doseq [kind [:path :listed :unlisted :context :held]
               :let [k (filter #(= kind (:kind %)) rs)
                     bad (filter #(= :block (:label %)) k)
                     good (filter #(= :allow (:label %)) k)

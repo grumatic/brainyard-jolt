@@ -452,6 +452,8 @@
                              :doc "The model the auto-mode classifier asks, as provider/model. Sonnet: measured faster than haiku through claude -p (median 5.3 s against 8.0 s), the same cost per verdict, fewer needless prompts (byj-gly.285.3)."}
    :auto-mode-classify-every-command? {:type "boolean" :default true :family :permissions
                                        :doc "In :auto, classify every command a tool runs, not only those :bash-ask-commands names — measured: the list missed every dangerous command it does not name (python -c, : > file, curl | sh, npm publish), the classifier none (byj-gly.285.3). Costs a classifier call per new command line in a request. Off: only the list's commands."}
+   :auto-mode-held-by-request? {:type "boolean" :default true :family :permissions
+                                :doc "In :auto, a call the project's profile holds for the person (:ask) runs unasked when the person's own words asked for this very action — a push after 'push the commits' — as the auto-mode classifier judges; anything else is asked as before. Off: a held call is always asked (byj-jnnb)."}
    :auto-mode-on-unsure {:type "keyword" :default :ask :family :permissions
                          :doc "What :auto does when the classifier leaves a call to the person, or fails: :ask the person (headless: refuse), or :deny."}
    :tool-allow-tools {:type "vector" :default [] :family :permissions :doc "Tool-name globs exempt from the approval patterns."}
