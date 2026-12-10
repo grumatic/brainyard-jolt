@@ -296,6 +296,8 @@ reaches the next call.
 - `:never` refuses, in every mode, without asking.
 - `:ask` asks the person, in every mode, `:auto-approve` included, and
   never the auto-mode classifier: the profile says the person decides.
+  It asks about the whole line, and a yes is to all of it: neither
+  `:bash-ask-commands` nor the classifier asks about it again (`byj-nzfd`).
   Where nobody can be asked (headless) or the mode is `:deny-by-default`, it
   refuses. Through the hook, Claude Code asks; Codex, whose hook cannot ask,
   is refused, as for any ask of byj's gates (RFC-049).
@@ -453,7 +455,7 @@ steps offer `/drive` first (`init/next-steps.edn` `:drive`,
 | Every preset sets every axis, and the presets are the three decided | `profile-test/the-presets-are-data-and-name-every-axis` |
 | The AGENTS.md block is the data's rendering, or `/init check` says it is not, and `/init` writes it again | `profile-test/the-block-is-checked-against-the-data-never-read-for-it`, `init-test/init-writes-the-profiles-block-and-the-check-holds-it-to-the-data` |
 | The block names every axis once under its level, and names bd's profile, so bd's default no longer stands | `profile-test/agents-md-shows-the-profile-rendered-from-the-data`, `init-test/init-writes-the-profiles-block-and-the-check-holds-it-to-the-data` |
-| An axis at `:ask` asks the person in every mode, `:auto-approve` included, never the classifier; refused headless and in `:deny-by-default`; `:never` refuses unasked; `:act` holds nothing | `permission-test/the-gate-follows-the-projects-profile` |
+| An axis at `:ask` asks the person in every mode, `:auto-approve` included, never the classifier; refused headless and in `:deny-by-default`; `:never` refuses unasked; `:act` holds nothing; an `:ask` is about the whole line, and a yes to it is not asked again by `:bash-ask-commands` or the classifier | `permission-test/the-gate-follows-the-projects-profile`, `permission-test/a-yes-the-profile-asked-for-is-not-asked-again` |
 | `:team/assistant` holds a call by the effects it carries (`:agents/define`, `:team/routine`): `:ask` asks the person in every mode, `:act` lets it through whatever `:tool-ask-effects` says, `:never` refuses; with no profile `:tool-ask-effects` decides; the persona tools are offered where it is above `:never` | `permission-test/the-profile-decides-a-projects-assistants`, `agents-test/the-profile-offers-the-authoring-tools-where-its-agent-adds-assistants` |
 | A line made only of `:act` axes' commands and their companions, with no redirection, is not put to the `:auto` classifier; anything else in it, and every other check of the gate, still applies | `permission-test/a-line-the-profile-lets-run-is-not-classified` |
 | Through byj's hook, Claude Code asks what the profile asks about, and Codex is refused it | `tool-hook-test/another-agent-is-held-to-the-projects-profile` |

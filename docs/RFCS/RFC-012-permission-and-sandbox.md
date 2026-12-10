@@ -491,8 +491,13 @@ about a line made only of `:act` axes' commands and their companions
 (`:gates` `:with`), with no redirection but `2>&1`: it cannot see the
 profile, and asked the person about commits the profile allows (`byj-yvx`,
 `permission/profile-lets-line?`). A yes at a hold is told to the model as a
-notice, so a turn does not take the person's yes for none.
+notice, so a turn does not take the person's yes for none. The person is
+asked about the whole line, and a yes is to all of it: neither
+`:bash-ask-commands` nor the classifier asks about it again (`byj-nzfd`: a
+push was asked twice, by the profile and then by the classifier its
+`git push*` glob handed it to).
 `permission-test/the-gate-follows-the-projects-profile`,
+`permission-test/a-yes-the-profile-asked-for-is-not-asked-again`,
 `tool-hook-test/another-agent-is-held-to-the-projects-profile`.
 
 **The default list is wider than the project**, and that has a consequence
@@ -955,7 +960,7 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | A write to a project's profile, `.brainyard/profile.edn`, is refused for every tool in every mode, and a shell line naming it as a tripwire; Claude Code's and Codex's through byj's hook alike (RFC-073) | `permission-test/a-projects-profile-is-written-by-no-tool`, `tool-hook-test/another-agent-writes-no-project-profile` |
 | A write to a project's own words, `.brainyard/words/` and anything under it, is refused for every tool in every mode; a shell line that may change them is refused, one that only reads them is not (byj-8wu) | `permission-test/a-projects-own-words-are-written-by-no-tool` |
 | A shell line removing or moving `.brainyard`, `.brainyard/loops`, `.brainyard/words` or all in one, while it holds a loop, the profile or the project's words, is refused in every mode | `permission-test/the-directory-holding-a-loop-or-the-profile-is-not-taken-away-whole`, `permission-test/a-projects-own-words-are-written-by-no-tool` |
-| What a project's profile governs (RFC-073 `:gates`) is held as its axis says: `:never` refused unasked, `:ask` asked of the person in every mode and never the classifier, refused headless and in `:deny-by-default`, `:act` left to the rest of the gate; through byj's hook Claude Code asks and Codex is refused | `permission-test/the-gate-follows-the-projects-profile`, `tool-hook-test/another-agent-is-held-to-the-projects-profile` |
+| What a project's profile governs (RFC-073 `:gates`) is held as its axis says: `:never` refused unasked, `:ask` asked of the person in every mode and never the classifier, refused headless and in `:deny-by-default`, `:act` left to the rest of the gate; through byj's hook Claude Code asks and Codex is refused; an `:ask` is about the whole line, and a yes to it is not asked again by `:bash-ask-commands` or the classifier | `permission-test/the-gate-follows-the-projects-profile`, `tool-hook-test/another-agent-is-held-to-the-projects-profile`, `permission-test/a-yes-the-profile-asked-for-is-not-asked-again` |
 | A line a project's profile lets the agent run on its own — only `:act` axes' commands and their `:with` companions, no redirection but `2>&1` — is not put to the `:auto` classifier; the rest of the gate holds it | `permission-test/a-line-the-profile-lets-run-is-not-classified` |
 | A call made inside an accepted attachment (`:attached-to` on its ctx, RFC-072) is not put to the `:auto` classifier's every-command catch-all; the rest of the gate holds it | `permission-test/an-attachments-call-is-not-classified` |
 | `/allow-path DIR` adds DIR for the session only, once, never to `config.edn`, and is refused over the session channel; every gate — the command gate's paths too — reads the session's directories beside `:allowed-dirs`. | `session-test/allow-path-is-the-persons-and-the-sessions`, `permission-test/a-directory-allowed-for-the-session-is-reached` |

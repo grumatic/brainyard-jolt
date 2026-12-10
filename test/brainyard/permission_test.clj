@@ -1344,6 +1344,42 @@
       (call (c) "bash" {:command "git add a && git commit -m x"})
       (is (= 1 (count @seen))))))
 
+;; byj-nzfd: a push the profile asked the person about, and they allowed, was
+;; asked again: :bash-ask-commands' git push* glob put the same segment to the
+;; classifier, which cannot see the profile and said ask
+(deftest a-yes-the-profile-asked-for-is-not-asked-again
+  (let [dir (.getAbsolutePath (io/file (fresh-dir "profile-asked-once")))
+        ;; the push a yes lets run is run: in a repository of the test's own,
+        ;; with no remote, not the checkout above target/ (byj-978)
+        _ (fx/sh {:dir dir :out :string :err :string} "git" "init" "-q")
+        f (io/file dir ".brainyard" "profile.edn")
+        _ (io/make-parents f)
+        _ (spit f (pr-str {:profile/version 1 :preset :autopilot}))
+        asked (atom [])
+        classified (atom [])
+        c (fn [answer]
+            (reset! asked [])
+            (reset! classified [])
+            (assoc (agent/make-ctx {:config {:working-dir dir :project-dir dir :allowed-dirs [dir]
+                                             :permission-mode :auto}})
+                   :lm {:provider :claude-code :model "sonnet"}
+                   :permission-fn (fn [req] (swap! asked conj (:display req)) answer)
+                   :auto-classify (fn [req _] (swap! classified conj (:display req)) {:verdict :ask :reason "unsure"})))
+        line "git push origin main 2>&1; git status -sb"]
+    (testing "a yes: asked once, about the whole line, and the classifier is not asked"
+      (let [r (call (c {:allowed true}) "bash" {:command line})]
+        (is (= [line] @asked))
+        (is (empty? @classified))
+        (is (not (str/includes? (str (:error r)) "Tool call refused")))))
+    (testing "a no: refused, asked once"
+      (let [r (call (c {:denied true :reason "no"}) "bash" {:command line})]
+        (is (str/includes? (str (:error r)) "Tool call refused (profile)"))
+        (is (= [line] @asked))
+        (is (empty? @classified))))
+    (testing "a line the profile does not hold is classified as before"
+      (call (c {:allowed true}) "bash" {:command "git status -sb"})
+      (is (= ["git status -sb"] @classified)))))
+
 ;; byj-6xh: an accepted attachment's call is the project's check, run every
 ;; turn; measured, the classifier doubted one only because the person had not
 ;; asked for it in that turn

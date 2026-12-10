@@ -1123,7 +1123,16 @@
         commands (keep #(get args %) (:command-params tool))
         ;; the line, when it may change the project's profile
         profile-line (when (seq (mapcat named-profile-files commands))
-                       (str/trim (str (first commands))))]
+                       (str/trim (str (first commands))))
+        ;; what the project's profile holds in it, at :ask or :never, and
+        ;; the whole line the person is then asked about: their yes is to
+        ;; all of it, so it is not asked again below (byj-nzfd)
+        profile-rule (when (seq commands)
+                       (when-let [pr (project-profile ctx)]
+                         (let [spec (profile/presets)]
+                           (first (keep #(profile-command-rule pr spec %) commands)))))
+        held-line (when profile-rule
+                    (str/join "\n" (map #(str/trim (str %)) commands)))]
     (when (seq commands)
       (or
        ;; the command itself
@@ -1165,16 +1174,16 @@
        ;; what the project's profile governs — a commit, a push, a bead
        ;; filed or closed — as its axis says, before the rest of the gate:
        ;; an :ask is the person's even where the mode would not ask (byj-71w.5)
-       (when-let [pr (project-profile ctx)]
-         (let [spec (profile/presets)]
-           (when-let [{:keys [segment glob] :as rule} (first (keep #(profile-command-rule pr spec %) commands))]
-             (profile-hold ctx "bash-command-gate" rule segment
-                           {:type :command :action :run :tool tool-name :display segment :pattern glob
-                            :command (first commands)}))))
+       (when-let [{:keys [glob] :as rule} profile-rule]
+         (profile-hold ctx "bash-command-gate" rule held-line
+                       {:type :command :action :run :tool tool-name :display held-line :pattern glob
+                        :command (first commands)}))
        ;; a command that could destroy or change things — asked about, so in
        ;; :auto classified, inside the allowed directories too (byj-gly.285.4)
-       ;; the person said yes to the whole line just above: not asked twice
-       (when-let [[seg glob] (when-not profile-line
+       ;; the person said yes to the whole line just above — its profile
+       ;; file, or what its profile holds: not asked twice, nor put to the
+       ;; classifier the profile says is not the one to decide (byj-nzfd)
+       (when-let [[seg glob] (when-not (or profile-line profile-rule)
                               (or (first (keep #(asked-command cfg %) commands))
                                  ;; in :auto with a live model, every command
                                  ;; goes to the classifier (byj-gly.285.3) —
