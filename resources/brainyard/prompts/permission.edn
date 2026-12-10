@@ -62,6 +62,10 @@
  :ask-always "  a  always: run it, and every call matching {key}, for the rest of this session"
  :ask-remember "  r  remember: as always, and write {grant} to {file}"
  :ask-deny-always "  d  deny always: refuse it, and every call matching {key}, for the rest of this session"
+ ;; an ask answered with buttons (the TUI's dialog) says only what they do not (byj-2or8):
+ ;; :ask-scope {key} what always and deny always cover; :ask-scope-remember {grant} {file}
+ :ask-scope "  always and deny always: every call matching {key}, for the rest of this session"
+ :ask-scope-remember "  remember: as always, and writes {grant} to {file}"
  :why-tool-pattern "the tool matches :tool-approval-patterns {pattern}"
  :why-tool-effect "the tool's effect {effect} is in :tool-ask-effects"
  :why-path "it is outside the allowed directories ({dirs})"

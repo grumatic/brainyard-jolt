@@ -6,6 +6,10 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **The permission dialog no longer lists its own buttons again.** It showed
+  a typed-answer legend (`y allow once …`, `d deny always …`) under its
+  buttons; it now says only what the buttons do not — which calls always and
+  deny always cover. The legend stays where an answer is typed.
 - **In auto mode, what you asked for is not asked again.** A push, a commit
   or anything else your project's profile leaves to you was asked about even
   when your own request was to do exactly that ("push the commits to

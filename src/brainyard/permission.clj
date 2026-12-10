@@ -1383,15 +1383,24 @@
   "What `asking-permission-fn` puts to its ask channel (byj-e4fx, RFC-012): what
   runs, its arguments one to a line, why it is asked (`:why`, filled by the gate
   that asks), what each offered answer does — and last the menu, which a
-  renderer makes its buttons from. Every word is `prompts/permission.edn`'s."
-  [{:keys [every-time?] :as req} key can-remember? config]
+  renderer makes its buttons from. Every word is `prompts/permission.edn`'s.
+
+  A channel that answers with buttons (`dialog?`, the TUI's) is not given the
+  letter legend, which says again what its buttons say, only what they do not:
+  what always and deny always cover, and what remember writes where (byj-2or8)."
+  [{:keys [every-time?] :as req} key can-remember? config dialog?]
   (let [grant (when (and can-remember? (not every-time?)) (grant-for req))
-        legend (if every-time?
-                 [(said :ask-yes-every) (said :ask-no)]
-                 (cond-> [(said :ask-yes) (said :ask-no) (said :ask-always {:key key})]
-                   grant (conj (said :ask-remember {:grant (str (name (first grant)) " " (pr-str (second grant)))
-                                                    :file (str (configbox/scope-file config :auto))}))
-                   true (conj (said :ask-deny-always {:key key}))))
+        grant-words (when grant
+                      {:grant (str (name (first grant)) " " (pr-str (second grant)))
+                       :file (str (configbox/scope-file config :auto))})
+        legend (cond
+                 (and dialog? every-time?) []
+                 dialog? (cond-> [(said :ask-scope {:key key})]
+                           grant (conj (said :ask-scope-remember grant-words)))
+                 every-time? [(said :ask-yes-every) (said :ask-no)]
+                 :else (cond-> [(said :ask-yes) (said :ask-no) (said :ask-always {:key key})]
+                         grant (conj (said :ask-remember grant-words))
+                         true (conj (said :ask-deny-always {:key key}))))
         menu (if every-time?
                "[y]es / [n]o > "
                (str "[y]es once / [n]o / [a]lways"
@@ -1444,7 +1453,10 @@
   A request with `:every-time?` — a write of the project's profile, an
   install — is asked each time and its answer kept for nothing: the menu is
   yes or no, and any other answer is a no (byj-8b3). An always given once to
-  `init$profile` let a later profile through unasked."
+  `init$profile` let a later profile through unasked.
+
+  An `ask` whose metadata says `::dialog` answers with buttons of its own (the
+  TUI's): its question leaves out the letter legend (`ask-question`, byj-2or8)."
   ([ask] (asking-permission-fn ask nil nil nil))
   ([ask config say] (asking-permission-fn ask config say nil))
   ([ask config say ask-timed]
@@ -1462,7 +1474,7 @@
        (let [key (key-of req)]
          (if-let [r (when-not every-time? (get @remembered key))]
            r
-           (let [question (ask-question req key can-remember? config)
+           (let [question (ask-question req key can-remember? config (boolean (::dialog (meta ask))))
                  ;; a channel that can abandon its read (`ask-timed`, (fn [question
                  ;; ms])) is handed the gate's `:timeout-ms`; one that cannot is
                  ;; asked as ever (byj-hph6)

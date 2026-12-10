@@ -580,6 +580,12 @@ makes its buttons from, so the channel's contract does not change:
    the classifier's, below);
 4. what each offered answer does — once, for this session, written to
    `.brainyard/config.edn` (`r`, with the file it names), refused for the session.
+   That is for a channel answered by typing a letter (`byj run`'s line
+   terminal). A channel with buttons of its own — the TUI's dialog, whose
+   `ask` says so as `::dialog` in its metadata — is given instead only what no
+   button says: what always and deny always cover, and what remember writes
+   where; the letter legend said again what its buttons say (`byj-2or8`,
+   `tui-test/a-permission-dialog-says-only-what-its-buttons-do-not`).
 
 The words are `prompts/permission.edn`'s new `:ask-*` keys, each `{name}` filled
 in one pass as the refusals' are, never a sentence in `src/` (RFC-001,

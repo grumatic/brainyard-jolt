@@ -5109,7 +5109,9 @@
      ;; kernel -> UI -> kernel: the seam that decides everything (RFC-027), a
      ;; call that blocks the turn until a button answers it. Given to
      ;; `permission/asking-permission-fn` as its ask channel.
-     :ask (fn [prompt]
+     ;; answered with buttons, so `asking-permission-fn` leaves out the
+     ;; letter legend that says again what they say (byj-2or8)
+     :ask (with-meta (fn [prompt]
             (if @closed?
               "n"                                    ; no one is there to allow it
               (let [lines (remove str/blank? (str/split-lines (str prompt)))
@@ -5138,7 +5140,8 @@
                         ;; the answer carries the ms this ask waited, so what the
                         ;; refusal says is what the countdown counted (byj-jakb)
                         (if (= ::expired late) {:permission/expired ms} late))
-                      r))))))}))
+                      r))))))
+                     {:brainyard.permission/dialog true})}))
 
 (defn seams
   "What `session/run` takes from a renderer. `:permission-fn` is not here: it is

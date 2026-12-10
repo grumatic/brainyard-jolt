@@ -3301,6 +3301,35 @@
       (is (want @answer) (str key " answers " want))
       (.join kernel 2000))))
 
+(deftest a-permission-dialog-says-only-what-its-buttons-do-not
+  ;; byj-2or8: the letter legend is for an ask answered by typing; the dialog
+  ;; has buttons, and the legend said again what they say. What always covers
+  ;; is said once, as it is on no button
+  (let [r (mounted {:cols 100 :rows 20})
+        permission-fn (permission/asking-permission-fn (:ask r))
+        answer (atom nil)
+        kernel (Thread. (fn [] (reset! answer (permission-fn {:display "git push origin main" :pattern "git push *"}))))]
+    (.start kernel)
+    (is (awaited #(some? @(:gate (:cells r)))))
+    (let [prompt (str/join "\n" (:prompt @(:gate (:cells r))))]
+      (is (not (str/includes? prompt "y  allow once")) "no letter legend")
+      (is (not (str/includes? prompt "d  deny always")))
+      (is (str/includes? prompt "always and deny always: every call matching git push *, for the rest of this session"))
+      (is (= ["allow once" "deny" "always" "deny always"] (mapv first (:choices @(:gate (:cells r)))))
+          "the buttons are as they were"))
+    (is (gate-painted? r))
+    (g/press! (int \y))
+    (is (awaited #(some? @answer)))
+    (is (:allowed @answer) "and its letters still answer it")
+    (.join kernel 2000))
+  (testing "an ask answered by typing a letter keeps its legend"
+    (let [seen (atom nil)
+          pfn (permission/asking-permission-fn (fn [q] (reset! seen q) "n"))]
+      (pfn {:display "git push origin main" :pattern "git push *"})
+      (is (str/includes? @seen "  y  allow once"))
+      (is (str/includes? @seen "  d  deny always"))
+      (is (not (str/includes? @seen "always and deny always:"))))))
+
 (deftest a-gate-offers-only-the-answers-its-menu-names
   ;; byj-8b3: a request asked every time is yes or no, with no always to press
   (let [r (mounted {:cols 60 :rows 14})
