@@ -324,6 +324,23 @@
         (is (not (contains? (names other) "user$tool$desk$note")))
         (is (contains? (names desk) "user$tool$desk$note"))))))
 
+(deftest an-agents-own-words-reach-its-prompt-and-no-one-elses
+  ;; byj-g6eq: a customer-service agent answered in markdown with headings,
+  ;; as the ReAct prompt asks, and the only way to say otherwise was the
+  ;; project's words — every agent's
+  (let [dir (fresh-dir "own-words")
+        _ (agent! dir "plain" {:instruction "You answer customers."})
+        f (io/file dir ".brainyard" "agents" "plain" "words" "prompts" "react-instructions.md")
+        _ (io/make-parents f)
+        _ (spit f "ANSWER IN PLAIN SENTENCES, NO MARKDOWN.\n")
+        r (run [(dispatch-reply "plain" {:question "hi"})
+                (reply {:answer "hello"})
+                (reply {:answer "done"})]
+               :config (only dir :max-iterations 5))
+        [caller child] (:prompts r)]
+    (is (str/includes? child "ANSWER IN PLAIN SENTENCES, NO MARKDOWN."))
+    (is (not (str/includes? caller "ANSWER IN PLAIN SENTENCES")) "the caller's own words stay the bundled ones")))
+
 (deftest an-agent-narrows-its-tools
   (let [dir (fresh-dir "narrow")
         _ (agent! dir "reader" {:instruction "read only" :tools ["read-file" "grep"] :deny-tools ["grep"]})

@@ -1641,9 +1641,13 @@
   (let [config (merge default-config (:config opts))
         working-dir (or (config/canonical-dir (:working-dir config)) (:working-dir config))
         project-dir (config/resolve-project-dir working-dir (:project-dir config))]
-    (binding [words/*project-dir* project-dir]
+    ;; and its agent's own words, over the project's (byj-g6eq)
+    (binding [words/*project-dir* project-dir
+              words/*agent-dir* (:agent-dir config)]
       (let [ctx (make-ctx* opts)]
-        (update ctx :bindings assoc #'words/*project-dir* (:project-dir (:config ctx)))))))
+        (update ctx :bindings assoc
+                #'words/*project-dir* (:project-dir (:config ctx))
+                #'words/*agent-dir* (:agent-dir (:config ctx)))))))
 
 (defn- make-ctx*
   [{:keys [lm config tools registry zones params on-event permission-fn permission-mode-box allowed-dirs-box subagent-counter subagent-registry subagent-scope task-registry wakeups mcp-clients mcp-box env-fn start-session] extra-hooks :hooks}]

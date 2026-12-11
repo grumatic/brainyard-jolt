@@ -161,3 +161,31 @@
     (is (< 5 (count said)))
     (is (not-any? #(str/includes? js %) said))
     (is (contains? words/not-overlaid "prompts/schemas.edn"))))
+
+(deftest an-agents-own-words-overlay-its-projects
+  ;; byj-g6eq: the ReAct prompt asks for markdown answers, and the only way
+  ;; to change that was the project's overlay — every agent's words at once.
+  ;; Files are written before they are first read: a listing is trusted a second
+  (let [dir (project)
+        agent-dir (fn [nm] (.getPath (doto (io/file dir ".brainyard" "agents" nm) .mkdirs)))
+        own (fn [nm path text] (let [f (io/file (agent-dir nm) "words" path)] (io/make-parents f) (spit f text)))]
+    (put dir "prompts/answer-format.md" "the project's\n")
+    (own "desk" "prompts/answer-format.md" "the desk's\n")
+    (testing "the agent's own text wins over the project's, for its turns alone"
+      (binding [words/*agent-dir* (agent-dir "desk")]
+        (is (= "the desk's\n" (words/text "prompts/answer-format.md" dir))))
+      (is (= "the project's\n" (words/text "prompts/answer-format.md" dir)) "no agent bound"))
+    (testing "an agent with no words of its own reads the project's"
+      (binding [words/*agent-dir* (agent-dir "plain")]
+        (is (= "the project's\n" (words/text "prompts/answer-format.md" dir))))))
+  (let [dir (project)
+        agent-dir (.getPath (doto (io/file dir ".brainyard" "agents" "desk") .mkdirs))
+        path "tools/descriptions/flow.edn"
+        [k1 k2] (take 2 (sort (keys (words/edn-map path nil))))]
+    (put dir path (pr-str {k1 "project one" k2 "project two"}))
+    (let [f (io/file agent-dir "words" path)] (io/make-parents f) (spit f (pr-str {k2 "desk two"})))
+    (testing "an EDN map layers bundled, the project's keys, then the agent's"
+      (binding [words/*agent-dir* agent-dir]
+        (let [m (words/edn-map path dir)]
+          (is (= "project one" (get m k1)))
+          (is (= "desk two" (get m k2))))))))

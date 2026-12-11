@@ -45,7 +45,9 @@
   (byj-8wu): built once a generation of it."
   []
   (let [project-dir words/*project-dir*
-        k [(some-> (words/root project-dir) .getPath) (words/generation project-dir)]]
+        ;; an agent's own words too, which overlay the project's (byj-g6eq)
+        k [(some-> (words/root project-dir) .getPath) (words/generation project-dir)
+           (some-> (words/agent-root words/*agent-dir*) .getPath) (words/agent-generation)]]
     (or (get @tables k)
         (let [t (build project-dir)] (swap! tables assoc k t) t))))
 

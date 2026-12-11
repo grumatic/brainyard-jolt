@@ -36,6 +36,12 @@
   `tools/call-tool`)."
   nil)
 
+(def ^:dynamic *agent-dir*
+  "The directory of the agent a turn runs as, whose own `words/` is read
+  before the project's overlay (byj-g6eq); nil for none. Bound by the kernel
+  where it binds `*project-dir*`, from the run's `:agent-dir`."
+  nil)
+
 (def dir
   "Where a project's overlay is, under its root."
   ".brainyard/words")
@@ -88,21 +94,38 @@
               :when (not (str/starts-with? (.getName f) "."))]
           [rel [(.lastModified f) (.length f)]])))
 
+(defn- generation-at
+  "What overlay directory `d` holds, `{path [modified length]}`, taken again
+  when the last look is over a second old."
+  [^java.io.File d]
+  (let [k (.getPath d)
+        now (System/currentTimeMillis)
+        {:keys [at files]} (get @listings k)]
+    (if (and at (< (- now at) listing-ms))
+      files
+      (let [files (if (.isDirectory d) (list-files d) {})]
+        (swap! listings assoc k {:at now :files files})
+        files))))
+
 (defn generation
   "What `project-dir`'s overlay holds — `{path [modified length]}`, `{}` for
   none — taken again when the last look is over a second old. Two equal
   generations read the same words."
   [project-dir]
   (if-let [^java.io.File d (root project-dir)]
-    (let [k (.getPath d)
-          now (System/currentTimeMillis)
-          {:keys [at files]} (get @listings k)]
-      (if (and at (< (- now at) listing-ms))
-        files
-        (let [files (if (.isDirectory d) (list-files d) {})]
-          (swap! listings assoc k {:at now :files files})
-          files)))
+    (generation-at d)
     {}))
+
+(defn agent-root
+  "An agent's own overlay directory, `<agent-dir>/words`, or nil."
+  [agent-dir]
+  (when-not (str/blank? (str agent-dir))
+    (io/file (str agent-dir) "words")))
+
+(defn agent-generation
+  "What `*agent-dir*`'s own overlay holds, `{}` for none."
+  []
+  (if-let [d (agent-root *agent-dir*)] (generation-at d) {}))
 
 ;; --- reading ---------------------------------------------------------------------
 
@@ -120,12 +143,27 @@
     v
     (let [v (f)] (swap! cache assoc k v) v)))
 
-(defn- overlay-of
+(defn- project-overlay-of
   "The overlay file of `path` in `project-dir`, with its stamp, or nil."
   [project-dir path]
   (when (overlaid? path)
     (when-let [stamp (get (generation project-dir) path)]
       [(io/file (root project-dir) path) stamp])))
+
+(defn- agent-overlay-of
+  "The overlay file of `path` in `*agent-dir*`'s own words/, with its stamp,
+  or nil (byj-g6eq)."
+  [path]
+  (when (overlaid? path)
+    (when-let [d (agent-root *agent-dir*)]
+      (when-let [stamp (get (generation-at d) path)]
+        [(io/file d path) stamp]))))
+
+(defn- overlay-of
+  "The overlay file of `path` a turn reads: its agent's own, else its
+  project's, with its stamp, or nil."
+  [project-dir path]
+  (or (agent-overlay-of path) (project-overlay-of project-dir path)))
 
 (defn- input-names
   "The argument names of a malli `[:map …]` input schema."
@@ -169,7 +207,8 @@
 
 (defn text
   "The text at `path` under `resources/brainyard/` (\"prompts/answer-format.md\"):
-  the project's overlay of it when there is one, else the bundled file."
+  the agent's own overlay of it when the turn's agent has one, else the
+  project's, else the bundled file."
   ([path] (text path *project-dir*))
   ([path project-dir]
    (if-let [[f stamp] (overlay-of project-dir path)]
@@ -182,12 +221,15 @@
   read (`overlays` says why)."
   ([path] (edn-map path *project-dir*))
   ([path project-dir]
-   (let [bundled (bundled-edn path)]
-     (if-let [[f stamp] (overlay-of project-dir path)]
-       (cached [:edn (.getPath ^java.io.File f) stamp]
-               #(let [m (try (edn/read-string (slurp f)) (catch Throwable _ nil))]
-                  (if (map? m) (merge bundled (select-keys m (keys bundled))) bundled)))
-       bundled))))
+   ;; bundled, then the project's keys, then the agent's own (byj-g6eq)
+   (let [bundled (bundled-edn path)
+         layer (fn [base [f stamp]]
+                 (cached [:edn (.getPath ^java.io.File f) stamp (hash base)]
+                         #(let [m (try (edn/read-string (slurp f)) (catch Throwable _ nil))]
+                            (if (map? m) (merge base (select-keys m (keys bundled))) base))))]
+     (cond-> bundled
+       (project-overlay-of project-dir path) (layer (project-overlay-of project-dir path))
+       (agent-overlay-of path) (layer (agent-overlay-of path))))))
 
 ;; --- what a turn was given ---------------------------------------------------------
 

@@ -50,6 +50,7 @@ resources/ (classpath; baked into the binary by :jolt/build :embed)
    brainyard/predictors/<id>.edn ─ predictor/load-predictor ─ predictor/run
    brainyard/prompts/*.md ──────── the words a predictor or an agent reads
    brainyard/tools/descriptions/ ─ tool-words/description, tool-words/says
+<agent-dir>/words/<the same path> ──────── an agent's own, for its turns alone (byj-g6eq)
 <project>/.brainyard/words/<the same path> ── words/text, words/edn-map: before the bundled file
 <working-dir>/.brainyard/ then ~/.brainyard/
    predictors/user/<name>.edn ──── user predictors (user/ ids only)
@@ -131,6 +132,7 @@ today.
 | A built-in predictor is never redefined from disk. | `predictor-test/loading`. |
 | Moving words the model reads from `src/` into resources (byj-2e8) changes no byte it is sent unless the commit says so by re-recording the held prompts (RFC-005). | `prompt-golden-test/a-react-turn` and the six cases beside it. |
 | A project's `.brainyard/words/` file is what the model is sent where the bundled one would be — a prompt's zone, a predictor's instructions and fields, a primitive tool's words, a tool's description and what a tool or a gate says, a leaf's notice — and with none the bundled words are sent byte for byte; a turn's events name the overlays it read and those that change nothing. | `prompt-golden-test/a-turn-in-a-project-with-its-own-words`, the seven cases beside it, `words-test` |
+| An agent's own `words/` (`<agent-dir>/words/`, bound as `words/*agent-dir*` from the run's `:agent-dir`) is read before its project's for that agent's turns alone: a text whole, an EDN map's keys over the project's over the bundled; its caller and every other agent read the project's. | `words-test/an-agents-own-words-overlay-its-projects`, `agents-test/an-agents-own-words-reach-its-prompt-and-no-one-elses` |
 | `src/` holds no sentence of more than a dozen words, docstrings aside, but those in `test/fixtures/src-prose.edn`, each with why: a person reads it (`:cli`, `:doc`). One the model reads goes in `resources/brainyard/prompts`, or a tool's — its arguments', its result's and what it says back — in `resources/brainyard/tools/descriptions` (byj-2e8.9). | `src-prose-test/src-keeps-no-prose-the-model-reads`. |
 | The CLI's help names every subcommand `main` dispatches, and no other. | `cli-help-test/every-dispatched-subcommand-has-help`. |
 | Every flag a usage line or an option in the help names is one `parse-args` accepts. | `cli-help-test/every-flag-the-help-names-is-parsed`. |
