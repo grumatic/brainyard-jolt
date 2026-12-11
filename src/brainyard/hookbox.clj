@@ -62,7 +62,7 @@
           ;; raw record reaches them (byj-dog7)
           answer (fn [said]
                    (or (not-empty (str/trim (str (get-in ctx [:config :loop-guard-answer]))))
-                       (str (tool-words/says said) "\n\n```\n"
+                       (str said "\n\n```\n"
                             (or (some-> (iter-tool-calls (last priors)) last :tool-result)
                                 "(no prior result captured)")
                             "\n```")))]
@@ -70,13 +70,13 @@
         (and (= window (count priors)) (every? has-call? priors))
         {:result :block
          :reason (str "Same tool call issued in each of the last " window " iterations.")
-         :answer (answer "hookbox/redundant-tool-call-guard")}
+         :answer (answer (tool-words/says "hookbox/redundant-tool-call-guard"))}
 
         (and (= window (count priors)) (contains? (set idempotent-tools) tool-name) (>= (uses) 2))
         {:result :block
          :reason (str "Idempotent tool '" tool-name "' already called " (uses) " time(s) in the last " window
                       " iterations. Reuse the prior result from iteration history instead of re-fetching.")
-         :answer (answer "hookbox/redundant-tool-call-guard-idempotent")}))))
+         :answer (answer (tool-words/says "hookbox/redundant-tool-call-guard-idempotent"))}))))
 
 (defn task-poll-park
   "brainyard's `deflect-decision` / auto-park (`common/auto_notify.clj`), as a
