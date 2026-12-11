@@ -145,6 +145,12 @@
       (let [r (parts/check-draft cfg {:name "desk" :instruction "You record." :tools ["read-file" "user$tool$desk$record"]})]
         (is (= [] (:unmatched r)))
         (is (= :writes (:level r)))))
+    (testing "a tool of its own that runs bash makes it a shell, as bash does"
+      (put d (str a "tools/git-read.edn") (pr-str {:name "git-read" :description "git diff." :input-schema [:map]}))
+      (put d (str a "tools/git-read.clj") "(fn [_] {:out (:output (bash {:command \"git diff\"}))})")
+      (let [r (parts/check-draft cfg {:name "desk" :instruction "x" :tools ["read-file" "user$tool$desk$git-read"]})]
+        (is (some? (:shell r)) (pr-str (select-keys r [:level :shell])))
+        (is (#{:runs :writes} (:level r)))))
     (testing "a tool it does not have still reaches nothing"
       (is (= ["user$tool$desk$nosuch"]
              (:unmatched (parts/check-draft cfg {:name "desk" :instruction "x" :tools ["read-file" "user$tool$desk$nosuch"]})))))))

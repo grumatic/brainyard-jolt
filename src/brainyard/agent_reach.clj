@@ -59,8 +59,17 @@
         ;; does itself, which is nothing: write-file in issue-refund's body
         ;; had left the agent granted it reading only (byj-payl.6)
         reachable (merge (:delegated-tools ctx) @(:tools ctx))
+        ;; and the tools its body reaches, by name: one that runs bash is a
+        ;; shell, as bash itself is — a diff reviewer whose git tool ran git
+        ;; through bash checked as only reading (byj-z1s3)
+        calls (fn calls [n seen]
+                (let [t (get reachable n)]
+                  (if (or (nil? t) (seen n) (not= :composite (:kind t)))
+                    #{}
+                    (reduce (fn [acc c] (into (conj acc c) (calls c (conj seen n)))) #{} (:calls t)))))
         whole (fn [t] (if (= :composite (:kind t))
-                        (assoc t :effects (toolbox/effects reachable (:name t) #{}))
+                        (assoc t :effects (toolbox/effects reachable (:name t) #{})
+                                 :reaches (calls (:name t) #{}))
                         t))
         tools (map whole (concat (vals @(:tools ctx)) (unseen-mcp-tools c running)))
         own (agents/tool-reach tools {:bash-allow-commands (:bash-allow-commands c) :every-tool? (nil? a)})

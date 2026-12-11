@@ -654,7 +654,8 @@
         ;; codex$ commands that open, talk to and finish a session, not a
         ;; name's prefix, which missed codex$ (byj-4odu)
         hands-off (names (has :agent/dispatch))
-        shell (when (some #(= "bash" (:name %)) tools)
+        ;; bash, or a user tool whose body reaches it (:reaches, agent-reach)
+        shell (when (some #(or (= "bash" (:name %)) (contains? (set (:reaches %)) "bash")) tools)
                 {:any (empty? bash-allow-commands) :programs (vec bash-allow-commands)})
         network (vec (concat network (for [p (:programs shell) :when (network-programs p)] (str "bash: " p))))]
     {:level (cond every-tool? :every-tool
