@@ -1,0 +1,6 @@
+{:id "user/__name__-answer"
+ :strategy :predict
+ :description "__name__'s answer to a question"
+ :instructions "Answer the question in a few sentences."
+ :inputs [[:question {:desc "the question asked"} :string]]
+ :outputs [[:answer {:desc "the answer"} :string]]}

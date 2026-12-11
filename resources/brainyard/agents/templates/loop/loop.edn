@@ -1,0 +1,7 @@
+[:sequence {:id :__name__/turn}
+ ;; a model step whose reply does not fit its predictor fails; the fallback
+ ;; answers something rather than nothing
+ [:fallback {:id :__name__/answer-or-say-so}
+  [:action {:id :__name__/answer :fn :predictor/run :predictor "user/__name__-answer"
+            :in {:question :question} :out {:answer :answer}}]
+  [:action {:id :__name__/could-not :fn :mem/set :set {:answer "I could not answer that."}}]]]

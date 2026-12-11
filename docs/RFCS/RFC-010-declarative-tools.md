@@ -765,6 +765,20 @@ come from the first run; json-sum was re-run:
   pairs, the only wrong answers were both json-sum.
 - L+C's 8/8 against 6/8 is two sessions, and C alone did no better. Both are
   kept, off, as config keys for a larger measurement to settle.
+
+**Decided (`byj-v61p`, 2026-12-11): off by default still; an agent written
+by `byj agent new` from the ReAct template turns `:compact-saved-tool-args?`
+on in its own `:config`.** A second reason to list a user tool's arguments
+turned up outside reuse: first-call correctness. A customer-service agent
+whose palette was three Tool Lisp tools (sonnet, one refund turn each)
+guessed each tool's arguments without asking `get-tool-info` — `order-id`
+for `order_id`, `reason` left out — failed its first call of each and
+recovered from the error: 5 iterations and $0.068. With the key on in the
+agent's `:config`: 3 and $0.056, every first call right. One run a cell,
+so a direction and its mechanism, not a rate; the default waits for a
+measurement over more turns, since it lengthens every listing that has
+user tools by a line of arguments each. An agent made to work through its
+own tools is where the line pays, so its template sets it.
 - `NO_A` runs turn B in a session that never ran turn A. With the bug still
   in, json-sum was not reused there either, so the history of turn A was not
   the cause.

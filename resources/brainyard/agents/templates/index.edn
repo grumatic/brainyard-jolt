@@ -1,0 +1,15 @@
+;; The templates `byj agent new NAME [TEMPLATE]` writes an agent from (RFC-018):
+;; each template's resource files, and the path each is written to under
+;; .brainyard/agents/NAME/. __name__ in a path or in a file's text is the new
+;; agent's name. An index, because a built binary cannot list a resource
+;; directory. The first is the default.
+{:default "react"
+ :templates
+ {"react" {:about "runs byj's ReAct loop: the model picks a tool each step, among those :tools grants"
+           :files {"react/agent.edn" "agent.edn"
+                   "react/instruction.md" "instruction.md"}}
+  "loop" {:about "runs a loop of its own: a fixed tree of steps, each a predictor, a tool or a check"
+          :files {"loop/agent.edn" "agent.edn"
+                  "loop/instruction.md" "instruction.md"
+                  "loop/loop.edn" "loop.edn"
+                  "loop/answer.edn" "predictors/user/__name__-answer.edn"}}}}

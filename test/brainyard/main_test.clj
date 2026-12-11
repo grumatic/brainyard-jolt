@@ -334,6 +334,45 @@
     (testing "two agents handing work to each other are each counted once"
       (is (= :writes (:level (reach "loop-a")))))))
 
+(declare run-main)
+
+(deftest a-new-agent-is-written-from-a-template-and-checks-clean
+  ;; byj agent new: an agent had to be written by hand — agent.edn,
+  ;; instruction.md, a loop and its predictors — from a format nothing
+  ;; printed. Each template's agent checks clean as written, and runs
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "by-agent-new-" (System/nanoTime))) .mkdirs))
+        config {:project-dir dir :working-dir dir :default-lm "claude-code/sonnet"
+                :agent-roots [(str dir "/.brainyard/agents")] :builtin-agents? false}
+        new! (fn [& args] (let [code (atom nil)
+                                out (with-out-str (reset! code (#'main/agent-command (main/parse-args (into ["agent" "new"] args)) config)))]
+                            {:code @code :out out}))
+        adir #(io/file dir ".brainyard" "agents" %)]
+    (testing "the ReAct template, the default: an instruction and the tools its model picks among"
+      (let [{:keys [code out]} (new! "desk")]
+        (is (= 0 code) out)
+        (is (str/includes? out "wrote "))
+        (is (str/includes? (slurp (io/file (adir "desk") "instruction.md")) "You are desk."))
+        (let [spec (edn/read-string (slurp (io/file (adir "desk") "agent.edn")))]
+          (is (= ["read-file"] (:tools spec)))
+          (is (true? (get-in spec [:config :compact-saved-tool-args?])) "a user tool's arguments listed (byj-v61p)"))))
+    (testing "the loop template: its own loop and a predictor, named for it, checked as its turns run them"
+      (let [{:keys [code]} (new! "triage" "loop" "--json")
+            r (json/read-str (:out (new! "triage2" "loop" "--json")))]
+        (is (= 0 code))
+        (is (.isFile (io/file (adir "triage") "predictors" "user" "triage-answer.edn")))
+        (is (= "loop" (get-in r [:written :template])))
+        (is (= [] (get-in r [:loop :problems])))
+        (is (= 0 (get-in r [:status :missing])))))
+    (testing "an agent from the loop template answers, on the mock provider"
+      (let [{:keys [out exit]} (run-main "-p" "mock" "-C" dir "ask" "--agent" "triage" "hello")]
+        (is (nil? exit))
+        (is (str/includes? out "hello"))))
+    (testing "nothing is written for a name already there, a name that is not one, or a template there is not"
+      (is (= 1 (:code (new! "desk"))))
+      (is (= 1 (:code (new! "Not A Name"))))
+      (is (= 1 (:code (new! "other" "nosuch"))))
+      (is (not (.exists (adir "other")))))))
+
 (deftest a-saved-agent-is-checked-whole-by-name
   ;; byj-payl.4: byj agent check read a JSON spec and said nothing of a saved
   ;; agent's loop, nor of a user tool whose body calls what the agent cannot

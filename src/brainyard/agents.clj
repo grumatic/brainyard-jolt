@@ -512,6 +512,40 @@
   (when-let [d (and dir (io/file dir "predictors"))]
     (when (.isDirectory d) (.getPath d))))
 
+(defn templates
+  "The templates an agent is written from (`resources/brainyard/agents/
+  templates/index.edn`): `{:default name :templates {name {:about :files}}}`,
+  each template's resource files and the path each is written to."
+  []
+  (edn/read-string (slurp (io/resource "brainyard/agents/templates/index.edn"))))
+
+(defn new-agent!
+  "Write agent `nm` from `template` (the index's default when nil) into
+  `root`, a `.brainyard/agents` directory: each of its files with `__name__`
+  in its path and text made `nm`. `{:dir :template :files}`, or `{:error}`
+  for a name that is not one, a template there is not, or an agent of that
+  name already written there — nothing is written then (byj-payl phase 2,
+  `byj agent new`). What a template says is a resource: behaviour is data."
+  [root nm template]
+  (let [{:keys [default templates]} (templates)
+        t (or (not-empty (str template)) default)
+        spec (get templates t)
+        dir (io/file root (str nm))]
+    (cond
+      (not (re-matches name-re (str nm)))
+      {:error (str "an agent's name is lowercase letters, digits and hyphens, starting with a letter (got " (pr-str (str nm)) ")")}
+      (nil? spec)
+      {:error (str "no template " (pr-str t) " — there are " (str/join ", " (sort (keys templates))))}
+      (.exists dir)
+      {:error (str "agent " nm " is already written in " (.getPath dir))}
+      :else
+      {:dir (.getPath dir)
+       :template t
+       :files (vec (for [[res target] (sort (:files spec))
+                         :let [text (str/replace (slurp (io/resource (str "brainyard/agents/templates/" res))) "__name__" (str nm))
+                               f (io/file dir (str/replace target "__name__" (str nm)))]]
+                     (do (io/make-parents f) (spit f text) (.getPath f))))})))
+
 (defn spec-for
   "The agent a command about loops and predictors works on, so it sees what
   that agent's turns would: the one `name`d, or, with no name, the one whose

@@ -285,6 +285,17 @@ runs a turn as that spec, as `--agent` runs a saved one's
 (`session/with-persona` takes the spec itself), writing no agent: the
 program's dry run, where `meta-agent$validate` is the model's.
 
+**A person writes one from a template** (`byj agent new NAME [react|loop]
+[--scope user]`). The templates are resources
+(`resources/brainyard/agents/templates/`, an index naming each one's files
+and where each is written, `__name__` filled in): `react`, the default, an
+instruction and the tools its model picks among each step, with
+`:compact-saved-tool-args?` on (`byj-v61p`) and `:loop-guard-answer`
+offered in a comment; `loop`, a loop of its own with a predictor named for
+the agent and a `:fallback` that answers rather than nothing. The agent is
+then checked as `byj agent check NAME` checks it, and nothing is written for
+a name already there. `agents/templates`, `agents/new-agent!`.
+
 ### How hard the work is
 
 A dispatch may name a **work tier** — brainyard's `:work-tier`, described to the
@@ -606,6 +617,7 @@ delegation dataset, RFC-025, byj-kjs.1),
 | Roots run most local first and a duplicate name keeps the most local, reporting the one it dropped. | `agents-test/roots-and-precedence` |
 | An agent is a `:kind :agent` registry entry that `list-tools :type "agent"` finds and `get-tool-info` describes. | `agents-test/an-agent-is-a-tool` |
 | `byj agent check` says of a spec not yet written its problems, whether its name is defined, its reach and tools, and each `:tools` glob reaching nothing (a connector set up here is reached though not running); `byj ask --agent-spec` takes its persona. | `main-test/an-agent-spec-is-checked-before-anyone-writes-it`, `contract-test/an-agent-specs-check-is-byjs-contract` |
+| `byj agent new` writes an agent from a template that checks clean as written, and one from the loop template answers on the mock provider; nothing is written for a name already there, a name that is not one or a template there is not. | `main-test/a-new-agent-is-written-from-a-template-and-checks-clean` |
 | `byj agent check NAME` checks a saved agent whole: what it says of a spec, `blocked-calls` (a user tool whose body calls what the agent cannot reach even by delegation), and its own loop as its turns run it (`loop`, `status`); any of them failing exits 1. | `main-test/a-saved-agent-is-checked-whole-by-name` |
 | An agent's reach counts what its user tools' bodies call (`toolbox/effects`, delegated tools included), and names under `writes-through` each agent it hands work to that writes, which makes it `:writes`; each agent once a report, a cycle stopped where it closes. | `main-test/an-agents-reach-counts-what-its-user-tools-and-its-agents-do` |
 | A dispatch runs a full child turn and returns only its answer, iterations and usage. | `agents-test/delegation-runs-a-child-turn` |

@@ -2969,7 +2969,7 @@
   user tool whose body calls what it cannot reach (`:blocked-calls`), and,
   for a saved agent with its own loop, that loop checked as its turns run it
   (`:loop`, `:status`). Exit 1 when any of them finds a problem (byj-payl.4)."
-  [{:keys [json questions]} config]
+  [{:keys [json questions]} config & [written]]
   (let [[_ nm] questions
         saved (when nm (agents/spec-for config nm nil))
         text (when-not nm (slurp *in*))
@@ -2985,7 +2985,7 @@
         ok? (and (:valid r) (empty? (:unmatched r)) (empty? (:blocked-calls r))
                  (empty? (get-in r [:loop :problems])))]
     (if json
-      (println (json/write-str r))
+      (println (json/write-str (cond->> r written (merge {:written written}))))
       (do (println (str (or (not-empty (:name r)) "the spec") " — " (if (:valid r) (name (:level r)) "not valid")))
           (doseq [e (:errors r)] (println (str "  error:   " e)))
           (when (and (:exists r) (not nm)) (println (str "  defined: already, in " (:defined-in r))))
@@ -3005,6 +3005,28 @@
               (println (str "  loop problem: " node " " problem))))))
     (if ok? 0 1)))
 
+(defn- agent-new
+  "`byj agent new NAME [TEMPLATE] [--scope user] [-C DIR] [--json]`: agent
+  NAME written from a template (`agents/templates`, the ReAct one unless
+  TEMPLATE names another) into the project's .brainyard/agents/, or the
+  person's with --scope user, then checked as `byj agent check NAME` checks
+  it. Nothing is written for a name that is not one, a template there is
+  not, or an agent already written there: exit 1."
+  [{:keys [questions json scope] :as opts} config]
+  (let [[_ nm template] questions
+        root (if (= "user" (str scope))
+               (io/file (System/getenv "HOME") ".brainyard" "agents")
+               (io/file (or (:project-dir config) (:working-dir config) ".") ".brainyard" "agents"))
+        r (agents/new-agent! root nm template)]
+    (if-let [e (:error r)]
+      (do (if json (println (json/write-str {:error e})) (err-println (str "agent new: " e)))
+          1)
+      (do (when-not json
+            (println (str "wrote " (:dir r) " from the " (:template r) " template:"))
+            (doseq [f (:files r)] (println (str "  " f)))
+            (println))
+          (agent-check (assoc opts :questions ["check" (str nm)]) config (when json r))))))
+
 (defn- agent-command
   "`byj agent [--name NAME] [--json]` (byj-1wv.47): every agent with its
   reach, least first, or one in full. The one is named by `--name`; a bare
@@ -3012,8 +3034,9 @@
   Share's builder reads an agent with `byj-share agent build` (RFC-070 D4).
   `byj agent check` checks a spec not yet written (`agent-check`)."
   [{:keys [questions json] :as opts} config]
-  (if (= "check" (first questions))
-    (agent-check opts config)
+  (case (first questions)
+    "check" (agent-check opts config)
+    "new" (agent-new opts config)
   (let [nm (:name opts)
         all (when-not (or nm (seq questions))
               (->> (cons "default" (map :name (:agents (agents/load-agents config))))

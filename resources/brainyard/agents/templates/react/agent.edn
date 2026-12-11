@@ -1,0 +1,21 @@
+;; __name__: an agent that runs byj's ReAct loop — each step, the model reads what
+;; came back and picks a tool among those :tools grants, or answers.
+;; Check it with `byj agent check __name__`; run it with `byj ask --agent __name__ "…"`.
+{:description "What __name__ does, in a sentence its callers read: what to hand it, what it answers."
+
+ ;; the tools it may call, as globs. A user tool's own calls are delegated to
+ ;; it for that call (RFC-018): grant the tool that holds a rule, not the
+ ;; primitives it uses, so the model cannot go round it.
+ :tools ["read-file"]
+
+ :max-iterations 8
+
+ ;; settings for its turns alone (byj config names them all)
+ :config {;; a user tool's arguments on its listing line: without them the model
+          ;; guessed, and failed its first call of each (byj-v61p)
+          :compact-saved-tool-args? true
+
+          ;; what it answers when the loop guard stops a turn, for an agent whose
+          ;; answer goes to someone other than the person at the terminal
+          ;; :loop-guard-answer "Sorry — we could not finish this. A person will follow up."
+          }}
