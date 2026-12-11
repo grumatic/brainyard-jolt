@@ -96,7 +96,11 @@
       (and last-line (str/starts-with? last-line "[sim: exited")) {:state :exited :prompts prompts}
       (and last-line (some #(str/ends-with? last-line %) ask-tails))
       {:state :asking :prompts prompts
-       :asking-for (some #(when (str/starts-with? % "permission:") (str/trim (subs % (count "permission:"))))
+       ;; what it asks about: its `permission:` line, or an ask the auto-mode
+       ;; classifier explained, which opens with its question and names what
+       ;; runs on a `runs:` line — read as nothing, its answer was no (byj-b6mz)
+       :asking-for (some #(cond (str/starts-with? % "permission:") (str/trim (subs % (count "permission:")))
+                                (str/starts-with? (str/triml %) "runs:") (str/trim (subs (str/triml %) (count "runs:"))))
                          (reverse lines))}
       (= "you>" last-line) {:state :ready :prompts prompts}
       :else {:state :busy :prompts prompts})))
@@ -549,10 +553,14 @@
      (let [f (remove refused? (filter failed-call? (calls-of records)))]
        (when (>= (count f) (:at-least rule 3))
          (str (count f) " failed — first: " (clip (get-in (first f) [:args :command] (:args (first f))) 100)))))
+   ;; a plan's rule may name the asks it expects (`:expected`, substrings of
+   ;; what is asked about): an agent's grant, asked every time by design
+   ;; (byj-b6mz). They are still recorded, as every prompt is
    :permission-prompt
-   (fn [_ {:keys [stage]}]
-     (when (seq (:prompts stage))
-       (str/join "; " (map #(str (:asking-for %) " → " (:answer %)) (:prompts stage)))))
+   (fn [rule {:keys [stage]}]
+     (when-let [ps (seq (remove (fn [p] (some #(str/includes? (str (:asking-for p)) %) (:expected rule)))
+                                (:prompts stage)))]
+       (str/join "; " (map #(str (:asking-for %) " → " (:answer %)) ps))))
    :server-left-running
    (fn [rule {:keys [dir]}]
      (when-let [ps (seq (listening-in dir))]

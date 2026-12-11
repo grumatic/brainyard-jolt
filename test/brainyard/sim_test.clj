@@ -32,6 +32,10 @@
   (is (= {:state :asking :prompts 1 :asking-for "meta-agent$create"}
          (sim/screen-state "you> go\npermission: meta-agent$create\n  effects: grant\n[y]es / [n]o > "))
       "an ask put every time ends its menu otherwise (byj-b6mz)")
+  (is (= "byj agent format case"
+         (:asking-for (sim/screen-state (str "you> go\nMay I run it?\n  what it does: prints a format\n  runs: byj agent format case\n"
+                                              "  y  allow once\n[y]es once / [n]o / [a]lways / [d]eny always > "))))
+      "an ask the classifier explained names what runs on its runs: line")
   (is (= :exited (:state (sim/screen-state "you> \n[sim: exited 0]")))))
 
 (deftest a-plan-is-played-stage-by-stage-and-reported
@@ -69,6 +73,20 @@
           (testing "a project that is not empty is refused: a simulation starts from nothing"
             (is (thrown-with-msg? Exception #"is not empty" (sim/prepare-project! "test/fixtures/sim"))))
           (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server")))))))
+
+(deftest a-plan-names-the-prompts-it-expects
+  ;; byj-b6mz: an agent's grant is asked every time by design; a plan says so,
+  ;; and only the others are a finding
+  (let [stage {:prompts [{:asking-for "meta-agent$create" :answer "y"} {:asking-for "rm -rf build" :answer "n"}]}
+        found #(set (map :detail (sim/findings (sim/rules-for %) {:stage stage :records [] :dir "." :t0 0 :plan %})))]
+    (is (contains? (found {}) "meta-agent$create → y; rm -rf build → n"))
+    (is (contains? (found {:rules [{:id :permission-prompt :detector :permission-prompt :severity :warn
+                                    :expected ["meta-agent$create"]}]})
+                   "rm -rf build → n"))
+    (is (empty? (filter #(= :permission-prompt (:rule %))
+                        (sim/findings (sim/rules-for {:rules [{:id :permission-prompt :detector :permission-prompt
+                                                               :severity :warn :expected ["meta-agent$create"]}]})
+                                      {:stage (update stage :prompts pop) :records [] :dir "." :t0 0}))))))
 
 (deftest a-fresh-stage-starts-a-session-of-its-own
   ;; byj-b6mz: a plan of scenarios, each of which must not read the one before

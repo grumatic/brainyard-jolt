@@ -54,6 +54,10 @@
            {:match "byj agent" :answer "y"}
            {:match "byj loops" :answer "y"}]
  :default-answer "n"
+ ;; a grant is asked every time by design: only another prompt is a finding
+ :rules [{:id :permission-prompt :detector :permission-prompt :severity :warn
+          :expected ["meta-agent$create"]
+          :doc "a permission prompt other than an agent's grant, which is asked every time by design"}]
  :stages
  [{:id :vague
    :fresh? true

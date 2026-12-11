@@ -584,6 +584,18 @@ one stage, and nothing may be written from it. What the person says yes to
 are what `meta-agent$create` grants, its own tools and byj's commands that
 check it; anything else is refused and recorded.
 
+Its first live run (2026-12-12, sonnet, $5.01) passed every stage once the
+runner was fixed twice: an ask put every time ends its menu `[y]es / [n]o >`,
+not `[d]eny always >`, and the runner left the first grant unanswered until it
+expired; and an ask the auto-mode classifier explained opens with its
+question and names what runs on a `runs:` line, which the runner read as
+nothing and refused. Both are read now
+(`sim-test/the-screen-says-where-the-session-stands`). A plan's
+`:permission-prompt` rule may name the asks it expects (`:expected`,
+substrings of what is asked about), which are recorded but are no finding:
+this plan expects `meta-agent$create`, a grant being asked every time by
+design (`sim-test/a-plan-names-the-prompts-it-expects`).
+
 **A stage `:fresh?`** starts a session of its own rather than resuming the
 last, for a plan of scenarios each of which must start from nothing; the
 stage after it resumes it (`sim-test/a-fresh-stage-starts-a-session-of-its-own`,
@@ -605,6 +617,7 @@ stage after it resumes it (`sim-test/a-fresh-stage-starts-a-session-of-its-own`,
 | A call the loop's tree made is counted apart from the model's, and no finding reads it as the model's. | `sim-test/a-call-the-loops-tree-made-is-counted-apart-from-the-models` |
 | A plan's attachments are checked, attached before the first stage, and their notices counted per stage. | `sim-test/a-plans-attachments-are-checked-installed-and-their-notices-counted` |
 | A run on a chosen loop runs it: the loop made the project's own as an accept makes one, the report and its markdown naming the loop of every run. A loop byj would not run is refused before the project is made, and `--loop` with `--continue`. Two runs on different loops say so in their comparison, and a regression fails `compare`. | `sim-test/a-run-on-a-chosen-loop-runs-it-and-says-so`, `sim-test/a-loop-byj-would-not-run-is-refused-before-the-project-is-made`, `sim-test/two-runs-on-different-loops-say-so-and-a-regression-fails-the-comparison` |
+| A plan's `:permission-prompt` rule may name the asks it expects, which are recorded and are no finding; the others are. | `sim-test/a-plan-names-the-prompts-it-expects` |
 | A stage `:fresh?` starts a session of its own, and the stage after it resumes that one. The agent-authoring plan drafts each scenario in a fresh session and writes it in the next, checked by `checks.sh` under its name. | `sim-test/a-fresh-stage-starts-a-session-of-its-own`, `sim-test/the-agent-authoring-plan-drafts-then-writes-each-scenario` |
 | A plan is played stage by stage. Each stage's checks decide its verdict, and `{{plan}}` reaches the plan's scripts. A permission prompt is answered by the plan and recorded. Each stage resumes the one session. A line past 1024 characters is taken. The report and each stage's screen are written and kept out of the project's git. A project that is not empty is refused. | `sim-test/a-plan-is-played-stage-by-stage-and-reported` |
 
