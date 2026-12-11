@@ -533,7 +533,7 @@
         dir (io/file root (str nm))]
     (cond
       (not (re-matches name-re (str nm)))
-      {:error (str "an agent's name is lowercase letters, digits and hyphens, starting with a letter (got " (pr-str (str nm)) ")")}
+      {:error (str "a name is lowercase letters, digits and hyphens, from a letter: " (pr-str (str nm)))}
       (nil? spec)
       {:error (str "no template " (pr-str t) " — there are " (str/join ", " (sort (keys templates))))}
       (.exists dir)
