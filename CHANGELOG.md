@@ -6,6 +6,12 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **An agent you change for one project keeps what the built-in had.**
+  Asking `/agent-author` to change a built-in agent, such as making
+  `explore` answer in Korean, wrote a project agent with the built-in's
+  instruction and tools but without its other settings — the limits on its
+  shell, its tier, its step cap. It now starts from all of them and changes
+  only what you asked.
 - **`byj agent check` sees an agent's own tools.** A tool in an agent's
   `tools/` that its `tools` list named was reported as reaching nothing, and
   what it did was left out of what the agent could do: an agent whose tool

@@ -1240,6 +1240,34 @@
     (io/file explicit)
     (io/file (or (:project-dir config) (:working-dir config) ".") ".brainyard" "agents")))
 
+(defn replaced-agent
+  "The agent a project agent named `nm` would replace in this project, when
+  the project has none of that name yet: the person's own
+  (`~/.brainyard/agents/`) or the built-in, whichever `load-agents` finds;
+  nil when the project already has one or nobody does (byj-8569)."
+  [config nm]
+  (when-not (.isFile (io/file (write-dir config) (str nm) "agent.edn"))
+    (first (filter #(and (= (str nm) (:name %)) (not= "project" (:source %)))
+                   (:agents (load-agents config))))))
+
+(defn replaced-spec
+  "What a project agent written over agent `a` (`replaced-agent`) starts
+  from, so writing one changes only what it is told to: every key of `a`'s
+  spec but its name, prose and where it came from — its `:tools`,
+  `:deny-tools`, `:config`, `:tier`, `:max-iterations` and the rest — with
+  its own loop's text as `:loop-text`, to be written beside it. A project
+  `explore` that was to answer in Korean kept the built-in's prose and tools
+  and lost its shell's deny patterns, its tier and its iteration cap
+  (byj-8569)."
+  [a]
+  (when a
+    (let [lp (loop-path a)
+          text (when lp (or (let [f (io/file lp)] (when (.isFile f) (slurp f)))
+                            (some-> (io/resource lp) slurp)))]
+      (cond-> (dissoc a :name :source :dir :instruction :tool-context :instruction-resource :loop
+                      :version :created :updated :scope)
+        text (assoc :loop-text text)))))
+
 (defn persist!
   "Write an agent's three files and return its directory. `:version`
   auto-increments and `:created` is kept, as brainyard's `register-agent!`
@@ -1247,25 +1275,41 @@
   than a different agent with the same name. Every other key of the spec
   there is kept: a redraft must not take away the `:tools` a person gave it
   (byj-1wv.115.9). What it grants — `grant-keys`, written on the person's yes
-  (byj-yba9) — replaces what is there, key by key, when the spec carries it."
+  (byj-yba9) — replaces what is there, key by key, when the spec carries it.
+  The first one written over the person's own agent or a built-in of its name
+  starts from that agent's whole spec (`replaced-spec`), its own directory's
+  files and its loop copied in (byj-8569)."
   [config {:keys [name description instruction tool-context] :as spec}]
   (let [d (io/file (write-dir config) name)
         f (io/file d "agent.edn")
-        existing (when (.isFile f) (try (edn/read-string (slurp f)) (catch Throwable _ nil)))
+        replaced (replaced-agent config name)
+        base (replaced-spec replaced)
+        _ (when-let [from (some-> (:dir replaced) io/file)]
+            (doseq [^java.io.File x (file-seq from)
+                    :when (.isFile x)
+                    :let [rel (subs (.getPath x) (inc (count (.getPath from))))]
+                    :when (not (#{"agent.edn" "instruction.md" "tool-context.md"} rel))]
+              (let [t (io/file d rel)] (io/make-parents t) (io/copy x t))))
+        existing (if (.isFile f)
+                   (try (edn/read-string (slurp f)) (catch Throwable _ nil))
+                   (dissoc base :loop-text))
         now (System/currentTimeMillis)
-        ;; a loop of its own arrives as its tree's text, written beside agent.edn (byj-w5sk)
-        loop-file (when (some? (:loop spec)) "loop.edn")]
+        ;; a loop of its own arrives as its tree's text, written beside agent.edn (byj-w5sk);
+        ;; a replaced agent's own loop is copied there
+        loop-text (or (:loop spec) (when-not (.isFile f) (:loop-text base)))
+        loop-file (when (some? loop-text) "loop.edn")]
     (.mkdirs d)
-    (when loop-file (io/make-parents (io/file d loop-file)) (spit (io/file d loop-file) (str (:loop spec))))
+    (when loop-file (io/make-parents (io/file d loop-file)) (spit (io/file d loop-file) (str loop-text)))
     (spit f (with-out-str
               (clojure.pprint/pprint
-               (cond-> (merge (dissoc existing :description)
+               (cond-> (merge existing
                               (select-keys spec grant-keys)
                               (when loop-file {:loop loop-file})
                               {:name name :scope :project
                                :version (inc (or (:version existing) 0))
                                :created (or (:created existing) now)
                                :updated now})
+                 ;; a redraft that says none keeps the description there
                  (not (str/blank? (str description))) (assoc :description description)))))
     (spit (io/file d "instruction.md") instruction)
     (if (str/blank? (str tool-context))
@@ -1307,10 +1351,14 @@
   (if-not (str/blank? (str (:instruction spec)))
     spec
     (let [d (io/file (write-dir config) (str nm))
-          side #(let [f (io/file d %)] (when (.isFile f) (slurp f)))]
+          side #(let [f (io/file d %)] (when (.isFile f) (slurp f)))
+          ;; or the person's own or the built-in it replaces (byj-8569)
+          r (when-not (side "instruction.md") (replaced-agent config nm))]
       (cond-> spec
         (side "instruction.md") (assoc :instruction (side "instruction.md"))
-        (and (nil? (:tool-context spec)) (side "tool-context.md")) (assoc :tool-context (side "tool-context.md"))))))
+        (and (nil? (:tool-context spec)) (side "tool-context.md")) (assoc :tool-context (side "tool-context.md"))
+        (:instruction r) (assoc :instruction (:instruction r))
+        (and (nil? (:tool-context spec)) (:tool-context r)) (assoc :tool-context (:tool-context r))))))
 
 (defn- grant-problems
   "What is wrong with what a spec grants, each as `agent :<key> <what>`: a
@@ -1495,12 +1543,18 @@
                   [:tool-context {:optional true} :string] [:source :string]
                   [:version {:optional true} :int] [:dir {:optional true} :string]
                   [:tools {:optional true} [:sequential :string]] [:deny-tools {:optional true} [:sequential :string]]
-                  [:loop {:optional true} :string]]
+                  [:loop {:optional true} :string]
+                  [:config {:optional true} :map] [:lm {:optional true} :any]
+                  [:tier {:optional true} :any] [:min-tier {:optional true} :any] [:max-tier {:optional true} :any]
+                  [:max-iterations {:optional true} :int] [:attended? {:optional true} :boolean]
+                  [:inputs {:optional true} :any]]
              [:map [:error :string]]]
     :effects #{:fs/read}
     :fn (fn [{:keys [name]} ctx]
           (if-let [a (first (filter #(= name (:name %)) (:agents (load-agents (:config ctx)))))]
-            (cond-> (select-keys a [:name :description :instruction :tool-context :source :version :dir :tools :deny-tools])
+            (cond-> (select-keys a [:name :description :instruction :tool-context :source :version :dir :tools :deny-tools
+                                    ;; every key, so one written over it can be told what it keeps (byj-8569)
+                                    :config :lm :tier :min-tier :max-tier :max-iterations :attended? :inputs])
               ;; its own loop's text, which meta-agent$create takes back as :loop (byj-w5sk)
               (loop-path a) (assoc :loop (let [p (loop-path a)]
                                            (or (when (.isFile (io/file p)) (slurp p))

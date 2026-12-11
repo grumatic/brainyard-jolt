@@ -1098,6 +1098,43 @@
         (reset! lm-replies [(json/write-str {:category category})])
         (is (= want (:answer (tools/call-tool (get @(:tools ctx) "agent$desk") {:question "q"} ctx))) category)))))
 
+;; byj-8569: a project agent written over a built-in kept its prose and tools and lost the rest
+(deftest an-agent-written-over-a-built-in-starts-from-its-whole-spec
+  (let [dir (fresh-dir "authoring-shadow")
+        ctx (agent/make-ctx {:config (only dir :builtin-agents? true :agent-authoring? true :permission-mode :auto-approve)})
+        ctx (assoc ctx :permission-fn (fn [_] {:allowed true}))
+        cmd (fn [n args] (tools/call-tool (get @(:tools ctx) n) args ctx))
+        builtin #(first (filter (comp #{%} :name) (agents/builtin-agents)))
+        saved #(edn/read-string (slurp (io/file dir ".brainyard" "agents" % "agent.edn")))]
+    (testing "read says every key of the built-in, its config and tier among them"
+      (let [r (cmd "meta-agent$read" {:name "explore"})]
+        (is (= (:config (builtin "explore")) (:config r)))
+        (is (= :light (:tier r)))
+        (is (= 12 (:max-iterations r)))))
+    (testing "written over it with new prose and its tools: what it was told to change, and nothing else"
+      (let [b (builtin "explore")
+            r (cmd "meta-agent$create" {:name "explore" :instruction "Answer in Korean." :tools (:tools b)})
+            a (saved "explore")]
+        (is (nil? (:error r)) (pr-str r))
+        (is (= (:config b) (:config a)) "its shell's deny patterns and the rest")
+        (is (= [:light :deep 12] [(:tier a) (:max-tier a) (:max-iterations a)]))
+        (is (= (:deny-tools b) (:deny-tools a)))
+        (is (= (:description b) (:description a)) "a description it was not given is the built-in's")
+        (is (= "Answer in Korean." (slurp (io/file dir ".brainyard" "agents" "explore" "instruction.md"))))))
+    (testing "one with a loop of its own: its loop copied beside it, its prose the built-in's when none is given"
+      (let [r (cmd "meta-agent$create" {:name "workflow" :description "Our workflows."})
+            a (saved "workflow")
+            wdir (io/file dir ".brainyard" "agents" "workflow")]
+        (is (nil? (:error r)) (pr-str r))
+        (is (= "loop.edn" (:loop a)))
+        (is (= (slurp (io/resource "brainyard/loops/workflow.edn")) (slurp (io/file wdir "loop.edn"))))
+        (is (= (str/trim (:instruction (builtin "workflow"))) (str/trim (slurp (io/file wdir "instruction.md")))))
+        (is (true? (:attended? a)))
+        (is (= "Our workflows." (:description a)))))
+    (testing "a redraft that says no description keeps the one there"
+      (cmd "meta-agent$create" {:name "workflow" :instruction "Keep them."})
+      (is (= "Our workflows." (:description (saved "workflow")))))))
+
 ;; --- work tiers (RFC-005, RFC-018) ---------------------------------------------------
 
 (deftest a-tier-is-clamped-into-the-agents-window

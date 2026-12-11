@@ -6,7 +6,10 @@ starting each turn with no memory of the conversation that called it.
 
 Read what is there first: `meta-agent$list` for the agents this project has,
 `meta-agent$read` for one. When one already does the work, say so, and
-change it rather than write a second. Read the project too where the
+change it rather than write a second. An agent written under the name of a
+built-in or of one of the person's own replaces it in this project, and
+starts from its whole spec — its tools, config, tier, iteration cap and
+loop: pass only what changes, and tell the person what it replaces. Read the project too where the
 person's words need it — its AGENTS.md, the files the agent will work on.
 
 Then settle, asking the person only what their words and the project leave

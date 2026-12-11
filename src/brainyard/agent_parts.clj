@@ -231,18 +231,25 @@
         d (io/file root (str nm))]
     (try
       (when (.isDirectory existing) (copy-dir! existing d))
-      (.mkdirs d)
-      (let [f (io/file d "agent.edn")
-            before (when (.isFile f) (try (edn/read-string (slurp f)) (catch Throwable _ nil)))
-            m (cond-> (merge before (apply dissoc spec :loop :instruction :tool-context agents/asked-keys)
-                             (select-keys spec agents/grant-keys))
-                (some? (:loop spec)) (assoc :loop "loop.edn"))]
-        (spit f (pr-str m))
-        (when-not (str/blank? (str (:instruction spec))) (spit (io/file d "instruction.md") (:instruction spec)))
-        (when-not (str/blank? (str (:tool-context spec))) (spit (io/file d "tool-context.md") (:tool-context spec)))
-        (when (some? (:loop spec)) (spit (io/file d "loop.edn") (str (:loop spec))))
-        (when-let [a (:agent (agents/parse-agent (str nm) m d))]
-          (dissoc (check config a) :defined-in)))
+      ;; over the person's own agent or a built-in, from its whole spec, as persist! writes it (byj-8569)
+      (let [replaced (agents/replaced-agent config nm)
+            base (agents/replaced-spec replaced)]
+        (when-let [from (some-> (:dir replaced) io/file)] (copy-dir! from d))
+        (.mkdirs d)
+        (let [f (io/file d "agent.edn")
+              before (if (.isFile (io/file existing "agent.edn"))
+                       (try (edn/read-string (slurp (io/file existing "agent.edn"))) (catch Throwable _ nil))
+                       (dissoc base :loop-text))
+              loop-text (or (:loop spec) (when-not (.isFile (io/file existing "agent.edn")) (:loop-text base)))
+              m (cond-> (merge before (apply dissoc spec :loop :instruction :tool-context agents/asked-keys)
+                               (select-keys spec agents/grant-keys))
+                  (some? loop-text) (assoc :loop "loop.edn"))]
+          (spit f (pr-str m))
+          (when-not (str/blank? (str (:instruction spec))) (spit (io/file d "instruction.md") (:instruction spec)))
+          (when-not (str/blank? (str (:tool-context spec))) (spit (io/file d "tool-context.md") (:tool-context spec)))
+          (when (some? loop-text) (spit (io/file d "loop.edn") (str loop-text)))
+          (when-let [a (:agent (agents/parse-agent (str nm) m d))]
+            (dissoc (check config a) :defined-in))))
       (finally
         (doseq [^java.io.File x (reverse (file-seq root))] (.delete x))))))
 

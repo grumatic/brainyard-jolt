@@ -326,7 +326,12 @@ asked, with a hint to write the prose alone (RFC-012). What it grants is
 checked before anything is written: `:config` read as the declared types and
 each key one the config declares, `:lm` a known provider. A redraft that says
 only prose keeps what the spec grants (divergence
-`authored-agents-grant-on-the-persons-yes`). Nor does a file tool or a
+`authored-agents-grant-on-the-persons-yes`). The first one written over a
+built-in or the person's own agent of its name starts from that agent's
+whole spec (`replaced-agent`, `replaced-spec`): a project `explore` told
+to answer in Korean had kept the built-in's prose and tools and lost its
+shell's deny patterns, tier and iteration cap, which `meta-agent$read` did
+not say and `meta-agent$create` could not write (byj-8569). Nor does a file tool or a
 shell line write `agent.edn` around it: the gate asks the person about
 every such write (RFC-012, `byj-vtbj`).
 
@@ -761,6 +766,7 @@ delegation dataset, RFC-025, byj-kjs.1),
 | Closing an instance closes what it dispatched, transitively, and nothing else. | `agents-test/closing-an-instance-closes-what-it-dispatched` |
 | An agent defined mid-turn is written as three files and is dispatchable in that same turn. | `agents-test/an-agent-can-be-defined-mid-turn` |
 | A definition — checked against `agents/agent-schema`, malli, each rule with its own message — reports every problem and writes nothing; a dry run keeps no files and no instance; redefining versions it; delete removes the files and the tool, and refuses a built-in. | `agents-test/defining-an-agent-is-checked-and-versioned` |
+| A project agent written by `meta-agent$create` under the name of a built-in or the person's own starts from that agent's whole spec — `:config`, `:tier`, `:max-iterations`, `:deny-tools`, `:attended?`, its description and, when the call gives none, its instruction — and its own loop is copied beside it; `meta-agent$read` says every key; a redraft without a description keeps the one there. | `agents-test/an-agent-written-over-a-built-in-starts-from-its-whole-spec` |
 | `byj agent check NAME` and `meta-agent$validate` load an agent's own tools from its directory, as its turns do: one its `:tools` names is matched, never "reaches nothing", and what it does — by its body's calls, delegated ones included — is in the agent's reach. | `agent-parts-test/an-agents-own-tools-are-matched-and-reached-by-its-check` |
 | `agent$agent-author`'s turns have the `meta-agent$*` and `tool$*` commands and never itself; a session that does not call it has no `meta-agent$*`. | `agents-test/the-agent-author-carries-the-authoring-commands-in-its-turns-alone` |
 | An agent with a loop of its own is written by `meta-agent$create` with `:loop`, the tree's text, as `loop.edn` beside its `agent.edn` and read back as text by `meta-agent$read`; a call carrying one is asked of the person as a grant is; a loop that is not one EDN vector is refused with nothing written; `meta-agent$validate` checks the draft's loop against the parts in its directory and writes nothing; a redraft that leaves out the instruction keeps the one written; the agent written runs the branch its predictor chose. | `agents-test/an-agent-with-a-loop-of-its-own-is-written-on-the-persons-yes` |
