@@ -6,6 +6,23 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **An agent's own permission mode can only make it more careful.** An
+  agent spec's `permission-mode` was overridden by the session that called
+  it, and where the agent was the session (`byj ask --agent`) it replaced
+  yours. It now narrows the mode in force and never widens it: an agent set
+  to `ask-each-time` still asks when you auto-approve, and one set to
+  `auto-approve` asks wherever you would.
+- **An agent you change for one project keeps what the built-in had.**
+  Asking `/agent-author` to change a built-in agent, such as making
+  `explore` answer in Korean, wrote a project agent with the built-in's
+  instruction and tools but without its other settings — the limits on its
+  shell, its tier, its step cap. It now starts from all of them and changes
+  only what you asked.
+- **`byj agent check` sees an agent's own tools.** A tool in an agent's
+  `tools/` that its `tools` list named was reported as reaching nothing, and
+  what it did was left out of what the agent could do: an agent whose tool
+  ran git or wrote files checked as only reading. Both `byj agent check` and
+  the check `/agent-author` shows you before writing now count them.
 - **`/agent-author` builds an agent with a fixed procedure of its own.**
   Where you want one — an inquiry sorted by its kind and each kind handled
   by its own steps — it drafts the steps, the model calls that sort and

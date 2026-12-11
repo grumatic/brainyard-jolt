@@ -185,7 +185,11 @@ again by the gate (below) — then gives it tools of its own (`tool$create
 a saved agent — `reach`, `writes`, `shell`, `network`, `unmatched`,
 `blocked-calls`, and `loop-problems` and `part-problems` — through
 `agents/draft-check`, which `brainyard.agent-parts` sets as it loads, since
-it requires this namespace: `agent-parts/check-draft` lays the draft over a
+it requires this namespace: its instruction drafts a granted shell narrowed in `:config` —
+`:bash-allow-commands` for the programs, `:bash-deny-commands` for what an
+allowed one must not run — which `validate`'s `shell` says, rather than in
+the instruction alone or with a tool of its own that wraps `bash`
+(byj-3xvb). `agent-parts/check-draft` lays the draft over a
 scratch copy of the agent's directory as it stands, its own tools,
 predictors and cases with it, and checks that whole
 (`agents-test/validate-says-what-a-draft-could-reach`). It builds an agent
@@ -326,7 +330,12 @@ asked, with a hint to write the prose alone (RFC-012). What it grants is
 checked before anything is written: `:config` read as the declared types and
 each key one the config declares, `:lm` a known provider. A redraft that says
 only prose keeps what the spec grants (divergence
-`authored-agents-grant-on-the-persons-yes`). Nor does a file tool or a
+`authored-agents-grant-on-the-persons-yes`). The first one written over a
+built-in or the person's own agent of its name starts from that agent's
+whole spec (`replaced-agent`, `replaced-spec`): a project `explore` told
+to answer in Korean had kept the built-in's prose and tools and lost its
+shell's deny patterns, tier and iteration cap, which `meta-agent$read` did
+not say and `meta-agent$create` could not write (byj-8569). Nor does a file tool or a
 shell line write `agent.edn` around it: the gate asks the person about
 every such write (RFC-012, `byj-vtbj`).
 
@@ -470,6 +479,10 @@ instances). Here a session is its own process with one root (divergence
 `one-session-per-process`), and sessions that work together are a team, whose
 leader hands its members work with `team$assign` over the session channel
 rather than through the registry (divergence `agent-teams`).
+
+An agent's own `:config :permission-mode` narrows the mode its turns run
+in and never widens it, as its `:bash-allow-commands` narrows the person's
+programs (RFC-012, `byj-yctd`).
 
 ### A child inherits nothing it was not handed
 
@@ -734,7 +747,7 @@ delegation dataset, RFC-025, byj-kjs.1),
 | `byj agent try NAME TOOL` calls the agent's tool, its own by name first, on the files `--copy` names, and what it writes lands in the copy, not the project; a result its `:output-schema` does not describe is said; a tool that does not compile says why, one not there says so. | `agent-parts-test/a-person-tries-an-agents-tool-outside-a-turn` |
 | `byj agent add NAME KIND ID` writes each kind at the path and id the agent's turns read it by, and what it writes checks clean; a second attachment to a slot goes after the first; nothing is written for a part already there, a bad id, an unknown kind or a slot the loop has not. | `agent-parts-test/each-part-is-added-from-its-template-and-checks-clean` |
 | `byj agent format KIND` says where each part's file goes and what it holds — a tool's with the Tool Lisp its body is written in, a slot's with the loop's slots and their contracts; an unknown kind exits 1. | `main-test/an-agents-part-formats-are-there-for-a-person-to-read` |
-| `byj agent check NAME` checks a saved agent whole: what it says of a spec, its reach counting its own tools as its turns are given them, as `byj agent --name` counts them (byj-pg1q), `blocked-calls` (a user tool whose body calls what the agent cannot reach even by delegation), its own loop as its turns run it (`loop`, `status`; the ReAct loop for an agent with no loop of its own that attaches to its slots), and `part-problems`, each of its parts read as its turns read them — a tool that does not compile, a predictor that does not load or that no id reaches, a skill not offered or offered with no description, slot attachments that do not read or go to a slot its loop has not, words that change nothing, a case that does not read; any of them failing exits 1. | `main-test/a-saved-agent-is-checked-whole-by-name`, `agent-parts-test/every-part-of-an-agent-is-read-as-its-turns-read-it`, `agent-parts-test/an-agent-from-either-template-has-no-part-problems` |
+| `byj agent check NAME` checks a saved agent whole: what it says of a spec, its reach counting its own tools as its turns are given them, as `byj agent --name` counts them (byj-z1s3), `blocked-calls` (a user tool whose body calls what the agent cannot reach even by delegation), its own loop as its turns run it (`loop`, `status`; the ReAct loop for an agent with no loop of its own that attaches to its slots), and `part-problems`, each of its parts read as its turns read them — a tool that does not compile, a predictor that does not load or that no id reaches, a skill not offered or offered with no description, slot attachments that do not read or go to a slot its loop has not, words that change nothing, a case that does not read; any of them failing exits 1. | `main-test/a-saved-agent-is-checked-whole-by-name`, `agent-parts-test/every-part-of-an-agent-is-read-as-its-turns-read-it`, `agent-parts-test/an-agent-from-either-template-has-no-part-problems` |
 | An agent's reach counts what its user tools' bodies call (`toolbox/effects`, delegated tools included), and names under `writes-through` each agent it hands work to that writes, which makes it `:writes`; each agent once a report, a cycle stopped where it closes. | `main-test/an-agents-reach-counts-what-its-user-tools-and-its-agents-do` |
 | A dispatch runs a full child turn and returns only its answer, iterations and usage. | `agents-test/delegation-runs-a-child-turn` |
 | A pack holds the agent's directory but secrets, the project tools it is granted and those they call but no other, and what it requires; it reads back as written; installed elsewhere it checks clean, its own tools under its prefix; nothing is written for an agent already there, a tool there with other content, or a path outside its directory. | `agent-pack-test/an-agent-travels-as-one-file-with-the-project-tools-it-needs` |
@@ -761,6 +774,8 @@ delegation dataset, RFC-025, byj-kjs.1),
 | Closing an instance closes what it dispatched, transitively, and nothing else. | `agents-test/closing-an-instance-closes-what-it-dispatched` |
 | An agent defined mid-turn is written as three files and is dispatchable in that same turn. | `agents-test/an-agent-can-be-defined-mid-turn` |
 | A definition — checked against `agents/agent-schema`, malli, each rule with its own message — reports every problem and writes nothing; a dry run keeps no files and no instance; redefining versions it; delete removes the files and the tool, and refuses a built-in. | `agents-test/defining-an-agent-is-checked-and-versioned` |
+| A project agent written by `meta-agent$create` under the name of a built-in or the person's own starts from that agent's whole spec — `:config`, `:tier`, `:max-iterations`, `:deny-tools`, `:attended?`, its description and, when the call gives none, its instruction — and its own loop is copied beside it; `meta-agent$read` says every key; a redraft without a description keeps the one there. | `agents-test/an-agent-written-over-a-built-in-starts-from-its-whole-spec` |
+| `byj agent check NAME` and `meta-agent$validate` load an agent's own tools from its directory, as its turns do: one its `:tools` names is matched, never "reaches nothing", and what it does — by its body's calls, delegated ones included — is in the agent's reach, a body that reaches `bash` a shell as `bash` is. | `agent-parts-test/an-agents-own-tools-are-matched-and-reached-by-its-check` |
 | `agent$agent-author`'s turns have the `meta-agent$*` and `tool$*` commands and never itself; a session that does not call it has no `meta-agent$*`. | `agents-test/the-agent-author-carries-the-authoring-commands-in-its-turns-alone` |
 | An agent with a loop of its own is written by `meta-agent$create` with `:loop`, the tree's text, as `loop.edn` beside its `agent.edn` and read back as text by `meta-agent$read`; a call carrying one is asked of the person as a grant is; a loop that is not one EDN vector is refused with nothing written; `meta-agent$validate` checks the draft's loop against the parts in its directory and writes nothing; a redraft that leaves out the instruction keeps the one written; the agent written runs the branch its predictor chose. | `agents-test/an-agent-with-a-loop-of-its-own-is-written-on-the-persons-yes` |
 | **What an agent grants — `:tools`, `:deny-tools`, `:config`, `:lm` — a model writes on the person's yes alone**: a `meta-agent$create` carrying any of them, or a `meta-agent$validate` that runs one, is asked of the person every time in every mode (`:auto-approve`, an autopilot profile included), never remembered; refused headless, under `:deny-by-default` and where the profile has `:team/assistant` at `:never`; checked (`:config` keys and types, `:lm` a known provider and no credential) before anything is written; kept through a redraft of the prose. | `agents-test/a-model-writes-what-an-agent-grants-on-the-persons-yes` |

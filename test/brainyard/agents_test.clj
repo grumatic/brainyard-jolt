@@ -1025,6 +1025,11 @@
         (is (keyword? (:reach r)))
         (is (= ["nosuch$*"] (:unmatched r)))
         (is (nil? (:shell r)) "no shell it was not given")))
+    (testing "a shell narrowed in its config is said narrowed (byj-3xvb)"
+      (let [r (v {:name "git-reader" :instruction "You read git." :tools ["read-file" "bash"]
+                  :config {"bash-allow-commands" ["git"] "bash-deny-commands" ["*git commit*" "*git push*"]}})]
+        (is (true? (:valid r)) (pr-str r))
+        (is (= ["git"] (:programs (:shell r))) (pr-str (:shell r)))))
     (testing "an invalid draft says its problems alone"
       (let [r (v {:name "Bad Name" :instruction "x"})]
         (is (false? (:valid r)))
@@ -1097,6 +1102,66 @@
       (doseq [[category want] [["refund" "refund procedure"] ["other" "handed to a person"]]]
         (reset! lm-replies [(json/write-str {:category category})])
         (is (= want (:answer (tools/call-tool (get @(:tools ctx) "agent$desk") {:question "q"} ctx))) category)))))
+
+;; byj-8569: a project agent written over a built-in kept its prose and tools and lost the rest
+(deftest an-agent-written-over-a-built-in-starts-from-its-whole-spec
+  (let [dir (fresh-dir "authoring-shadow")
+        ctx (agent/make-ctx {:config (only dir :builtin-agents? true :agent-authoring? true :permission-mode :auto-approve)})
+        ctx (assoc ctx :permission-fn (fn [_] {:allowed true}))
+        cmd (fn [n args] (tools/call-tool (get @(:tools ctx) n) args ctx))
+        builtin #(first (filter (comp #{%} :name) (agents/builtin-agents)))
+        saved #(edn/read-string (slurp (io/file dir ".brainyard" "agents" % "agent.edn")))]
+    (testing "read says every key of the built-in, its config and tier among them"
+      (let [r (cmd "meta-agent$read" {:name "explore"})]
+        (is (= (:config (builtin "explore")) (:config r)))
+        (is (= :light (:tier r)))
+        (is (= 12 (:max-iterations r)))))
+    (testing "written over it with new prose and its tools: what it was told to change, and nothing else"
+      (let [b (builtin "explore")
+            r (cmd "meta-agent$create" {:name "explore" :instruction "Answer in Korean." :tools (:tools b)})
+            a (saved "explore")]
+        (is (nil? (:error r)) (pr-str r))
+        (is (= (:config b) (:config a)) "its shell's deny patterns and the rest")
+        (is (= [:light :deep 12] [(:tier a) (:max-tier a) (:max-iterations a)]))
+        (is (= (:deny-tools b) (:deny-tools a)))
+        (is (= (:description b) (:description a)) "a description it was not given is the built-in's")
+        (is (= "Answer in Korean." (slurp (io/file dir ".brainyard" "agents" "explore" "instruction.md"))))))
+    (testing "one with a loop of its own: its loop copied beside it, its prose the built-in's when none is given"
+      (let [r (cmd "meta-agent$create" {:name "workflow" :description "Our workflows."})
+            a (saved "workflow")
+            wdir (io/file dir ".brainyard" "agents" "workflow")]
+        (is (nil? (:error r)) (pr-str r))
+        (is (= "loop.edn" (:loop a)))
+        (is (= (slurp (io/resource "brainyard/loops/workflow.edn")) (slurp (io/file wdir "loop.edn"))))
+        (is (= (str/trim (:instruction (builtin "workflow"))) (str/trim (slurp (io/file wdir "instruction.md")))))
+        (is (true? (:attended? a)))
+        (is (= "Our workflows." (:description a)))))
+    (testing "a redraft that says no description keeps the one there"
+      (cmd "meta-agent$create" {:name "workflow" :instruction "Keep them."})
+      (is (= "Our workflows." (:description (saved "workflow")))))))
+
+;; byj-yctd: an agent's own :permission-mode narrows its caller's and never widens it
+(deftest an-agents-own-permission-mode-only-narrows
+  (testing "the stricter of two modes"
+    (is (= :ask-each-time (permission/stricter-mode :auto :ask-each-time)))
+    (is (= :auto (permission/stricter-mode :auto :auto-approve)))
+    (is (= :deny-by-default (permission/stricter-mode :deny-by-default :ask-each-time)))
+    (is (= :auto-approve (permission/stricter-mode nil :auto-approve))))
+  (let [cfg (fn [session own] (agents/persona-config {:name "a" :instruction "x" :config {:permission-mode own}}
+                                                     {:permission-mode session}))
+        mode (fn [c & [box]] (permission/mode (cond-> {:config c} box (assoc :permission-mode-box (atom box)))))]
+    (testing "as the session (byj ask --agent): the person's config, narrowed"
+      (is (= :auto (mode (cfg :auto :auto-approve))) "auto-approve asked for, not given")
+      (is (= :ask-each-time (mode (cfg :auto :ask-each-time))))
+      (is (= :deny-by-default (mode (cfg :auto-approve "deny-by-default"))) "a string from JSON too"))
+    (testing "dispatched from a session: its caller's box, narrowed"
+      (is (= :ask-each-time (mode (cfg :auto :ask-each-time) :auto-approve))
+          "the caller auto-approves; the agent still asks")
+      (is (= :auto (mode (cfg :auto :auto-approve) :auto)) "and never widens what the caller is in"))
+    (testing "down a chain, the strictest holds"
+      (let [child (agents/persona-config {:name "b" :instruction "y" :config {:permission-mode :auto-approve}}
+                                         (cfg :auto :ask-each-time))]
+        (is (= :ask-each-time (mode child :auto-approve)))))))
 
 ;; --- work tiers (RFC-005, RFC-018) ---------------------------------------------------
 

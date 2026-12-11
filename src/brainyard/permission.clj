@@ -275,13 +275,32 @@
   (vec (distinct (concat (or (seq (config ctx :allowed-dirs nil)) (config/default-allowed-dirs working-dir))
                          (some-> (:allowed-dirs-box ctx) deref)))))
 
+(def ^:private strictness
+  "The permission modes, strictest first: `:auto` lets the classifier allow
+  what `:ask-each-time` would ask about. A mode nobody knows asks, as
+  `resolve-mode` has it."
+  {:deny-by-default 0 :ask-each-time 1 :auto 2 :auto-approve 3})
+
+(defn stricter-mode
+  "The stricter of modes `a` and `b`; either may be nil (byj-yctd)."
+  [a b]
+  (cond (nil? a) b
+        (nil? b) a
+        (<= (get strictness b 1) (get strictness a 1)) b
+        :else a))
+
 (defn mode
   "The permission mode in force: what a person last chose in the front end
   (`:permission-mode-box`, which shift+tab cycles), else the config's. Read at
-  every gate, so a change reaches the next tool call — mid-turn included."
+  every gate, so a change reaches the next tool call — mid-turn included.
+  An agent's own `:permission-mode` (`:agent-permission-mode`, set by
+  `agents/persona-config`) narrows it and never widens it: a child takes its
+  caller's box, and an agent that asked for :auto-approve still asks where
+  its caller does (byj-yctd)."
   [ctx]
-  (or (some-> (:permission-mode-box ctx) deref)
-      (config ctx :permission-mode :auto)))
+  (stricter-mode (or (some-> (:permission-mode-box ctx) deref)
+                     (config ctx :permission-mode :auto))
+                 (config ctx :agent-permission-mode nil)))
 
 (def modes
   "Every permission mode, named and said for a person choosing one: ACP's

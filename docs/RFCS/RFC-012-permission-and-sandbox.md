@@ -318,6 +318,21 @@ the box when it applies the edit (RFC-013), and the latest choice wins.
 Headless runs have no box and read the config (divergence
 `permission-mode-cycles-with-shift-tab`).
 
+**An agent's own mode narrows, never widens** (`byj-yctd`, decided by the
+person). An agent spec's `:config :permission-mode` was merged into its
+turns' config and then lost to its caller's box, which every interactive
+session, ACP and the SDK set: an `autopilot` agent written with
+`:auto-approve`, and asked of the person as a grant, still asked wherever
+its caller did, and where it was the session (`byj ask --agent`) it widened
+the person's own mode. Now `agents/persona-config` keeps the stricter of the
+caller's mode and the agent's (`permission/stricter-mode`:
+`:deny-by-default`, `:ask-each-time`, `:auto`, `:auto-approve`, strictest
+first) and the agent's own as `:agent-permission-mode`, the strictest down a
+chain, and `permission/mode` narrows the box or the config by it at every
+gate. An agent that asks for `:ask-each-time` holds where its caller
+auto-approves; one that asks for `:auto-approve` gets its caller's.
+`agents-test/an-agents-own-permission-mode-only-narrows`.
+
 **An allow is an abstention, not a licence**: it only means this gate has
 nothing to say, and a later hook may still refuse (RFC-011's decision rules).
 
@@ -953,6 +968,7 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | The server prints nothing for no opinion, answers only `/v1/pretooluse` and `/v1/ping`, reads a large payload sent after a `100 Continue` whole, and is one to a socket | `hook-serve-test/the-server-says-nothing-for-no-opinion-and-refuses-what-it-does-not-serve` |
 | The server ends when idle and when its byj changes on disk; a call that finds it upgraded goes to the fallback | `hook-serve-test/the-server-ends-when-idle-and-when-its-byj-is-upgraded`, `hook-serve-test/the-byj-a-command-names-is-found-as-the-shell-finds-it` |
 | `byj hook claude-settings` installs the command that asks the server; `settings` still answers | `main-test/the-hook-installs-are-named-for-their-agents` |
+| An agent's own `:permission-mode` narrows the mode in force for its turns — the caller's box, or the config where there is none — and never widens it, the strictest down a chain. | `agents-test/an-agents-own-permission-mode-only-narrows` |
 | A chosen mode (`:permission-mode-box`) outranks the configured one, and a change reaches the next call; an edited `:permission-mode` waits for the next session, and the session says so, since a file tool can write `config.edn` (byj-gly.226). | `permission-test/a-chosen-mode-outranks-the-configured-one`, `session-test/an-edited-permission-key-waits-for-the-next-session` |
 | Globs are whole-name, case-sensitive, `*`-only; the matched pattern is returned. | `permission-test/glob-matching` |
 | `:auto` asks outside a container; an unknown mode asks. | `permission-test/modes` |

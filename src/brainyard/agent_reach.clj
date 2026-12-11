@@ -59,8 +59,17 @@
         ;; does itself, which is nothing: write-file in issue-refund's body
         ;; had left the agent granted it reading only (byj-payl.6)
         reachable (merge (:delegated-tools ctx) @(:tools ctx))
+        ;; and the tools its body reaches, by name: one that runs bash is a
+        ;; shell, as bash itself is — a diff reviewer whose git tool ran git
+        ;; through bash checked as only reading (byj-z1s3)
+        calls (fn calls [n seen]
+                (let [t (get reachable n)]
+                  (if (or (nil? t) (seen n) (not= :composite (:kind t)))
+                    #{}
+                    (reduce (fn [acc c] (into (conj acc c) (calls c (conj seen n)))) #{} (:calls t)))))
         whole (fn [t] (if (= :composite (:kind t))
-                        (assoc t :effects (toolbox/effects reachable (:name t) #{}))
+                        (assoc t :effects (toolbox/effects reachable (:name t) #{})
+                                 :reaches (calls (:name t) #{}))
                         t))
         tools (map whole (concat (vals @(:tools ctx)) (unseen-mcp-tools c running)))
         own (agents/tool-reach tools {:bash-allow-commands (:bash-allow-commands c) :every-tool? (nil? a)})
@@ -167,7 +176,9 @@
   of its `:tools` that reaches no tool, skill or enabled MCP server here, a
   connector not set up or a skill not installed, which would otherwise be
   silently nothing. `:tool-names` and `:unmatched` are empty for an invalid
-  spec."
+  spec. A spec that names its directory (`:dir`, a saved agent's or a
+  draft's scratch copy) has its own tools there loaded, matched and reached,
+  as its turns load them (byj-z1s3)."
   [config spec & [{:keys [mcp-box]}]]
   (let [nm (str (:name spec))
         parsed (agents/parse-agent nm spec)
@@ -184,7 +195,10 @@
             servers (map first (mcp/enabled-specs config))
             reach (spec-reach config a {:mcp-box mcp-box})]
         (merge base reach
-               {:unmatched (vec (remove #(reaching? % (:tool-names whole) servers) (map str (:tools a))))
+               ;; its own tools are its own reach's, loaded from its directory
+               ;; when the spec names one (:dir), not the session's (byj-z1s3)
+               {:unmatched (vec (remove #(reaching? % (concat (:tool-names whole) (:tool-names reach)) servers)
+                                        (map str (:tools a))))
                 :blocked-calls (blocked-calls config a)})))))
 
 (defn summary

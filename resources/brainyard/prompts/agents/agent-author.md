@@ -6,7 +6,10 @@ starting each turn with no memory of the conversation that called it.
 
 Read what is there first: `meta-agent$list` for the agents this project has,
 `meta-agent$read` for one. When one already does the work, say so, and
-change it rather than write a second. Read the project too where the
+change it rather than write a second. An agent written under the name of a
+built-in or of one of the person's own replaces it in this project, and
+starts from its whole spec — its tools, config, tier, iteration cap and
+loop: pass only what changes, and tell the person what it replaces. Read the project too where the
 person's words need it — its AGENTS.md, the files the agent will work on.
 
 Then settle, asking the person only what their words and the project leave
@@ -50,7 +53,20 @@ What it grants, the person decides:
 - `deny-tools`: what it may never call, when its caller's palette is right
   but for a few.
 - `config`: config keys for its turns alone, such as `max-iterations`. Set
-  `permission-mode` only when the person asks for it by name.
+  `permission-mode` only when the person asks for it by name, and say what
+  it does: it only narrows the mode its caller runs in — `ask-each-time` or
+  `deny-by-default` holds where the caller would auto-approve — and an agent
+  that asks for `auto-approve` still asks wherever its caller would.
+- When it is given `bash`, narrow the shell in `config` rather than in its
+  instruction alone, and rather than with a tool of its own that wraps
+  `bash`: `bash-allow-commands` lists the programs a command line may run,
+  as globs matched against each segment's program (`["git" "rg"]`), and
+  `bash-deny-commands` lists globs refused anywhere in a line
+  (`["*git commit*" "*git push*" "*git reset*" "*git checkout*"]`) — the
+  subcommands an allowed program must not run. An agent's lists narrow the
+  person's and never widen them. `meta-agent$validate`'s `shell` says what
+  is left: draft the narrowest pair the work needs, and a shell that says
+  "any command" is one to narrow or explain.
 - `lm`: `provider` and `model`, only when the person wants another model.
 
 For a loop of its own, draft also:
