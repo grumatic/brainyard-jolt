@@ -16,21 +16,58 @@
 # The list is DERIVED from the source tree, so a new namespace is covered the
 # day it lands.
 #
-#   dev/cold-load.sh            # src + test + dev namespaces
+# Each namespace still gets a fresh process of its own, but several run at
+# once: jolt keeps no compiled cache, so every process compiles its
+# namespace's whole dependency closure, and one after another 291 of them
+# took ~185 s on a 14-core machine — 22 s twelve at a time (byj-hy03). The
+# results are printed in namespace order once all have run.
+#
+#   dev/cold-load.sh                    # src + test + dev namespaces
+#   COLD_LOAD_JOBS=1 dev/cold-load.sh   # one at a time; default: cores less two
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 JOLT="${JOLT:-jolt}"
 
 nses=$(grep -rhoE '^\(ns [a-z][a-z0-9.-]*' src test dev --include='*.clj' | awk '{print $2}' | sort -u)
 
-fail=0
-for ns in $nses; do
+jobs="${COLD_LOAD_JOBS:-}"
+if [ -z "$jobs" ]; then
+  cores=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 3)
+  jobs=$(( cores > 2 ? cores - 2 : 1 ))
+fi
+
+dir=$(mktemp -d "${TMPDIR:-/tmp}/cold-load.XXXXXX") || exit 1
+trap 'rm -rf "$dir"' EXIT
+
+# One namespace in a fresh process; its result in a file of its own, ok or
+# FAIL with the first lines of what it threw.
+load_one() {
+  local ns=$1 out
   # -A (paths only) not -M: the :test alias's main-opts would run the suite.
   if out=$("$JOLT" -A:dev -e "(require '$ns)" 2>&1); then
-    printf 'ok    %s\n' "$ns"
+    printf 'ok    %s\n' "$ns" > "$dir/$ns.ok"
   else
-    printf 'FAIL  %s\n%s\n' "$ns" "$(printf '%s\n' "$out" | head -5 | sed 's/^/      /')"
+    printf 'FAIL  %s\n%s\n' "$ns" "$(printf '%s\n' "$out" | head -5 | sed 's/^/      /')" > "$dir/$ns.fail"
+  fi
+}
+export -f load_one
+export JOLT dir
+
+printf '%s\n' $nses | xargs -P "$jobs" -n 1 bash -c 'load_one "$1"' _
+
+fail=0
+n=0
+for ns in $nses; do
+  n=$((n + 1))
+  if [ -f "$dir/$ns.ok" ]; then
+    command cat "$dir/$ns.ok"
+  elif [ -f "$dir/$ns.fail" ]; then
+    command cat "$dir/$ns.fail"
+    fail=1
+  else
+    printf 'FAIL  %s\n      it did not run\n' "$ns"
     fail=1
   fi
 done
+printf '%d namespaces, %d at a time, in %d s\n' "$n" "$jobs" "$SECONDS"
 exit $fail
