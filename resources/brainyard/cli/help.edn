@@ -77,7 +77,9 @@
             {:name "probe" :args "TREE NODE"
              :summary "run one node alone and report what it wrote"}
             {:name "patch" :args "FILE OPS [--expect-hash H]"
-             :summary "a structural edit, as EDN ops; --expect-hash guards it"}]}]}
+             :summary "a structural edit, as EDN ops; --expect-hash guards it"}
+            {:name "format" :args ""
+             :summary "the loop format — node kinds, leaves, the blackboard, a worked example — as a model reads it"}]}]}
   {:name "init"
    :summary "Prepare a project for brainyard: tools checked, AGENTS.md, beads (RFC-040)"
    :usage "byj init [DIR] [--check | --install] [--prefix P] [--no-guide]"

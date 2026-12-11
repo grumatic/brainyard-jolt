@@ -569,6 +569,10 @@
         (is (str/includes? out "2 ready · 0 missing"))))
     (testing "flow brief takes the node alone when the agent names the tree"
       (is (str/includes? (:out (byj "flow" "brief" "--agent" "tri" ":tri/classify")) ":tri/classify")))
+    (testing "flow format prints the loop format a model reads through flow$format (byj-payl.8)"
+      (let [out (:out (byj "flow" "format"))]
+        (is (str/includes? out "## The seven node kinds"))
+        (is (str/includes? out "## Worked example"))))
     (testing "an agent nobody defines is said, not checked as something else"
       (let [{:keys [exit err]} (byj "flow" "check" "--agent" "nosuch")]
         (is (= 1 exit))

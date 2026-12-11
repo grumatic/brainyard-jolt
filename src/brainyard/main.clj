@@ -51,6 +51,7 @@
             [brainyard.sandbox :as sandbox]
             [brainyard.bt :as bt]
             [brainyard.agents :as agents]
+            [brainyard.words :as words]
             [brainyard.agent-reach :as agent-reach]
             [brainyard.project-loops :as project-loops]
             [brainyard.project-views :as project-views]
@@ -2180,6 +2181,12 @@
                          (flow/brief tree id opts)
                          (flow/probe tree id {} ctx))))))
 
+      ;; the loop format a person can read, as flow$format gives it to a
+      ;; model — a project's words overlay included (byj-payl.8)
+      "format"
+      (binding [words/*project-dir* (:project-dir config)]
+        (println (words/text "prompts/loop-format.md")))
+
       "patch"
       (let [ctx (agent/make-ctx {:lm lm :config config})
             opts (-> (flow/ctx-opts ctx) (update :registry merge session/registry))
@@ -2194,7 +2201,7 @@
                   (when (:error r) (*exit* 1)))))
 
       (do (err-println (str "flow: unknown subcommand " (pr-str sub)
-                            " — check|status|brief|probe|patch"))
+                            " — check|status|brief|probe|patch|format"))
           (*exit* 1)))))
 
 (defn- programs-command

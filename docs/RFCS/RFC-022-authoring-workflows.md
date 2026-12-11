@@ -383,7 +383,8 @@ question *can this run at all*.
 Named `flow$` because `agent$<name>` already means *dispatch to that agent*
 (RFC-018), so the verbs need a family of their own.
 
-CLI: **`by flow check|status|brief|probe|patch`** (built, `--json`,
+CLI: **`by flow check|status|brief|probe|patch|format`** (built; `format`
+prints `prompts/loop-format.md` as `flow$format` gives it, byj-payl.8; `--json`,
 `--expect-hash`, `--agent NAME`: the tree as that agent's turns run it —
 its predictors, tools and config — and its own loop when no tree is named;
 a tree that is an agent's own `:loop` file is that agent's without the flag,
