@@ -53,6 +53,7 @@
             [brainyard.agents :as agents]
             [brainyard.words :as words]
             [brainyard.agent-cases :as agent-cases]
+            [brainyard.agent-pack :as agent-pack]
             [brainyard.agent-reach :as agent-reach]
             [brainyard.project-loops :as project-loops]
             [brainyard.project-views :as project-views]
@@ -3080,6 +3081,51 @@
             (println (str "  answered: " (pr-str (:answer r)))))))
     (if (:error r) 1 0)))
 
+(defn- agent-pack
+  "`byj agent pack NAME [--out FILE] [-C DIR] [--json]` (byj-payl.12): agent
+  NAME as one file — its directory, the project tools it needs, a manifest —
+  written to FILE, NAME.byj-agent.edn in the project when none is given."
+  [{:keys [questions json out]} config]
+  (let [[_ nm] questions
+        p (agent-pack/pack config nm)]
+    (if-let [e (:error p)]
+      (do (if json (println (json/write-str {:error e})) (err-println (str "agent pack: " e))) 1)
+      (let [f (or out (str (io/file (or (:project-dir config) ".") (str (:name p) ".byj-agent.edn"))))
+            path (agent-pack/write-pack! p f)
+            r {:path path :name (:name p) :files (vec (keys (:files p)))
+               :project-tools (vec (keys (:project-tools p))) :requires (:requires p)}]
+        (if json
+          (println (json/write-str r))
+          (do (println (str "packed " (:name p) " into " path))
+              (println (str "  files:   " (count (:files r))))
+              (when (seq (:project-tools r)) (println (str "  project tools: " (str/join ", " (:project-tools r)))))
+              (when (seq (get-in r [:requires :tools])) (println (str "  requires: " (str/join ", " (get-in r [:requires :tools])))))))
+        0))))
+
+(defn- agent-install
+  "`byj agent install FILE [--scope user] [-C DIR] [--json]` (byj-payl.12):
+  the pack in FILE written into the project's .brainyard/agents/ (the
+  person's with --scope user) and the project tools it carries into
+  .brainyard/tools/, then checked as `byj agent check NAME` checks it.
+  Nothing is written for an agent already there or a project tool there
+  with other content: exit 1."
+  [{:keys [questions json scope] :as opts} config]
+  (let [[_ f] questions
+        p (if (str/blank? (str f)) {:error "byj agent install FILE: the pack's path"} (agent-pack/read-pack f))
+        root (if (= "user" (str scope))
+               (io/file (System/getenv "HOME") ".brainyard" "agents")
+               (io/file (or (:project-dir config) (:working-dir config) ".") ".brainyard" "agents"))
+        r (if (:error p) p (agent-pack/install! p root (:project-dir config)))]
+    (if-let [e (:error r)]
+      (do (if json (println (json/write-str {:error e})) (err-println (str "agent install: " e))) 1)
+      (do (when-not json
+            (println (str "installed " (:name p) " in " (:dir r)))
+            (when (seq (:tools-written r)) (println (str "  project tools written: " (str/join ", " (:tools-written r)))))
+            (when (seq (:tools-kept r)) (println (str "  project tools already here: " (str/join ", " (:tools-kept r)))))
+            (println))
+          (agent-check (assoc opts :questions ["check" (:name p)]) config
+                       (when json (assoc r :requires (:requires p))))))))
+
 (defn- agent-command
   "`byj agent [--name NAME] [--json]` (byj-1wv.47): every agent with its
   reach, least first, or one in full. The one is named by `--name`; a bare
@@ -3092,6 +3138,8 @@
     "new" (agent-new opts config)
     "test" (agent-test opts config)
     "record" (agent-record opts config)
+    "pack" (agent-pack opts config)
+    "install" (agent-install opts config)
   (let [nm (:name opts)
         all (when-not (or nm (seq questions))
               (->> (cons "default" (map :name (:agents (agents/load-agents config))))
