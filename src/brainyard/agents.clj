@@ -110,6 +110,13 @@
    ;; it asks the person along the way, so its call is waited on and never
    ;; detached: a parked task's prompt has nobody to answer it (RFC-073)
    [:attended? {:optional true} [:maybe :boolean]]
+   ;; what a caller hands it besides the question, each a field as a
+   ;; predictor's is — [:order-id {:desc …} :string] — an argument of its
+   ;; agent$ tool and a key on its blackboard (byj-tfc4)
+   [:inputs {:optional true}
+    [:maybe [:sequential {:error/message "must be a list of fields, each [name {:desc …} schema]"}
+             [:fn {:error/message "must be a list of fields, each [name {:desc …} schema]"}
+              #(and (vector? %) (keyword? (first %)) (<= 2 (count %) 3))]]]]
    [:min-tier {:optional true} tier-schema]
    [:max-tier {:optional true} tier-schema]])
 
@@ -394,14 +401,24 @@
                               (str/join " -> " (conj chain name)))
        ::reason :cycle})))
 
+(defn input-keys
+  "The keys an agent takes besides its question (`:inputs`, byj-tfc4)."
+  [agent]
+  (mapv first (:inputs agent)))
+
 (defn- child-question
   "What the child is asked. `:agent-context` is folded in rather than handed to
   a zone: the child has no conversation, so the caller's context IS part of the
-  question (RFC-018)."
-  [question agent-context]
+  question (RFC-018). So are its `inputs` for a child running the ReAct loop,
+  whose model reads the question and not the blackboard; a child with a loop
+  of its own reads them from its blackboard (byj-tfc4)."
+  [question agent-context & [inputs]]
   (cond-> (str/trim (str question))
     (not (str/blank? (str agent-context)))
-    (str "\n\n## Context from the caller\n" (str/trim (str agent-context)))))
+    (str "\n\n## Context from the caller\n" (str/trim (str agent-context)))
+    (seq inputs)
+    (str "\n\n## Inputs from the caller\n"
+         (str/join "\n" (for [[k v] inputs] (str (name k) ": " (if (string? v) v (pr-str v))))))))
 
 (defn trail-k
   "How many of the caller's turns `agent` is shown.
@@ -715,6 +732,8 @@
   [{:keys [name] :as agent} ctx & [tier-lm]]
   (let [config (:config ctx)]
     {:lm (child-lm agent ctx tier-lm)
+     ;; seeded on the child's blackboard beside its question (byj-tfc4)
+     :inputs (::inputs ctx)
      :parent-trail (parent-trail-for agent ctx)
      :person-words (person-words-for agent ctx)
      :config (merge (persona-config agent (dissoc config :resume :history-context))
@@ -890,9 +909,13 @@
   `:auto-close? true`, which is how a `dispatch: agent` skill runs (RFC-017): a
   procedure someone asked for is not a colleague to keep on hand, and
   registering one would evict an instance that is."
-  [{:keys [name] :as agent} {:keys [question agent-context work-tier]} ctx run-turn
+  [{:keys [name] :as agent} {:keys [question agent-context work-tier] :as args} ctx run-turn
    & [{:keys [keep?] :or {keep? true}}]]
-  (let [config (:config ctx)
+  (let [;; what the caller handed besides the question, as the agent declares
+        ;; it: onto the child's blackboard, through child-opts (byj-tfc4)
+        inputs (not-empty (into {} (keep #(when-some [v (get args %)] [% v])) (input-keys agent)))
+        ctx (cond-> ctx inputs (assoc ::inputs inputs))
+        config (:config ctx)
         reg (when keep? (:subagent-registry ctx))
         cap (:max-subagents-per-session config 8)
         emit (emitter ctx)
@@ -940,7 +963,7 @@
         (emit :agent.subagent/dispatch {:agent name :id id :owner (:owner inst) :depth (:agent-depth config 0)
                                         :chain (vec (:agent-chain config))
                                         :question (str/trim (str question))})
-        (let [question (child-question question agent-context)
+        (let [question (child-question question agent-context (when-not (:loop agent) inputs))
               result (if reg
                        (run-instance-turn! reg id question ctx run-turn)
                        ;; no registry (a bare `ask`, or a `dispatch: agent` skill):
@@ -1023,10 +1046,12 @@
   {:name (tool-id (:name agent))
    :kind :agent
    :description (tool-words/description "agent$<name>" {:describe (describe agent)})
-   :input-schema [:map [:question [:string {:desc (tool-words/description "agent$<name> :question")}]]
-                       [:agent-context {:optional true} [:string {:desc (tool-words/description "agent$<name> :agent-context")}]]
-                       ;; brainyard's router prose: a SHAPE of work, never a model
-                       [:work-tier {:optional true} [:string {:desc (tool-words/description "agent$<name> :work-tier")}]]]
+   :input-schema (into [:map [:question [:string {:desc (tool-words/description "agent$<name> :question")}]]
+                             [:agent-context {:optional true} [:string {:desc (tool-words/description "agent$<name> :agent-context")}]]
+                             ;; brainyard's router prose: a SHAPE of work, never a model
+                             [:work-tier {:optional true} [:string {:desc (tool-words/description "agent$<name> :work-tier")}]]]
+                       ;; what the agent takes besides its question (byj-tfc4)
+                       (:inputs agent))
    :output-schema [:or {:desc (tool-words/description "agent$<name> result")}
              (into [:map [:agent :string]]
                    (concat turn-entries

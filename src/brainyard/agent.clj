@@ -1977,8 +1977,8 @@
   tree structurally — the in-flight LLM call or tool is interrupted and its
   subprocesses killed. Settles with the same map `ask` returns; takes the same
   opts."
-  [question {:keys [tree history-context parent-trail person-words] :as opts}]
-  (let [st-memory (atom (cond-> {:question question}
+  [question {:keys [tree history-context parent-trail person-words inputs] :as opts}]
+  (let [st-memory (atom (cond-> (merge (into {} (filter (comp keyword? key)) inputs) {:question question})
                           history-context (assoc :history-context history-context)
                           (seq parent-trail) (assoc :parent-trail (vec parent-trail))
                           ;; the person's own line, for the agent their

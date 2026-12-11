@@ -2141,7 +2141,9 @@
     (case (str sub)
       "check"
       (let [ctx (agent/make-ctx {:lm lm :config config})
-            opts (-> (flow/ctx-opts ctx) (update :registry merge session/registry))
+            opts (cond-> (-> (flow/ctx-opts ctx) (update :registry merge session/registry))
+                   ;; what its caller hands it is on its blackboard from the start (byj-tfc4)
+                   a (update :initial into (agents/input-keys a)))
             {:keys [tree problems hash expanded-hash]} (flow/check-tree-name (or tree agent/react-loop) opts)
             out (cond-> {:ok (empty? problems) :problems (vec problems)
                          :nodes (count (bt/nodes (or tree []))) :hash hash}
@@ -2156,7 +2158,9 @@
                 (*exit* 1)))))
       "status"
       (let [ctx (agent/make-ctx {:lm lm :config config})
-            opts (-> (flow/ctx-opts ctx) (update :registry merge session/registry))
+            opts (cond-> (-> (flow/ctx-opts ctx) (update :registry merge session/registry))
+                   ;; what its caller hands it is on its blackboard from the start (byj-tfc4)
+                   a (update :initial into (agents/input-keys a)))
             {:keys [tree problems]} (flow/check-tree-name (or tree agent/react-loop) opts)]
         (if-not tree
           (do (err-println (:problem (first problems))) (*exit* 1))
@@ -2171,7 +2175,9 @@
 
       ("brief" "probe")
       (let [ctx (agent/make-ctx {:lm lm :config config})
-            opts (-> (flow/ctx-opts ctx) (update :registry merge session/registry))
+            opts (cond-> (-> (flow/ctx-opts ctx) (update :registry merge session/registry))
+                   ;; what its caller hands it is on its blackboard from the start (byj-tfc4)
+                   a (update :initial into (agents/input-keys a)))
             {:keys [tree problems]} (flow/check-tree-name (or tree agent/react-loop) opts)]
         (cond
           (not tree) (do (err-println (:problem (first problems))) (*exit* 1))
@@ -2190,7 +2196,9 @@
 
       "patch"
       (let [ctx (agent/make-ctx {:lm lm :config config})
-            opts (-> (flow/ctx-opts ctx) (update :registry merge session/registry))
+            opts (cond-> (-> (flow/ctx-opts ctx) (update :registry merge session/registry))
+                   ;; what its caller hands it is on its blackboard from the start (byj-tfc4)
+                   a (update :initial into (agents/input-keys a)))
             ops (try (edn/read-string (or node "[]")) (catch Throwable _ ::bad))]
         (cond
           (str/blank? (str tree)) (do (err-println "flow patch: a tree file path is required")
@@ -2956,7 +2964,9 @@
   (when-let [lp (agents/loop-path a)]
     (let [ctx (agent/make-ctx {:lm {:provider :mock :format :mock :model "mock"}
                                :config (agents/persona-config a config)})
-          fo (-> (flow/ctx-opts ctx) (update :registry merge session/registry))
+          fo (-> (flow/ctx-opts ctx) (update :registry merge session/registry)
+                 ;; what its caller hands it is on its blackboard from the start (byj-tfc4)
+                 (update :initial into (agents/input-keys a)))
           {:keys [tree problems hash]} (flow/check-tree-name lp fo)
           st (when tree (flow/status tree fo))]
       {:loop {:path lp :hash hash :problems (vec problems)}
@@ -3261,7 +3271,7 @@
             opts (cond-> opts
                    (= "record" (first (:questions opts)))
                    (assoc :lm (let [[p m] (run-lm-choice provider model config)] (launch/make-lm p m config env))))]
-        (System/exit (agent-command opts config)))
+        (*exit* (agent-command opts config)))
 
       ;; preparing a project, with no model (RFC-040)
       (= :init command)

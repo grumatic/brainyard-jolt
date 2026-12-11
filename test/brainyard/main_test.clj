@@ -378,6 +378,19 @@
       (is (= 1 (:code (new! "other" "nosuch"))))
       (is (not (.exists (adir "other")))))))
 
+(deftest an-agents-declared-inputs-are-on-its-blackboard-when-its-loop-is-checked
+  ;; byj-tfc4: what a caller hands an agent is a key its loop reads from the
+  ;; start, as :question is; checked without it, the read looked like a typo
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "byj-agent-inputs-" (System/nanoTime))) .mkdirs))
+        adir (doto (io/file dir ".brainyard" "agents" "k") .mkdirs)]
+    (spit (io/file adir "agent.edn") (pr-str {:instruction "x" :tools [] :loop "loop.edn"
+                                             :inputs [[:order-id {:desc "the order"} :string]]}))
+    (spit (io/file adir "loop.edn") (pr-str '[:sequence {:id :k/turn}
+                                              [:action {:id :k/say :fn :mem/join :in {:a :order-id} :out {:answer :x}}]]))
+    (is (str/starts-with? (:out (run-main "-p" "mock" "-C" dir "flow" "check" "--agent" "k")) "ok — "))
+    (let [r (json/read-str (:out (run-main "-p" "mock" "-C" dir "agent" "check" "k" "--json")))]
+      (is (= [] (get-in r [:loop :problems]))))))
+
 (deftest a-saved-agent-is-checked-whole-by-name
   ;; byj-payl.4: byj agent check read a JSON spec and said nothing of a saved
   ;; agent's loop, nor of a user tool whose body calls what the agent cannot

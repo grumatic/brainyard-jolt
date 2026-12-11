@@ -260,6 +260,38 @@
         (is (not (.exists note)))
         (is (some (fn [[n res]] (and (= "user$tool$note" n) (str/includes? res "no tool named write-file"))) (child-results r)))))))
 
+(deftest a-caller-hands-an-agent-what-it-declares-besides-the-question
+  ;; byj-tfc4: a dispatch took only strings, so a refund agent extracted the
+  ;; order number again that the desk had already read — a model call, and a
+  ;; second chance to get it wrong
+  (let [dir (fresh-dir "inputs")
+        field [:order-id {:desc "the order's number"} :string]
+        _ (agent! dir "lookup" {:instruction "x" :tools [] :loop "loop.edn" :inputs [field]}
+                  {"loop.edn" (pr-str '[:sequence {:id :k/turn}
+                                        [:action {:id :k/say :fn :mem/join :in {:a :order-id} :out {:answer :x}}]])})
+        _ (agent! dir "asker" {:instruction "You look orders up." :tools [] :inputs [field]})
+        calls (atom 0)]
+    (testing "its agent$ tool takes each as an argument, described"
+      (let [a (:agent (agents/parse-agent "lookup" {:instruction "x" :inputs [field]}))]
+        (is (some #(and (vector? %) (= :order-id (first %))) (:input-schema (agents/agent-tool a nil))))))
+    (testing "a tree leaf hands it through :in, and the child's loop finds it on its blackboard"
+      (let [r (run [] :config (only dir)
+                   :tree [:sequence {:id :p/turn}
+                          [:action {:id :p/seed :fn :mem/set :set {:order-id "A-1001"}}]
+                          [:action {:id :p/call :fn :tool/run :tool "agent$lookup"
+                                    :in {:question :question :order-id :order-id} :out {:answer :answer}}]])]
+        (is (= "A-1001" (:answer r)))
+        (is (= [] (:prompts r)) "no model was asked to read it again")))
+    (testing "a child running the ReAct loop reads them in its question"
+      (let [r (run [(dispatch-reply "asker" {:question "status?" :order-id "A-1002"})
+                    (reply {:answer "shipping"})
+                    (reply {:answer "done"})]
+                   :config (only dir :max-iterations 5))]
+        (is (str/includes? (str (second (:prompts r)) (pr-str (:trajectory r))) "A-1002"))
+        (is (= "shipping" (:answer (subagent-result r))))))
+    (testing "a spec whose inputs are not fields says so"
+      (is (some #(str/includes? % ":inputs") (:problems (agents/parse-agent "bad" {:instruction "x" :inputs ["order-id"]})))))))
+
 (deftest an-agent-narrows-its-tools
   (let [dir (fresh-dir "narrow")
         _ (agent! dir "reader" {:instruction "read only" :tools ["read-file" "grep"] :deny-tools ["grep"]})
