@@ -416,7 +416,12 @@
              proc-env (assoc :proc-env proc-env))
         signature (apply-params (:signature p) params)
         demos (prepare-demos params)
-        messages (sig/build-messages signature inputs zones {:demos demos :images images})
+        built (sig/build-messages signature inputs zones {:demos demos :images images})
+        ;; a retry's note on what the last reply got wrong, after the inputs
+        ;; (a :predictor/run node's :retries, byj-05ef)
+        messages (if (str/blank? (str (:correction opts)))
+                   built
+                   (update built (dec (count built)) update :content #(str % "\n\n" (:correction opts))))
         emit (fn [e d] (events/emit! on-event e d))
         base {:predictor-id id :params-source source :params-version (:version params)
               :inputs inputs}

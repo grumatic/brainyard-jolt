@@ -20,7 +20,8 @@ A leaf runs a fn from the registry, and `:fn` is mandatory. Three of those fns a
 ;; a model call: :in maps PREDICTOR INPUT ← blackboard key, :out maps blackboard key ← OUTPUT field
 [:action {:id :my/think :fn :predictor/run :predictor "user/classify"
           :in {:text :question} :out {:label :severity}
-          :zones [:agent-core :session-context]}]
+          :zones [:agent-core :session-context]
+          :retries 1}]                  ; a reply that does not fit is asked for again, told why
 
 ;; a tool call: :in maps TOOL ARG ← blackboard key, :out maps blackboard key ← RESULT key
 ;; the tool is named by STRING, exactly as the registry lists it

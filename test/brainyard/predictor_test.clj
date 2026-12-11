@@ -239,6 +239,39 @@
     (is (= "short" (:answer r)))
     (is (= 1 (get-in r [:usage :llm-calls])))))
 
+(deftest a-predictor-leaf-asks-again-when-a-reply-does-not-fit
+  ;; byj-05ef: one reply outside an enum failed a custom loop's turn, where
+  ;; ReAct's own step repairs
+  (clean!)
+  (write-edn! "project/.brainyard/predictors/user/sort.edn"
+              {:id "user/sort" :strategy :predict :instructions "Sort it."
+               :inputs [[:text {:desc "t"} :string]]
+               :outputs [[:kind {:desc "k"} [:enum "refund" "inquiry"]]]})
+  (let [run (fn [retries]
+              (let [replies (atom ["{\"kind\": \"shipping\"}" "{\"kind\": \"refund\"}"])
+                    prompts (atom [])
+                    r (agent/ask "my refund"
+                                 {:lm (mock-lm (fn [[_ user]]
+                                                 (swap! prompts conj (:content user))
+                                                 (let [[x] (swap-vals! replies #(vec (rest %)))] (first x))))
+                                  :tree [:sequence {}
+                                         [:action (cond-> {:fn :predictor/run :predictor "user/sort"
+                                                           :in {:text :question} :out {:answer :kind}}
+                                                    retries (assoc :retries retries))]]
+                                  :config {:working-dir (str tmp "/project") :project-dir (str tmp "/project")}})]
+                (assoc r :prompts @prompts)))]
+    (testing "asked again, told what did not fit, and the turn counts both calls"
+      (let [r (run 1)]
+        (is (= "refund" (:answer r)))
+        (is (= 2 (get-in r [:usage :llm-calls])))
+        (is (str/includes? (second (:prompts r)) "Your last reply did not fit the output fields"))
+        (is (str/includes? (second (:prompts r)) "kind"))
+        (is (not (str/includes? (first (:prompts r)) "did not fit")))))
+    (testing "without :retries the first reply that does not fit fails the step"
+      (let [r (run nil)]
+        (is (= :failure (:result r)))
+        (is (= 1 (get-in r [:usage :llm-calls])))))))
+
 (deftest a-loop-without-react-init-runs-its-predictors
   ;; byj-payl.1: only :react/init seeds the turn's :usage counts, and a loop
   ;; of predictor leaves that left it out died after its first call had

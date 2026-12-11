@@ -384,6 +384,8 @@
                                      ;; where a CLI model runs: the session's
                                      ;; project, not this process's cwd (byj-gly.338)
                                      :dir (llm-dir config)
+                                     ;; a :retries attempt's note on the reply before (byj-05ef)
+                                     :correction (::correction ctx)
                                      :on-event on-event})]
           (add-usage (assoc result :elapsed-ms (- (System/currentTimeMillis) t0)))
           (hooks/fire! ctx :agent.dspy-action/post
@@ -425,7 +427,14 @@
     [:action {:fn :predictor/run :predictor \"user/summarize\"
               :in  {:text :answer}          ; predictor input ← st-memory key
               :out {:summary :summary}      ; st-memory key ← output (or :reasoning)
-              :zones [:agent-core]}]"
+              :zones [:agent-core]
+              :retries 1}]                  ; asked again when a reply does not fit
+
+  `:retries` (0 unless given): a reply that does not fit the predictor's
+  outputs is asked for again that many times, told what it got wrong
+  (`prompts/predictor-retry.md`), each attempt a call the turn counts. A loop
+  of predictor leaves had failed on one reply outside an enum, where ReAct's
+  own step repairs (byj-05ef)."
   [{:keys [st-memory node] :as ctx}]
   (let [m @st-memory
         inputs (into {} (for [[field k] (:in node)
@@ -435,10 +444,17 @@
         ;; what the TUI draws as a call, in the turn or a subagent's view
         ;; (byj-gly.299): a workflow's judgements were otherwise invisible
         _ (step-start! ctx node :predictor (:predictor node) inputs)
-        {:keys [outputs reasoning]} (try (run-node-predictor ctx inputs)
-                                         (catch Throwable t
-                                           (step-end! ctx node :predictor (:predictor node) nil (ex-message t))
-                                           (throw t)))
+        retries (max 0 (or (:retries node) 0))
+        {:keys [outputs reasoning]}
+        (loop [attempt 0 correction nil]
+          (let [r (try {:ok (run-node-predictor (cond-> ctx correction (assoc ::correction correction)) inputs)}
+                       (catch Throwable t
+                         (if (and (= :malformed (:kind (ex-data t))) (< attempt retries))
+                           {:again (str/replace (words/text "prompts/predictor-retry.md") "{problems}"
+                                                (str/join "; " (:problems (ex-data t))))}
+                           (do (step-end! ctx node :predictor (:predictor node) nil (ex-message t))
+                               (throw t)))))]
+            (if-let [c (:again r)] (recur (inc attempt) (str/trim c)) (:ok r))))
         outputs (assoc outputs :reasoning reasoning)]
     (step-end! ctx node :predictor (:predictor node) outputs nil)
     (swap! st-memory into (for [[k field] (:out node)] [k (get outputs field)]))))

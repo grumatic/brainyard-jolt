@@ -1,7 +1,9 @@
 [:sequence {:id :__name__/turn}
- ;; a model step whose reply does not fit its predictor fails; the fallback
- ;; answers something rather than nothing
+ ;; a model step whose reply does not fit its predictor is asked again
+ ;; (:retries), then fails; the fallback answers something rather than nothing
  [:fallback {:id :__name__/answer-or-say-so}
   [:action {:id :__name__/answer :fn :predictor/run :predictor "user/__name__-answer"
-            :in {:question :question} :out {:answer :answer}}]
+            :in {:question :question} :out {:answer :answer}
+            ;; asked once more, told what did not fit, before the fallback
+            :retries 1}]
   [:action {:id :__name__/could-not :fn :mem/set :set {:answer "I could not answer that."}}]]]
