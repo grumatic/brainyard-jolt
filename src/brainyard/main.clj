@@ -54,6 +54,7 @@
             [brainyard.words :as words]
             [brainyard.agent-cases :as agent-cases]
             [brainyard.agent-pack :as agent-pack]
+            [brainyard.agent-parts :as agent-parts]
             [brainyard.agent-reach :as agent-reach]
             [brainyard.project-loops :as project-loops]
             [brainyard.project-views :as project-views]
@@ -1371,7 +1372,8 @@
                     ;; a turn that failed says where and why, on stderr too:
                     ;; --json carries it as `failure` (byj-payl.5)
                     (when-let [{:keys [node message]} (:failure result)]
-                      (err-println (str "failed at " (if (keyword? node) (subs (str node) 1) node) ": " message)))
+                      (err-println (str (if node (str "failed at " (if (keyword? node) (subs (str node) 1) node)) "failed")
+                                        ": " message)))
                     (when verbose
                       (err-println (str "\n[" (name (or (:terminated-by result) :unknown))
                                         " · " (:iterations result) " iteration(s) · "
@@ -2971,9 +2973,13 @@
 (defn- agent-loop-report
   "A saved agent's own `:loop` checked as its turns run it (byj loops check
   --agent): `{:loop {:path :hash :problems} :status {:nodes :ready :missing
-  :failing}}`, or nil for an agent running the ReAct loop."
+  :failing}}` — the ReAct loop for an agent with none of its own that
+  attaches to its slots, since what it attached is checked only there
+  (byj-zk1i.1); nil for an agent that does neither."
   [config a]
-  (when-let [lp (agents/loop-path a)]
+  (when-let [lp (or (agents/loop-path a)
+                    (when (seq (try (project-loops/agent-attachments (:dir a)) (catch Throwable _ nil)))
+                      agent/react-loop))]
     (let [ctx (agent/make-ctx {:lm {:provider :mock :format :mock :model "mock"}
                                :config (agents/persona-config a config)})
           fo (-> (loop-author/ctx-opts ctx) (update :registry merge session/registry)
@@ -2991,7 +2997,10 @@
   folder's config and MCP servers: its spec, reach and unmatched globs, a
   user tool whose body calls what it cannot reach (`:blocked-calls`), and,
   for a saved agent with its own loop, that loop checked as its turns run it
-  (`:loop`, `:status`). Exit 1 when any of them finds a problem (byj-payl.4)."
+  (`:loop`, `:status`), and every part of it — its tools, predictors,
+  skills, slot attachments, words and cases — read as its turns read them
+  (`:part-problems`, `agent-parts`, byj-zk1i.1). Exit 1 when any of them
+  finds a problem (byj-payl.4)."
   [{:keys [json questions]} config & [written]]
   (let [[_ nm] questions
         saved (when nm (agents/spec-for config nm nil))
@@ -3000,13 +3009,14 @@
         r (cond (:error saved) {:valid false :errors [(:error saved)] :unmatched [] :blocked-calls []}
                 (:agent saved) (let [a (:agent saved)]
                                  (merge (agent-reach/check config (dissoc a :dir :source))
-                                        {:defined-in (str (:dir a))}
+                                        {:defined-in (str (:dir a))
+                                         :part-problems (agent-parts/problems config a)}
                                         (agent-loop-report config a)))
                 (:error parsed) {:valid false :errors [(str "the spec is not JSON: " (:error parsed))] :unmatched [] :blocked-calls []}
                 (not (map? (:ok parsed))) {:valid false :errors ["the spec is not a JSON object"] :unmatched [] :blocked-calls []}
                 :else (agent-reach/check config (agent-reach/spec-of (:ok parsed))))
         ok? (and (:valid r) (empty? (:unmatched r)) (empty? (:blocked-calls r))
-                 (empty? (get-in r [:loop :problems])))]
+                 (empty? (get-in r [:loop :problems])) (empty? (:part-problems r)))]
     (if json
       (println (json/write-str (cond->> r written (merge {:written written}))))
       (do (println (str (or (not-empty (:name r)) "the spec") " — " (if (:valid r) (name (:level r)) "not valid")))
@@ -3025,7 +3035,9 @@
           (when-let [{:keys [path problems]} (:loop r)]
             (println (str "  loop:    " path (when (empty? problems) (str " — ok, " (get-in r [:status :nodes]) " nodes"))))
             (doseq [{:keys [node problem]} problems]
-              (println (str "  loop problem: " node " " problem))))))
+              (println (str "  loop problem: " node " " problem))))
+          (doseq [{:keys [part file problem]} (:part-problems r)]
+            (println (str "  " (format "%-11s" (str (name part) ":")) file " " problem)))))
     (if ok? 0 1)))
 
 (defn- agent-new

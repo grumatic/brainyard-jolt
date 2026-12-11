@@ -315,6 +315,16 @@ the agent and a `:fallback` that answers rather than nothing. The agent is
 then checked as `byj agent check NAME` checks it, and nothing is written for
 a name already there. `agents/templates`, `agents/new-agent!`.
 
+**What it is made of is checked with it** (byj-zk1i.1). A turn loads an
+agent's parts leniently — a tool that does not compile is skipped with an
+event, a directory under `skills/` with no SKILL.md is no skill, an overlay
+of a word nobody has changes nothing, a slot attachment that does not read
+fails the turn before its loop runs — so a fault in one showed later, in
+another place, or never. `byj agent check NAME` reads every part as the
+turn would and lists what it would not get, `{part file problem}` with the
+file under the agent's directory (`agent-parts/problems`): `tool`,
+`predictor`, `skill`, `slot`, `words`, `case`.
+
 **It travels as one file** (`byj agent pack NAME [--out FILE]`, `byj agent
 install FILE [--scope user]`, byj-payl.12): an EDN pack of its whole
 directory but secrets, the project user tools its `:tools` grant or its tools
@@ -646,7 +656,7 @@ delegation dataset, RFC-025, byj-kjs.1),
 | An agent is a `:kind :agent` registry entry that `list-tools :type "agent"` finds and `get-tool-info` describes. | `agents-test/an-agent-is-a-tool` |
 | `byj agent check` says of a spec not yet written its problems, whether its name is defined, its reach and tools, and each `:tools` glob reaching nothing (a connector set up here is reached though not running); `byj ask --agent-spec` takes its persona. | `main-test/an-agent-spec-is-checked-before-anyone-writes-it`, `contract-test/an-agent-specs-check-is-byjs-contract` |
 | `byj agent new` writes an agent from a template that checks clean as written, and one from the loop template answers on the mock provider; nothing is written for a name already there, a name that is not one or a template there is not. | `main-test/a-new-agent-is-written-from-a-template-and-checks-clean` |
-| `byj agent check NAME` checks a saved agent whole: what it says of a spec, `blocked-calls` (a user tool whose body calls what the agent cannot reach even by delegation), and its own loop as its turns run it (`loop`, `status`); any of them failing exits 1. | `main-test/a-saved-agent-is-checked-whole-by-name` |
+| `byj agent check NAME` checks a saved agent whole: what it says of a spec, `blocked-calls` (a user tool whose body calls what the agent cannot reach even by delegation), its own loop as its turns run it (`loop`, `status`; the ReAct loop for an agent with no loop of its own that attaches to its slots), and `part-problems`, each of its parts read as its turns read them — a tool that does not compile, a predictor that does not load or that no id reaches, a skill not offered or offered with no description, slot attachments that do not read or go to a slot its loop has not, words that change nothing, a case that does not read; any of them failing exits 1. | `main-test/a-saved-agent-is-checked-whole-by-name`, `agent-parts-test/every-part-of-an-agent-is-read-as-its-turns-read-it`, `agent-parts-test/an-agent-from-either-template-has-no-part-problems` |
 | An agent's reach counts what its user tools' bodies call (`toolbox/effects`, delegated tools included), and names under `writes-through` each agent it hands work to that writes, which makes it `:writes`; each agent once a report, a cycle stopped where it closes. | `main-test/an-agents-reach-counts-what-its-user-tools-and-its-agents-do` |
 | A dispatch runs a full child turn and returns only its answer, iterations and usage. | `agents-test/delegation-runs-a-child-turn` |
 | A pack holds the agent's directory but secrets, the project tools it is granted and those they call but no other, and what it requires; it reads back as written; installed elsewhere it checks clean, its own tools under its prefix; nothing is written for an agent already there, a tool there with other content, or a path outside its directory. | `agent-pack-test/an-agent-travels-as-one-file-with-the-project-tools-it-needs` |

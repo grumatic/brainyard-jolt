@@ -146,7 +146,10 @@
                     ;; its errors, as ReAct does — how it ended and the last
                     ;; error a step raised
                     (str "none"
-                         (when-let [{:keys [node message]} (:failure result)] (str ", failed at " node ": " message))
+                         (when-let [{:keys [node message]} (:failure result)]
+                           ;; no node: it failed before its loop ran, as one
+                           ;; whose slot attachments do not read does (byj-zk1i.1)
+                           (str ", failed" (when node (str " at " node)) ": " message))
                          (when-let [t (:terminated-by result)] (str ", ended " (name t)))
                          (when (and last-error (not (:failure result))) (str ", last error: " last-error)))))])))
       (when-let [p (:answer expect)]

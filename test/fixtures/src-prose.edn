@@ -9,6 +9,7 @@
        :doc "a config key's, an event's or a metric's documentation: the person's, kept beside what it documents; the model sees a config key's as data when it lists settings"}
  :entries
  [["acp.clj" "open!"                      1 :cli]
+  ["agent_parts.clj" "skill-problems"    1 :cli]
   ["agent.clj" "resolve-tree"             1 :cli]
   ["auth.clj" "instructions"              1 :cli]
   ["bt.clj" "slot-problem"                1 :cli]

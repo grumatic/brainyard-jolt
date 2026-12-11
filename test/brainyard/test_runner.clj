@@ -54,6 +54,7 @@
             [brainyard.agents-test]
             [brainyard.agent-cases-test]
             [brainyard.agent-pack-test]
+            [brainyard.agent-parts-test]
             [brainyard.analytics-test]
             [brainyard.self-improve-test]
             [brainyard.proposals-test]
@@ -168,6 +169,7 @@
     brainyard.agents-test
     brainyard.agent-cases-test
     brainyard.agent-pack-test
+    brainyard.agent-parts-test
     brainyard.analytics-test
     brainyard.self-improve-test
     brainyard.proposals-test

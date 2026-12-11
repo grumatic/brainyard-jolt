@@ -429,6 +429,24 @@
         (is (str/ends-with? (get-in r [:loop :path]) "looped/loop.edn"))
         (is (some #(str/includes? (:problem %) "user/nosuch") (get-in r [:loop :problems])))
         (is (= 1 (get-in r [:status :missing])))))
+    (testing "each part of it is read as its turns read it, and a part that does not read fails the check (byj-zk1i.1)"
+      (agent! "parted" {:instruction "x" :tools ["read-file"]})
+      (let [f (io/file dir ".brainyard" "agents" "parted" "tests" "broken.edn")]
+        (io/make-parents f)
+        (spit f "[:not a case"))
+      (let [{:keys [code r]} (check "parted")]
+        (is (= 1 code))
+        (is (= [{:part "case" :file "tests/broken.edn"}] (mapv #(select-keys % [:part :file]) (:part-problems r))))))
+    (testing "a ReAct agent's own slot attachments are checked in the loop they go into"
+      (agent! "slotted" {:instruction "x" :tools ["read-file"]})
+      (let [ext (doto (io/file dir ".brainyard" "agents" "slotted" "loops" "ext") .mkdirs)]
+        (spit (io/file ext "attach.edn") (pr-str {:react/ext-after-tools ["ask"]}))
+        (spit (io/file ext "ask.edn") (pr-str [:action {:id :s/ask :fn :predictor/run :predictor "user/nosuch"
+                                                        :in {:text :question} :out {:x :label}}])))
+      (let [{:keys [code r]} (check "slotted")]
+        (is (= 1 code))
+        (is (= "brainyard/loops/react.edn" (get-in r [:loop :path])))
+        (is (some #(str/includes? (:problem %) "user/nosuch") (get-in r [:loop :problems])))))
     (testing "an agent nobody defines is said"
       (let [{:keys [code r]} (check "nosuch")]
         (is (= 1 code))
