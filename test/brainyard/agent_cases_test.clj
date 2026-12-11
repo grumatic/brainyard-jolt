@@ -140,7 +140,14 @@
         (is (= 12 (get-in r [:arms "sharp" :runs]) (get-in r [:arms "dull" :runs])))
         (is (= 6 (count (:cases r))))
         (is (str/includes? (:verdict r) "sharp") (:verdict r))
-        (is (not (str/includes? (:verdict r) "dull is better")))))
+        (is (not (str/includes? (:verdict r) "dull is better")))
+        (testing "and why each agent's runs of a case failed (byj-amud)"
+          (is (= (set (map #(str "case-" %) (range 6))) (set (map :case (:failures r)))))
+          (is (every? #(= "dull" (:agent %)) (:failures r)) "sharp failed nothing")
+          (is (every? #(= [2 2] [(:failed %) (:runs %)]) (:failures r)))
+          (is (every? #(= 1 (count (:problems %))) (:failures r)) "the same problem twice is said once")
+          (is (str/includes? (first (:problems (first (:failures r)))) "does not match \"approved\""))
+          (is (= "not sure" (:answer (first (filter #(= "dull" (:agent %)) (:runs r)))))))))
     (testing "a spend cap reached stops it before the next run, and says so"
       (let [r (cases/eval-agents config "sharp" "dull" {:repeats 2 :lm live :max-cost 0.0})]
         (is (str/includes? (:stopped r) "spend cap"))

@@ -273,12 +273,24 @@
      :cost (reduce + 0.0 (keep :cost runs))
      :ms (if (pos? n) (long (/ (reduce + (map :ms runs)) n)) 0)}))
 
+(defn- failures
+  "Why runs failed, per agent and case, in the order they ran: `[{:agent
+  :case :failed :runs :problems}]`, `:problems` each distinct one of its
+  failed runs (byj-amud)."
+  [runs]
+  (vec (for [[[arm cid] rs] (group-by (juxt :agent :case) runs)
+             :let [bad (remove :passed? rs)]
+             :when (seq bad)]
+         {:agent arm :case cid :failed (count bad) :runs (count rs)
+          :problems (vec (distinct (mapcat :problems bad)))})))
+
 (defn eval-agents
   "Agents `nm` and `other` on `nm`'s cases (those `only` names) on `lm`, a
   live model, `repeats` times each, alternately, each run in a scratch copy
   as `run-case` runs it and held to the case's `:expect` (byj-payl.13). No
   run starts once the runs so far cost `max-cost` dollars. Per agent its pass
-  rate, model calls, cost and time; per case each one's pass rate; and
+  rate, model calls, cost and time; per case each one's pass rate; why
+  each agent's runs of a case failed (`:failures`); and
   `evaluate/compare-scores` of `nm` against `other`, paired over the cases
   both finished — a difference within the noise is said as none."
   [config nm other {:keys [only repeats max-cost lm]}]
@@ -307,6 +319,7 @@
                   cost (double (or (get-in x [:result :usage :cost]) 0.0))]
               (swap! spent + cost)
               (swap! runs conj {:case id :agent (str arm) :passed? (:passed? x) :problems (:problems x)
+                                :answer (:answer x)
                                 :llm-calls (:llm-calls x) :cost cost :ms (- (System/currentTimeMillis) t0)}))))
         (let [by (group-by :agent @runs)
               per-case (fn [arm] (into {} (for [[cid rs] (group-by :case (get by (str arm)))]
@@ -321,6 +334,9 @@
           (cond-> {:agent (str nm) :against (str other) :repeats repeats
                    :arms {(str nm) (arm-summary (get by (str nm))) (str other) (arm-summary (get by (str other)))}
                    :cases (vec (for [cid shared] {:case cid (str nm) (pa cid) (str other) (pb cid)}))
+                   ;; a pass rate alone left a person to run the case again
+                   ;; by hand to learn why it failed (byj-amud)
+                   :failures (failures @runs)
                    :compare cmp
                    ;; a bare comparison is no verdict: said as untested first
                    :verdict (cond (not (:tested? cmp))

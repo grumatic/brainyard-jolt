@@ -395,7 +395,11 @@ case's question and files, not its script — on the run's model, alternately,
 It says per agent the pass rate, model calls, cost and time, per case each
 one's pass rate, and a verdict from RFC-021's `compare-scores`, paired over
 the cases both finished: a bare difference is said as untested, one within
-the noise as none. No run starts once the runs so far cost `--max-cost`. A
+the noise as none, and then why each agent's runs of a case failed, each
+distinct problem once (`:failures`; `--json` keeps every run, its problems
+and answer, byj-amud) — a rival that fails only because a case's `:called`
+names NAME's own tool, or its `:max-llm-calls` counts NAME's loop, is seen
+to. No run starts once the runs so far cost `--max-cost`. A
 changed agent is measured against the one before it: copy it to NAME-next,
 change it, eval one against the other.
 
@@ -512,7 +516,7 @@ agent working one node at a time*, which is the point.
 | **A patch edits the source, so an `:include` stays an include**, and the hash `check` reports is the one `patch` accepts. | `loop-author-test/patching-edits-the-source-not-its-expansion`, `loop-author-test/the-hash-check-reports-is-the-one-a-patch-guards` |
 | An agent runs its own loop, its own config and its own predictors. | `loop-author-test/an-agent-can-bring-its-own-loop-and-predictors` |
 | An agent's case runs on a model scripted per predictor, in a scratch copy holding the project's `.brainyard/` but its secrets and what the case names, and is held to its `:expect`; a predictor it scripts nothing for fails saying so; the project is untouched; a case recorded from a model's replies replays to the same end. | `agent-cases-test/an-agents-cases-run-on-a-scripted-model-in-a-scratch-copy` |
-| Two agents run on the same cases on one model, alternately, repeated; each one's pass rate and the paired verdict favour the one that passes, never the other; a spend cap reached stops it before the next run and says so. | `agent-cases-test/two-agents-are-compared-on-the-same-cases` |
+| Two agents run on the same cases on one model, alternately, repeated; each one's pass rate and the paired verdict favour the one that passes, never the other; why each agent's runs of a case failed is said, each problem once; a spend cap reached stops it before the next run and says so. | `agent-cases-test/two-agents-are-compared-on-the-same-cases` |
 | Each template's own cases pass as `byj agent new` writes them. | `main-test/a-new-agent-is-written-from-a-template-and-checks-clean` |
 | `:mem/compare` routes on two numbers — keys, paths, literals, a numeric string as a number — and fails on a side that is not one; `check` reports an unknown `:op`, a bad operand, and a compared key nothing writes. | `loop-author-test/a-tree-compares-numbers-on-the-blackboard` |
 | A predictor leaf with `:retries N` asks again, up to N times, when a reply does not fit, telling the model what did not (`prompts/predictor-retry.md`); each attempt is a call the turn counts; without it the first such reply fails the step. | `predictor-test/a-predictor-leaf-asks-again-when-a-reply-does-not-fit` |
