@@ -31,6 +31,7 @@
             [brainyard.optimize :as opt]
             [brainyard.predictions :as predictions]
             [brainyard.secrets :as secrets]
+            [brainyard.agents :as agents]
             [brainyard.predictor :as predictor]
             [brainyard.signature :as sig]))
 
@@ -285,12 +286,21 @@
   [p run-opts lm]
   (or (predictor/resolve-lm p (:params (predictor/resolve-params p run-opts)) run-opts) lm))
 
+(defn predictor-roots
+  "Where a predictor is looked for: the run's `:predictor-roots` — an
+  agent's own `predictors/` first when the run is that agent's
+  (`agents/persona-config`, RFC-022) — else the project's, then the
+  person's. Every place here derived the second and an agent's predictor
+  was 'not found' to all of them though its turns ran it (byj-payl.7)."
+  [config]
+  (or (seq (:predictor-roots config))
+      (predictor/default-roots (or (:project-dir config) (:working-dir config) ".") "predictors")))
+
 (defn eval-predictor
   "Measure a predictor on a dataset and write the report. Returns
   `{:report-path :summary}`."
   [config id dataset-name metric-name {:keys [split repeats parallel max-calls max-tokens] :as opts}]
-  (let [p (predictor/load-predictor id (predictor/default-roots
-                                        (or (:project-dir config) (:working-dir config) ".") "predictors"))
+  (let [p (predictor/load-predictor id (predictor-roots config))
         metric (resolve-metric metric-name)
         ds (load-dataset config id dataset-name)
         examples (ev/select-split (:examples ds) split)
@@ -359,7 +369,7 @@
                                 max-bootstrapped 4 seed 0 threshold 1.0 teacher-baseline? true
                                 trials 4}
                            :as opts}]
-  (let [roots (predictor/default-roots (or (:project-dir config) (:working-dir config) ".") "predictors")
+  (let [roots (predictor-roots config)
         p (predictor/load-predictor id roots)
         metric-fn (resolve-metric metric)
         ds (load-dataset config id dataset-name)
@@ -625,20 +635,33 @@
       :input-schema [:map]
       :output-schema [:map {:desc (tool-words/description "program$list result")}
                 [:predictors [:vector [:map [:id :string] [:datasets [:vector :string]]
+                                       [:agent {:optional true} :string]
                                        [:strategy {:optional true} :string]
                                        [:params {:optional true} :string]]]]
                 [:metrics [:map-of :string :string]]]
       :effects #{:fs/read}
       :fn (fn [_ ctx]
             (let [config (:config ctx)
-                  roots (predictor/default-roots (or (:project-dir config) (:working-dir config) ".") "predictors")]
-              {:predictors (vec (for [id (predictor/list-ids roots)]
-                                  (let [p (try (predictor/load-predictor id roots) (catch Throwable _ nil))]
-                                    (cond-> {:id id :datasets (list-datasets config id)}
-                                      p (assoc :strategy (name (:strategy p :predict))
-                                               :params (let [src (:source (predictor/resolve-params
-                                                                          p {:params-roots [(.getPath (programs-root config))]}))]
-                                                         (if src (str src) "none")))))))
+                  roots (predictor-roots config)
+                  row (fn [id roots agent]
+                        (let [p (try (predictor/load-predictor id roots) (catch Throwable _ nil))]
+                          (cond-> {:id id :datasets (list-datasets config id)}
+                            agent (assoc :agent agent)
+                            p (assoc :strategy (name (:strategy p :predict))
+                                     :params (let [src (:source (predictor/resolve-params
+                                                                p {:params-roots [(.getPath (programs-root config))]}))]
+                                               (if src (str src) "none"))))))
+                  ;; each agent's own predictors too, named with it: only its
+                  ;; turns search them, and they were listed nowhere (byj-payl.7).
+                  ;; An agent whose predictors are already this run's roots is
+                  ;; listed above.
+                  theirs (for [a (:agents (agents/load-agents config))
+                               :let [d (agents/predictor-dir a)]
+                               :when (and d (not (some #{d} roots)))
+                               id (predictor/list-ids [d])
+                               :when (not (some #{id} predictor/bundled-ids))]
+                           (row id (into [d] roots) (:name a)))]
+              {:predictors (vec (concat (for [id (predictor/list-ids roots)] (row id roots nil)) theirs))
                :metrics (into (sorted-map) (update-vals metrics :doc))}))}
 
      {:name "program$build-dataset" :kind :command

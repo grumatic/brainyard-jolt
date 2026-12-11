@@ -539,6 +539,57 @@
                                   ", based on the bundled react abcdef012345 (byj v9)\n")))
       (is (str/includes? out ":id :mine") "and the tree it prints is the one that runs"))))
 
+(deftest an-agents-own-loop-and-predictors-are-seen-where-it-is-checked
+  ;; byj-payl.7: an agent's predictors/ was searched by its turns and by
+  ;; nothing else — flow check called its predictors not found, --print-tree
+  ;; printed the bundled loop, --print-predictor threw, programs list left
+  ;; them out — and its turns lost the project's predictors besides
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "byj-agent-loop-" (System/nanoTime))) .mkdirs))
+        adir (io/file dir ".brainyard" "agents" "tri")
+        loop-file (.getPath (io/file adir "loop.edn"))
+        spec (fn [id] {:id id :strategy :predict :instructions "Classify."
+                       :inputs [[:text {:desc "t"} :string]] :outputs [[:label {:desc "l"} :string]]})
+        byj #(apply run-main "-p" "mock" "-C" dir %&)]
+    (.mkdirs (io/file adir "predictors" "user"))
+    (.mkdirs (io/file dir ".brainyard" "predictors" "user"))
+    (spit (io/file adir "agent.edn") (pr-str {:instruction "You triage." :tools ["read-file"] :loop "loop.edn"}))
+    (spit (io/file adir "predictors" "user" "classify.edn") (pr-str (spec "user/classify")))
+    ;; the project's own, which the agent's loop uses too
+    (spit (io/file dir ".brainyard" "predictors" "user" "shared.edn") (pr-str (spec "user/shared")))
+    (spit loop-file (pr-str '[:sequence {:id :tri/turn}
+                              [:action {:id :tri/classify :fn :predictor/run :predictor "user/classify"
+                                        :in {:text :question} :out {:label :label}}]
+                              [:action {:id :tri/shared :fn :predictor/run :predictor "user/shared"
+                                        :in {:text :label} :out {:answer :label}}]]))
+    (testing "flow check of the agent's own loop file is a check of that agent, flag or none"
+      (is (str/starts-with? (:out (byj "flow" "check" loop-file)) "ok — "))
+      (is (str/starts-with? (:out (byj "flow" "check" "--agent" "tri")) "ok — ") "its own loop when no tree is named"))
+    (testing "flow status sees both predictors ready"
+      (let [out (:out (byj "flow" "status" "--agent" "tri"))]
+        (is (str/includes? out "2 ready · 0 missing"))))
+    (testing "flow brief takes the node alone when the agent names the tree"
+      (is (str/includes? (:out (byj "flow" "brief" "--agent" "tri" ":tri/classify")) ":tri/classify")))
+    (testing "an agent nobody defines is said, not checked as something else"
+      (let [{:keys [exit err]} (byj "flow" "check" "--agent" "nosuch")]
+        (is (= 1 exit))
+        (is (str/includes? err "no agent named \"nosuch\""))))
+    (testing "--print-tree with --agent prints the agent's loop"
+      (is (str/includes? (:out (byj "--agent" "tri" "--print-tree")) ":tri/turn")))
+    (testing "--print-predictor with --agent finds the agent's predictor"
+      (let [{:keys [out exit]} (byj "--agent" "tri" "--print-predictor" "user/classify")]
+        (is (nil? exit))
+        (is (str/includes? out "user/classify"))))
+    (testing "programs list names the agent's predictors, with the agent"
+      (let [ps (:predictors (json/read-str (:out (byj "programs" "list" "--json"))))]
+        (is (some #(= {:id "user/classify" :agent "tri"} (select-keys % [:id :agent])) ps))
+        (is (some #(and (= "user/shared" (:id %)) (nil? (:agent %))) ps))))
+    (testing "the agent's turns search its predictors first, then the project's and the person's"
+      (let [{:keys [agent]} ((requiring-resolve 'brainyard.agents/spec-for)
+                             {:project-dir dir :working-dir dir} "tri" nil)
+            roots (:predictor-roots ((requiring-resolve 'brainyard.agents/persona-config) agent {:project-dir dir}))]
+        (is (= (.getPath (io/file adir "predictors")) (first roots)))
+        (is (= (.getAbsolutePath (io/file dir ".brainyard" "predictors")) (second roots)))))))
+
 (deftest a-measurement-that-cannot-be-had-is-said-in-a-line
   ;; byj-gly.440: a model or a dataset programs eval cannot have was an
   ;; unhandled exception and its trace. On the mock provider, outside this

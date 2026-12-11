@@ -13,7 +13,7 @@
   "List a predictor's proposals and their review status. Accepting one is a person's job."
  ;; arguments, as "<tool> :arg", and result fields, as "<tool> result :field" (byj-2e8.9)
  "program$list result"
-  ":params is where a predictor's params come from, or \"none\"; :strategy and :params are absent for one that does not load"
+  ":params is where a predictor's params come from, or \"none\"; :strategy and :params are absent for one that does not load; :agent names the agent whose own predictors/ holds it, searched only by that agent's turns"
  "program$build-dataset :predictor-id"
   "The predictor's id."
  "program$build-dataset :name"

@@ -384,7 +384,10 @@ Named `flow$` because `agent$<name>` already means *dispatch to that agent*
 (RFC-018), so the verbs need a family of their own.
 
 CLI: **`by flow check|status|brief|probe|patch`** (built, `--json`,
-`--expect-hash`). `flow check --json` says `:hash`, of the tree's source,
+`--expect-hash`, `--agent NAME`: the tree as that agent's turns run it —
+its predictors, tools and config — and its own loop when no tree is named;
+a tree that is an agent's own `:loop` file is that agent's without the flag,
+byj-payl.7). `flow check --json` says `:hash`, of the tree's source,
 and `:expanded-hash`, of the tree as it runs, which is what a turn that ran
 it records (`:loop {:hash}`, RFC-025, `byj-ng7.19`).
 
@@ -449,6 +452,7 @@ agent working one node at a time*, which is the point.
 | **A patch edits the source, so an `:include` stays an include**, and the hash `check` reports is the one `patch` accepts. | `flow-test/patching-edits-the-source-not-its-expansion`, `flow-test/the-hash-check-reports-is-the-one-a-patch-guards` |
 | An agent runs its own loop, its own config and its own predictors. | `flow-test/an-agent-can-bring-its-own-loop-and-predictors` |
 | A loop of predictor leaves needs no ReAct leaf to run: the turn's usage counts start from zero when `:react/init` did not seed them. | `predictor-test/a-loop-without-react-init-runs-its-predictors` |
+| An agent's own `predictors/` is seen wherever the agent is: its turns search it first and then the project's and the person's roots; `flow` check, status, brief and probe take `--agent NAME` (or infer it from the agent's own `:loop` file) and check as its turns run, its loop when no tree is named; `--print-tree` and `--print-predictor` with `--agent` print its loop and find its predictors; `programs list` names its predictors with it. | `main-test/an-agents-own-loop-and-predictors-are-seen-where-it-is-checked` |
 
 ## Stage 5 — does the surface pay for itself?
 

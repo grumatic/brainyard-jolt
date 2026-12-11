@@ -618,9 +618,14 @@
    ;; where a loop named by name is found: the project's own first (RFC-071)
    :project-dir (:project-dir (:config ctx))
    :tools (some-> (:tools ctx) deref)
-   :predictor-roots (predictor/default-roots
-                     (or (:project-dir (:config ctx)) (:working-dir (:config ctx)) ".")
-                     "predictors")
+   ;; the run's own roots — an agent's predictors/ first when the run is
+   ;; that agent's (agents/persona-config) — which make-ctx always sets; the
+   ;; project's derived here had made an agent's predictor 'not found'
+   ;; though its turns ran it (byj-payl.7)
+   :predictor-roots (or (seq (:predictor-roots (:config ctx)))
+                        (predictor/default-roots
+                         (or (:project-dir (:config ctx)) (:working-dir (:config ctx)) ".")
+                         "predictors"))
    :config-keys (set (keys (:config ctx)))
    :zones (set (keys (:zones ctx)))
    ;; a turn is handed its question before the tree runs (agent/ask) — and,

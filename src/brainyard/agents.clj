@@ -47,6 +47,7 @@
             [brainyard.llm :as llm]
             [brainyard.schema :as schema]
             [brainyard.permission :as permission]
+            [brainyard.predictor :as predictor]
             [brainyard.profile :as profile]))
 
 (def name-re
@@ -490,6 +491,35 @@
       (.getPath (io/file dir t))
       t)))
 
+(defn predictor-dir
+  "An agent's own `predictors/` directory, searched before every other root
+  for its turns (RFC-022), or nil when it has none."
+  [{:keys [dir]}]
+  (when-let [d (and dir (io/file dir "predictors"))]
+    (when (.isDirectory d) (.getPath d))))
+
+(defn spec-for
+  "The agent a command about loops and predictors works on, so it sees what
+  that agent's turns would: the one `name`d, or, with no name, the one whose
+  own `:loop` file IS `tree` — `byj flow check .brainyard/agents/x/loop.edn`
+  is about agent x. `{:agent spec}`, `{:error \"no agent named …\"}`, or nil
+  for no agent at all (byj-payl.7)."
+  [config name tree]
+  (let [agents (:agents (load-agents config))
+        canonical #(try (.getCanonicalPath (io/file %)) (catch Throwable _ nil))]
+    (cond
+      (not (str/blank? (str name)))
+      (if-let [a (first (filter #(= (str name) (:name %)) agents))]
+        {:agent a}
+        {:error (str "no agent named " (pr-str (str name)))})
+
+      (and (not (str/blank? (str tree))) (.isFile (io/file (str tree))))
+      (let [p (canonical tree)]
+        (when-let [a (first (filter #(when-let [lp (loop-path %)]
+                                        (and (.isFile (io/file lp)) (= p (canonical lp))))
+                                    agents))]
+          {:agent a})))))
+
 (defn allowed-commands
   "The programs an agent's shell may run, given the session's
   `:bash-allow-commands` and the agent's own (byj-gly.357): the agent's when
@@ -618,10 +648,13 @@
                               (:max-iterations (:config agent))
                               (:max-iterations config))}
          ;; an agent's own predictors, searched first: what its loop's nodes
-         ;; name (RFC-022)
-         (when-let [d (and (:dir agent) (io/file (:dir agent) "predictors"))]
-           (when (.isDirectory d)
-             {:predictor-roots (into [(.getPath d)] (:predictor-roots config))}))))
+         ;; name (RFC-022) — then the roots the run would have had without
+         ;; it. Unset roots are derived later, where they are still nil, and
+         ;; a list holding the agent's alone had left the project's and the
+         ;; person's predictors out of its turns (byj-payl.7)
+         (when-let [d (predictor-dir agent)]
+           {:predictor-roots (into [d] (or (seq (:predictor-roots config))
+                                           (predictor/default-roots (:project-dir config) "predictors")))})))
 
 (defn- child-opts
   "The opts of the child turn: the parent's world, minus everything that would

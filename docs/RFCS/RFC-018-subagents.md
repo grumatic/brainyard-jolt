@@ -560,7 +560,9 @@ from its caller's (RFC-028) rather than as though the caller had done it.
 `agents-and-tools`, `persona-config` (what a spec makes of a config: its
 instruction, tool globs, own `:config`, iteration cap and predictors — shared
 by a child turn and a headless session started `--agent`, RFC-031),
-`loop-path` (where a spec's own `:loop` is), `child-lm`, for tiers `tier-entry`, `clamp-tier`, `resolve-work-tier`,
+`loop-path` (where a spec's own `:loop` is), `predictor-dir` (its own
+`predictors/`), `spec-for` (the agent a command about loops and predictors
+works on: named, or the one whose own `:loop` file a tree is, byj-payl.7), `child-lm`, for tiers `tier-entry`, `clamp-tier`, `resolve-work-tier`,
 for instances `instance-id`, `caller-id`, `resolve-id`,
 `instance-summary`, `claim!`, `close-instance!`, and for authoring `write-dir`,
 `persist!`, `authoring-tools`.

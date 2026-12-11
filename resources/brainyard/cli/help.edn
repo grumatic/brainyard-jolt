@@ -48,6 +48,7 @@
              :summary "a delegated session on byj's tmux server — a saved one started again — and the command that attaches to it"}]}]}
   {:name "programs"
    :summary "Measure predictors and review their optimization proposals (.brainyard/programs)"
+   :doc "list names each agent's own predictors (its predictors/ directory) beside the project's, with the agent. --agent NAME runs build-dataset, eval and compile with that agent's predictors searched first, as its turns search them."
    :subcommands
    [{:subs [{:name "list" :args ""
              :summary "predictors, their params source and datasets"}
@@ -65,6 +66,7 @@
              :summary "mark a proposal rejected"}]}]}
   {:name "flow"
    :summary "Check, inspect and edit a loop's behavior tree without running it"
+   :doc "--agent NAME checks, shows, briefs and probes a tree as that agent's turns would run it: its own predictors first, its tools and its config; with no TREE, its own loop (byj flow brief --agent NAME NODE). A TREE that is an agent's own :loop file is that agent's without the flag."
    :subcommands
    [{:subs [{:name "check" :args "[TREE]"
              :summary "every problem with a loop, without running it"}
@@ -245,10 +247,10 @@
   :question {:flags "-q, --question TEXT" :doc "a question, each -q a turn of its own in order (a session's first ones; ask also takes words); bare words are a command, never a question"}
   :prompt {:flags "--prompt TEXT" :doc "answer TEXT and exit, as ask does, instead of starting a session (-p is --provider)"}
   :inline {:flags "-i, --inline" :doc "a line at a time instead of the full-screen renderer, the default wherever a terminal allows it (ctrl-c cancels a turn, ctrl-q quits)"}
-  :print-tree {:flags "--print-tree" :doc "print the loop tree, :include nodes expanded, each loop said where it was found (the project's own, or bundled), and exit"}
+  :print-tree {:flags "--print-tree" :doc "print the loop tree, :include nodes expanded, each loop said where it was found (the project's own, or bundled), and exit; with --agent, that agent's own loop"}
   :params {:flags "--params FILE" :doc "EDN {predictor-id params}: the highest-precedence params layer"}
   :todo {:flags "--todo SLUG" :doc "continue this checklist instead of planning a new one (brainyard/loops/plan-act-eval.edn)"}
-  :print-predictor {:flags "--print-predictor ID" :doc "print a predictor, its resolved params and their source, and exit"}
+  :print-predictor {:flags "--print-predictor ID" :doc "print a predictor, its resolved params and their source, and exit; with --agent, that agent's own predictors searched first"}
   :verbose {:flags "-v, --verbose" :doc "trace reasoning, tool calls and results to stderr"}
   :trace-prompts {:flags "--trace-prompts" :doc "also dump the full prompts to stderr"}
   :json {:flags "--json" :doc "print the result map as JSON"}

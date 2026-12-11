@@ -2095,9 +2095,20 @@
       (throw (ex-info (str path ": expected {\"predictor-id\" params}") {})))
     m))
 
-(defn- show-predictor [id {:keys [working-dir params-file]}]
+(defn- show-predictor [id {:keys [working-dir params-file agent]}]
   (let [wd (or working-dir (System/getProperty "user.dir"))
-        p (predictor/load-predictor id (predictor/default-roots wd "predictors"))
+        ;; --agent X: X's own predictors first, as its turns search them; one
+        ;; of them was 'not found' here though X ran it (byj-payl.7)
+        found (when agent (agents/spec-for (:config (config/load-config {:working-dir wd})) agent nil))
+        _ (when-let [e (:error found)]
+            (err-println (str "error: " e " — byj agent names them"))
+            (*exit* 2))
+        roots (cond->> (predictor/default-roots wd "predictors")
+                (some-> (:agent found) agents/predictor-dir) (into [(agents/predictor-dir (:agent found))]))
+        p (try (predictor/load-predictor id roots)
+               (catch Throwable e
+                 (err-println (str "error: " (ex-message e)))
+                 (*exit* 1)))
         r (predictor/resolve-params p {:params (some-> params-file read-params-file)
                                        :params-roots (predictor/default-roots wd "programs")})]
     (pp/pprint (-> p
@@ -2110,6 +2121,20 @@
   session loop's own defaults, which the session merges later (byj-gly.64)."
   [{:keys [questions json] :as opts-hash} lm config]
   (let [[sub tree node] questions
+        ;; `--agent X brief NODE`: the tree is the agent's, the one word left the node
+        [tree node] (if (and (:agent opts-hash) (#{"brief" "probe"} (str sub)) (nil? node))
+                      [nil tree]
+                      [tree node])
+        ;; the agent the tree is about — named, or the one whose own :loop
+        ;; this file is — so the check sees its predictors, tools and config,
+        ;; as its turns do; its loop when no tree is given (byj-payl.7)
+        found (agents/spec-for config (:agent opts-hash) tree)
+        _ (when-let [e (:error found)]
+            (err-println (str "flow: " e " — byj agent names them"))
+            (*exit* 1))
+        a (:agent found)
+        config (if a (agents/persona-config a config) config)
+        tree (or tree (some-> a agents/loop-path))
         out (fn [x] (if json (println (json/write-str x)) (pp/pprint x)))]
     (case (str sub)
       "check"
@@ -2126,13 +2151,13 @@
             (do (doseq [{:keys [node problem]} problems]
                   (err-println (format "%-34s %s" (str node) problem)))
                 (err-println (str (count problems) " problem(s)"))
-                (System/exit 1)))))
+                (*exit* 1)))))
       "status"
       (let [ctx (agent/make-ctx {:lm lm :config config})
             opts (-> (flow/ctx-opts ctx) (update :registry merge session/registry))
             {:keys [tree problems]} (flow/check-tree-name (or tree agent/react-loop) opts)]
         (if-not tree
-          (do (err-println (:problem (first problems))) (System/exit 1))
+          (do (err-println (:problem (first problems))) (*exit* 1))
           (let [st (flow/status tree opts)]
             (if json
               (println (json/write-str st))
@@ -2147,9 +2172,9 @@
             opts (-> (flow/ctx-opts ctx) (update :registry merge session/registry))
             {:keys [tree problems]} (flow/check-tree-name (or tree agent/react-loop) opts)]
         (cond
-          (not tree) (do (err-println (:problem (first problems))) (System/exit 1))
+          (not tree) (do (err-println (:problem (first problems))) (*exit* 1))
           (str/blank? (str node)) (do (err-println (str "flow " sub ": a node id is required"))
-                                      (System/exit 1))
+                                      (*exit* 1))
           :else (let [id (keyword (str/replace (str node) #"^:" ""))]
                   (out (if (= "brief" (str sub))
                          (flow/brief tree id opts)
@@ -2161,16 +2186,16 @@
             ops (try (edn/read-string (or node "[]")) (catch Throwable _ ::bad))]
         (cond
           (str/blank? (str tree)) (do (err-println "flow patch: a tree file path is required")
-                                      (System/exit 1))
+                                      (*exit* 1))
           (or (= ::bad ops) (not (sequential? ops)))
-          (do (err-println "flow patch: OPS must be an EDN vector of ops") (System/exit 1))
+          (do (err-println "flow patch: OPS must be an EDN vector of ops") (*exit* 1))
           :else (let [r (flow/patch tree (:expect-hash opts-hash) ops opts)]
                   (out r)
-                  (when (:error r) (System/exit 1)))))
+                  (when (:error r) (*exit* 1)))))
 
       (do (err-println (str "flow: unknown subcommand " (pr-str sub)
                             " — check|status|brief|probe|patch"))
-          (System/exit 1)))))
+          (*exit* 1)))))
 
 (defn- programs-command
   "`by programs …` (RFC-021). ACCEPT AND REJECT LIVE ONLY HERE: a params file
@@ -2178,6 +2203,13 @@
   person's decision, and `program$*` deliberately has no tool for it."
   [{:keys [questions working-dir json yes] :as opts} lm config]
   (let [[sub a b] questions
+        ;; --agent X: X's own predictors first, as its turns search them, for
+        ;; build-dataset, eval and compile alike (byj-payl.7)
+        found (agents/spec-for config (:agent opts) nil)
+        _ (when-let [e (:error found)]
+            (err-println (str "programs: " e " — byj agent names them"))
+            (*exit* 1))
+        config (if-let [ag (:agent found)] (agents/persona-config ag config) config)
         out (fn [x] (if json (println (json/write-str x)) (pp/pprint x)))]
     (case (str sub)
       "list" (out {:predictors (:predictors ((:fn (first (filter #(= "program$list" (:name %))
@@ -3129,10 +3161,33 @@
       print-tree
       (let [wd (or working-dir (System/getProperty "user.dir") ".")
             {:keys [config]} (config/load-config {:working-dir wd :overrides overrides :env-fn (env-fn wd)})
-            pd (:project-dir config)]
-        (doseq [src (agent/tree-sources tree-name pd)]
-          (println (project-loops/source-line src)))
-        (pp/pprint (agent/load-tree tree-name pd)))
+            pd (:project-dir config)
+            ;; --agent X: what X's turns run, unless --loop names a tree — X's
+            ;; own loop for ask, the session loop running it each turn for
+            ;; run (session/with-persona); the bundled one was printed
+            ;; whatever X ran (byj-payl.7)
+            found (when (and (:agent opts) (not (:loop opts))) (agents/spec-for config (:agent opts) nil))
+            _ (when-let [e (:error found)]
+                (err-println (str "error: " e " — byj agent names them"))
+                (*exit* 2))
+            own (some-> (:agent found) agents/loop-path)
+            react? #(str/ends-with? (str (:name %)) "loops/react.edn")]
+        (cond
+          (not own)
+          (do (doseq [src (agent/tree-sources tree-name pd)]
+                (println (project-loops/source-line src)))
+              (pp/pprint (agent/load-tree tree-name pd)))
+
+          (= :run command)
+          (do (doseq [src (concat (remove react? (agent/tree-sources session/session-loop pd))
+                                  (agent/tree-sources own pd))]
+                (println (project-loops/source-line src)))
+              (pp/pprint (session/tree-with-turn-loop own pd)))
+
+          :else
+          (do (doseq [src (agent/tree-sources own pd)]
+                (println (project-loops/source-line src)))
+              (pp/pprint (agent/load-tree own pd)))))
 
       sessions
       (let [wd (or working-dir (System/getProperty "user.dir") ".")
