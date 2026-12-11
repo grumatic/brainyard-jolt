@@ -192,6 +192,9 @@
  {:id "authored-agents-are-prose-only"
   :brainyard "agent/common/user_agents.clj meta-agent$create (:instruction and :tool-context; tools are never bound)"
   :test "brainyard.agents-test/defining-an-agent-is-checked-and-versioned"}
+ {:id "a-user-tool-body-keeps-the-agents-deny"
+  :brainyard "agent/common/user_tools.clj bind-peer-symbol! (a body runs in the shared tools sandbox, its calls resolving no agent: neither the agent's allow list nor its deny list reaches them)"
+  :test "brainyard.agents-test/a-granted-user-tool-reaches-what-its-body-calls-and-the-model-does-not"}
  {:id "authoring-off-by-default"
   :brainyard "agent/common/user_agents.clj meta-agent$* (registered with the rest of the command palette)"
   :test "brainyard.agents-test/authoring-is-off-unless-asked-for"}

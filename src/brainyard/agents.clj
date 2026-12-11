@@ -219,6 +219,20 @@
          ;; (RFC-024, byj-1yz3)
          (not (and (seq (:hide-tools spec)) (permission/first-match (:hide-tools spec) tool))))))
 
+(defn delegable?
+  "May a user tool this run was granted reach tool `name` from its own body,
+  though `name` is not itself visible here? Yes unless something hides it:
+  the run's `:hidden-tools` (an agent's `:deny-tools`, a parent's hidden
+  set) or its MCP server's `:hide-tools`. An allow list is what a body is
+  delegated past, and nothing else: granting `user$tool$issue-refund` grants
+  the `write-file` its body calls, for that call, and not to the model
+  (byj-payl.4). The permission gate still decides each inner call."
+  [config name]
+  (let [[_ server tool] (re-matches #"mcp\$([^$]+)\$(.+)" (str name))
+        spec (when server (get-in config [:mcp-servers server]))]
+    (and (not (permission/first-match (:hidden-tools config) name))
+         (not (and (seq (:hide-tools spec)) (permission/first-match (:hide-tools spec) tool))))))
+
 ;; --- instances --------------------------------------------------------------------
 
 ;; brainyard's `util/core/naming.cljc` word lists, so an instance id reads like

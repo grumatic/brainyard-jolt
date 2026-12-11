@@ -133,7 +133,11 @@
     (try
       (tl/run form args
               (fn [name args]
-                (if-let [t (get @reg name)]
+                ;; the run's own tools, or one the allow list took from the
+                ;; model and left to a granted user tool's body (byj-payl.4):
+                ;; a body reaches only the calls it was validated with, and
+                ;; each still passes the permission gate in call-tool
+                (if-let [t (or (get @reg name) (get (:delegated-tools ctx) name))]
                   ;; a result inside the body is the body's to read, not a
                   ;; model's: the prompt's cap paged read-file at 16,000
                   ;; characters, numbered its lines, and a body — which cannot

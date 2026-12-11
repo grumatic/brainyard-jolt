@@ -653,6 +653,21 @@ left behind afterwards. With `:enable-subagent-calls false` the call falls back
 to handing over the procedure with a note, rather than failing: the procedure is
 still the thing the caller wanted.
 
+<!-- divergence: a-user-tool-body-keeps-the-agents-deny -->
+**A granted user tool's body reaches past the agent's allow list, and not
+past its deny list.** brainyard runs a user tool's body in one tools sandbox
+shared by every agent, and a call it makes resolves no agent at all
+(`user_tools.clj` `bind-peer-symbol!`): an agent given `issue-refund` may
+have its `write-file` call made, whatever that agent was given. This port had
+run a body under the calling agent's registry instead, so the same agent
+failed with `no tool named write-file`, and the only way round was to hand
+`write-file` to the model, past the tool meant to hold its rules (byj-payl.4).
+It now does as brainyard does for the allow list — the body reaches what it
+calls, for that call, never the model — and keeps what brainyard cannot: what
+the agent's `:deny-tools`, a caller's hidden set or an MCP server's
+`:hide-tools` hides stays hidden inside the body too (`agents/delegable?`).
+Each inner call still passes the permission gate, as in brainyard.
+
 <!-- divergence: authored-agents-are-prose-only -->
 **A model-authored agent may carry prose, and nothing else.** brainyard's
 `meta-agent$create` takes `:instruction` and `:tool-context` and says plainly

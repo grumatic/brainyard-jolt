@@ -1774,9 +1774,15 @@
         ;; absent from the listing — the model cannot call what it cannot see.
         ;; An MCP server for the agents that name it alone (`:only-named?`,
         ;; RFC-024) narrows even a turn that sets neither key
+        ;; what the allow list takes away and nothing hides: a granted user
+        ;; tool's body may still call it, for that call only, never the model
+        ;; (agents/delegable?, byj-payl.4)
+        before-visibility @reg
         _ (when (or (seq (:visible-tools config)) (seq (:hidden-tools config))
                     (some #(or (true? (:only-named? %)) (seq (:hide-tools %))) (vals (:mcp-servers config))))
             (swap! reg #(into {} (filter (fn [[n _]] (agents/visible? config n))) %)))
+        delegated (into {} (filter (fn [[n _]] (and (not (contains? @reg n)) (agents/delegable? config n))))
+                        before-visibility)
         visible (fn [ts] (filterv #(agents/visible? config (:name %)) ts))
         ;; agents stay OUT of the full-spec listing for the reason skills do
         ;; (RFC-017): the `### Agents` section names each in one line, and an
@@ -1789,6 +1795,9 @@
     {:config config
      :lm lm
      :registry (merge brainyard.agent/registry registry)
+     ;; what a granted user tool's own body may call though the model may not:
+     ;; the tools the allow list took away and nothing hides (byj-payl.4)
+     :delegated-tools delegated
      ;; the primitives, kept so a subagent inherits the same palette its caller
      ;; had, narrowed by its own globs (RFC-018). MCP tools are NOT among them:
      ;; they come from the run's box, as it stands when a ctx is built (RFC-024).

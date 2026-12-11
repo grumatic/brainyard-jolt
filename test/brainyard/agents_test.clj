@@ -212,6 +212,54 @@
         (is (= :p/call (get-in r [:failure :node])))
         (is (str/includes? (get-in r [:failure :message]) "agent broken failed at b/read"))))))
 
+(deftest a-granted-user-tool-reaches-what-its-body-calls-and-the-model-does-not
+  ;; byj-payl.4: a user tool's body ran under the calling agent's allow list,
+  ;; so an agent granted `issue-refund` failed with 'no tool named
+  ;; write-file' — and the only way round was to hand write-file to the model
+  (let [dir (fresh-dir "delegation")
+        tools-dir (io/file dir ".brainyard" "tools")
+        _ (.mkdirs tools-dir)
+        _ (spit (io/file tools-dir "note.edn") (pr-str {:name "note" :description "Write a note."
+                                                       :input-schema [:map [:text :string]]
+                                                       :output-schema [:or [:map [:path :string]] [:map [:error-message :string]]]}))
+        _ (spit (io/file tools-dir "note.clj")
+                "(fn [{:keys [text]}] (write-file {:path \"note.txt\" :content text}) {:path \"note.txt\"})")
+        _ (agent! dir "clerk" {:instruction "You keep notes." :tools ["user$tool$note"]})
+        _ (agent! dir "denied" {:instruction "You keep notes." :tools ["user$tool$note"] :deny-tools ["write-file"]})
+        note (io/file dir "note.txt")
+        cfg (only dir :max-iterations 5 :permission-mode :auto-approve)
+        child-results (fn [r] (for [[e d] (:events r) :when (and (= :agent.tools/results e) (:subagent-id d))
+                                    t (:results d)]
+                                [(:tool-name t) (str (:tool-result t))]))]
+    (testing "the body's own call goes through, though the agent was not given write-file"
+      (.delete note)
+      (let [r (run [(dispatch-reply "clerk" {:question "note it"})
+                    (reply {:tool-calls [{:tool-name "user$tool$note" :tool-args {:text "refund A-1001"}}]})
+                    (reply {:answer "noted"})
+                    (reply {:answer "done"})]
+                   :config cfg)]
+        (is (= "refund A-1001" (slurp note)))
+        (is (= "noted" (:answer (subagent-result r))))))
+    (testing "the model itself still cannot call it"
+      (.delete note)
+      (let [r (run [(dispatch-reply "clerk" {:question "write it yourself"})
+                    (reply {:tool-calls [{:tool-name "write-file" :tool-args {:path "note.txt" :content "x"}}]})
+                    (reply {:answer "could not"})
+                    (reply {:answer "done"})]
+                   :config cfg)]
+        (is (not (.exists note)))
+        (is (not (some (fn [[n _]] (= "write-file" n)) (child-results r)))
+            "a call to a tool the agent was not given is never dispatched")))
+    (testing "what the agent's own spec denies stays denied, body or no body"
+      (.delete note)
+      (let [r (run [(dispatch-reply "denied" {:question "note it"})
+                    (reply {:tool-calls [{:tool-name "user$tool$note" :tool-args {:text "x"}}]})
+                    (reply {:answer "could not"})
+                    (reply {:answer "done"})]
+                   :config cfg)]
+        (is (not (.exists note)))
+        (is (some (fn [[n res]] (and (= "user$tool$note" n) (str/includes? res "no tool named write-file"))) (child-results r)))))))
+
 (deftest an-agent-narrows-its-tools
   (let [dir (fresh-dir "narrow")
         _ (agent! dir "reader" {:instruction "read only" :tools ["read-file" "grep"] :deny-tools ["grep"]})

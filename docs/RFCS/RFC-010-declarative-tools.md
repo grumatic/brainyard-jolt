@@ -124,7 +124,11 @@ RFC-007), the
 loaded from `.brainyard/tools` (`:user-tools?`, default on) — the project's
 alone, as brainyard's: `~/.brainyard/tools` is not read (`toolbox/tools-dir`).
 It is **live**: a
-tool created during a turn is callable in the turn's next iteration. The tool
+tool created during a turn is callable in the turn's next iteration. A body
+looks its calls up there, then among the tools an agent's allow list took from
+the model and nothing hides (`:delegated-tools`, byj-payl.4): granting a user
+tool grants what its body calls, for that call, and each inner call still
+passes the permission gate. The tool
 listing in the system prompt is fixed when the turn starts, so a new tool is
 listed from the next turn.
 

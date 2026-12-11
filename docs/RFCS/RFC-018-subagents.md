@@ -609,6 +609,7 @@ delegation dataset, RFC-025, byj-kjs.1),
 | A dispatch runs a full child turn and returns only its answer, iterations and usage. | `agents-test/delegation-runs-a-child-turn` |
 | A child whose tree failed is a failed dispatch: the result carries `:error-message` naming the child's failing step and why, so a model reads it and a tree leaf calling the agent fails. | `agents-test/a-child-whose-tree-failed-is-a-failed-dispatch` |
 | The child sees the agent's tools and no others; `:deny-tools` removes what `:tools` allowed. | `agents-test/an-agent-narrows-its-tools` |
+| A user tool the agent was granted reaches what its body calls, for that call, though the agent was not given it; the model cannot call it; what `:deny-tools`, a caller's hidden set or a server's `:hide-tools` hides stays hidden inside the body (divergence `a-user-tool-body-keeps-the-agents-deny`). | `agents-test/a-granted-user-tool-reaches-what-its-body-calls-and-the-model-does-not` |
 | The child gets none of the parent's history or st-memory, and the parent gets none of the child's trajectory. | `agents-test/a-child-turn-is-isolated` |
 | The child's usage rolls up into the parent's, with a dispatch count. | `agents-test/usage-rolls-up` |
 | Depth, cycle and budget each refuse with their message as a tool result, and the turn continues. | `agents-test/the-three-guards` |
