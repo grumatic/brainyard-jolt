@@ -292,6 +292,38 @@
     (testing "a spec whose inputs are not fields says so"
       (is (some #(str/includes? % ":inputs") (:problems (agents/parse-agent "bad" {:instruction "x" :inputs ["order-id"]})))))))
 
+(deftest an-agent-carries-its-own-tools-for-its-turns-alone
+  ;; byj-payl.11: a user tool lived in the project's .brainyard/tools/ alone,
+  ;; so an agent could not carry the tools that hold its rules
+  (let [dir (fresh-dir "own-tools")
+        put (fn [path text] (let [f (io/file dir path)] (io/make-parents f) (spit f text)))
+        schema (pr-str {:name "note" :description "Write a note." :input-schema [:map [:text :string]]
+                        :output-schema [:or [:map [:path :string]] [:map [:error-message :string]]]})]
+    ;; the project's note, and the agent's own of the same name, which calls it
+    (put ".brainyard/tools/note.edn" schema)
+    (put ".brainyard/tools/note.clj" "(fn [{:keys [text]}] (write-file {:path \"project-note.txt\" :content text}) {:path \"project-note.txt\"})")
+    (agent! dir "desk" {:instruction "You file notes." :tools ["read-file"]})
+    (put ".brainyard/agents/desk/tools/note.edn" schema)
+    (put ".brainyard/agents/desk/tools/note.clj"
+         "(fn [{:keys [text]}] (write-file {:path \"desk-note.txt\" :content text}) (user$tool$note {:text (str \"via desk: \" text)}) {:path \"desk-note.txt\"})")
+    (agent! dir "other" {:instruction "x" :tools ["read-file" "user$tool$*"]})
+    (testing "the agent calls its own tool by its prefix, granted without naming it; it reaches the project's"
+      (let [r (run [(dispatch-reply "desk" {:question "note it"})
+                    (reply {:tool-calls [{:tool-name "user$tool$desk$note" :tool-args {:text "A-1001"}}]})
+                    (reply {:answer "noted"})
+                    (reply {:answer "done"})]
+                   :config (only dir :max-iterations 5 :permission-mode :auto-approve))]
+        (is (= "noted" (:answer (subagent-result r))))
+        (is (= "A-1001" (slurp (io/file dir "desk-note.txt"))))
+        (is (= "via desk: A-1001" (slurp (io/file dir "project-note.txt"))))))
+    (testing "another agent, though granted user$tool$*, has the project's alone"
+      (let [names (fn [cfg] (set (keys @(:tools (agent/make-ctx {:config cfg})))))
+            other (agents/persona-config (first (filter #(= "other" (:name %)) (:agents (agents/load-agents (only dir))))) (only dir))
+            desk (agents/persona-config (first (filter #(= "desk" (:name %)) (:agents (agents/load-agents (only dir))))) (only dir))]
+        (is (contains? (names other) "user$tool$note"))
+        (is (not (contains? (names other) "user$tool$desk$note")))
+        (is (contains? (names desk) "user$tool$desk$note"))))))
+
 (deftest an-agent-narrows-its-tools
   (let [dir (fresh-dir "narrow")
         _ (agent! dir "reader" {:instruction "read only" :tools ["read-file" "grep"] :deny-tools ["grep"]})

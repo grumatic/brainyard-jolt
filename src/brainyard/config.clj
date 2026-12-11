@@ -324,6 +324,8 @@
    ;; measuring and tuning predictors (RFC-021)
    :programs? {:type "boolean" :default true :family :tools
                :doc "Offer program$* — measure a predictor on a dataset and propose demos. Accepting a proposal stays a CLI action."}
+   :agent-dir {:type "string" :default nil :family :agents
+               :doc "The directory of the agent this turn runs as, its own tools/ and words/ in it (set by its persona)."}
    :parent-trail-k {:type "integer" :default 0 :family :agents
                     :doc "Turns of the CALLER's conversation a subagent is shown. 0 (the default) hands it nothing but its question and :agent-context; an agent that needs the trail asks for it in its own spec (RFC-018)."}
    :task-notify? {:type "boolean" :default true :family :tasks

@@ -1691,6 +1691,15 @@
         ;; malformed: it waits, and so does a turn's start (byj-gly.300)
         {:keys [skipped waiting]} (when (:user-tools? config)
                                     (toolbox/load-user-tools! reg dir {:pending? (some-> box mcp/starting-tool?)}))
+        ;; the agent's own tools, for its turns alone, as user$tool$<agent>$<name>:
+        ;; after the project's, which they may call (byj-payl.11)
+        own-loaded (when-let [ad (and (:user-tools? config) (:agent-dir config))]
+                     (let [d (io/file ad "tools")]
+                       (when (.isDirectory d)
+                         (binding [toolbox/*id-prefix* (str toolbox/id-prefix (.getName (io/file ad)) "$")]
+                           (toolbox/load-user-tools! reg d {:pending? (some-> box mcp/starting-tool?)})))))
+        skipped (concat skipped (:skipped own-loaded))
+        waiting (concat waiting (:waiting own-loaded))
         _ (when on-event
             (doseq [s skipped] (events/emit! on-event :tools/user-tool-skipped s))
             (doseq [w waiting] (events/emit! on-event :tools/user-tool-waiting w)))

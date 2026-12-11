@@ -681,7 +681,7 @@
   headless session started as this agent (`jolt run:byj --serve --agent`,
   RFC-031) is this and nothing more."
   [{:keys [instruction tool-context] :as agent} config]
-  (merge (dissoc config :agent-instruction :visible-tools)
+  (merge (dissoc config :agent-instruction :visible-tools :agent-dir)
          (:config agent)
          ;; an agent's deny patterns are added to the session's, never in
          ;; their place: the person's tripwires hold inside every agent
@@ -697,7 +697,10 @@
          {:agent-instruction (str/trim (str instruction
                                             (when-not (str/blank? (str tool-context))
                                               (str "\n\n" tool-context))))
-          :visible-tools (vec (:tools agent))
+          ;; its own tools are its own: granted with whatever it names (byj-payl.11)
+          :visible-tools (cond-> (vec (:tools agent))
+                           (and (seq (:tools agent)) (:dir agent))
+                           (conj (str "user$tool$" (:name agent) "$*")))
           ;; hiding composes downward: what a parent may not see, no child of
           ;; it may see either
           :hidden-tools (vec (distinct (concat (:hidden-tools config) (:deny-tools agent)
@@ -712,6 +715,8 @@
           :max-iterations (or (:max-iterations agent)
                               (:max-iterations (:config agent))
                               (:max-iterations config))}
+         ;; where its own tools/ and words/ are (byj-payl.11, byj-g6eq)
+         (when (:dir agent) {:agent-dir (str (:dir agent))})
          ;; an agent's own predictors, searched first: what its loop's nodes
          ;; name (RFC-022) — then the roots the run would have had without
          ;; it. Unset roots are derived later, where they are still nil, and

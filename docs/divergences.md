@@ -668,6 +668,17 @@ the agent's `:deny-tools`, a caller's hidden set or an MCP server's
 `:hide-tools` hides stays hidden inside the body too (`agents/delegable?`).
 Each inner call still passes the permission gate, as in brainyard.
 
+<!-- divergence: an-agent-carries-its-own-tools -->
+**An agent may carry user tools of its own.** brainyard's user tools are the
+project's, every agent's alike. An agent built for a task — a refund desk
+whose `issue-refund` holds the rule that a refund is no more than the order
+— had nowhere to keep that tool but the project, and an agent in
+`~/.brainyard/agents` nowhere at all. Here an agent's own `tools/` directory
+is loaded for its turns alone, each tool as `user$tool$<agent>$<name>`
+(byj-payl.11): under `user$tool$`, so the rules and the family a project's
+tools are held to hold, and no project tool can have the id. It is granted
+with whatever the agent names, and its body may call the project's tools.
+
 <!-- divergence: authored-agents-are-prose-only -->
 **A model-authored agent may carry prose, and nothing else.** brainyard's
 `meta-agent$create` takes `:instruction` and `:tool-context` and says plainly

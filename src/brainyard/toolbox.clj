@@ -34,7 +34,12 @@
 
 (def name-re #"[a-z][a-z0-9-]*")
 
-(defn tool-id [name] (str id-prefix name))
+(def ^:dynamic *id-prefix*
+  "What a loaded tool's id starts with: `user$tool$` for the project's, and
+  `user$tool$<agent>$` while an agent's own `tools/` loads (byj-payl.11)."
+  id-prefix)
+
+(defn tool-id [name] (str *id-prefix* name))
 
 (defn user-tool-name
   "The bare name of a user tool id or name, or nil."

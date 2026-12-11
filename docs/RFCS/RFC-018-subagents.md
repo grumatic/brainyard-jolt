@@ -60,6 +60,14 @@ caller`. Checking the child's own loop, they are there from the start. A
 dispatch had taken strings alone, and a refund agent extracted again the
 order number its caller had already read.
 
+**It may carry user tools of its own** (byj-payl.11): a `tools/` directory
+beside `agent.edn`, each tool loaded for its turns alone as
+`user$tool$<agent>$<name>` (`toolbox/*id-prefix*`, through the kernel-set
+`:agent-dir`), granted with whatever its `:tools` name, its body calling the
+project's tools as any user tool's does (divergence
+`an-agent-carries-its-own-tools`). Its predictors are `user/<agent>/<name>`
+(byj-payl.10).
+
 Only `:name` and `:instruction` are required. `:name` matches
 `^[a-z][a-z0-9-]*$` — brainyard's regex for user agents, and the same error
 string.
@@ -632,6 +640,7 @@ delegation dataset, RFC-025, byj-kjs.1),
 | `byj agent check NAME` checks a saved agent whole: what it says of a spec, `blocked-calls` (a user tool whose body calls what the agent cannot reach even by delegation), and its own loop as its turns run it (`loop`, `status`); any of them failing exits 1. | `main-test/a-saved-agent-is-checked-whole-by-name` |
 | An agent's reach counts what its user tools' bodies call (`toolbox/effects`, delegated tools included), and names under `writes-through` each agent it hands work to that writes, which makes it `:writes`; each agent once a report, a cycle stopped where it closes. | `main-test/an-agents-reach-counts-what-its-user-tools-and-its-agents-do` |
 | A dispatch runs a full child turn and returns only its answer, iterations and usage. | `agents-test/delegation-runs-a-child-turn` |
+| An agent's own `tools/` loads for its turns alone as `user$tool$<agent>$<name>`, granted with what it names, beside a project tool of the same name, able to call it; another agent, though granted `user$tool$*`, has the project's alone. | `agents-test/an-agent-carries-its-own-tools-for-its-turns-alone` |
 | What an agent declares in `:inputs` is an argument of its `agent$` tool, seeded on its blackboard by a dispatch and, for a ReAct child, said in its question; a spec whose inputs are not fields is a problem; checking its loop, they are on its blackboard from the start. | `agents-test/a-caller-hands-an-agent-what-it-declares-besides-the-question`, `main-test/an-agents-declared-inputs-are-on-its-blackboard-when-its-loop-is-checked` |
 | A child whose tree failed is a failed dispatch: the result carries `:error-message` naming the child's failing step and why, so a model reads it and a tree leaf calling the agent fails. | `agents-test/a-child-whose-tree-failed-is-a-failed-dispatch` |
 | The child sees the agent's tools and no others; `:deny-tools` removes what `:tools` allowed. | `agents-test/an-agent-narrows-its-tools` |
