@@ -73,6 +73,26 @@
       (is (= "handed to a person" (:answer r)))
       (is (not (contains? r :failure))))))
 
+(deftest a-loop-that-answers-has-answered
+  ;; byj-payl.2: byj ask counted only :terminated-by :answer-channel as an
+  ;; answer, which only ReAct's own leaves set, so an agent's own loop exited
+  ;; 1 on every right answer
+  (testing "an agent's own loop that answers, saying nothing of how it ended"
+    (let [r (run [] :tree [:sequence {:id :t/turn}
+                           [:action {:id :t/answer :fn :mem/set :set {:answer "6 months"}}]])]
+      (is (nil? (:terminated-by r)))
+      (is (agent/answered? r))))
+  (testing "one whose tree succeeded with nothing to say did not answer"
+    (is (not (agent/answered? (run [] :tree [:sequence {:id :t/turn}
+                                             [:action {:id :t/noop :fn :mem/set :set {:x 1}}]]))))
+    (is (not (agent/answered? {:result :success :answer "  "}))))
+  (testing "one whose tree failed did not, whatever it wrote"
+    (is (not (agent/answered? {:result :failure :answer "partial"}))))
+  (testing "a loop that says how it ended is held to it, as the ReAct loop always was"
+    (is (agent/answered? (run [(reply {:answer "done"})])))
+    (is (not (agent/answered? {:result :success :answer "cut off" :terminated-by :max-iterations})))
+    (is (not (agent/answered? {:error "cancelled" :terminated-by :cancelled})))))
+
 ;; --- bt ---------------------------------------------------------------------------
 
 (deftest bt-semantics

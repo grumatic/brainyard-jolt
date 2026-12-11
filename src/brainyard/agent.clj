@@ -1881,6 +1881,21 @@
    :trajectory (:trajectory-iterations m)
    :usage (:usage m)})
 
+(defn answered?
+  "Did a turn answer — what `byj ask` exits 0 for? A loop that says how its
+  turn ended (`:terminated-by`, as ReAct's leaves do) answered only through
+  the answer channel: a turn stopped by the iteration cap or a hook did not.
+  A loop that never says — an agent's own loop of predictor and tool leaves
+  — answered when its tree succeeded with an answer that is not blank. It
+  had exited 1 on every answer, `\"result\":\"success\"` beside it, unless it
+  ended in `:react/stamp-answer` (byj-payl.2)."
+  [{:keys [terminated-by result answer error]}]
+  (boolean
+   (and (not error)
+        (if terminated-by
+          (= :answer-channel terminated-by)
+          (and (= :success result) (not (str/blank? (str answer))))))))
+
 (defn- note-failure!
   "Keep the last step of THIS turn that failed, from its events: a leaf that
   threw (`:bt.node/error`) or a tree step that ended in error (a tool leaf

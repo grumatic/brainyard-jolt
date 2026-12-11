@@ -40,7 +40,7 @@ Leaves share one mutable map. A node reads what earlier nodes wrote, so **order 
 
 `:sequence` accumulates writes left to right. A `:fallback` guarantees only what EVERY branch writes, since only one branch ran. A `:repeat` body may run zero times, so nothing it writes is guaranteed after it.
 
-A turn starts with `:question` on the blackboard and its caller reads back `:answer`, `:terminated-by`, `:usage` and the rest.
+A turn starts with `:question` on the blackboard and its caller reads back `:answer`, `:terminated-by`, `:usage` and the rest. A turn has answered when its tree succeeded with an `:answer` that is not blank; a loop that sets `:terminated-by` (the ReAct leaves do) has answered only when it is `:answer-channel`.
 
 ## Values from config
 

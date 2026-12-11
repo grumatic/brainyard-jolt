@@ -23,6 +23,7 @@
   {:name "ask"
    :summary "Ask a question, non-interactively: the ReAct loop per question (byj --prompt TEXT is the same)"
    :usage "byj ask [options] QUESTION… | byj --prompt TEXT [options]"
+   :doc "Exits 0 when every question was answered, 1 otherwise. A loop that says how its turn ended (the ReAct loop's terminated-by) answered only through its answer channel; one that does not, such as an agent's own loop of predictor and tool leaves, answered when its tree succeeded with an answer that is not blank. --json prints each turn's result, with failure {node, message} for a turn whose tree failed; without it the answer is printed, and a failure is said on stderr."
    :options [:provider :model :working-dir :max-iterations :loop :agent :agent-spec :question :prompt :json :attach :timeout
              :params :todo :print-tree :print-predictor :verbose :trace-prompts
              :permission-mode :ask :allow :deny :ask-effects :deny-effects :allow-path :no-path-permission

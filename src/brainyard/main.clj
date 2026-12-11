@@ -1345,7 +1345,7 @@
     (doseq [q questions]
       (let [result (try (ask-cancellably q base)
                         (catch Throwable e {:error (or (ex-message e) (str e))}))]
-        (when (or (:error result) (not= :answer-channel (:terminated-by result)))
+        (when-not (agent/answered? result)
           (reset! failed? true))
         (cond
           json (println (json/write-str (update result :terminated-by #(some-> % name))))

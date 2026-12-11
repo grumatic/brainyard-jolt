@@ -465,6 +465,7 @@ that is the case in which this gate would earn its call.
 |---|---|
 | Tool results reach the next prompt as printed data; the loop ends on a non-blank answer. | `agent-test/tool-then-answer` |
 | A failed turn's result names the last of its own steps that failed and why; a step that failed and was routed around is no reason. | `agent-test/a-failed-turn-says-where-and-why` |
+| A turn answered (`agent/answered?`, what `byj ask` exits 0 for) when its loop said it ended through the answer channel, or, for a loop that says nothing of how it ended, when its tree succeeded with an answer that is not blank. | `agent-test/a-loop-that-answers-has-answered` |
 | The answer gate is inert at `:max-refinements` 0: no model call, no prompt cost. | `agent-test/the-answer-gate-is-inert-until-a-project-asks-for-it` |
 | A self-reported failure and an ungrounded answer are both handled without buying an evaluation. | `agent-test/the-two-refusals-that-cost-nothing` |
 | An answer the tools do not support is refused, and the reason returns as an instruction. | `agent-test/an-answer-the-tools-do-not-support-is-refused` |
