@@ -125,3 +125,26 @@
       (is (re-find #"tools/broken.edn does not compile" (:error (parts/try-tool! cfg "desk" "broken" {}))))
       (is (re-find #"no tool nosuch in desk's turns" (:error (parts/try-tool! cfg "desk" "nosuch" {}))))
       (is (re-find #"no agent named nobody" (:error (parts/try-tool! cfg "nobody" "peek" {})))))))
+
+(deftest an-agents-own-tools-are-matched-and-reached-by-its-check
+  ;; byj-z1s3: byj agent check and meta-agent$validate saw an agent's own
+  ;; tools as reaching nothing, and left what they do out of its reach
+  (let [d (project!)
+        cfg (config d)
+        a ".brainyard/agents/desk/"]
+    (put d (str a "agent.edn") (pr-str {:description "d" :tools ["read-file" "user$tool$desk$record"]}))
+    (put d (str a "instruction.md") "You record.")
+    (put d (str a "tools/record.edn") (pr-str {:name "record" :description "Record x." :input-schema [:map]}))
+    (put d (str a "tools/record.clj") "(fn [_] (write-file {:path \"data/r.txt\" :content \"r\"}) {:ok true})")
+    (testing "a saved agent: its own tool is matched, and what it writes is the agent's reach"
+      (let [r (parts/check cfg (agent-named d "desk"))]
+        (is (= [] (:unmatched r)))
+        (is (= :writes (:level r)))
+        (is (some #{"user$tool$desk$record"} (:tool-names r)))))
+    (testing "a draft over its directory says the same"
+      (let [r (parts/check-draft cfg {:name "desk" :instruction "You record." :tools ["read-file" "user$tool$desk$record"]})]
+        (is (= [] (:unmatched r)))
+        (is (= :writes (:level r)))))
+    (testing "a tool it does not have still reaches nothing"
+      (is (= ["user$tool$desk$nosuch"]
+             (:unmatched (parts/check-draft cfg {:name "desk" :instruction "x" :tools ["read-file" "user$tool$desk$nosuch"]})))))))

@@ -6,6 +6,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **`byj agent check` sees an agent's own tools.** A tool in an agent's
+  `tools/` that its `tools` list named was reported as reaching nothing, and
+  what it did was left out of what the agent could do: an agent whose tool
+  ran git or wrote files checked as only reading. Both `byj agent check` and
+  the check `/agent-author` shows you before writing now count them.
 - **`/agent-author` builds an agent with a fixed procedure of its own.**
   Where you want one — an inquiry sorted by its kind and each kind handled
   by its own steps — it drafts the steps, the model calls that sort and

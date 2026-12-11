@@ -205,7 +205,8 @@
   spec and reach (`agent-reach/check`), every part (`problems`) and its loop
   (`loop-report`)."
   [config a]
-  (merge (agent-reach/check config (dissoc a :dir :source))
+  ;; with its directory, so its own tools are matched and reached (byj-z1s3)
+  (merge (agent-reach/check config (dissoc a :source))
          {:defined-in (str (:dir a))
           :part-problems (problems config a)}
          (loop-report config a)))
