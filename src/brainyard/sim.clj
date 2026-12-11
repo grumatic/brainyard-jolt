@@ -77,7 +77,11 @@
   [sess]
   (str (:out (tmux "capture-pane" "-p" "-J" "-S" "-" "-t" sess))))
 
-(def ^:private ask-tail "[d]eny always >")
+(def ^:private ask-tails
+  "How a permission prompt's menu ends: one that can be remembered, and one
+  asked every time (an agent's grant, a profile write), which the runner
+  left unanswered until it expired (byj-b6mz)."
+  ["[d]eny always >" "[y]es / [n]o >"])
 
 (defn screen-state
   "Where the session on `text` stands: `{:state :ready|:asking|:exited|:busy
@@ -90,7 +94,7 @@
         prompts (count (filter #(str/starts-with? % "you>") lines))]
     (cond
       (and last-line (str/starts-with? last-line "[sim: exited")) {:state :exited :prompts prompts}
-      (and last-line (str/ends-with? last-line ask-tail))
+      (and last-line (some #(str/ends-with? last-line %) ask-tails))
       {:state :asking :prompts prompts
        :asking-for (some #(when (str/starts-with? % "permission:") (str/trim (subs % (count "permission:"))))
                          (reverse lines))}

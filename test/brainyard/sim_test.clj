@@ -29,6 +29,9 @@
   (is (= {:state :busy :prompts 1} (sim/screen-state "you> hello\nworking…")))
   (is (= {:state :asking :prompts 1 :asking-for "pkill -f x"}
          (sim/screen-state "you> go\npermission: pkill -f x\n[y]es once / [n]o / [a]lways / [d]eny always > ")))
+  (is (= {:state :asking :prompts 1 :asking-for "meta-agent$create"}
+         (sim/screen-state "you> go\npermission: meta-agent$create\n  effects: grant\n[y]es / [n]o > "))
+      "an ask put every time ends its menu otherwise (byj-b6mz)")
   (is (= :exited (:state (sim/screen-state "you> \n[sim: exited 0]")))))
 
 (deftest a-plan-is-played-stage-by-stage-and-reported
