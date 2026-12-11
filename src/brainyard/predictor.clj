@@ -441,7 +441,10 @@
                        ;; text as the provider produces it, for a caller that
                        ;; wants to show it (RFC-006); the parsed reply is the same
                        :on-chunk on-chunk
-                       :on-stream-restart on-stream-restart})
+                       :on-stream-restart on-stream-restart
+                       ;; which predictor asks, for a provider that answers by
+                       ;; it: a scripted mock's (byj-payl.9)
+                       :predictor-id id})
             _ (emit :agent.llm/response {:content content :usage usage :predictor-id id})
             _ (when (str/blank? content)
                 (throw (ex-info "LLM returned an empty response" {:kind :empty :usage usage})))

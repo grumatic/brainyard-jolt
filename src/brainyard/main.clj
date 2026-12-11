@@ -52,6 +52,7 @@
             [brainyard.bt :as bt]
             [brainyard.agents :as agents]
             [brainyard.words :as words]
+            [brainyard.agent-cases :as agent-cases]
             [brainyard.agent-reach :as agent-reach]
             [brainyard.project-loops :as project-loops]
             [brainyard.project-views :as project-views]
@@ -3027,6 +3028,48 @@
             (println))
           (agent-check (assoc opts :questions ["check" (str nm)]) config (when json r))))))
 
+(defn- agent-test
+  "`byj agent test NAME [CASE…] [--keep] [-C DIR] [--json]` (byj-payl.9):
+  each of agent NAME's cases (.brainyard/agents/NAME/tests/*.edn, or those
+  named) run on a scripted model in a scratch copy of the project and held to
+  what it expects (`agent-cases`). --keep leaves each scratch copy and says
+  where. Exit 1 when a case fails, or there is none to run."
+  [{:keys [questions json keep]} config]
+  (let [[_ nm & only] questions
+        r (agent-cases/run-cases config nm {:only (vec only) :keep? keep})]
+    (if json
+      (println (json/write-str r))
+      (if-let [e (:error r)]
+        (err-println (str "agent test: " e))
+        (do (doseq [{:keys [id passed? problems llm-calls dir]} (:cases r)]
+              (println (str (if passed? "pass  " "FAIL  ") id
+                            (when llm-calls (str "  (" llm-calls " model call" (when (not= 1 llm-calls) "s") ")"))))
+              (doseq [p problems] (println (str "      " p)))
+              (when dir (println (str "      kept: " dir))))
+            (println (str (:passed r) " passed, " (:failed r) " failed")))))
+    (if (and (not (:error r)) (zero? (:failed r))) 0 1)))
+
+(defn- agent-record
+  "`byj agent record NAME CASE [-p P] [-m M] [-C DIR] [--json]` (byj-payl.9):
+  case CASE of agent NAME — its :question and what it needs, written by hand
+  — run once on the run's live model in a scratch copy, and written back with
+  the model's replies to each predictor as its :replies, and an :expect of
+  what happened when it had none. It spends a turn of that model."
+  [{:keys [questions json lm]} config]
+  (let [[_ nm id] questions
+        r (if (str/blank? (str id))
+            {:error "byj agent record NAME CASE: the case's file names it, tests/CASE.edn"}
+            (agent-cases/record-case! config nm id lm))]
+    (if json
+      (println (json/write-str r))
+      (if-let [e (:error r)]
+        (err-println (str "agent record: " e))
+        (do (println (str "recorded " (:path r)))
+            (doseq [[pid rs] (sort (:replies r))]
+              (println (str "  " pid ": " (count rs) " repl" (if (= 1 (count rs)) "y" "ies"))))
+            (println (str "  answered: " (pr-str (:answer r)))))))
+    (if (:error r) 1 0)))
+
 (defn- agent-command
   "`byj agent [--name NAME] [--json]` (byj-1wv.47): every agent with its
   reach, least first, or one in full. The one is named by `--name`; a bare
@@ -3037,6 +3080,8 @@
   (case (first questions)
     "check" (agent-check opts config)
     "new" (agent-new opts config)
+    "test" (agent-test opts config)
+    "record" (agent-record opts config)
   (let [nm (:name opts)
         all (when-not (or nm (seq questions))
               (->> (cons "default" (map :name (:agents (agents/load-agents config))))
@@ -3210,7 +3255,12 @@
 
       (= :agent command)
       (let [wd (or working-dir (System/getProperty "user.dir") ".")
-            {:keys [config]} (config/load-config {:working-dir wd :overrides overrides :env-fn (env-fn wd)})]
+            env (env-fn wd)
+            {:keys [config]} (config/load-config {:working-dir wd :overrides overrides :env-fn env})
+            ;; only a recording runs a turn on a live model
+            opts (cond-> opts
+                   (= "record" (first (:questions opts)))
+                   (assoc :lm (let [[p m] (run-lm-choice provider model config)] (launch/make-lm p m config env))))]
         (System/exit (agent-command opts config)))
 
       ;; preparing a project, with no model (RFC-040)

@@ -48,6 +48,8 @@ chat* dispatch on (:format lm)
    ├─ :bedrock      aws CLI subprocess             (below)
    ├─ :mock         :responses — queued strings/fns, or one fn; none: llm/mock-echo;
    │                -m script:FILE — FILE's EDN replies in turn, then the echo (launch/mock-lm, RFC-053)
+   │                :script — (fn [predictor-id messages]), a reply by which predictor asks;
+   │                predictor/run passes :predictor-id in the chat opts (byj agent test, byj-payl.9)
    └─ :lev          POST {base}/v1/systemone — state + questions → probabilities
                     (proposed, byj-gly.115: a decision call, not a chat)
 ```

@@ -1870,14 +1870,17 @@
                      :tool-calls []
                      :answer (str "(mock) " q " — " turns " previous turn(s) in context")})))
 
-(defmethod chat* :mock [{:keys [responses]} messages _opts]
+(defmethod chat* :mock [{:keys [responses script]} messages opts]
   ;; :responses is an atom of queued replies — each a string or a
   ;; (fn [messages]) → string — or a single fn answering every call; none
-  ;; at all is `mock-echo`. Used by tests and `--provider mock`.
+  ;; at all is `mock-echo`. Used by tests and `--provider mock`. :script,
+  ;; (fn [predictor-id messages]), answers by which predictor is asking —
+  ;; `byj agent test`'s replies per predictor (byj-payl.9).
   (let [responses (or responses mock-echo)
-        r (if (fn? responses)
-            responses
-            (let [[queued] (swap-vals! responses #(vec (rest %)))] (first queued)))]
+        r (cond
+            script #(script (:predictor-id opts) %)
+            (fn? responses) responses
+            :else (let [[queued] (swap-vals! responses #(vec (rest %)))] (first queued)))]
     (when (nil? r) (throw (ex-info "mock LM: no scripted responses left" {})))
     ;; a map reply is the whole provider result, e.g. {:content … :attempted-tool-calls […]}
     (let [r (if (fn? r) (r messages) r)]

@@ -1,0 +1,8 @@
+;; A case of __name__'s, run by `byj agent test __name__` on a scripted model in a
+;; scratch copy of the project. :replies says what the model answers each
+;; predictor, in order — react/think-act's tool calls or its answer;
+;; `byj agent record __name__ CASE` fills them in from a live model instead.
+;; :copy and :given put the files a turn needs in the copy.
+{:question "What can you do?"
+ :replies {"react/think-act" [{:answer "I can read files and answer from them."}]}
+ :expect {:answered true :answer "read files" :not-called ["write-file"] :max-llm-calls 1}}

@@ -349,6 +349,49 @@ running the workflow that reaches it:
 question ("can this node ever run?") is answerable, and check 12 has something
 to stand on.
 
+## Test: an agent's own cases (`byj-payl.9`)
+
+Check says a loop can run; it cannot say the agent does the right thing.
+Building a customer-service agent end to end, the failures that mattered —
+a reply outside an enum, a dispatched agent that failed, a tool repeated
+until the loop guard stopped it, two customers given one ticket — were
+found only by a jolt script written against internal APIs: `byj ask -p mock`
+echoes, and `-m script:FILE` replies in turn, neither by which predictor is
+asking.
+
+`byj agent test NAME [CASE…] [--keep] [--json]` runs each of the agent's
+cases, `.brainyard/agents/NAME/tests/<id>.edn`, as a turn of the agent
+(`brainyard.agent-cases`):
+
+- **on a scripted model**: `:replies {predictor-id [reply …]}`, each
+  predictor's in order, the last repeating; `react/think-act`'s a tool call
+  or an answer, filled out to its schema; a string sent as it is, which is
+  how a case gives a reply that does not fit. A predictor the case scripts
+  nothing for fails its call, saying so. A dispatched agent asks the same
+  model.
+- **in a scratch copy**: the project's `.brainyard/` but its `.env` and
+  `.secrets.env`, what `:copy` names and `:given` writes, a git repository
+  of its own; the turn contained as a loop evaluation's clone is
+  (`loop-eval/clone-config`), no session or event log kept, the copy removed
+  unless `--keep`.
+- **held to `:expect`**: `:answered` (`agent/answered?`), `:answer` (a
+  regex), `:failure-node`, `:called` and `:not-called` (a tool the model or
+  a tree leaf called, a dispatched agent's included), `:files {path regex}`,
+  `:no-files`, `:max-llm-calls`. An unanswered turn says why: where its tree
+  failed, or how it ended and the last error a step raised. Exit 1 when a
+  case fails.
+
+`byj agent record NAME CASE` writes the script: the case's question and what
+it needs are the person's, and one turn on the run's live model, in a copy,
+fills `:replies` with what the model said to each predictor and, where the
+case has none, an `:expect` of what happened. `byj agent new` writes a
+passing case for each template; the loop template's second shows a reply
+that does not fit caught by its `:fallback`.
+
+Mechanism only: what an agent should do is its cases'. Not yet: a case on a
+live model (`record` is the one live path), the blackboard as a check, the
+files a turn changed outside `:files`.
+
 ## Steps are seen as they run (`byj-gly.299`)
 
 A `:tool/run` or `:predictor/run` step emits `:agent.tree/step-start`
@@ -452,6 +495,8 @@ agent working one node at a time*, which is the point.
 | Each op does what it says, and an op naming a node that is not there writes nothing. | `flow-test/the-ops` |
 | **A patch edits the source, so an `:include` stays an include**, and the hash `check` reports is the one `patch` accepts. | `flow-test/patching-edits-the-source-not-its-expansion`, `flow-test/the-hash-check-reports-is-the-one-a-patch-guards` |
 | An agent runs its own loop, its own config and its own predictors. | `flow-test/an-agent-can-bring-its-own-loop-and-predictors` |
+| An agent's case runs on a model scripted per predictor, in a scratch copy holding the project's `.brainyard/` but its secrets and what the case names, and is held to its `:expect`; a predictor it scripts nothing for fails saying so; the project is untouched; a case recorded from a model's replies replays to the same end. | `agent-cases-test/an-agents-cases-run-on-a-scripted-model-in-a-scratch-copy` |
+| Each template's own cases pass as `byj agent new` writes them. | `main-test/a-new-agent-is-written-from-a-template-and-checks-clean` |
 | A loop of predictor leaves needs no ReAct leaf to run: the turn's usage counts start from zero when `:react/init` did not seed them. | `predictor-test/a-loop-without-react-init-runs-its-predictors` |
 | An agent's own `predictors/` is seen wherever the agent is: its turns search it first and then the project's and the person's roots; `flow` check, status, brief and probe take `--agent NAME` (or infer it from the agent's own `:loop` file) and check as its turns run, its loop when no tree is named; `--print-tree` and `--print-predictor` with `--agent` print its loop and find its predictors; `programs list` names its predictors with it. | `main-test/an-agents-own-loop-and-predictors-are-seen-where-it-is-checked` |
 

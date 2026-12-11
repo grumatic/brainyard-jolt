@@ -7,9 +7,12 @@
  :templates
  {"react" {:about "runs byj's ReAct loop: the model picks a tool each step, among those :tools grants"
            :files {"react/agent.edn" "agent.edn"
-                   "react/instruction.md" "instruction.md"}}
+                   "react/instruction.md" "instruction.md"
+                   "react/test-answers.edn" "tests/answers.edn"}}
   "loop" {:about "runs a loop of its own: a fixed tree of steps, each a predictor, a tool or a check"
           :files {"loop/agent.edn" "agent.edn"
                   "loop/instruction.md" "instruction.md"
                   "loop/loop.edn" "loop.edn"
-                  "loop/answer.edn" "predictors/user/__name__-answer.edn"}}}}
+                  "loop/answer.edn" "predictors/user/__name__-answer.edn"
+                  "loop/test-answers.edn" "tests/answers.edn"
+                  "loop/test-a-reply-that-does-not-fit.edn" "tests/a-reply-that-does-not-fit.edn"}}}}

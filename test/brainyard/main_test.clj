@@ -363,6 +363,11 @@
         (is (= "loop" (get-in r [:written :template])))
         (is (= [] (get-in r [:loop :problems])))
         (is (= 0 (get-in r [:status :missing])))))
+    (testing "each template's own cases pass as written"
+      (doseq [n ["desk" "triage"]]
+        (let [code (atom nil)
+              out (with-out-str (reset! code (#'main/agent-command (main/parse-args ["agent" "test" n]) config)))]
+          (is (= 0 @code) out))))
     (testing "an agent from the loop template answers, on the mock provider"
       (let [{:keys [out exit]} (run-main "-p" "mock" "-C" dir "ask" "--agent" "triage" "hello")]
         (is (nil? exit))
