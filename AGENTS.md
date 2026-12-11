@@ -208,7 +208,6 @@ dev/samizdat-check.sh [DIR]    # by hand, only when wanted: text shared with sam
 dev/identifier-check.sh LIST   # by hand, before a release or after a large change: internal identifiers from a list kept outside the tree, and gitleaks over the history (RFC-070)
 dev/flake-hunt.sh N            # the suite N times, keeping the output of any run that failed
 dev/key_latency.py             # by hand: how long a key takes to reach the screen, target/byj under a pty on the mock provider (RFC-028 "Key latency")
-dev/jolt-from-source.sh OUT    # jolt built from its source for this Linux machine (Docker), for linux-arm64, which jolt publishes no build of
 jolt -M:test brainyard.foo-test [brainyard.bar-test …]   # named namespaces, behind the suite's guards
 ```
 
