@@ -18,7 +18,11 @@ model, how to route what it returns, when to stop.
 (RFC-005), or that it may be nested in a session (RFC-004).
 
 **It hands** `{:answer :terminated-by :goal-achieved :next-user-prompt
-:iterations :trajectory :usage}` to its caller (`agent/turn-result`).
+:iterations :trajectory :usage}` to its caller (`agent/turn-result`); `ask`
+adds `:result`, the tree's status, and for a turn whose tree failed
+`:failure {:node :message}`, the last of the turn's own steps that failed
+(byj-payl.5). `byj ask --json` prints it as `failure`, and the plain output
+says it on stderr.
 
 ## Model
 
@@ -460,6 +464,7 @@ that is the case in which this gate would earn its call.
 | invariant | enforced by |
 |---|---|
 | Tool results reach the next prompt as printed data; the loop ends on a non-blank answer. | `agent-test/tool-then-answer` |
+| A failed turn's result names the last of its own steps that failed and why; a step that failed and was routed around is no reason. | `agent-test/a-failed-turn-says-where-and-why` |
 | The answer gate is inert at `:max-refinements` 0: no model call, no prompt cost. | `agent-test/the-answer-gate-is-inert-until-a-project-asks-for-it` |
 | A self-reported failure and an ungrounded answer are both handled without buying an evaluation. | `agent-test/the-two-refusals-that-cost-nothing` |
 | An answer the tools do not support is refused, and the reason returns as an instruction. | `agent-test/an-answer-the-tools-do-not-support-is-refused` |

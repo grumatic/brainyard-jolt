@@ -50,6 +50,29 @@
     (is (= [["first" 0] ["second" 1]]
            (keep (fn [[e d]] (when (= :agent.tool/output e) [(:line d) (:call d)])) events)))))
 
+(deftest a-failed-turn-says-where-and-why
+  ;; byj-payl.5: a custom loop's failed turn came back as `:result :failure`
+  ;; and nothing else; the reason was in the event log alone
+  (testing "a tool leaf whose call failed"
+    (let [r (run [] :tree [:sequence {:id :t/turn}
+                           [:action {:id :t/read :fn :tool/run :tool "read-file"
+                                     :in {:path :question} :out {:text :content}}]])]
+      (is (= :failure (:result r)))
+      (is (= :t/read (get-in r [:failure :node])))
+      (is (not (str/blank? (get-in r [:failure :message]))))))
+  (testing "a leaf that threw"
+    (let [r (run [] :tree [:sequence {:id :t/turn} [:action {:id :t/boom :fn :t/boom}]]
+                 :registry {:t/boom (fn [_] (throw (ex-info "the order system is down" {})))})]
+      (is (= {:node :t/boom :message "the order system is down"} (:failure r)))))
+  (testing "a step that failed and was routed around is no reason: the turn did not fail"
+    (let [r (run [] :tree [:fallback {:id :t/turn}
+                           [:action {:id :t/read :fn :tool/run :tool "read-file"
+                                     :in {:path :question} :out {:text :content}}]
+                           [:action {:id :t/answer :fn :mem/set :set {:answer "handed to a person"}}]])]
+      (is (= :success (:result r)))
+      (is (= "handed to a person" (:answer r)))
+      (is (not (contains? r :failure))))))
+
 ;; --- bt ---------------------------------------------------------------------------
 
 (deftest bt-semantics

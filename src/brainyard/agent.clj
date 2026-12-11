@@ -1881,6 +1881,19 @@
    :trajectory (:trajectory-iterations m)
    :usage (:usage m)})
 
+(defn- note-failure!
+  "Keep the last step of THIS turn that failed, from its events: a leaf that
+  threw (`:bt.node/error`) or a tree step that ended in error (a tool leaf
+  whose call failed, a predictor whose reply did not fit). A dispatched
+  agent's own steps arrive tagged with its `:subagent-id` and are its turn's,
+  not this one's (byj-payl.5)."
+  [failure e d]
+  (when (and (map? d) (not (:subagent-id d)))
+    (case e
+      :bt.node/error (reset! failure {:node (:node d) :message (str (:message d))})
+      :agent.tree/step-end (when (:error d) (reset! failure {:node (:node d) :message (str (:result d))}))
+      nil)))
+
 (defn ask-task
   "One agent turn as a Task (brainyard `run-bt-task`): cancelling it stops the
   tree structurally — the in-flight LLM call or tool is interrupted and its
@@ -1893,6 +1906,10 @@
                           ;; the person's own line, for the agent their
                           ;; command stands for (agents/person-words-for)
                           (not (str/blank? (str person-words))) (assoc :person-words (str person-words))))
+        ;; where and why a failed turn failed, for its result: otherwise only
+        ;; the event log said, and a caller had to know to read it
+        failure (atom nil)
+        opts (update opts :on-event (fn [f] (fn [e d] (note-failure! failure e d) (when f (f e d)))))
         ctx (assoc (make-ctx opts) :st-memory st-memory)
         tree (or tree (load-tree nil (:project-dir (:config ctx))))
         ctx (with-loop-hash ctx tree)]
@@ -1911,7 +1928,10 @@
       (throw (ex-info (str "invalid loop tree: " problem) {})))
     (m/sp
      (let [status (m/? (bt/tick-task ctx tree))]
-       (assoc (turn-result @st-memory) :result status)))))
+       (cond-> (assoc (turn-result @st-memory) :result status)
+         ;; the last step that failed, when the turn did: a step that failed
+         ;; and was routed around is no reason (byj-payl.5)
+         (and (= :failure status) @failure) (assoc :failure @failure))))))
 
 (defn ask
   "Run one agent turn.
@@ -1928,7 +1948,8 @@
     :on-event  (fn [event data]) trace hook
 
   Returns {:answer :result :terminated-by :goal-achieved :next-user-prompt
-           :iterations :trajectory :usage}."
+           :iterations :trajectory :usage}, and for a turn whose tree failed
+  `:failure {:node :message}`: the last of its own steps that failed."
   [question opts]
   (if (:task-registry opts)
     ;; the caller owns the registry — a session's tasks outlive its turns

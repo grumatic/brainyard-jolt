@@ -1355,6 +1355,10 @@
                     ;; stderr, so the answer on stdout stays the answer (byj-1uqz)
                     (when-let [f (:fallback (:lm base))]
                       (err-println (session/fallback-line f)))
+                    ;; a turn that failed says where and why, on stderr too:
+                    ;; --json carries it as `failure` (byj-payl.5)
+                    (when-let [{:keys [node message]} (:failure result)]
+                      (err-println (str "failed at " (if (keyword? node) (subs (str node) 1) node) ": " message)))
                     (when verbose
                       (err-println (str "\n[" (name (or (:terminated-by result) :unknown))
                                         " · " (:iterations result) " iteration(s) · "
