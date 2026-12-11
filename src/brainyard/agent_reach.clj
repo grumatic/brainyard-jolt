@@ -132,6 +132,32 @@
                                      (and (str/includes? g "*") (str/starts-with? prefix lit)))))
                        servers)))))
 
+(defn blocked-calls
+  "Each user tool agent `a` may call whose body — or a user tool it calls in
+  turn — calls a tool `a` cannot reach even by delegation: one its
+  `:deny-tools`, a caller's hidden set or an MCP server's `:hide-tools` hides
+  (`agents/delegable?`), or none there is. The call would fail at run time
+  with 'no tool named …', and nothing had said so before (byj-payl.4).
+  `[{:tool :calls}]`, sorted."
+  [config a]
+  (let [c (agents/persona-config a config)
+        ctx (agent/make-ctx {:config c :lm {:provider :mock :format :mock :model "mock"}})
+        visible @(:tools ctx)
+        reachable (merge (:delegated-tools ctx) visible)
+        closure (fn closure [n seen]
+                  (let [t (get reachable n)]
+                    (if (or (nil? t) (seen n) (not= :composite (:kind t)))
+                      #{}
+                      (reduce (fn [acc callee]
+                                (into (conj acc callee) (closure callee (conj seen n))))
+                              #{} (:calls t)))))]
+    (vec (sort-by :tool
+                  (for [[n t] visible
+                        :when (= :composite (:kind t))
+                        :let [missing (sort (remove #(contains? reachable %) (closure n #{})))]
+                        :when (seq missing)]
+                    {:tool n :calls (vec missing)})))))
+
 (defn check
   "An agent spec checked before anyone writes it (byj-cdj9), as `byj agent
   check` says it: `:valid` and its `:errors` (what loading it would report),
@@ -158,7 +184,8 @@
             servers (map first (mcp/enabled-specs config))
             reach (spec-reach config a {:mcp-box mcp-box})]
         (merge base reach
-               {:unmatched (vec (remove #(reaching? % (:tool-names whole) servers) (map str (:tools a))))})))))
+               {:unmatched (vec (remove #(reaching? % (:tool-names whole) servers) (map str (:tools a))))
+                :blocked-calls (blocked-calls config a)})))))
 
 (defn summary
   "What callers of a shared agent can make it do, in a line a person is

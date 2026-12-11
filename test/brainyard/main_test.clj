@@ -334,6 +334,49 @@
     (testing "two agents handing work to each other are each counted once"
       (is (= :writes (:level (reach "loop-a")))))))
 
+(deftest a-saved-agent-is-checked-whole-by-name
+  ;; byj-payl.4: byj agent check read a JSON spec and said nothing of a saved
+  ;; agent's loop, nor of a user tool whose body calls what the agent cannot
+  ;; reach — both found only when a turn failed
+  (let [dir (.getPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "by-agent-whole-" (System/nanoTime))) .mkdirs))
+        tools (doto (io/file dir ".brainyard" "tools") .mkdirs)
+        agent! (fn [n spec & [files]]
+                 (let [d (doto (io/file dir ".brainyard" "agents" n) .mkdirs)]
+                   (spit (io/file d "agent.edn") (pr-str spec))
+                   (doseq [[f text] files] (spit (io/file d f) text))))
+        config {:project-dir dir :working-dir dir :default-lm "claude-code/sonnet"
+                :agent-roots [(str dir "/.brainyard/agents")] :builtin-agents? false}
+        check (fn [n] (let [code (atom nil)
+                            out (with-out-str (reset! code (#'main/agent-command (main/parse-args ["agent" "check" n "--json"]) config)))]
+                        {:code @code :r (json/read-str out)}))]
+    (spit (io/file tools "note.edn") (pr-str {:name "note" :description "Write a note." :input-schema [:map [:text :string]]}))
+    (spit (io/file tools "note.clj") "(fn [{:keys [text]}] (write-file {:path \"note.txt\" :content text}))")
+    (agent! "clerk" {:instruction "You keep notes." :tools ["user$tool$note"]})
+    (agent! "denied" {:instruction "You keep notes." :tools ["user$tool$note"] :deny-tools ["write-file"]})
+    (agent! "looped" {:instruction "x" :tools ["read-file"] :loop "loop.edn"}
+            {"loop.edn" (pr-str '[:sequence {:id :l/turn}
+                                  [:action {:id :l/ask :fn :predictor/run :predictor "user/nosuch"
+                                            :in {:text :question} :out {:answer :label}}]])})
+    (testing "a saved agent that reaches what it needs checks clean, its body's call delegated"
+      (let [{:keys [code r]} (check "clerk")]
+        (is (= 0 code))
+        (is (= [] (:blocked-calls r)))
+        (is (= :writes (keyword (:level r))))))
+    (testing "a user tool whose body calls what the agent denies is said, and fails the check"
+      (let [{:keys [code r]} (check "denied")]
+        (is (= 1 code))
+        (is (= [{:tool "user$tool$note" :calls ["write-file"]}] (:blocked-calls r)))))
+    (testing "a saved agent's own loop is checked as its turns run it"
+      (let [{:keys [code r]} (check "looped")]
+        (is (= 1 code))
+        (is (str/ends-with? (get-in r [:loop :path]) "looped/loop.edn"))
+        (is (some #(str/includes? (:problem %) "user/nosuch") (get-in r [:loop :problems])))
+        (is (= 1 (get-in r [:status :missing])))))
+    (testing "an agent nobody defines is said"
+      (let [{:keys [code r]} (check "nosuch")]
+        (is (= 1 code))
+        (is (false? (:valid r)))))))
+
 (deftest an-agent-spec-is-checked-before-anyone-writes-it
   ;; byj-cdj9: a program writing a spec for a person (the workbench's
   ;; assistants) checks it first: a :tools glob reaching nothing was silently

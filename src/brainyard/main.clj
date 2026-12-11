@@ -2947,31 +2947,62 @@
       :else
       (do (err-println "usage: byj profile [--json] | byj profile write [--json] < NEW.json") 2))))
 
+(defn- agent-loop-report
+  "A saved agent's own `:loop` checked as its turns run it (byj flow check
+  --agent): `{:loop {:path :hash :problems} :status {:nodes :ready :missing
+  :failing}}`, or nil for an agent running the ReAct loop."
+  [config a]
+  (when-let [lp (agents/loop-path a)]
+    (let [ctx (agent/make-ctx {:lm {:provider :mock :format :mock :model "mock"}
+                               :config (agents/persona-config a config)})
+          fo (-> (flow/ctx-opts ctx) (update :registry merge session/registry))
+          {:keys [tree problems hash]} (flow/check-tree-name lp fo)
+          st (when tree (flow/status tree fo))]
+      {:loop {:path lp :hash hash :problems (vec problems)}
+       :status (select-keys st [:nodes :ready :missing :failing])})))
+
 (defn- agent-check
-  "`byj agent check [--json] < SPEC.json` (byj-cdj9): an agent spec checked
-  before anyone writes it — `agent-reach/check` — in the folder `-C` names,
-  with that folder's config and MCP servers. Exit 1 when the spec is not
-  valid or a glob of its `:tools` reaches nothing."
-  [{:keys [json]} config]
-  (let [text (slurp *in*)
-        parsed (try {:ok (json/read-str text)} (catch Throwable e {:error (ex-message e)}))
-        r (cond (:error parsed) {:valid false :errors [(str "the spec is not JSON: " (:error parsed))] :unmatched []}
-                (not (map? (:ok parsed))) {:valid false :errors ["the spec is not a JSON object"] :unmatched []}
+  "`byj agent check [NAME] [-C DIR] [--json] [< SPEC.json]` (byj-cdj9): an
+  agent checked — a saved one by NAME, or a spec not yet written, read as JSON
+  from stdin — `agent-reach/check`, in the folder `-C` names, with that
+  folder's config and MCP servers: its spec, reach and unmatched globs, a
+  user tool whose body calls what it cannot reach (`:blocked-calls`), and,
+  for a saved agent with its own loop, that loop checked as its turns run it
+  (`:loop`, `:status`). Exit 1 when any of them finds a problem (byj-payl.4)."
+  [{:keys [json questions]} config]
+  (let [[_ nm] questions
+        saved (when nm (agents/spec-for config nm nil))
+        text (when-not nm (slurp *in*))
+        parsed (when text (try {:ok (json/read-str text)} (catch Throwable e {:error (ex-message e)})))
+        r (cond (:error saved) {:valid false :errors [(:error saved)] :unmatched [] :blocked-calls []}
+                (:agent saved) (let [a (:agent saved)]
+                                 (merge (agent-reach/check config (dissoc a :dir :source))
+                                        {:defined-in (str (:dir a))}
+                                        (agent-loop-report config a)))
+                (:error parsed) {:valid false :errors [(str "the spec is not JSON: " (:error parsed))] :unmatched [] :blocked-calls []}
+                (not (map? (:ok parsed))) {:valid false :errors ["the spec is not a JSON object"] :unmatched [] :blocked-calls []}
                 :else (agent-reach/check config (agent-reach/spec-of (:ok parsed))))
-        ok? (and (:valid r) (empty? (:unmatched r)))]
+        ok? (and (:valid r) (empty? (:unmatched r)) (empty? (:blocked-calls r))
+                 (empty? (get-in r [:loop :problems])))]
     (if json
       (println (json/write-str r))
       (do (println (str (or (not-empty (:name r)) "the spec") " — " (if (:valid r) (name (:level r)) "not valid")))
           (doseq [e (:errors r)] (println (str "  error:   " e)))
-          (when (:exists r) (println (str "  defined: already, in " (:defined-in r))))
+          (when (and (:exists r) (not nm)) (println (str "  defined: already, in " (:defined-in r))))
           (doseq [u (:unmatched r)] (println (str "  reaches nothing: " u)))
+          (doseq [{:keys [tool calls]} (:blocked-calls r)]
+            (println (str "  blocked: " tool " calls " (str/join ", " calls) ", which this agent cannot reach")))
           (when-let [sh (:shell r)]
             (println (str "  shell:   " (if (:any sh) "any command" (str "only " (str/join ", " (:programs sh)))))))
           (when (seq (:writes r)) (println (str "  writes:  " (str/join ", " (:writes r)))))
           (when (seq (:writes-through r)) (println (str "  writes through: " (str/join ", " (:writes-through r)))))
           (when (seq (:network r)) (println (str "  network: " (str/join ", " (:network r)))))
           (when (seq (:services r)) (println (str "  services: " (str/join ", " (:services r)))))
-          (when (:valid r) (println (str "  tools:   " (count (:tool-names r)))))))
+          (when (:valid r) (println (str "  tools:   " (count (:tool-names r)))))
+          (when-let [{:keys [path problems]} (:loop r)]
+            (println (str "  loop:    " path (when (empty? problems) (str " — ok, " (get-in r [:status :nodes]) " nodes"))))
+            (doseq [{:keys [node problem]} problems]
+              (println (str "  loop problem: " node " " problem))))))
     (if ok? 0 1)))
 
 (defn- agent-command
@@ -2981,7 +3012,7 @@
   Share's builder reads an agent with `byj-share agent build` (RFC-070 D4).
   `byj agent check` checks a spec not yet written (`agent-check`)."
   [{:keys [questions json] :as opts} config]
-  (if (= ["check"] (vec questions))
+  (if (= "check" (first questions))
     (agent-check opts config)
   (let [nm (:name opts)
         all (when-not (or nm (seq questions))
