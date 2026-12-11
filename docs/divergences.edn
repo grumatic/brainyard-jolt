@@ -195,6 +195,9 @@
  {:id "a-user-tool-body-keeps-the-agents-deny"
   :brainyard "agent/common/user_tools.clj bind-peer-symbol! (a body runs in the shared tools sandbox, its calls resolving no agent: neither the agent's allow list nor its deny list reaches them)"
   :test "brainyard.agents-test/a-granted-user-tool-reaches-what-its-body-calls-and-the-model-does-not"}
+ {:id "an-agent-carries-its-own-skills"
+  :brainyard "agent/common/skills.clj (skills are found under the project's and the person's roots, for every agent alike)"
+  :test "brainyard.agents-test/an-agents-own-skills-are-offered-in-its-turns-alone"}
  {:id "an-agent-carries-its-own-tools"
   :brainyard "agent/common/user_tools.clj (user tools are the project's .brainyard/tools, registered for every agent alike)"
   :test "brainyard.agents-test/an-agent-carries-its-own-tools-for-its-turns-alone"}

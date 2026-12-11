@@ -700,7 +700,9 @@
           ;; its own tools are its own: granted with whatever it names (byj-payl.11)
           :visible-tools (cond-> (vec (:tools agent))
                            (and (seq (:tools agent)) (:dir agent))
-                           (conj (str "user$tool$" (:name agent) "$*")))
+                           (into [(str "user$tool$" (:name agent) "$*")
+                                  ;; and its own skills (byj-payl.15)
+                                  (str "skill$brainyard$agent-" (:name agent) "$*")]))
           ;; hiding composes downward: what a parent may not see, no child of
           ;; it may see either
           :hidden-tools (vec (distinct (concat (:hidden-tools config) (:deny-tools agent)

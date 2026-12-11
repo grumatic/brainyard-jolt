@@ -668,6 +668,14 @@ the agent's `:deny-tools`, a caller's hidden set or an MCP server's
 `:hide-tools` hides stays hidden inside the body too (`agents/delegable?`).
 Each inner call still passes the permission gate, as in brainyard.
 
+<!-- divergence: an-agent-carries-its-own-skills -->
+**An agent may carry skills of its own.** brainyard finds skills under the
+project's and the person's roots, every agent's alike. Here an agent's own
+`skills/` is a root for its turns alone, first of all (byj-payl.15), each
+skill there `skill$brainyard$agent-<agent>$<name>` — apart from the
+shadowing, so a project skill of the same name keeps `skill$<name>` — and
+granted with whatever the agent names, as its own tools are.
+
 <!-- divergence: an-agent-carries-its-own-tools -->
 **An agent may carry user tools of its own.** brainyard's user tools are the
 project's, every agent's alike. An agent built for a task — a refund desk

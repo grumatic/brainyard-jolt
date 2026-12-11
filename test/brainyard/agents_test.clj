@@ -19,6 +19,7 @@
             [brainyard.effect :as fx]
             [brainyard.json :as json]
             [brainyard.permission :as permission]
+            [brainyard.skills :as skills]
             [brainyard.session :as session]
             [brainyard.tools :as tools]
             [brainyard.tui :as tui]))
@@ -373,6 +374,32 @@
       (is (some? (permission/loop-file dir (.getPath (io/file ext "note.edn")))))
       (is (some? (permission/loop-file dir (.getPath (io/file ext "attach.edn")))))
       (is (nil? (permission/loop-file dir (.getPath (io/file agent-dir "loop.edn")))) "its own :loop is not a slot"))))
+
+(deftest an-agents-own-skills-are-offered-in-its-turns-alone
+  ;; byj-payl.15: skills were the project's and the person's; an agent could
+  ;; carry none of its own
+  (let [dir (fresh-dir "own-skills")
+        skill! (fn [path desc] (let [f (io/file dir path "SKILL.md")]
+                                 (io/make-parents f)
+                                 (spit f (str "---\nname: summarize\ndescription: " desc "\n---\nSummarize.\n"))))
+        _ (skill! ".brainyard/skills/summarize" "The project's summary.")
+        _ (agent! dir "helper" {:instruction "You help." :tools ["read-file"]})
+        _ (skill! ".brainyard/agents/helper/skills/summarize" "The helper's own summary.")
+        _ (agent! dir "other" {:instruction "x" :tools ["read-file" "skill$*"]})
+        names (fn [nm] (set (keys @(:tools (agent/make-ctx
+                                             {:config (agents/persona-config
+                                                       (first (filter #(= nm (:name %)) (:agents (agents/load-agents (only dir)))))
+                                                       (only dir))})))))]
+    (testing "its own skill, under its own id, granted without naming it; the project's keeps skill$<name>"
+      (is (contains? (names "helper") "skill$brainyard$agent-helper$summarize")))
+    (testing "another agent has the project's alone"
+      (is (contains? (names "other") "skill$summarize"))
+      (is (not (some #(str/starts-with? % "skill$brainyard$agent-") (names "other")))))
+    (testing "the ids, as every listing gives them"
+      (let [cfg (assoc (only dir) :agent-dir (.getPath (io/file dir ".brainyard" "agents" "helper")))
+            ids (set (map :id (skills/resolve-names (skills/list-skills cfg))))]
+        (is (contains? ids "skill$brainyard$agent-helper$summarize"))
+        (is (contains? ids "skill$summarize") "the project's is not shadowed by the agent's")))))
 
 (deftest an-agent-narrows-its-tools
   (let [dir (fresh-dir "narrow")

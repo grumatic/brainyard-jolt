@@ -48,6 +48,12 @@
   set: the test runner points it at an empty directory of its own, so no test
   lists the person's own skills (byj-gly.467)."
   [config]
+  (into
+   ;; the agent's own, for its turns alone, before every other (byj-payl.15)
+   (if-let [ad (not-empty (str (:agent-dir config)))]
+     (let [d (io/file ad "skills")]
+       (if (.isDirectory d) [{:dir d :backend :brainyard :scope :agent :agent (.getName (io/file ad))}] []))
+     [])
   (if-let [explicit (seq (:skill-roots config))]
     (->> explicit
          (map #(hash-map :dir (io/file %) :backend :brainyard :scope :project))
@@ -71,7 +77,7 @@
             (when home {:dir (io/file home ".agents" "skills") :backend :agents :scope :user})]
            (remove nil?)
            (filter #(.isDirectory (:dir %)))
-           vec))))
+           vec)))))
 
 (defn- backend-label [{:keys [backend scope]}]
   (if (= :builtin backend)
@@ -124,11 +130,12 @@
   (let [f (io/file d "SKILL.md")]
     (when (.isFile f)
       (try
-        (assoc (parse-skill (.getName d) (slurp f))
-               :path (.getPath f)
-               :backend (:backend root)
-               :scope (:scope root)
-               :source (backend-label root))
+        (cond-> (assoc (parse-skill (.getName d) (slurp f))
+                       :path (.getPath f)
+                       :backend (:backend root)
+                       :scope (:scope root)
+                       :source (backend-label root))
+          (:agent root) (assoc :agent (:agent root)))
         (catch Throwable _ nil)))))
 
 (def builtin-index
@@ -197,8 +204,15 @@
   takes `skill$<backend>$<scope>$<name>` rather than overwriting the first in
   the registry, which is how a skill would disappear silently."
   [skills]
-  (let [by-name (group-by :name skills)]
-    (vec (for [[_ dupes] by-name
+  (let [{own true skills false} (group-by #(= :agent (:scope %)) skills)
+        by-name (group-by :name skills)]
+    (into
+     ;; an agent's own skill: skill$brainyard$agent-<agent>$<name>, apart from
+     ;; the shadowing, so a project skill of its name keeps skill$<name>
+     ;; (byj-payl.15)
+     (vec (for [s own]
+            (assoc s :id (str "skill$brainyard$agent-" (:agent s) "$" (:name s)) :shadowed? false)))
+     (for [[_ dupes] by-name
                :let [taken (atom #{})]
                [i s] (map-indexed vector dupes)
                :let [id (if (zero? i)
