@@ -90,7 +90,8 @@
             kept (io/file (:dir c))]
         (is (.isFile (io/file kept "notes" "A-1.txt")))
         (is (.isFile (io/file kept ".brainyard" "agents" "desk" "loop.edn")))
-        (is (not (.exists (io/file kept ".brainyard" ".env"))))))
+        (is (not (.exists (io/file kept ".brainyard" ".env"))))
+        (doseq [f (reverse (file-seq kept))] (.delete f))))
     (testing "a case recorded from a model's own replies replays to the same end"
       ;; a mock stands in for the live model: what it says is what the case keeps
       (case! dir "clerk" "recorded" {:question "note D-1"})
