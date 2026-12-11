@@ -309,8 +309,9 @@ asked, with a hint to write the prose alone (RFC-012). What it grants is
 checked before anything is written: `:config` read as the declared types and
 each key one the config declares, `:lm` a known provider. A redraft that says
 only prose keeps what the spec grants (divergence
-`authored-agents-grant-on-the-persons-yes`). A shell or file tool writing
-`agent.edn` directly is not held to this (`byj-vtbj`).
+`authored-agents-grant-on-the-persons-yes`). Nor does a file tool or a
+shell line write `agent.edn` around it: the gate asks the person about
+every such write (RFC-012, `byj-vtbj`).
 
 `meta-agent$validate` with a `sample` question runs the **unsaved** spec once,
 writing nothing and keeping no instance: brainyard's dry run, which forks its

@@ -6,6 +6,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **An agent's `agent.edn` is not changed behind your back.** A model that
+  wrote an agent's tools through a file tool or a shell line (`cat >
+  agent.edn`, `sed -i`, `byj agent install`) was not asked, though
+  `meta-agent$create` would have asked. Every such write now asks you, in
+  every permission mode; the agent's other files are written as before.
 - **`/agent-author` builds an agent with you.** As the `skill-authoring`
   skill writes a skill, the new built-in `agent-author` agent writes an
   agent: it asks what the agent is for and must not do, drafts its

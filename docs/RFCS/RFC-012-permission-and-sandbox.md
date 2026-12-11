@@ -459,6 +459,24 @@ turn ends in a checkpoint, so such a change is a step back away.
 `permission-test/a-shell-line-reads-the-profile-and-asks-to-change-it`,
 `tool-hook-test/another-agent-writes-no-project-profile`.
 
+**An agent's spec is written on the person's yes** (`byj-vtbj`, RFC-018):
+`.brainyard/agents/<name>/agent.edn`, or the person's under
+`~/.brainyard/agents/`, says what the agent may do, which model it runs on
+and which loop (`permission/agent-spec-file`). A file tool's write of it is
+asked of the person by the path gate every time, in every mode,
+`:auto-approve` included, never remembered (`:every-time?`), and refused
+under `:deny-by-default` and headless; so is a shell line that may change
+one (`permission/named-agent-spec-files`): any `agent.edn` a segment names
+that does not only read it — bare too, since a line that `cd`s into the
+agent's directory names it so — and `byj agent install`, which writes one
+from a pack. Their yes covers the line, which is not put to the classifier
+too. The agent's other files — its instruction, tools, cases — are written as
+any file is: a tool of its own is compiled against what its spec gives.
+`meta-agent$create` writes the spec itself and asks only about what it
+grants. A model building an agent with a loop of its own wrote its
+`:tools` with a shell heredoc, unasked, where `meta-agent$create` would
+have asked. `permission-test/an-agents-spec-is-written-on-the-persons-yes`.
+
 **Nor is the directory holding either taken away whole** (`byj-cst`): a
 line whose `rm`, `rmdir`, `mv`, `unlink` or `trash` names `.brainyard`,
 `.brainyard/loops` or everything in one (`.brainyard/*`), relative or
@@ -925,6 +943,7 @@ takes `:permission-mode-box`, and a subagent inherits both.
 |---|---|
 | Under `--sandbox`, an MCP server keeps npx's and uvx's caches and mcp-remote's tokens under `~/.brainyard`, a write root, the spec's own variables winning; unsandboxed, nothing is moved. | `mcp-test/a-sandboxed-runs-servers-keep-their-caches-where-it-writes` |
 | An MCP tool its server does not say is read-only is asked about by default, as brainyard's MCP gate (80) asks: `:mcp/write` is in `:tool-ask-effects`' default; a read-only one is not, and `:tool-allow-tools` naming it lets it through (byj-n3nj). | `mcp-test/a-tool-that-writes-is-asked-about-by-default` |
+| A write of an agent's `agent.edn` — a file tool's, or a shell line that may change one or runs `byj agent install` — is asked of the person every time in every mode and refused headless and under `:deny-by-default`; reading it, and writing the agent's other files, are not held. | `permission-test/an-agents-spec-is-written-on-the-persons-yes` |
 | What a refusal tells the model about getting past it — the approval, deny, classifier, profile and loop hints, the hints of a login or another project's folder, the reasons the gates give in words, and the notice that the person allowed a call the profile asks them about — is `prompts/permission.edn`'s (byj-2e8.6, byj-2e8.9); the programs counted as only reading (the profile's readers and git subcommands, the name listers) are `permission/read-only.edn`'s, policy read as data (byj-2e8.6). | `permission-test/a-shell-line-reads-the-profile-and-asks-to-change-it`, `permission-test/listing-a-directory-that-holds-a-login-opens-nothing-of-it`, `prompt-golden-test/the-call-after-a-refused-tool` |
 | Another agent's call refused by a rule is `deny`, one a gate would ask about is `ask`, and nothing objecting, a tool byj lacks or a hook that fails is no opinion; every decision is logged | `tool-hook-test/another-agents-calls-meet-byjs-gates` |
 | What a gate would ask about is `ask` for Claude Code and, as Codex takes no ask, `deny` with the gate's words for Codex; the log says what each was answered | `tool-hook-test/codex-is-refused-what-claude-code-is-asked-about` |

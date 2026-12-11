@@ -335,6 +335,23 @@
 
 (declare project-profile profile-effect-rule profile-effects profile-hold)
 
+(defn- spec-hold
+  "What a gate does with a write of an agent's spec (`agent-spec-file`, a
+  shell line `named-agent-spec-files` names): the person decides it, in every
+  mode, every time (`:every-time?`), as `grant-hold` decides a model's
+  `meta-agent$create` that grants (byj-vtbj); refused under
+  `:deny-by-default` and where nobody can be asked."
+  [ctx by display request]
+  (let [refuse #(deny-replace {:by by :display display :reason %
+                               :reason-prefix "Agent spec write refused"
+                               :error-prefix "Tool call refused (agent spec)"
+                               :hint (said :agent-spec)})]
+    (if (= :deny-by-default (resolve-mode (mode ctx)))
+      (refuse (said :refused-agent-spec-deny-by-default))
+      (ask-person ctx (assoc request :every-time? true :why (said :why-agent-spec))
+                  refuse
+                  (said :refused-agent-spec-headless)))))
+
 (defn- grant-hold
   "What the gate does with a call carrying `:agents/grant` — a model writing
   an agent's `:tools`, `:deny-tools`, `:config` or `:lm` (byj-yba9): the
@@ -625,6 +642,23 @@
     (let [f (canonical (io/file (str project-dir) ".brainyard" "profile.edn"))]
       (when (= f (canonical path)) f))))
 
+(defn agent-spec-file
+  "The agent spec a write to `path` would change, or nil: `agent.edn` directly
+  in an agent's directory under `<project-dir>/.brainyard/agents/` or the
+  person's `~/.brainyard/agents/` — what the agent may do, which model it runs
+  on and which loop, the person's to decide (byj-vtbj, RFC-018). Its other
+  files are not: a tool of its own is compiled against what its spec gives,
+  and prose and cases change nothing it can reach."
+  [project-dir path]
+  (when path
+    (let [p (canonical path)
+          roots (keep #(when (and % (not (str/blank? (str %))))
+                         (canonical (io/file (str %) ".brainyard" "agents")))
+                      [project-dir (System/getenv "HOME")])]
+      (when (and (= "agent.edn" (.getName (io/file p)))
+                 (some #(= % (some-> (io/file p) .getParentFile .getParentFile .getPath)) roots))
+        p))))
+
 (declare command-segments segment-text)
 
 (defn- one-of
@@ -679,6 +713,28 @@
                    (for [seg (command-segments command)
                          :when (re-find profile-writing (segment-text seg))]
                      ".brainyard/profile.edn")))))
+
+(def ^:private agent-installing
+  ;; byj's own writers of an agent's spec from what is not its text: a pack, `byj agent install FILE` (byj-vtbj)
+  #"(?:^|/)byj(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+agent\s+install(?:\s|$)")
+
+(defn named-agent-spec-files
+  "The agent specs a shell `command` names, `agent.edn` as written in it —
+  `.brainyard/agents/<name>/agent.edn`, or bare after a `cd` into the agent's
+  directory, so any `agent.edn` — in a segment that may change it: one that
+  only reads it is not counted. `byj agent install`, which writes one from a
+  pack, counts as naming it. The gate asks the person, every time, about a
+  line this names (byj-vtbj): a model wrote an agent's `:tools` with a shell
+  heredoc, unasked, where `meta-agent$create` would have asked."
+  [command]
+  (vec (distinct (concat
+                   (for [seg (command-segments command)
+                         :when (not (reads-profile-only? seg))
+                         [_ f] (re-seq #"(?:^|[\s\"'=:<>])((?:[^\s\"';|&<>)]*/)?agent\.edn)(?:$|[\s\"';|&>)])" (str seg))]
+                     f)
+                   (for [seg (command-segments command)
+                         :when (re-find agent-installing (segment-text seg))]
+                     ".brainyard/agents/*/agent.edn")))))
 
 (defn named-words-files
   "The project's own words a shell `command` names, `.brainyard/words` or
@@ -927,6 +983,12 @@
              ;; agent that could write it could raise (RFC-073, byj-71w.2)
              (when-let [p (first (keep #(profile-file project-dir %) paths))]
                (profile-refusal "path-permission-gate" p "it is the project's profile, which the person confirms, not a tool"))
+             ;; an agent's spec: what it may do and which model it runs on,
+             ;; the person's every time (byj-vtbj)
+             (when-let [p (first (keep #(agent-spec-file project-dir %) paths))]
+               (spec-hold ctx "path-permission-gate" p
+                          {:type :file-access :action :write :tool tool-name :path p
+                           :display (str "change an agent's spec: " p) :args args}))
              ;; a write the profile governs — a decision record — as its
              ;; axis says (RFC-073, byj-71w.5)
              (when-let [pr (when (seq paths) (project-profile ctx))]
@@ -1190,6 +1252,9 @@
         ;; the line, when it may change the project's profile
         profile-line (when (seq (mapcat named-profile-files commands))
                        (str/trim (str (first commands))))
+        ;; the line, when it may change an agent's spec (byj-vtbj)
+        spec-line (when (seq (mapcat named-agent-spec-files commands))
+                    (str/trim (str (first commands))))
         ;; what the project's profile holds in it, at :ask or :never, and
         ;; the whole line the person is then asked about: their yes is to
         ;; all of it, so it is not asked again below (byj-nzfd)
@@ -1231,6 +1296,12 @@
                               :why (said :why-profile-write)}
                          refuse
                          (said :refused-profile-headless)))))
+       ;; a line that may change an agent's spec: the person's, asked every
+       ;; time, never in :deny-by-default or headless (byj-vtbj)
+       (when (and spec-line (not profile-line))
+         (spec-hold ctx "bash-command-gate" spec-line
+                    {:type :command :action :run :tool tool-name
+                     :display (str "change an agent's spec (agent.edn) with:\n" spec-line)}))
        ;; and the directory holding either, taken away whole (byj-cst)
        (when-let [[w what] (first (mapcat #(removed-guarded-dirs % (config ctx :working-dir ".")) commands))]
          (case what
@@ -1249,7 +1320,7 @@
        ;; the person said yes to the whole line just above — its profile
        ;; file, or what its profile holds: not asked twice, nor put to the
        ;; classifier the profile says is not the one to decide (byj-nzfd)
-       (when-let [[seg glob] (when-not (or profile-line profile-rule)
+       (when-let [[seg glob] (when-not (or profile-line spec-line profile-rule)
                               (or (first (keep #(asked-command cfg %) commands))
                                  ;; in :auto with a live model, every command
                                  ;; goes to the classifier (byj-gly.285.3) —

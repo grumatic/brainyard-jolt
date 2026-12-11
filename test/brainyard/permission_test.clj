@@ -713,6 +713,62 @@
 ;; byj-bdd: a shell line that only reads the profile passes, as read-file
 ;; does; one that may change it is the person's, asked every time — every
 ;; turn ends in a checkpoint, so the change is a step back away
+;; byj-vtbj: an agent's spec says what it may do, and a file tool or a shell line writing it is asked as meta-agent$create's grant is
+(deftest an-agents-spec-is-written-on-the-persons-yes
+  (let [dir (.getAbsolutePath (io/file (fresh-dir "agent-spec")))
+        f (io/file dir ".brainyard" "agents" "desk" "agent.edn")
+        _ (io/make-parents f)
+        _ (spit f "{:description \"d\" :tools [\"read-file\"]}")
+        asked (atom [])
+        c (fn [mode answer]
+            (ctx {:working-dir dir :project-dir dir :allowed-dirs [dir] :permission-mode mode}
+                 :permission-fn (when answer (fn [req] (swap! asked conj req) answer))))
+        refused? #(str/includes? (str (:error %)) "Tool call refused (agent spec)")]
+    (testing "which paths are an agent's spec"
+      (is (some? (permission/agent-spec-file dir (.getPath f))))
+      (is (nil? (permission/agent-spec-file dir (str dir "/.brainyard/agents/desk/instruction.md"))) "its prose is not")
+      (is (nil? (permission/agent-spec-file dir (str dir "/.brainyard/agents/desk/tests/agent.edn"))) "nor a file of that name deeper")
+      (is (nil? (permission/agent-spec-file dir (str dir "/agent.edn"))) "nor one elsewhere"))
+    (testing "a file tool's write asks the person in :auto-approve too, every time, and their yes writes it"
+      (reset! asked [])
+      (let [r (call (c :auto-approve {:allowed true}) "write-file"
+                    {:path (.getPath f) :content "{:description \"d\" :tools [\"bash\"]}"})]
+        (is (not (refused? r)) (pr-str r))
+        (is (= 1 (count @asked)))
+        (is (true? (:every-time? (first @asked))))
+        (is (str/includes? (slurp f) "bash"))))
+    (testing "their no, nobody to ask, or :deny-by-default refuses it, and the file is as it was"
+      (let [before (slurp f)
+            w {:path ".brainyard/agents/desk/agent.edn" :old "bash" :new "write-file"}]
+        (is (refused? (call (c :ask-each-time {:denied true :reason "no"}) "update-file" w)))
+        (is (refused? (call (c :auto-approve nil) "update-file" w)) "headless")
+        (is (refused? (call (c :deny-by-default {:allowed true}) "update-file" w)))
+        (is (= before (slurp f)))))
+    (testing "the agent's other files are written as any file is"
+      (reset! asked [])
+      (is (not (refused? (call (c :auto-approve {:allowed true}) "write-file"
+                               {:path ".brainyard/agents/desk/instruction.md" :content "You help."}))))
+      (is (empty? @asked)))
+    (testing "a shell line that may change one is asked every time; one that reads it is not counted"
+      (doseq [line ["cd .brainyard/agents/desk && cat > agent.edn <<'EOF'\n{:tools [\"bash\"]}\nEOF"
+                    "sed -i.bak s/read-file/bash/ .brainyard/agents/desk/agent.edn"
+                    "cp /tmp/x.edn .brainyard/agents/desk/agent.edn"
+                    "byj agent install desk.pack.edn"]]
+        (is (seq (permission/named-agent-spec-files line)) line))
+      (doseq [line ["cat .brainyard/agents/desk/agent.edn"
+                    "grep -n tools .brainyard/agents/desk/agent.edn"
+                    "byj agent check desk"]]
+        (is (empty? (permission/named-agent-spec-files line)) line))
+      (reset! asked [])
+      (let [r (call (c :auto-approve {:allowed true}) "bash"
+                    {:command "sed -i.bak s/bash/grep/ .brainyard/agents/desk/agent.edn"})]
+        (is (not (refused? r)) (pr-str r))
+        (is (= 1 (count @asked)) "asked once, and not again by the rest of the gate")
+        (is (str/includes? (:display (first @asked)) "agent.edn"))
+        (is (str/includes? (slurp f) "grep")))
+      (is (refused? (call (c :auto-approve nil) "bash" {:command "sed -i.bak s/grep/bash/ .brainyard/agents/desk/agent.edn"}))
+          "headless"))))
+
 (deftest a-shell-line-reads-the-profile-and-asks-to-change-it
   (let [dir (.getAbsolutePath (io/file (fresh-dir "profile-shell")))
         f (io/file dir ".brainyard" "profile.edn")
