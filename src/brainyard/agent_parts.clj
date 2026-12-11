@@ -310,7 +310,10 @@
       (::error slots) {:error (str "the agent's loop does not load: " (::error slots))}
       (and (= "slot" (str kind)) (nil? contract))
       {:error (str (if sk (str "the agent's loop has no slot " sk) "a slot attachment names its slot")
-                   " — " (str/join ", " (map str (sort-by str (keys slots)))))}
+                   ;; a loop of its own may leave none open: said, not a bare dash (byj-drnx)
+                   (if (seq slots)
+                     (str " — " (str/join ", " (map str (sort-by str (keys slots)))))
+                     "; its loop leaves no slot open"))}
       (::error attached) {:error (str "loops/ext/attach.edn does not read: " (::error attached))}
       (and attached (not (map? attached))) {:error "loops/ext/attach.edn is not {slot-id [name …]}"}
       (some (fn [[_ f]] (.exists f)) targets)
@@ -322,7 +325,9 @@
                                (rel dir f))))]
         (when (= "slot" (str kind))
           (io/make-parents attach)
-          (spit attach (with-out-str (pp/pprint (update (or attached {}) sk (fnil conj []) (str id))))))
+          ;; {:react/ext-after-tools […]} as a person writes it, not #:react{…} (byj-eypq)
+          (spit attach (binding [*print-namespace-maps* false]
+                         (with-out-str (pp/pprint (update (or attached {}) sk (fnil conj []) (str id)))))))
         {:kind (str kind) :id (str id)
          :files (cond-> written (= "slot" (str kind)) (conj (rel dir attach)))}))))
 

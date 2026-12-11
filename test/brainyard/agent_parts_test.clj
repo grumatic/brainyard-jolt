@@ -3,6 +3,7 @@
 
 (ns brainyard.agent-parts-test
   (:require [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [brainyard.agent-parts :as parts]
             [brainyard.agents :as agents]
@@ -85,7 +86,9 @@
     (testing "a second attachment to a slot goes after the first"
       (parts/add! (config d) (a) "slot" "lint" "react/ext-after-tools")
       (is (= {:react/ext-after-tools ["remind" "lint"]}
-             (read-string (slurp (io/file d ".brainyard/agents/desk/loops/ext/attach.edn"))))))
+             (read-string (slurp (io/file d ".brainyard/agents/desk/loops/ext/attach.edn")))))
+      (is (str/starts-with? (slurp (io/file d ".brainyard/agents/desk/loops/ext/attach.edn")) "{:react/ext-after-tools")
+          "written as a person writes it, not as #:react{…} (byj-eypq)"))
     (testing "the slot's template says its contract"
       (is (re-find #"may write only :ext/notices" (slurp (io/file d ".brainyard/agents/desk/loops/ext/remind.edn")))))
     (testing "nothing is written for a part already there, an id that is not one, a kind or slot there is not"
@@ -93,7 +96,11 @@
       (is (re-find #"lowercase" (:error (parts/add! (config d) (a) "tool" "Bad"))))
       (is (re-find #"no part" (:error (parts/add! (config d) (a) "widget" "x"))))
       (is (re-find #"no slot :nosuch" (:error (parts/add! (config d) (a) "slot" "x" "nosuch"))))
-      (is (not (.exists (io/file d ".brainyard/agents/desk/loops/ext/x.edn")))))))
+      (is (not (.exists (io/file d ".brainyard/agents/desk/loops/ext/x.edn")))))
+    (testing "an agent whose own loop leaves no slot open is told so (byj-drnx)"
+      (agents/new-agent! (io/file d ".brainyard" "agents") "router" "loop")
+      (let [e (:error (parts/add! (config d) (agent-named d "router") "slot" "x" ":react/ext-after-tools"))]
+        (is (re-find #"no slot :react/ext-after-tools; its loop leaves no slot open$" e) e)))))
 
 (deftest a-person-tries-an-agents-tool-outside-a-turn
   ;; byj-zk1i.4: tool$test was the model's; a person found a tool's fault
