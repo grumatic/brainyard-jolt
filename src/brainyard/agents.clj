@@ -1028,7 +1028,8 @@
   "What a child turn hands back, from `brainyard.agent/turn-result` through
   `select-keys`: a key the turn did not produce is absent, not nil."
   [[:answer {:optional true} :string]
-   [:iterations {:optional true} :int]
+   ;; nil from a child running a loop of its own: only ReAct counts iterations
+   [:iterations {:optional true} [:maybe :int]]
    [:terminated-by {:optional true} [:maybe :keyword]]
    [:usage {:optional true} [:maybe [:map-of :keyword :any]]]
    ;; a child whose tree failed: where and why (byj-payl.3)
