@@ -473,6 +473,18 @@
         (is (= 1 code))
         (is (= "brainyard/loops/react.edn" (get-in r [:loop :path])))
         (is (some #(str/includes? (:problem %) "user/nosuch") (get-in r [:loop :problems])))))
+    (testing "an agent's own tool counts in its reach, as its turns are given it (byj-pg1q)"
+      (agent! "owner" {:instruction "x" :tools ["read-file"]})
+      (let [t (doto (io/file dir ".brainyard" "agents" "owner" "tools") .mkdirs)]
+        (spit (io/file t "jot.edn") (pr-str {:name "jot" :description "Write a note." :input-schema [:map [:text :string]]}))
+        (spit (io/file t "jot.clj") "(fn [{:keys [text]}] (write-file {:path \"jot.txt\" :content text}))"))
+      (let [{:keys [code r]} (check "owner")
+            reach (agent-reach/agent-reach config "owner")]
+        (is (= 0 code))
+        (is (= :writes (keyword (:level r))) "it writes nothing by its :tools alone, and had checked as reading")
+        (is (= ["user$tool$owner$jot"] (:writes r)))
+        (is (some #{"user$tool$owner$jot"} (:tool-names r)))
+        (is (= (:writes reach) (:writes r)) "byj agent --name says the same")))
     (testing "an agent nobody defines is said"
       (let [{:keys [code r]} (check "nosuch")]
         (is (= 1 code))

@@ -203,9 +203,11 @@
 (defn check
   "Saved agent `a` checked whole, as `byj agent check NAME` says it: its
   spec and reach (`agent-reach/check`), every part (`problems`) and its loop
-  (`loop-report`)."
+  (`loop-report`). Its directory is kept, so its reach counts its own tools
+  as its turns are given them: without it an agent whose own tool writes
+  checked as reading (byj-pg1q)."
   [config a]
-  (merge (agent-reach/check config (dissoc a :dir :source))
+  (merge (agent-reach/check config (dissoc a :source))
          {:defined-in (str (:dir a))
           :part-problems (problems config a)}
          (loop-report config a)))
