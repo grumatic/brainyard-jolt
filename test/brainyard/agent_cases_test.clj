@@ -114,3 +114,36 @@
       (is (str/includes? (:error (cases/run-cases {:project-dir dir :working-dir dir} "nobody")) "no agent named"))
       (case! dir "clerk" "x" {:question "q" :replies {}})
       (is (str/includes? (:error (cases/run-cases config "clerk" {:only ["none-such"]})) "no cases")))))
+
+(deftest two-agents-are-compared-on-the-same-cases
+  ;; byj-payl.13: whether a changed agent is better than the one before it was
+  ;; a matter of trying both by hand. A mock stands in for the live model:
+  ;; it answers well for the agent whose own instruction says SHARP (the roster
+  ;; in every prompt names both)
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "agent-eval-" (System/nanoTime))) .mkdirs))
+        put (fn [p text] (let [f (io/file dir ".brainyard" p)] (io/make-parents f) (spit f text)))
+        config {:project-dir dir :working-dir dir}
+        live {:provider :mock :format :mock :model "live"
+              :responses (fn [[system]]
+                           ((requiring-resolve 'brainyard.json/write-str)
+                            {:reasoning "" :tool-calls [] :goal-achieved true :next-user-prompt ""
+                             :answer (if (str/includes? (str (:content system)) "## Instructions\nSHARP") "approved" "not sure")}))}]
+    (put "agents/sharp/agent.edn" (pr-str {:instruction "SHARP: approve refunds." :tools []}))
+    (put "agents/dull/agent.edn" (pr-str {:instruction "Answer something." :tools []}))
+    (doseq [i (range 6)]
+      (put (str "agents/sharp/tests/case-" i ".edn")
+           (pr-str {:question (str "refund " i "?") :expect {:answered true :answer "approved"}})))
+    (testing "each agent's pass rate, per case, and a verdict for the one that passes"
+      (let [r (cases/eval-agents config "sharp" "dull" {:repeats 2 :lm live})]
+        (is (= 1.0 (get-in r [:arms "sharp" :pass-rate])))
+        (is (= 0.0 (get-in r [:arms "dull" :pass-rate])))
+        (is (= 12 (get-in r [:arms "sharp" :runs]) (get-in r [:arms "dull" :runs])))
+        (is (= 6 (count (:cases r))))
+        (is (str/includes? (:verdict r) "sharp") (:verdict r))
+        (is (not (str/includes? (:verdict r) "dull is better")))))
+    (testing "a spend cap reached stops it before the next run, and says so"
+      (let [r (cases/eval-agents config "sharp" "dull" {:repeats 2 :lm live :max-cost 0.0})]
+        (is (str/includes? (:stopped r) "spend cap"))
+        (is (= 0 (get-in r [:arms "sharp" :runs])))))
+    (testing "an agent nobody defines is said"
+      (is (str/includes? (:error (cases/eval-agents config "sharp" "nobody" {:lm live})) "no agent named")))))

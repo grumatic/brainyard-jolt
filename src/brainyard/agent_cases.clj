@@ -41,6 +41,7 @@
             [brainyard.agents :as agents]
             [brainyard.config :as config]
             [brainyard.effect :as fx]
+            [brainyard.evaluate :as ev]
             [brainyard.json :as json]
             [brainyard.llm :as llm]
             [brainyard.loop-eval :as loop-eval]
@@ -258,3 +259,75 @@
             out (assoc c :replies @replies :expect expect)]
         (spit f (with-out-str (clojure.pprint/pprint out)))
         {:path (.getPath f) :replies @replies :expect expect :answer (:answer r)}))))
+
+;; --- two agents compared -----------------------------------------------------------
+
+(defn- arm-summary [runs]
+  (let [n (count runs)]
+    {:runs n
+     :pass-rate (if (pos? n) (double (/ (count (filter :passed? runs)) n)) 0.0)
+     :llm-calls (if (pos? n) (double (/ (reduce + (map :llm-calls runs)) n)) 0.0)
+     :cost (reduce + 0.0 (keep :cost runs))
+     :ms (if (pos? n) (long (/ (reduce + (map :ms runs)) n)) 0)}))
+
+(defn eval-agents
+  "Agents `nm` and `other` on `nm`'s cases (those `only` names) on `lm`, a
+  live model, `repeats` times each, alternately, each run in a scratch copy
+  as `run-case` runs it and held to the case's `:expect` (byj-payl.13). No
+  run starts once the runs so far cost `max-cost` dollars. Per agent its pass
+  rate, model calls, cost and time; per case each one's pass rate; and
+  `evaluate/compare-scores` of `nm` against `other`, paired over the cases
+  both finished — a difference within the noise is said as none."
+  [config nm other {:keys [only repeats max-cost lm]}]
+  (let [roster (:agents (agents/load-agents config))
+        a (first (filter #(= (str nm) (:name %)) roster))
+        b (first (filter #(= (str other) (:name %)) roster))
+        cases (when a (remove :problem (load-cases a only)))
+        repeats (max 1 (or repeats 1))
+        spent (atom 0.0)
+        stopped (atom nil)
+        runs (atom [])]
+    (cond
+      (nil? a) {:error (str "no agent named " (pr-str (str nm)))}
+      (nil? b) {:error (str "no agent named " (pr-str (str other)))}
+      (empty? cases) {:error (str "no cases in " (.getPath (tests-dir a)))}
+      :else
+      (do
+        (doseq [{:keys [id case]} cases
+                r (range repeats)
+                arm (if (even? r) [nm other] [other nm])
+                :while (not @stopped)]
+          (if (and max-cost (>= @spent max-cost))
+            (reset! stopped (str "spend cap: $" (format "%.4f" @spent) " of $" max-cost))
+            (let [t0 (System/currentTimeMillis)
+                  x (run-case config arm case {:lm lm})
+                  cost (double (or (get-in x [:result :usage :cost]) 0.0))]
+              (swap! spent + cost)
+              (swap! runs conj {:case id :agent (str arm) :passed? (:passed? x) :problems (:problems x)
+                                :llm-calls (:llm-calls x) :cost cost :ms (- (System/currentTimeMillis) t0)}))))
+        (let [by (group-by :agent @runs)
+              per-case (fn [arm] (into {} (for [[cid rs] (group-by :case (get by (str arm)))]
+                                            [cid (double (/ (count (filter :passed? rs)) (count rs)))])))
+              pa (per-case nm) pb (per-case other)
+              shared (sort (filter #(and (contains? pa %) (contains? pb %)) (map :id cases)))
+              score (fn [m] (if (seq shared) (double (/ (reduce + (map m shared)) (count shared))) 0.0))
+              xa {:score (score pa) :example-scores (mapv pa shared)}
+              xb {:score (score pb) :example-scores (mapv pb shared)}
+              cmp (ev/compare-scores xa xb)
+              back (ev/compare-scores xb xa)]
+          (cond-> {:agent (str nm) :against (str other) :repeats repeats
+                   :arms {(str nm) (arm-summary (get by (str nm))) (str other) (arm-summary (get by (str other)))}
+                   :cases (vec (for [cid shared] {:case cid (str nm) (pa cid) (str other) (pb cid)}))
+                   :compare cmp
+                   ;; a bare comparison is no verdict: said as untested first
+                   :verdict (cond (not (:tested? cmp))
+                                  (str "untested: too few runs to weigh"
+                                       (let [d (:diff cmp 0)]
+                                         (cond (pos? d) (str " (" nm " ahead by " (format "%.2f" d) ")")
+                                               (neg? d) (str " (" other " ahead by " (format "%.2f" (- d)) ")")
+                                               :else "")))
+                                  (:better? cmp) (str nm " is better than " other)
+                                  (:better? back) (str other " is better than " nm)
+                                  :else "no difference beyond the noise")
+                   :runs @runs}
+            @stopped (assoc :stopped @stopped)))))))

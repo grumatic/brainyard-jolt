@@ -203,6 +203,7 @@
           ;; `loops eval` (RFC-071): the evaluation's spend cap, in USD, and
           ;; what the candidate is meant to improve
           "--max-cost" (recur (rest more) (assoc opts :max-cost (parse-double (str (first more)))))
+          "--against" (recur (rest more) (assoc opts :against (first more)))
           "--aim" (recur (rest more) (assoc opts :aim (keyword (first more))))
           "--keep" (recur more (assoc opts :keep true))
           ;; `loops eval`: a candidate wording, laid out as .brainyard/words/ (byj-8wu.2)
@@ -3126,6 +3127,30 @@
           (agent-check (assoc opts :questions ["check" (:name p)]) config
                        (when json (assoc r :requires (:requires p))))))))
 
+(defn- agent-eval
+  "`byj agent eval NAME --against OTHER [CASE…] [--repeats N] [--max-cost USD]
+  [-p P] [-m M] [-C DIR] [--json]` (byj-payl.13): NAME and OTHER on NAME's
+  cases on the run's live model, alternately, N times each, each held to the
+  case's :expect, and compared (`agent-cases/eval-agents`). It spends the
+  model's turns; --max-cost stops it. Exit 1 when it could not run."
+  [{:keys [questions json against repeats max-cost lm]} config]
+  (let [[_ nm & only] questions
+        r (if (str/blank? (str against))
+            {:error "byj agent eval NAME --against OTHER: the agent to compare it with"}
+            (agent-cases/eval-agents config nm against {:only (vec only) :repeats repeats :max-cost max-cost :lm lm}))]
+    (if json
+      (println (json/write-str (dissoc r :runs)))
+      (if-let [e (:error r)]
+        (err-println (str "agent eval: " e))
+        (do (doseq [[arm {:keys [runs pass-rate llm-calls cost ms]}] (:arms r)]
+              (println (format "%-20s %d runs · pass %.2f · %.1f model calls · $%.4f · %d ms a run"
+                               arm runs pass-rate llm-calls cost ms)))
+            (doseq [c (:cases r)]
+              (println (format "  %-28s %s %.2f   %s %.2f" (:case c) nm (double (get c nm)) against (double (get c against)))))
+            (when-let [st (:stopped r)] (println (str "stopped: " st)))
+            (println (str "verdict: " (:verdict r))))))
+    (if (:error r) 1 0)))
+
 (defn- agent-command
   "`byj agent [--name NAME] [--json]` (byj-1wv.47): every agent with its
   reach, least first, or one in full. The one is named by `--name`; a bare
@@ -3140,6 +3165,7 @@
     "record" (agent-record opts config)
     "pack" (agent-pack opts config)
     "install" (agent-install opts config)
+    "eval" (agent-eval opts config)
   (let [nm (:name opts)
         all (when-not (or nm (seq questions))
               (->> (cons "default" (map :name (:agents (agents/load-agents config))))
@@ -3315,9 +3341,9 @@
       (let [wd (or working-dir (System/getProperty "user.dir") ".")
             env (env-fn wd)
             {:keys [config]} (config/load-config {:working-dir wd :overrides overrides :env-fn env})
-            ;; only a recording runs a turn on a live model
+            ;; only a recording and an evaluation run turns on a live model
             opts (cond-> opts
-                   (= "record" (first (:questions opts)))
+                   (#{"record" "eval"} (first (:questions opts)))
                    (assoc :lm (let [[p m] (run-lm-choice provider model config)] (launch/make-lm p m config env))))]
         (*exit* (agent-command opts config)))
 

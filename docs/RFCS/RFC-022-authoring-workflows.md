@@ -388,9 +388,19 @@ case has none, an `:expect` of what happened. `byj agent new` writes a
 passing case for each template; the loop template's second shows a reply
 that does not fit caught by its `:fallback`.
 
-Mechanism only: what an agent should do is its cases'. Not yet: a case on a
-live model (`record` is the one live path), the blackboard as a check, the
-files a turn changed outside `:files`.
+`byj agent eval NAME --against OTHER [CASE…] [--repeats N] [--max-cost USD]`
+(byj-payl.13) is the live measurement: both agents on NAME's cases — each
+case's question and files, not its script — on the run's model, alternately,
+`--repeats` times, each run held to the case's `:expect` in a scratch copy.
+It says per agent the pass rate, model calls, cost and time, per case each
+one's pass rate, and a verdict from RFC-021's `compare-scores`, paired over
+the cases both finished: a bare difference is said as untested, one within
+the noise as none. No run starts once the runs so far cost `--max-cost`. A
+changed agent is measured against the one before it: copy it to NAME-next,
+change it, eval one against the other.
+
+Mechanism only: what an agent should do is its cases'. Not yet: the
+blackboard as a check, the files a turn changed outside `:files`.
 
 ## Steps are seen as they run (`byj-gly.299`)
 
@@ -496,6 +506,7 @@ agent working one node at a time*, which is the point.
 | **A patch edits the source, so an `:include` stays an include**, and the hash `check` reports is the one `patch` accepts. | `flow-test/patching-edits-the-source-not-its-expansion`, `flow-test/the-hash-check-reports-is-the-one-a-patch-guards` |
 | An agent runs its own loop, its own config and its own predictors. | `flow-test/an-agent-can-bring-its-own-loop-and-predictors` |
 | An agent's case runs on a model scripted per predictor, in a scratch copy holding the project's `.brainyard/` but its secrets and what the case names, and is held to its `:expect`; a predictor it scripts nothing for fails saying so; the project is untouched; a case recorded from a model's replies replays to the same end. | `agent-cases-test/an-agents-cases-run-on-a-scripted-model-in-a-scratch-copy` |
+| Two agents run on the same cases on one model, alternately, repeated; each one's pass rate and the paired verdict favour the one that passes, never the other; a spend cap reached stops it before the next run and says so. | `agent-cases-test/two-agents-are-compared-on-the-same-cases` |
 | Each template's own cases pass as `byj agent new` writes them. | `main-test/a-new-agent-is-written-from-a-template-and-checks-clean` |
 | `:mem/compare` routes on two numbers — keys, paths, literals, a numeric string as a number — and fails on a side that is not one; `check` reports an unknown `:op`, a bad operand, and a compared key nothing writes. | `flow-test/a-tree-compares-numbers-on-the-blackboard` |
 | A predictor leaf with `:retries N` asks again, up to N times, when a reply does not fit, telling the model what did not (`prompts/predictor-retry.md`); each attempt is a call the turn counts; without it the first such reply fails the step. | `predictor-test/a-predictor-leaf-asks-again-when-a-reply-does-not-fit` |
