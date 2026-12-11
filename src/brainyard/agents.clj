@@ -592,15 +592,17 @@
   the session has none; when both have one, only what both allow — an
   agent's entry a session glob matches, and a session entry an agent glob
   matches — so an agent narrows what the person allowed and never widens
-  it. nil when the agent has none: the session's stands. An empty result
-  means no program at all, which `persona-config` makes no shell: an empty
-  list would mean no limit."
+  it. An entry is read as the gate reads one (`permission/allow-entry-matches?`):
+  the person's `git` keeps an agent's `git diff`, and an agent's `git` keeps
+  the person's `git log` (byj-rckf). nil when the agent has none: the
+  session's stands. An empty result means no program at all, which
+  `persona-config` makes no shell: an empty list would mean no limit."
   [session-allow agent-allow]
   (cond
     (empty? agent-allow) nil
     (empty? session-allow) (vec agent-allow)
-    :else (vec (distinct (concat (filter (fn [a] (some #(permission/glob-match? % a) session-allow)) agent-allow)
-                                 (filter (fn [s] (some #(permission/glob-match? % s) agent-allow)) session-allow))))))
+    :else (vec (distinct (concat (filter (fn [a] (some #(permission/allow-entry-matches? % a) session-allow)) agent-allow)
+                                 (filter (fn [s] (some #(permission/allow-entry-matches? % s) agent-allow)) session-allow))))))
 
 (def reach-order
   "Reach levels, least first: what each lets a session's caller make happen.
@@ -626,10 +628,29 @@
   whatever tools the session has (byj-1wv.115.39 — explore's curl)."
   #{"curl" "wget" "ssh" "scp" "sftp" "rsync" "nc" "ncat" "telnet" "ftp" "git"})
 
+(def network-subcommands
+  "For a network program whose other subcommands stay on the machine, those
+  that reach the network: an allow-list entry naming one of the others
+  (`git diff`) reaches none (byj-rckf)."
+  {"git" #{"fetch" "pull" "push" "clone" "ls-remote" "remote" "submodule" "send-email"
+           "request-pull" "archive" "svn" "p4" "credential" "http-fetch" "http-push"}})
+
+(defn- allow-entry-network?
+  "Does a shell allowed `entry` reach the network: its program is one that
+  does, and it names no subcommand that stays on the machine."
+  [entry]
+  (let [[prog sub] (str/split (str/trim (str entry)) #"\s+")]
+    (boolean (and (network-programs prog)
+                  (or (nil? sub) (str/includes? sub "*")
+                      (nil? (network-subcommands prog))
+                      (contains? (network-subcommands prog) sub))))))
+
 (defn tool-reach
   "What a session with `tools` can make happen (byj-1wv.47), read from the
   tools' `:effects`: whether it reads files, what it writes with, which
-  programs its shell may run (`bash-allow-commands`, none meaning any), what
+  programs its shell may run (`bash-allow-commands`, none meaning any — its
+  `:allow` the entries as written, a program's subcommands among them, and
+  `:deny` the `bash-deny-commands` refused anywhere in a line, byj-xk36), what
   reaches the network, and what hands work on — to another agent, Claude
   Code or Codex: a tool whose effects say `:agent/dispatch`. `:level` is the most it reaches, in `reach-order`: an agent
   that writes is `:writes` whatever else it does; a shell held to an
@@ -643,7 +664,7 @@
   `:service-writes` the tools that may change something there — any whose
   server did not say it is read-only — which make it `:writes`
   (byj-1wv.115.42). `every-tool?` is byj's main agent, no persona."
-  [tools {:keys [bash-allow-commands every-tool?]}]
+  [tools {:keys [bash-allow-commands bash-deny-commands every-tool?]}]
   (let [has (fn [k] (fn [t] (some #{k} (:effects t))))
         names (fn [pred] (vec (sort (keep #(when (pred %) (:name %)) tools))))
         writes (names (has :fs/write))
@@ -656,8 +677,13 @@
         hands-off (names (has :agent/dispatch))
         ;; bash, or a user tool whose body reaches it (:reaches, agent-reach)
         shell (when (some #(or (= "bash" (:name %)) (contains? (set (:reaches %)) "bash")) tools)
-                {:any (empty? bash-allow-commands) :programs (vec bash-allow-commands)})
-        network (vec (concat network (for [p (:programs shell) :when (network-programs p)] (str "bash: " p))))]
+                (cond-> {:any (empty? bash-allow-commands)
+                         ;; the programs, for what runs code or reaches out
+                         :programs (vec (distinct (keep #(first (str/split (str/trim (str %)) #"\s+")) bash-allow-commands)))
+                         :allow (vec bash-allow-commands)}
+                  (seq bash-deny-commands) (assoc :deny (vec bash-deny-commands))))
+        network (vec (concat network (distinct (for [e (:allow shell) :when (allow-entry-network? e)]
+                                                 (str "bash: " (first (str/split (str/trim (str e)) #"\s+")))))))]
     {:level (cond every-tool? :every-tool
                   (empty? tools) :none
                   (or (seq writes) (seq service-writes)) :writes

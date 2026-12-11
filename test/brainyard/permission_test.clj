@@ -1229,6 +1229,30 @@
       (is (nil? (permission/command-problem {} "anything at all; really"))
           "with neither list the gate has nothing to say"))))
 
+(deftest an-allow-entry-of-several-words-names-subcommands
+  ;; byj-rckf: a diff reviewer that may run only git diff, git log and git
+  ;; show could be given ["git"] and a deny list of the rest, which never ends
+  (let [allow {:bash-allow-commands ["git diff" "git log" "git show" "rg"]}
+        why #(:reason (permission/command-problem allow %))]
+    (testing "a subcommand named, with whatever arguments follow, by token or basename"
+      (is (nil? (why "git diff")))
+      (is (nil? (why "git diff --cached -- src/")))
+      (is (nil? (why "/usr/bin/git log --oneline -5")))
+      (is (nil? (why "GIT_PAGER=cat git show HEAD~1")))
+      (is (nil? (why "git diff | rg TODO")) "a one-word entry beside them is still a program"))
+    (testing "another subcommand, a longer word, or options before it are not allowed"
+      (is (= "`git commit -m x` is not in :bash-allow-commands" (why "git commit -m x")))
+      (is (some? (why "git difftool")))
+      (is (some? (why "git -c alias.x=!sh diff")))
+      (is (some? (why "git")) "the program alone names no subcommand")
+      (is (some? (why "git diff && git push"))))
+    (testing "a glob in an entry of several words is a glob on the words"
+      (is (nil? (permission/command-problem {:bash-allow-commands ["git d*"]} "git describe --tags"))))
+    (testing "entry and segment as allow-entry-matches? reads them"
+      (is (permission/allow-entry-matches? "git" "git diff"))
+      (is (permission/allow-entry-matches? "git  diff" "git diff --stat") "spaces in an entry are one")
+      (is (not (permission/allow-entry-matches? "git diff" "git"))))))
+
 (deftest the-command-gate-covers-every-tool-that-names-a-command
   (let [dir (fresh-dir "commands")
         c (ctx {:working-dir dir :project-dir dir :bash-allow-commands ["echo"]})]

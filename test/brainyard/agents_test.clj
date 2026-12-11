@@ -11,7 +11,7 @@
             [brainyard.agent :as agent]
             [brainyard.schema :as schema]
             [brainyard.agents :as agents]
-            [brainyard.agent-parts]
+            [brainyard.agent-parts :as agent-parts]
             [brainyard.claude-agent :as claude-agent]
             [brainyard.codex-agent :as codex-agent]
             [brainyard.trajectory :as trajectory]
@@ -1323,6 +1323,10 @@
         (is (empty? (:bash-allow-commands (cfg explore nil))) "explore has no list of its own: no limit")
         (is (= ["git" "make"] (:bash-allow-commands (cfg explore ["git" "make"]))) "and a session's list holds for it whole")
         (is (= ["python3"] (agents/allowed-commands ["python3" "make"] ["python*"])) "and an agent glob a session's")
+        (is (= ["git diff" "git log"] (agents/allowed-commands ["git" "make"] ["git diff" "git log"]))
+            "a person's program keeps an agent's subcommands of it (byj-rckf)")
+        (is (= ["git log"] (agents/allowed-commands ["git log" "make"] ["git"])) "and an agent's program a person's subcommand")
+        (is (= [] (agents/allowed-commands ["git log"] ["git diff"])) "two subcommands have nothing in common")
         (let [c (cfg listed ["make"])]
           (is (some #{"bash"} (:hidden-tools c)) "nothing in common: no shell at all")
           (is (= ["make"] (:bash-allow-commands c)) "and the session's list is not emptied into no limit"))
@@ -1724,6 +1728,32 @@
     (is (= "root" (get-in @seen [:config :agent-owner])) "dispatched by the root turn")
     (is (nil? (:subagent-id r)) "and nothing is kept to ask again")))
 
+(deftest a-shell-held-to-subcommands-says-so-in-its-reach
+  ;; byj-rckf, byj-xk36: a diff reviewer held to git diff, log and show
+  ;; checked as 'only git' and reaching the network; explore, with 19 deny
+  ;; patterns, as 'any command'
+  (let [bash [{:name "bash" :effects [:process]}]
+        r (agents/tool-reach bash {:bash-allow-commands ["git diff" "git log" "git show"]
+                                   :bash-deny-commands ["*--output*"]})]
+    (testing "its entries as written, its programs, and the deny patterns in force"
+      (is (= {:any false :programs ["git"] :allow ["git diff" "git log" "git show"] :deny ["*--output*"]} (:shell r))))
+    (testing "a subcommand of git that stays on the machine reaches no network; one that does, or git, reaches it"
+      (is (= [] (:network r)))
+      (is (= ["bash: git"] (:network (agents/tool-reach bash {:bash-allow-commands ["git diff" "git fetch"]}))))
+      (is (= ["bash: git"] (:network (agents/tool-reach bash {:bash-allow-commands ["git"]}))))
+      (is (= ["bash: git"] (:network (agents/tool-reach bash {:bash-allow-commands ["git *"]}))) "a glob may name any"))
+    (testing "git still runs what its config tells it to"
+      (is (= :runs (:level r))))
+    (testing "an agent's deny patterns are added to the person's in what its check reads"
+      (let [d (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "shell-reach-" (System/nanoTime))) .mkdirs))
+            cfg {:project-dir d :working-dir d :agent-roots [(str d "/.brainyard/agents")] :builtin-agents? false
+                 :bash-deny-commands ["*rm -rf*"]}
+            c (agent-parts/check-draft cfg {:name "rev" :instruction "Review." :tools ["bash"]
+                                            :config {:bash-allow-commands ["git diff"]
+                                                     :bash-deny-commands ["*--output*"]}})]
+        (is (= ["git diff"] (get-in c [:shell :allow])))
+        (is (= #{"*rm -rf*" "*--output*"} (set (get-in c [:shell :deny]))))))))
+
 (deftest what-an-agent-can-make-happen-is-read-from-its-tools
   ;; byj-1wv.47: byj-share says it before an agent is shared, and asks
   ;; before sharing one that does more than read
@@ -1746,7 +1776,7 @@
     (let [r (agents/tool-reach [(t "write-file" :fs/write) (t "update-file" :fs/read :fs/write) (t "bash" :process)
                                 (t "claude$open" :process :fs/write :agent/dispatch)] {:bash-allow-commands ["git"]})]
       (is (= ["claude$open" "update-file" "write-file"] (:writes r)))
-      (is (= {:any false :programs ["git"]} (:shell r)))
+      (is (= {:any false :programs ["git"] :allow ["git"]} (:shell r)))
       (is (= ["claude$open"] (:hands-off r))))
     (testing "what hands work on is said by its effects, not its name (byj-4odu)"
       (is (= ["codex$say"] (:hands-off (agents/tool-reach [(t "codex$say" :process :agent/dispatch)] {})))

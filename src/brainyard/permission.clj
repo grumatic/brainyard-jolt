@@ -1145,13 +1145,40 @@
        (drop-while #(re-matches #"[A-Za-z_][A-Za-z0-9_]*=.*" %))
        first))
 
+(defn segment-text
+  "A segment as `:bash-ask-commands` reads it: its words, past any leading
+  `VAR=value` assignments, one space apart."
+  [segment]
+  (->> (str/split (str/trim segment) #"\s+")
+       (remove str/blank?)
+       (drop-while #(re-matches #"[A-Za-z_][A-Za-z0-9_]*=.*" %))
+       (str/join " ")))
+
+(defn allow-entry-matches?
+  "Does `:bash-allow-commands` entry `entry` allow `segment`? An entry of one
+  word is a glob on the segment's program, by its full token and by its
+  basename, so `git` allows `/usr/bin/git`. An entry of several words names
+  a program's subcommands (byj-rckf): it is a glob on the segment's words,
+  `segment-text`, which it allows when they are its own or begin with them —
+  `git diff` allows `git diff --cached` and `/usr/bin/git diff`, and not
+  `git difftool` or `git -c x=y diff`."
+  [entry segment]
+  (let [entry (str/join " " (remove str/blank? (str/split (str/trim (str entry)) #"\s+")))]
+    (if (str/includes? entry " ")
+      (let [text (segment-text segment)
+            [prog & more] (str/split text #" ")
+            texts (distinct (remove str/blank? [text (str/join " " (cons (.getName (io/file (str prog))) more))]))]
+        (boolean (some (fn [t] (or (glob-match? entry t) (glob-match? (str entry " *") t))) texts)))
+      (boolean (when-let [p (program-of segment)]
+                 (or (glob-match? entry p) (glob-match? entry (.getName (io/file p)))))))))
+
 (defn command-problem
   "Why this command line may not run, or nil.
 
   `:bash-deny-commands` globs match the WHOLE line — a deny list is a tripwire,
-  and the thing it is looking for can appear anywhere. `:bash-allow-commands`
-  globs match the PROGRAM of every segment, by its full token and by its
-  basename, so `git` allows `/usr/bin/git`.
+  and the thing it is looking for can appear anywhere. Every segment must be
+  allowed by some `:bash-allow-commands` entry (`allow-entry-matches?`): one
+  word is its program, several are a program's subcommands.
 
   **This is not a sandbox.** A shell is a programming language; an allow-list
   that tried to understand one would be a parser with a security bug in it. So
@@ -1167,21 +1194,13 @@
                               " — run the parts as separate calls")})
               (when (unclosed-quote? line)
                 {:reason (said :refused-quote-open)})
-              (when-let [prog (first (remove (fn [p]
-                                               (or (first-match bash-allow-commands p)
-                                                   (first-match bash-allow-commands
-                                                                (.getName (io/file p)))))
-                                             (keep program-of (command-segments line))))]
-                {:reason (str "`" prog "` is not in :bash-allow-commands")}))))))
-
-(defn segment-text
-  "A segment as `:bash-ask-commands` reads it: its words, past any leading
-  `VAR=value` assignments, one space apart."
-  [segment]
-  (->> (str/split (str/trim segment) #"\s+")
-       (remove str/blank?)
-       (drop-while #(re-matches #"[A-Za-z_][A-Za-z0-9_]*=.*" %))
-       (str/join " ")))
+              (when-let [seg (first (remove (fn [sg] (some #(allow-entry-matches? % sg) bash-allow-commands))
+                                            (filter program-of (command-segments line))))]
+                ;; the program, or its words when an entry names subcommands
+                {:reason (str "`" (if (some #(re-find #"\S\s+\S" (str/trim (str %))) bash-allow-commands)
+                                    (segment-text seg)
+                                    (program-of seg))
+                              "` is not in :bash-allow-commands")}))))))
 
 (def ^:private name-listers
   "Programs that read what they are given as names and metadata, never what

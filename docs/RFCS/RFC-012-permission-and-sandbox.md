@@ -71,7 +71,12 @@ this), and the gate reads each one:
 2. `:bash-allow-commands` globs match the **program of every segment** — the
    line split on `;` `&&` `||` `|` and newlines, each segment's first word past
    any `VAR=value` assignments, matched by full token and by basename so `git`
-   allows `/usr/bin/git`.
+   allows `/usr/bin/git`. An entry of several words names a program's
+   subcommands and matches the segment's text as `:bash-ask-commands` reads
+   it, its own words or those words and more: `git diff` allows
+   `git diff --cached` and `/usr/bin/git diff`, never `git difftool` or
+   `git -c x=y diff` (`permission/allow-entry-matches?`, byj-rckf;
+   `permission-test/an-allow-entry-of-several-words-names-subcommands`).
 3. `:bash-ask-commands` globs match **one segment's text** — its words past any
    `VAR=value`, one space apart (`permission/asked-command`). A matching command
    is asked about though it names nothing outside the allowed directories: one

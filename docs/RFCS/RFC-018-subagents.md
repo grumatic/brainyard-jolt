@@ -186,10 +186,17 @@ a saved agent — `reach`, `writes`, `shell`, `network`, `unmatched`,
 `blocked-calls`, and `loop-problems` and `part-problems` — through
 `agents/draft-check`, which `brainyard.agent-parts` sets as it loads, since
 it requires this namespace: its instruction drafts a granted shell narrowed in `:config` —
-`:bash-allow-commands` for the programs, `:bash-deny-commands` for what an
-allowed one must not run — which `validate`'s `shell` says, rather than in
-the instruction alone or with a tool of its own that wraps `bash`
-(byj-3xvb). `agent-parts/check-draft` lays the draft over a
+`:bash-allow-commands` for the programs, or a program's subcommands where
+the work needs only some (`"git diff"`, byj-rckf), `:bash-deny-commands`
+for what an allowed one must not do — which `validate`'s `shell` says,
+rather than in the instruction alone or with a tool of its own that wraps
+`bash` (byj-3xvb). The `shell` of a reach carries the entries as written
+(`:allow`) and the deny patterns in force, the agent's added to the
+session's (`:deny`), and `byj agent check` and `byj agent show` say how
+many are refused (byj-xk36); an entry naming a subcommand of a network
+program that stays on the machine — `git diff`, not `git fetch` — reaches no
+network (`agents/network-subcommands`;
+`agents-test/a-shell-held-to-subcommands-says-so-in-its-reach`). `agent-parts/check-draft` lays the draft over a
 scratch copy of the agent's directory as it stands, its own tools,
 predictors and cases with it, and checks that whole
 (`agents-test/validate-says-what-a-draft-could-reach`). It builds an agent
@@ -513,8 +520,9 @@ never complete and refused lines that only read — only
 `explore-shell-is-held-to-reading`). An agent's
 `:bash-deny-commands` is added to the session's, never in its place, and
 its `:bash-allow-commands` narrows the session's, never widens it: with a
-session list, only what both allow (`agents/allowed-commands`, a glob on
-either side matching the other's entry), and when they have nothing in
+session list, only what both allow (`agents/allowed-commands`, an entry on
+either side allowing the other's as the gate reads it, so the person's
+`git` keeps an agent's `git diff`), and when they have nothing in
 common the agent has no shell — `bash` hidden, since an empty list would be
 no limit (byj-gly.357; `agents/persona-config`,
 `agents-test/the-shipped-roster`); enforced by the command gate

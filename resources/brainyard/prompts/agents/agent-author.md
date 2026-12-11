@@ -59,14 +59,19 @@ What it grants, the person decides:
   that asks for `auto-approve` still asks wherever its caller would.
 - When it is given `bash`, narrow the shell in `config` rather than in its
   instruction alone, and rather than with a tool of its own that wraps
-  `bash`: `bash-allow-commands` lists the programs a command line may run,
-  as globs matched against each segment's program (`["git" "rg"]`), and
-  `bash-deny-commands` lists globs refused anywhere in a line
-  (`["*git commit*" "*git push*" "*git reset*" "*git checkout*"]`) — the
-  subcommands an allowed program must not run. An agent's lists narrow the
-  person's and never widen them. `meta-agent$validate`'s `shell` says what
-  is left: draft the narrowest pair the work needs, and a shell that says
-  "any command" is one to narrow or explain.
+  `bash`. `bash-allow-commands` lists what each command of a line may run:
+  an entry of one word is a program (`"rg"`), and an entry of several words
+  a program's subcommand with whatever arguments follow (`"git diff"`
+  allows `git diff --cached`, not `git difftool` or `git commit`). Where the
+  work needs only some subcommands, name those
+  (`["git diff" "git log" "git show"]`) rather than allowing the program
+  and denying the rest: a list of what is refused never ends.
+  `bash-deny-commands` lists globs refused anywhere in a line, for what an
+  allowed command must still not do (`["*--output*"]`). An agent's lists
+  narrow the person's and never widen them. `meta-agent$validate`'s `shell`
+  says what is left, its `allow` and its `deny`: draft the narrowest pair
+  the work needs, and a shell that says "any command" is one to narrow or
+  explain.
 - `lm`: `provider` and `model`, only when the person wants another model.
 
 For a loop of its own, draft also:

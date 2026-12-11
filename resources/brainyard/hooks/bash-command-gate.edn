@@ -8,6 +8,6 @@
  :event :agent.tool-use/pre
  :priority 92
  :on-error :throw
- :doc "Refuse a command matching :bash-deny-commands, one whose program is not in :bash-allow-commands, or one naming a path outside :allowed-dirs."
+ :doc "Refuse a command matching :bash-deny-commands, one with a command :bash-allow-commands does not allow, or one naming a path outside :allowed-dirs."
  :impl :brainyard.permission/command-gate
  :opts {}}

@@ -474,7 +474,7 @@
                                  "byj-share start*" "byj-share exec*" "byj-share record*" "byj-share run*"]
                        :doc "Command shapes that could destroy or change things, as globs over one command of a line (its words, past VAR=value): a matching command is asked about even inside the allowed directories — in :auto, the classifier decides (byj-gly.285.4). [] asks about none."}
    :bash-allow-commands {:type "vector" :default [] :family :permissions
-                         :doc "Programs a command line may run, as globs. Empty means anything. Not a sandbox: a line that cannot be segmented is refused."}
+                         :doc "Programs a command line may run, as globs over each command's program; an entry of several words names a program's subcommands (\"git diff\" allows git diff and its arguments). Empty means anything. Not a sandbox: a line that cannot be segmented is refused."}
    :bash-deny-commands {:type "vector" :default [] :family :permissions
                         :doc "Globs refused anywhere in a command line, whatever the mode."}
    :tool-deny-effects {:type "set" :merge :union :default #{} :family :permissions :doc "Effects always refused."}

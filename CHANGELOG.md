@@ -6,6 +6,18 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **A shell allow-list can name a program's subcommands.** An entry of
+  several words in `:bash-allow-commands` allows that subcommand with
+  whatever arguments follow: `["git diff" "git log" "git show"]` lets an
+  agent read history and changes and run no other git command, where
+  `["git"]` and a list of refused subcommands always left some out. A
+  one-word entry is a program, as before. `/agent-author` drafts such
+  entries where the work needs only some subcommands.
+- **`byj agent check` and `byj agent show` say what a shell refuses.** The
+  `shell:` line counted only the allow-list, so explore, with 19 refused
+  curl and bd patterns, read "any command"; it now ends with how many
+  patterns are refused, and `meta-agent$validate` and `byj agent --json`
+  carry them as `shell.deny`.
 - **An agent's own permission mode can only make it more careful.** An
   agent spec's `permission-mode` was overridden by the session that called
   it, and where the agent was the session (`byj ask --agent`) it replaced

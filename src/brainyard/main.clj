@@ -2973,6 +2973,13 @@
       :else
       (do (err-println "usage: byj profile [--json] | byj profile write [--json] < NEW.json") 2))))
 
+
+(defn- shell-line
+  "An agent's shell as its reach line says it: what its allow-list leaves,
+  and how many of the deny patterns in force it refuses (byj-xk36)."
+  [{:keys [any allow programs deny]}]
+  (str (if any "any command" (str "only " (str/join ", " (or (not-empty allow) programs))))
+       (when (seq deny) (str "; " (count deny) (if (= 1 (count deny)) " pattern" " patterns") " refused"))))
 (defn- agent-check
   "`byj agent check [NAME] [-C DIR] [--json] [< SPEC.json]` (byj-cdj9): an
   agent checked — a saved one by NAME, or a spec not yet written, read as JSON
@@ -3005,7 +3012,7 @@
           (doseq [{:keys [tool calls]} (:blocked-calls r)]
             (println (str "  blocked: " tool " calls " (str/join ", " calls) ", which this agent cannot reach")))
           (when-let [sh (:shell r)]
-            (println (str "  shell:   " (if (:any sh) "any command" (str "only " (str/join ", " (:programs sh)))))))
+            (println (str "  shell:   " (shell-line sh))))
           (when (seq (:writes r)) (println (str "  writes:  " (str/join ", " (:writes r)))))
           (when (seq (:writes-through r)) (println (str "  writes through: " (str/join ", " (:writes-through r)))))
           (when (seq (:network r)) (println (str "  network: " (str/join ", " (:network r)))))
@@ -3298,7 +3305,7 @@
               (println (str "  reach:   " (name (:level one))))
               (when (seq (:writes one)) (println (str "  writes:  " (str/join ", " (:writes one)))))
               (when-let [sh (:shell one)]
-                (println (str "  shell:   " (if (:any sh) "any command" (str "only " (str/join ", " (:programs sh)))))))
+                (println (str "  shell:   " (shell-line sh))))
               (when (seq (:network one)) (println (str "  network: " (str/join ", " (:network one)))))
               (when (seq (:hands-off one)) (println (str "  hands off: " (str/join ", " (:hands-off one)))))
               (when (seq (:writes-through one)) (println (str "  writes through: " (str/join ", " (:writes-through one)))))

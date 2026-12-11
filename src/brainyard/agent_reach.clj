@@ -72,7 +72,9 @@
                                  :reaches (calls (:name t) #{}))
                         t))
         tools (map whole (concat (vals @(:tools ctx)) (unseen-mcp-tools c running)))
-        own (agents/tool-reach tools {:bash-allow-commands (:bash-allow-commands c) :every-tool? (nil? a)})
+        own (agents/tool-reach tools {:bash-allow-commands (:bash-allow-commands c)
+                                       :bash-deny-commands (:bash-deny-commands c)
+                                       :every-tool? (nil? a)})
         ;; the agents it hands work to that write: a specialist may be given
         ;; what its caller was not (RFC-018), so a desk that hands refunds on
         ;; writes them (byj-payl.6). Each agent's reach once a report, and an
