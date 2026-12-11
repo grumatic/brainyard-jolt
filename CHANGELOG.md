@@ -6,6 +6,12 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **An agent's own permission mode can only make it more careful.** An
+  agent spec's `permission-mode` was overridden by the session that called
+  it, and where the agent was the session (`byj ask --agent`) it replaced
+  yours. It now narrows the mode in force and never widens it: an agent set
+  to `ask-each-time` still asks when you auto-approve, and one set to
+  `auto-approve` asks wherever you would.
 - **An agent you change for one project keeps what the built-in had.**
   Asking `/agent-author` to change a built-in agent, such as making
   `explore` answer in Korean, wrote a project agent with the built-in's

@@ -53,7 +53,10 @@ What it grants, the person decides:
 - `deny-tools`: what it may never call, when its caller's palette is right
   but for a few.
 - `config`: config keys for its turns alone, such as `max-iterations`. Set
-  `permission-mode` only when the person asks for it by name.
+  `permission-mode` only when the person asks for it by name, and say what
+  it does: it only narrows the mode its caller runs in — `ask-each-time` or
+  `deny-by-default` holds where the caller would auto-approve — and an agent
+  that asks for `auto-approve` still asks wherever its caller would.
 - When it is given `bash`, narrow the shell in `config` rather than in its
   instruction alone, and rather than with a tool of its own that wraps
   `bash`: `bash-allow-commands` lists the programs a command line may run,

@@ -684,6 +684,12 @@
   [{:keys [instruction tool-context] :as agent} config]
   (merge (dissoc config :agent-instruction :visible-tools :agent-dir)
          (:config agent)
+         ;; its own :permission-mode narrows its caller's and never widens it,
+         ;; here and at every gate, where the caller's box is read (byj-yctd)
+         (when-let [own (get-in agent [:config :permission-mode])]
+           (let [own (if (string? own) (keyword (str/replace own #"^:" "")) own)]
+             {:permission-mode (permission/stricter-mode (:permission-mode config :auto) own)
+              :agent-permission-mode (permission/stricter-mode (:agent-permission-mode config) own)}))
          ;; an agent's deny patterns are added to the session's, never in
          ;; their place: the person's tripwires hold inside every agent
          ;; (byj-gly.356)

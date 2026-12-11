@@ -1140,6 +1140,29 @@
       (cmd "meta-agent$create" {:name "workflow" :instruction "Keep them."})
       (is (= "Our workflows." (:description (saved "workflow")))))))
 
+;; byj-yctd: an agent's own :permission-mode narrows its caller's and never widens it
+(deftest an-agents-own-permission-mode-only-narrows
+  (testing "the stricter of two modes"
+    (is (= :ask-each-time (permission/stricter-mode :auto :ask-each-time)))
+    (is (= :auto (permission/stricter-mode :auto :auto-approve)))
+    (is (= :deny-by-default (permission/stricter-mode :deny-by-default :ask-each-time)))
+    (is (= :auto-approve (permission/stricter-mode nil :auto-approve))))
+  (let [cfg (fn [session own] (agents/persona-config {:name "a" :instruction "x" :config {:permission-mode own}}
+                                                     {:permission-mode session}))
+        mode (fn [c & [box]] (permission/mode (cond-> {:config c} box (assoc :permission-mode-box (atom box)))))]
+    (testing "as the session (byj ask --agent): the person's config, narrowed"
+      (is (= :auto (mode (cfg :auto :auto-approve))) "auto-approve asked for, not given")
+      (is (= :ask-each-time (mode (cfg :auto :ask-each-time))))
+      (is (= :deny-by-default (mode (cfg :auto-approve "deny-by-default"))) "a string from JSON too"))
+    (testing "dispatched from a session: its caller's box, narrowed"
+      (is (= :ask-each-time (mode (cfg :auto :ask-each-time) :auto-approve))
+          "the caller auto-approves; the agent still asks")
+      (is (= :auto (mode (cfg :auto :auto-approve) :auto)) "and never widens what the caller is in"))
+    (testing "down a chain, the strictest holds"
+      (let [child (agents/persona-config {:name "b" :instruction "y" :config {:permission-mode :auto-approve}}
+                                         (cfg :auto :ask-each-time))]
+        (is (= :ask-each-time (mode child :auto-approve)))))))
+
 ;; --- work tiers (RFC-005, RFC-018) ---------------------------------------------------
 
 (deftest a-tier-is-clamped-into-the-agents-window

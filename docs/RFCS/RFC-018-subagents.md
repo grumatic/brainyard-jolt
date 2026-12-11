@@ -480,6 +480,10 @@ instances). Here a session is its own process with one root (divergence
 leader hands its members work with `team$assign` over the session channel
 rather than through the registry (divergence `agent-teams`).
 
+An agent's own `:config :permission-mode` narrows the mode its turns run
+in and never widens it, as its `:bash-allow-commands` narrows the person's
+programs (RFC-012, `byj-yctd`).
+
 ### A child inherits nothing it was not handed
 
 This is the whole point of delegating: the parent spends a few hundred tokens

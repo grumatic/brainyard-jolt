@@ -276,6 +276,7 @@
    ;; set by the kernel on a child turn, never by a person
    :agent-depth {:family :agents :type "integer" :default 0 :doc "How many agents deep this turn is (set by a dispatch)."}
    :agent-chain {:family :agents :type "vector" :default [] :doc "The agents dispatched above this turn (set by a dispatch)."}
+   :agent-permission-mode {:family :agents :type "keyword" :default nil :doc "The agent's own :permission-mode, which narrows the mode in force for its turns and never widens it (set by a dispatch, byj-yctd)."}
    :agent-instruction {:family :agents :type "string" :default nil :doc "Replaces the ReAct instruction block for a subagent's turn."}
    :agent-instance-id {:family :agents :type "string" :default nil :doc "The instance this turn IS, when it is a subagent (set by a dispatch)."}
    :session-turn {:family :agents :type "integer" :default nil :doc "The session turn a subagent was dispatched in (set by a dispatch; recorded in its trajectory as :turn, byj-pzb)."}
