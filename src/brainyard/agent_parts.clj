@@ -11,8 +11,13 @@
   one shows later, in another place, or never. `problems` reads them all at
   once and says what of each the turn would not get, for `byj agent check`.
   A tool's or skill's mere absence is no problem; what the agent's own loop
-  makes of them is `loop-author/check`'s."
-  (:require [clojure.java.io :as io]
+  makes of them is `loop-author/check`'s.
+
+  `add!` writes a part into an agent from a template, for `byj agent add`
+  (byj-zk1i.2)."
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.pprint :as pp]
             [clojure.string :as str]
             [brainyard.agent :as agent]
             [brainyard.agent-cases :as agent-cases]
@@ -162,3 +167,79 @@
                (slot-problems config a)
                (word-problems a)
                (case-problems a))))
+
+;; --- adding one ----------------------------------------------------------------------
+
+(defn kinds
+  "The parts an agent is given by `add!` (`resources/brainyard/agents/parts/
+  index.edn`): `{kind {:about :files}}`, each kind's resource files and the
+  path each is written to under the agent's directory."
+  []
+  (edn/read-string (slurp (io/resource "brainyard/agents/parts/index.edn"))))
+
+(def ^:private id-re #"[a-z][a-z0-9-]*")
+
+(defn- slot-keyword [s]
+  (when-not (str/blank? (str s)) (keyword (str/replace (str s) #"^:" ""))))
+
+(defn- loop-slots
+  "The slots of agent `a`'s loop, expanded without attachments: `{id
+  contract}`."
+  [config a]
+  (let [pd (:project-dir config)
+        lp (or (agents/loop-path a) agent/react-loop)]
+    (project-loops/slots (bt/expand (agent/resolve-tree lp pd) #(agent/resolve-tree % pd)))))
+
+(defn add!
+  "Write part `kind` named `id` into saved agent `a` from its template (byj
+  agent add, byj-zk1i.2): each file with `__name__` the agent's name and
+  `__id__` the part's. A slot attachment names its slot, which must be one
+  of the agent's loop, and is added to `loops/ext/attach.edn` after what is
+  attached there; its template says the slot's contract. `{:kind :id
+  :files}`, or `{:error}` — nothing is written for an agent with no
+  directory of its own, a kind or id that is not one, a slot its loop has
+  not, or a file already there."
+  [config a kind id & [slot]]
+  (let [spec (get (kinds) (str kind))
+        nm (:name a)
+        dir (:dir a)
+        slots (when (= "slot" (str kind)) (try (loop-slots config a) (catch Throwable t {::error (ex-message t)})))
+        sk (slot-keyword slot)
+        contract (get slots sk)
+        fill (fn [text]
+               (-> text
+                   (str/replace "__name__" (str nm))
+                   (str/replace "__id__" (str id))
+                   (str/replace "__slot__" (str sk))
+                   (str/replace "__reads__" (str/join " " (map pr-str (sort (keys (:reads contract))))))
+                   (str/replace "__writes__" (str/join " " (map pr-str (sort (keys (:writes contract))))))))
+        targets (when spec (vec (for [[res target] (sort (:files spec))]
+                                  [res (io/file (str dir) (fill target))])))
+        attach (io/file (project-loops/agent-ext-dir dir) "attach.edn")
+        attached (when (and (= "slot" (str kind)) (.isFile attach))
+                   (try (edn/read-string (slurp attach)) (catch Throwable t {::error (ex-message t)})))]
+    (cond
+      (str/blank? (str dir))
+      {:error (str "agent " nm " has no directory of its own to write in")}
+      (nil? spec)
+      {:error (str "no part " (pr-str (str kind)) " — " (str/join "|" (sort (keys (kinds)))))}
+      (not (re-matches id-re (str id)))
+      {:error (str "a part's id is lowercase letters, digits and hyphens, from a letter: " (pr-str (str id)))}
+      (::error slots) {:error (str "the agent's loop does not load: " (::error slots))}
+      (and (= "slot" (str kind)) (nil? contract))
+      {:error (str (if sk (str "the agent's loop has no slot " sk) "a slot attachment names its slot")
+                   " — " (str/join ", " (map str (sort-by str (keys slots)))))}
+      (::error attached) {:error (str "loops/ext/attach.edn does not read: " (::error attached))}
+      (and attached (not (map? attached))) {:error "loops/ext/attach.edn is not {slot-id [name …]}"}
+      (some (fn [[_ f]] (.exists f)) targets)
+      {:error (str (rel dir (some (fn [[_ f]] (when (.exists f) f)) targets)) " is already there")}
+      :else
+      (let [written (vec (for [[res f] targets]
+                           (do (io/make-parents f)
+                               (spit f (fill (slurp (io/resource (str "brainyard/agents/parts/" res)))))
+                               (rel dir f))))]
+        (when (= "slot" (str kind))
+          (io/make-parents attach)
+          (spit attach (with-out-str (pp/pprint (update (or attached {}) sk (fnil conj []) (str id))))))
+        {:kind (str kind) :id (str id)
+         :files (cond-> written (= "slot" (str kind)) (conj (rel dir attach)))}))))

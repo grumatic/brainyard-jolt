@@ -65,3 +65,31 @@
     (let [d (project!)]
       (agents/new-agent! (io/file d ".brainyard" "agents") "desk" t)
       (is (= [] (parts/problems (config d) (agent-named d "desk"))) t))))
+
+(deftest each-part-is-added-from-its-template-and-checks-clean
+  ;; byj-zk1i.2: after byj agent new, a part was written by hand from a path
+  ;; and an id one had to know
+  (let [d (project!)
+        _ (agents/new-agent! (io/file d ".brainyard" "agents") "desk" nil)
+        a #(agent-named d "desk")]
+    (testing "each kind, at the path and id its turns read it by"
+      (is (= ["predictors/user/desk/classify.edn"] (:files (parts/add! (config d) (a) "predictor" "classify"))))
+      (is (= ["tools/lookup.clj" "tools/lookup.edn"] (:files (parts/add! (config d) (a) "tool" "lookup"))))
+      (is (= ["skills/greet/SKILL.md"] (:files (parts/add! (config d) (a) "skill" "greet"))))
+      (is (= ["tests/refund.edn"] (:files (parts/add! (config d) (a) "case" "refund"))))
+      (is (= ["loops/ext/remind.edn" "loops/ext/attach.edn"]
+             (:files (parts/add! (config d) (a) "slot" "remind" ":react/ext-after-tools")))))
+    (testing "what was written checks clean"
+      (is (= [] (parts/problems (config d) (a)))))
+    (testing "a second attachment to a slot goes after the first"
+      (parts/add! (config d) (a) "slot" "lint" "react/ext-after-tools")
+      (is (= {:react/ext-after-tools ["remind" "lint"]}
+             (read-string (slurp (io/file d ".brainyard/agents/desk/loops/ext/attach.edn"))))))
+    (testing "the slot's template says its contract"
+      (is (re-find #"may write only :ext/notices" (slurp (io/file d ".brainyard/agents/desk/loops/ext/remind.edn")))))
+    (testing "nothing is written for a part already there, an id that is not one, a kind or slot there is not"
+      (is (re-find #"already there" (:error (parts/add! (config d) (a) "tool" "lookup"))))
+      (is (re-find #"lowercase" (:error (parts/add! (config d) (a) "tool" "Bad"))))
+      (is (re-find #"no part" (:error (parts/add! (config d) (a) "widget" "x"))))
+      (is (re-find #"no slot :nosuch" (:error (parts/add! (config d) (a) "slot" "x" "nosuch"))))
+      (is (not (.exists (io/file d ".brainyard/agents/desk/loops/ext/x.edn")))))))

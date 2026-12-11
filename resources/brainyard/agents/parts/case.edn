@@ -1,0 +1,8 @@
+;; A case of __name__'s, run by `byj agent test __name__ __id__` on a scripted model
+;; in a scratch copy of the project. Write its :question, then fill its
+;; :replies — what each predictor answers, in order — by hand, or from a live
+;; model with `byj agent record __name__ __id__`. `byj agent format case` says
+;; the rest.
+{:question "What is __name__ asked?"
+ :replies {}
+ :expect {:answered true}}

@@ -1,0 +1,4 @@
+{:name "__id__"
+ :description "What __id__ does, in a line the model reads."
+ :input-schema [:map [:text [:string {:desc "what it is given"}]]]
+ :output-schema [:or [:map [:result :string]] [:map [:error-message :string]]]}

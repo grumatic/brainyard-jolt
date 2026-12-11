@@ -1,0 +1,5 @@
+;; __name__'s attachment __id__, run at __slot__ in its turns alone.
+;; It reads __reads__,
+;; and may write only __writes__.
+;; `byj agent format slot __name__` lists the slots and what each reads and writes.
+[:sequence {:id :__name__/__id__}]

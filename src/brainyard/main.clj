@@ -3041,6 +3041,30 @@
             (println (str "  " (format "%-11s" (str (name part) ":")) file " " problem)))))
     (if ok? 0 1)))
 
+(defn- agent-add
+  "`byj agent add NAME KIND ID [SLOT] [-C DIR] [--json]` (byj-zk1i.2): part
+  KIND named ID written into agent NAME from its template
+  (`agent-parts/add!`) — a predictor, tool, skill, case, or a slot
+  attachment to SLOT of its loop — then the agent checked as `byj agent
+  check NAME` checks it. Nothing is written for an agent not saved, a kind
+  or id that is not one, a slot its loop has not, or a file already there:
+  exit 1."
+  [{:keys [questions json] :as opts} config]
+  (let [[_ nm kind id slot] questions
+        found (agents/spec-for config nm nil)
+        r (cond
+            (str/blank? (str nm)) {:error "byj agent add NAME KIND ID [SLOT]"}
+            (:error found) {:error (:error found)}
+            :else (agent-parts/add! config (:agent found) kind id slot))]
+    (if-let [e (:error r)]
+      (do (if json (println (json/write-str {:error e})) (err-println (str "agent add: " e)))
+          1)
+      (do (when-not json
+            (println (str "wrote " (:kind r) " " (:id r) " into " nm ":"))
+            (doseq [f (:files r)] (println (str "  " f)))
+            (println))
+          (agent-check (assoc opts :questions ["check" (str nm)]) config (when json r))))))
+
 (def ^:private part-formats
   "The parts `byj agent format` says how to write, each its resource under
   `resources/brainyard/agents/formats/` (byj-zk1i.3)."
@@ -3245,6 +3269,7 @@
     "install" (agent-install opts config)
     "eval" (agent-eval opts config)
     "format" (agent-format opts config)
+    "add" (agent-add opts config)
   (let [nm (:name opts)
         all (when-not (or nm (seq questions))
               (->> (cons "default" (map :name (:agents (agents/load-agents config))))

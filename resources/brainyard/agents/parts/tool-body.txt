@@ -1,0 +1,6 @@
+;; __name__'s tool __id__, called as user$tool$__name__$__id__. Its body may call
+;; what __name__'s turns can call; `byj agent format tool` says the language.
+(fn [{:keys [text]}]
+  (if (empty? text)
+    {:error-message "text is empty"}
+    {:result text}))

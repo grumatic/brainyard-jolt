@@ -1,0 +1,11 @@
+;; A predictor of __name__'s: one model call, its inputs in and its outputs back,
+;; each checked against its schema. A loop runs it with
+;;   [:action {:fn :predictor/run :predictor "user/__name__/__id__"
+;;             :in {:question :question} :out {:result :result}}]
+;; `byj agent format predictor` says the rest.
+{:id "user/__name__/__id__"
+ :strategy :predict
+ :description "What __id__ decides, in a line."
+ :instructions "Say what the model is to do with its inputs."
+ :inputs [[:question {:desc "what it is given"} :string]]
+ :outputs [[:result {:desc "what it gives back"} :string]]}

@@ -333,6 +333,15 @@ A tool's is followed by the Tool Lisp its body is written in, as the model
 reads it with the project's words; a slot's by the slots of agent NAME's
 loop (the ReAct loop's without NAME), each with its contract.
 
+**A part is added from a template, as an agent is** (byj-zk1i.2). `byj agent
+add NAME KIND ID [SLOT]` writes a predictor, tool, skill, case or slot
+attachment into the agent at the path and id its turns read it by
+(`resources/brainyard/agents/parts/`, an index as the agent templates'; a
+slot attachment is added to `attach.edn` after what its slot holds, and its
+template says the slot's contract), then checks the agent as `byj agent
+check NAME` does. Nothing is written for a part already there, an id or kind
+that is not one, or a slot the agent's loop has not. `agent-parts/add!`.
+
 **It travels as one file** (`byj agent pack NAME [--out FILE]`, `byj agent
 install FILE [--scope user]`, byj-payl.12): an EDN pack of its whole
 directory but secrets, the project user tools its `:tools` grant or its tools
@@ -664,6 +673,7 @@ delegation dataset, RFC-025, byj-kjs.1),
 | An agent is a `:kind :agent` registry entry that `list-tools :type "agent"` finds and `get-tool-info` describes. | `agents-test/an-agent-is-a-tool` |
 | `byj agent check` says of a spec not yet written its problems, whether its name is defined, its reach and tools, and each `:tools` glob reaching nothing (a connector set up here is reached though not running); `byj ask --agent-spec` takes its persona. | `main-test/an-agent-spec-is-checked-before-anyone-writes-it`, `contract-test/an-agent-specs-check-is-byjs-contract` |
 | `byj agent new` writes an agent from a template that checks clean as written, and one from the loop template answers on the mock provider; nothing is written for a name already there, a name that is not one or a template there is not. | `main-test/a-new-agent-is-written-from-a-template-and-checks-clean` |
+| `byj agent add NAME KIND ID` writes each kind at the path and id the agent's turns read it by, and what it writes checks clean; a second attachment to a slot goes after the first; nothing is written for a part already there, a bad id, an unknown kind or a slot the loop has not. | `agent-parts-test/each-part-is-added-from-its-template-and-checks-clean` |
 | `byj agent format KIND` says where each part's file goes and what it holds — a tool's with the Tool Lisp its body is written in, a slot's with the loop's slots and their contracts; an unknown kind exits 1. | `main-test/an-agents-part-formats-are-there-for-a-person-to-read` |
 | `byj agent check NAME` checks a saved agent whole: what it says of a spec, `blocked-calls` (a user tool whose body calls what the agent cannot reach even by delegation), its own loop as its turns run it (`loop`, `status`; the ReAct loop for an agent with no loop of its own that attaches to its slots), and `part-problems`, each of its parts read as its turns read them — a tool that does not compile, a predictor that does not load or that no id reaches, a skill not offered or offered with no description, slot attachments that do not read or go to a slot its loop has not, words that change nothing, a case that does not read; any of them failing exits 1. | `main-test/a-saved-agent-is-checked-whole-by-name`, `agent-parts-test/every-part-of-an-agent-is-read-as-its-turns-read-it`, `agent-parts-test/an-agent-from-either-template-has-no-part-problems` |
 | An agent's reach counts what its user tools' bodies call (`toolbox/effects`, delegated tools included), and names under `writes-through` each agent it hands work to that writes, which makes it `:writes`; each agent once a report, a cycle stopped where it closes. | `main-test/an-agents-reach-counts-what-its-user-tools-and-its-agents-do` |

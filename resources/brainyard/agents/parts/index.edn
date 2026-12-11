@@ -1,0 +1,16 @@
+;; The parts `byj agent add NAME KIND ID` writes into an agent (RFC-018): each
+;; kind's resource files and the path each is written to under
+;; .brainyard/agents/NAME/. __name__ in a path or a file's text is the agent's
+;; name, __id__ the part's. A slot attachment is also added to loops/ext/
+;; attach.edn, and __slot__, __reads__ and __writes__ are its slot's. An index,
+;; because a built binary cannot list a resource directory.
+{"predictor" {:about "a model call with typed inputs and outputs, run by a loop's :predictor/run leaf"
+              :files {"predictor.edn" "predictors/user/__name__/__id__.edn"}}
+ "tool" {:about "a Tool Lisp body over what the agent can call, offered in its turns alone"
+         :files {"tool.edn" "tools/__id__.edn" "tool-body.txt" "tools/__id__.clj"}}
+ "skill" {:about "instructions the model reads when it calls the skill, offered in the agent's turns alone"
+          :files {"SKILL.md" "skills/__id__/SKILL.md"}}
+ "case" {:about "a turn on a scripted model, held to what it expects, run by byj agent test"
+         :files {"case.edn" "tests/__id__.edn"}}
+ "slot" {:about "a tree attached to a slot of the agent's loop, for its turns alone; ID then the slot"
+         :files {"slot.edn" "loops/ext/__id__.edn"}}}
