@@ -8,6 +8,7 @@
   downstream is named after it: the event sinks, the agent's spill directory
   and the session snapshot all have to agree on which run this is."
   (:require [brainyard.projects :as projects]
+            [brainyard.toolbox :as toolbox]
             [brainyard.deps :as deps]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
@@ -390,6 +391,31 @@
     (is (str/starts-with? (:out (run-main "-p" "mock" "-C" dir "loops" "check" "--agent" "k")) "ok — "))
     (let [r (json/read-str (:out (run-main "-p" "mock" "-C" dir "agent" "check" "k" "--json")))]
       (is (= [] (get-in r [:loop :problems]))))))
+
+(deftest an-agents-part-formats-are-there-for-a-person-to-read
+  ;; byj-zk1i.3: byj loops format gave a person the loop's format; every
+  ;; other part's was in a prompt the model reads or in an RFC
+  (let [dir (.getPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "by-agent-format-" (System/nanoTime))) .mkdirs))
+        config {:project-dir dir :working-dir dir :agent-roots [(str dir "/.brainyard/agents")] :builtin-agents? false}
+        fmt (fn [& words] (let [code (atom nil)
+                                out (with-out-str (reset! code (#'main/agent-command (main/parse-args (into ["agent" "format"] words)) config)))]
+                            {:code @code :out out}))]
+    (testing "with no kind, the kinds"
+      (let [{:keys [code out]} (fmt)]
+        (is (= 0 code))
+        (is (every? #(str/includes? out (str "  " %)) ["predictor" "tool" "case" "slot"]))))
+    (testing "each kind says where its file goes"
+      (is (str/includes? (:out (fmt "predictor")) "predictors/user/<agent>/<name>.edn"))
+      (is (str/includes? (:out (fmt "case")) "tests/<id>.edn"))
+      (is (str/includes? (:out (fmt "tool")) "tools/<name>.clj")))
+    (testing "a tool's is followed by the Tool Lisp its body is written in"
+      (is (str/includes? (:out (fmt "tool")) (str/trim (first (str/split-lines (toolbox/language)))))))
+    (testing "a slot's lists the slots of the loop, each with its contract"
+      (let [out (:out (fmt "slot"))]
+        (is (str/includes? out ":react/ext-answer-check"))
+        (is (str/includes? out "on-failure :fail"))))
+    (testing "no such part: exit 1"
+      (is (= 1 (:code (binding [*err* (java.io.StringWriter.)] (fmt "nosuch"))))))))
 
 (deftest a-saved-agent-is-checked-whole-by-name
   ;; byj-payl.4: byj agent check read a JSON spec and said nothing of a saved
