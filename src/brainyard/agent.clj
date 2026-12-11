@@ -318,14 +318,18 @@
                     ;; can belong to two price lists (RFC-025)
                     (let [c (cost/of prices usage (or provider (:provider lm)) (or model (:model lm)))]
                       (record! result c)
+                      ;; each count from zero when nothing seeded it: only
+                      ;; :react/init does, and a loop of predictor leaves that
+                      ;; never runs it died here on (+ nil n) after its first
+                      ;; call had succeeded (byj-payl.1)
                       (swap! st-memory update :usage
                              #(-> %
-                                  (update :input-tokens + (or (:input-tokens usage) 0))
-                                  (update :output-tokens + (or (:output-tokens usage) 0))
+                                  (update :input-tokens (fnil + 0) (or (:input-tokens usage) 0))
+                                  (update :output-tokens (fnil + 0) (or (:output-tokens usage) 0))
                                   ;; the cache split, so a turn can be costed and
                                   ;; caching can be seen working (RFC-015)
-                                  (update :cache-read-tokens + (or (get-in usage [:cache :read-tokens]) 0))
-                                  (update :cache-write-tokens + (or (get-in usage [:cache :write-tokens]) 0))
+                                  (update :cache-read-tokens (fnil + 0) (or (get-in usage [:cache :read-tokens]) 0))
+                                  (update :cache-write-tokens (fnil + 0) (or (get-in usage [:cache :write-tokens]) 0))
                                   (cost/add c)))))]
     (swap! st-memory update-in [:usage :llm-calls] (fnil inc 0))
     (let [pre {:node-id (get-in ctx [:node :id]) :predictor-id (:predictor/id p) :inputs inputs}

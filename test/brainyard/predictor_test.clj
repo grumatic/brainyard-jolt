@@ -239,6 +239,27 @@
     (is (= "short" (:answer r)))
     (is (= 1 (get-in r [:usage :llm-calls])))))
 
+(deftest a-loop-without-react-init-runs-its-predictors
+  ;; byj-payl.1: only :react/init seeds the turn's :usage counts, and a loop
+  ;; of predictor leaves that left it out died after its first call had
+  ;; succeeded — `nil where a java.lang.Number is required`, on (+ nil n)
+  (clean!)
+  (write-edn! "project/.brainyard/predictors/user/summarize.edn" summarize-spec)
+  (let [tree [:sequence {}
+              [:action {:fn :predictor/run :predictor "user/summarize"
+                        :in {:text :question} :out {:answer :summary}}]
+              [:action {:fn :predictor/run :predictor "user/summarize"
+                        :in {:text :answer} :out {:answer :summary}}]]
+        r (agent/ask "a very long question"
+                     {:lm (mock-lm (fn [_] {:content (json/write-str {:summary "short"})
+                                            :usage {:input-tokens 10 :output-tokens 2}}))
+                      :tree tree
+                      :config {:working-dir (str tmp "/project") :project-dir (str tmp "/project")}})]
+    (is (= "short" (:answer r)))
+    (is (= {:llm-calls 2 :input-tokens 20 :output-tokens 4 :cache-read-tokens 0 :cache-write-tokens 0}
+           (select-keys (:usage r) [:llm-calls :input-tokens :output-tokens :cache-read-tokens :cache-write-tokens]))
+        "each count starts from zero and adds up across the calls")))
+
 ;; --- which model a call runs on (RFC-005) --------------------------------------------
 
 (deftest lm-resolution-order

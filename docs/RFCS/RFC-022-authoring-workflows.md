@@ -448,6 +448,7 @@ agent working one node at a time*, which is the point.
 | Each op does what it says, and an op naming a node that is not there writes nothing. | `flow-test/the-ops` |
 | **A patch edits the source, so an `:include` stays an include**, and the hash `check` reports is the one `patch` accepts. | `flow-test/patching-edits-the-source-not-its-expansion`, `flow-test/the-hash-check-reports-is-the-one-a-patch-guards` |
 | An agent runs its own loop, its own config and its own predictors. | `flow-test/an-agent-can-bring-its-own-loop-and-predictors` |
+| A loop of predictor leaves needs no ReAct leaf to run: the turn's usage counts start from zero when `:react/init` did not seed them. | `predictor-test/a-loop-without-react-init-runs-its-predictors` |
 
 ## Stage 5 — does the surface pay for itself?
 
