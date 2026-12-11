@@ -1,7 +1,7 @@
 ;; __name__: an agent that runs a loop of its own — a fixed tree of steps
 ;; (loop.edn), each a predictor (predictors/user/), a tool or a check.
-;; `byj flow format` says what a node is; `byj agent check __name__` checks the
-;; loop as its turns run it; `byj flow brief --agent __name__ NODE` says what one
+;; `byj loops format` says what a node is; `byj agent check __name__` checks the
+;; loop as its turns run it; `byj loops brief --agent __name__ NODE` says what one
 ;; step must read and write.
 {:description "What __name__ does, in a sentence its callers read: what to hand it, what it answers."
  :loop "loop.edn"

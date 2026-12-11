@@ -387,7 +387,7 @@
                                              :inputs [[:order-id {:desc "the order"} :string]]}))
     (spit (io/file adir "loop.edn") (pr-str '[:sequence {:id :k/turn}
                                               [:action {:id :k/say :fn :mem/join :in {:a :order-id} :out {:answer :x}}]]))
-    (is (str/starts-with? (:out (run-main "-p" "mock" "-C" dir "flow" "check" "--agent" "k")) "ok — "))
+    (is (str/starts-with? (:out (run-main "-p" "mock" "-C" dir "loops" "check" "--agent" "k")) "ok — "))
     (let [r (json/read-str (:out (run-main "-p" "mock" "-C" dir "agent" "check" "k" "--json")))]
       (is (= [] (get-in r [:loop :problems]))))))
 
@@ -671,9 +671,26 @@
                                   ", based on the bundled react abcdef012345 (byj v9)\n")))
       (is (str/includes? out ":id :mine") "and the tree it prints is the one that runs"))))
 
+(deftest a-loop-is-checked-under-loops-and-flow-is-its-old-name
+  ;; byj-6b9o: byj flow checked, inspected and edited a loop and byj loops
+  ;; measured one, while a workflow (RFC-076) is another thing; the six are
+  ;; loops' now, and flow still answers for the scripts that say it
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "byj-loops-author-" (System/nanoTime))) .mkdirs))
+        byj #(apply run-main "-p" "mock" "-C" dir %&)]
+    (try
+      (let [now (byj "loops" "check")
+            old (byj "flow" "check")]
+        (is (str/starts-with? (:out now) "ok — ") "the ReAct loop, checked")
+        (is (= (:out now) (:out old)) "flow is the same command"))
+      (is (str/includes? (:out (byj "flow" "format")) "## The seven node kinds"))
+      (let [{:keys [exit err]} (byj "loops" "nosuch")]
+        (is (= 2 exit))
+        (is (str/includes? err "check, status, brief, probe, patch, format, tasks build")))
+      (finally (run! #(.delete ^java.io.File %) (reverse (file-seq (io/file dir))))))))
+
 (deftest an-agents-own-loop-and-predictors-are-seen-where-it-is-checked
   ;; byj-payl.7: an agent's predictors/ was searched by its turns and by
-  ;; nothing else — flow check called its predictors not found, --print-tree
+  ;; nothing else — loops check called its predictors not found, --print-tree
   ;; printed the bundled loop, --print-predictor threw, programs list left
   ;; them out — and its turns lost the project's predictors besides
   (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "byj-agent-loop-" (System/nanoTime))) .mkdirs))
@@ -693,20 +710,20 @@
                                         :in {:text :question} :out {:label :label}}]
                               [:action {:id :tri/shared :fn :predictor/run :predictor "user/shared"
                                         :in {:text :label} :out {:answer :label}}]]))
-    (testing "flow check of the agent's own loop file is a check of that agent, flag or none"
-      (is (str/starts-with? (:out (byj "flow" "check" loop-file)) "ok — "))
-      (is (str/starts-with? (:out (byj "flow" "check" "--agent" "tri")) "ok — ") "its own loop when no tree is named"))
-    (testing "flow status sees both predictors ready"
-      (let [out (:out (byj "flow" "status" "--agent" "tri"))]
+    (testing "loops check of the agent's own loop file is a check of that agent, flag or none"
+      (is (str/starts-with? (:out (byj "loops" "check" loop-file)) "ok — "))
+      (is (str/starts-with? (:out (byj "loops" "check" "--agent" "tri")) "ok — ") "its own loop when no tree is named"))
+    (testing "loops status sees both predictors ready"
+      (let [out (:out (byj "loops" "status" "--agent" "tri"))]
         (is (str/includes? out "2 ready · 0 missing"))))
-    (testing "flow brief takes the node alone when the agent names the tree"
-      (is (str/includes? (:out (byj "flow" "brief" "--agent" "tri" ":tri/classify")) ":tri/classify")))
-    (testing "flow format prints the loop format a model reads through flow$format (byj-payl.8)"
-      (let [out (:out (byj "flow" "format"))]
+    (testing "loops brief takes the node alone when the agent names the tree"
+      (is (str/includes? (:out (byj "loops" "brief" "--agent" "tri" ":tri/classify")) ":tri/classify")))
+    (testing "loops format prints the loop format a model reads through loop$format (byj-payl.8)"
+      (let [out (:out (byj "loops" "format"))]
         (is (str/includes? out "## The seven node kinds"))
         (is (str/includes? out "## Worked example"))))
     (testing "an agent nobody defines is said, not checked as something else"
-      (let [{:keys [exit err]} (byj "flow" "check" "--agent" "nosuch")]
+      (let [{:keys [exit err]} (byj "loops" "check" "--agent" "nosuch")]
         (is (= 1 exit))
         (is (str/includes? err "no agent named \"nosuch\""))))
     (testing "--print-tree with --agent prints the agent's loop"

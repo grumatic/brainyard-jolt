@@ -9,7 +9,7 @@
             [clojure.test :refer [deftest is testing]]
             [brainyard.agent :as agent]
             [brainyard.bt :as bt]
-            [brainyard.flow :as flow]
+            [brainyard.loop-author :as loop-author]
             [brainyard.project-loops :as project-loops]))
 
 (def slot-after
@@ -110,7 +110,7 @@
         one (bt/expand (loop-with slot-after) {} {:t/after [{:name "lint" :tree [:action {:id :x/l :fn :t/note}]}]})
         other (bt/expand (loop-with slot-after) {} {:t/after [{:name "spell" :tree [:action {:id :x/l :fn :t/note}]}]})]
     (is (= ["lint"] (:attached (second (nth one 3)))))
-    (is (= 3 (count (distinct (map flow/tree-hash [none one other])))))))
+    (is (= 3 (count (distinct (map loop-author/tree-hash [none one other])))))))
 
 (deftest an-unexpanded-slot-does-not-run
   (is (thrown-with-msg? Exception #"unexpanded :extension :t/after"
@@ -134,14 +134,14 @@
 (defn- needs-iterations {:reads #{:iterations}} [_] nil)
 (defn- mark {:writes #{:trail}} [_] nil)
 
-(deftest flow-check-reads-an-attachment-where-it-sits
+(deftest loop-check-reads-an-attachment-where-it-sits
   (let [reg {:t/mark #'mark :t/needs #'needs-iterations}
-        check #(flow/check (bt/expand (loop-with slot-after) {} {:t/after (attach %)})
+        check #(loop-author/check (bt/expand (loop-with slot-after) {} {:t/after (attach %)})
                            {:registry reg :initial #{:question :iterations}})]
     (testing "a key the loop has but the slot does not let it read is not there"
       (is (some #(re-find #"reads :iterations" (:problem %))
                 (check [:action {:id :x/n :fn :t/needs}]))))
-    (testing "an expanded slot is a tree flow check takes as any other"
+    (testing "an expanded slot is a tree loops check takes as any other"
       (is (empty? (check [:action {:id :x/m :fn :t/mark}]))))))
 
 ;; --- a project's attachments (byj-9sp.3) --------------------------------------------
@@ -170,7 +170,7 @@
           node (first (filter #(= :react/ext-after-tools (:id (second %))) (bt/nodes react)))]
       (is (= ["lint"] (:attached (second node))))
       (is (some #(= :lint/note (:id (second %))) (bt/nodes react)))
-      (is (not= (flow/tree-hash react) (flow/tree-hash (agent/load-tree "react")))))
+      (is (not= (loop-author/tree-hash react) (loop-author/tree-hash (agent/load-tree "react")))))
     (testing "the session loop's turn too"
       (is (some #(= :lint/note (:id (second %))) (bt/nodes (agent/load-tree "session" pd)))))
     (testing "--print-tree names it"

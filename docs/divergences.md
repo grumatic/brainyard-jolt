@@ -2018,7 +2018,7 @@ of brainyard's records loses nothing — the key is optional, and `:v` stays 3.
 to: its loop was compiled in. byj's is data a person or a harness chooses
 (`--loop`, a project's own loop, RFC-071), so the port adds an optional
 `:loop {:hash}`, the hash of the tree the turn ran, expanded — what
-`byj flow check --json` gives a loop file as `:expanded-hash`. A harness
+`byj loops check --json` gives a loop file as `:expanded-hash`. A harness
 built on byj that ran a candidate on a benchmark, Terminal-Bench say,
 checks from it that every trial ran the candidate (byj-ng7.19). A reader of
 brainyard's records loses nothing — the key is optional, and `:v` stays 3.

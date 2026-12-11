@@ -39,7 +39,7 @@
     (is (str/includes? (:error (lp/stage! c {:loop "react" :tree {:not "a tree"}})) "a loop is a tree"))
     (let [r (lp/stage! c {:loop "react" :tree [:sequence {:id :x/turn} [:action {:id :x/a :fn :no/such-fn}]]})]
       (is (str/starts-with? (:error r) "not staged: "))
-      (is (some #(str/includes? (:problem %) "unregistered fn :no/such-fn") (:problems r)) "what flow check refuses"))
+      (is (some #(str/includes? (:problem %) "unregistered fn :no/such-fn") (:problems r)) "what loops check refuses"))
     (let [[k o & cs] (candidate "perm")
           r (lp/stage! c {:loop "react"
                           :tree (into [k o [:action {:id :x/p :fn :react/init :permission-mode :auto-approve}]] cs)})]
@@ -119,7 +119,11 @@
         {:keys [id]} (lp/stage! c {:loop "react" :tree (candidate "a")})
         ctx (agent/make-ctx {:config c})
         reg @(:tools ctx)]
-    (is (not-any? #(or (str/includes? % "accept") (str/includes? % "reject") (str/starts-with? % "loop")) (keys reg)))
+    (is (not-any? #(or (str/includes? % "accept") (str/includes? % "reject") (str/starts-with? % "loops")) (keys reg)))
+    ;; loop$* (flow$* before byj-6b9o) checks, inspects and edits a tree;
+    ;; none of it stages, accepts or measures one, which stay byj loops'
+    (is (= #{"loop$check" "loop$format" "loop$status" "loop$brief" "loop$probe" "loop$patch"}
+           (set (filter #(str/starts-with? % "loop") (keys reg)))))
     (is (str/includes? (str (:body ((:fn (get reg "proposal$read")) {:id (str "loop/" id)} ctx))) "candidate a")
         "the model may read it")
     (is (str/includes? (str (:error ((requiring-resolve 'brainyard.tools/call-tool)
@@ -186,7 +190,7 @@
 (deftest an-attachment-is-staged-read-and-accepted-as-a-loop-is
   (let [dir (fresh-dir "attach")
         c (config dir)]
-    (testing "refused: no such slot, a name that is no file's, what flow check refuses, a permissions key"
+    (testing "refused: no such slot, a name that is no file's, what loops check refuses, a permissions key"
       (is (str/includes? (:error (lp/stage-attachment! c {:slot :react/nowhere :name "lint" :tree lint}))
                          "has no slot :react/nowhere — it has :react/ext-after-tools"))
       (is (str/includes? (:error (lp/stage-attachment! c {:slot :react/ext-after-tools :name "../x" :tree lint}))

@@ -15,7 +15,7 @@
 ;; record, ~/.brainyard/projects/<slug>/claude-agents/<id>.edn. Asked again (agent-registry$ask),
 ;; the same instance finds the session it drives marked YOURS and continues it.
 ;;
-;; Check it before changing it: `by flow check brainyard/loops/claude.edn`.
+;; Check it before changing it: `byj loops check brainyard/loops/claude.edn`.
 [:sequence {:id :cc/turn}
  [:action {:id :cc/init :fn :react/init}]
  [:action {:id :cc/seed :fn :mem/set

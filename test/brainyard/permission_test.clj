@@ -603,8 +603,8 @@
       (is (refused? (call (c mode) "bash" {:command "cp /tmp/better.edn .brainyard/loops/react.edn"}))
           (str "a shell naming one, " mode)))
     (is (= "[:action {:id :p/x :fn :react/init}]" (slurp react)) "and the file is as it was")
-    (is (refused? (call (c :auto-approve) "flow$patch" {:path (.getPath react) :ops []}))
-        "flow$patch's file goes through the path gate as write-file's does")
+    (is (refused? (call (c :auto-approve) "loop$patch" {:path (.getPath react) :ops []}))
+        "loop$patch's file goes through the path gate as write-file's does")
     (testing "reading one, and what makes no loop live, are not refused for it"
       (is (str/includes? (str (:content (call (c :auto-approve) "read-file" {:path (.getPath react)}))) ":p/x"))
       (is (not (refused? (call (c :auto-approve) "write-file" {:path ".brainyard/loops/tasks/s.cases.edn" :content "[]"})))

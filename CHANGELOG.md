@@ -6,6 +6,14 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **`byj flow` is `byj loops` now.** Checking, inspecting and editing a
+  loop — `check`, `status`, `brief`, `probe`, `patch`, `format` — joined the
+  commands that measure one under `byj loops`, and the model's tools are
+  `loop$check` … `loop$patch` (were `flow$*`), so "flow" no longer reads as a
+  workflow (`byj workflow`, a project's stages). `byj flow …` still works, and
+  a config file's `:flows?` is read as `:loops?`, with a note to rename it. A
+  project that overlaid `.brainyard/words/tools/descriptions/flow.edn` moves
+  it to `loop-author.edn`, keyed `loop$…`.
 - **The permission dialog no longer lists its own buttons again.** It showed
   a typed-answer legend (`y allow once …`, `d deny always …`) under its
   buttons; it now says only what the buttons do not — which calls always and

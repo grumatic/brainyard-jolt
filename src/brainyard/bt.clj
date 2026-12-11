@@ -383,7 +383,7 @@
 
 (defn validate
   "Nil when every fn the tree names is registered, else a message. The
-  structural half of a check; `brainyard.flow/check` reports every problem a
+  structural half of a check; `brainyard.loop-author/check` reports every problem a
   composition has, this one only reports whether it can run at all (RFC-022)."
   [tree registry]
   (let [missing (remove #(contains? registry %) (fn-refs tree))]

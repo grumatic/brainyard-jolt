@@ -137,7 +137,7 @@ attachment offering a slot of its own. Ticking an unexpanded slot throws.
 | `(validate tree registry)` | `nil`, or `"unregistered fns: …"`. |
 
 A loop is named by `brainyard.agent/resolve-tree` — what `--loop`, an agent
-spec's `:loop`, an `:include` and `flow$status`'s `:tree` all go through. It
+spec's `:loop`, an `:include` and `loop$status`'s `:tree` all go through. It
 looks, in order:
 
 1. **the project's own** `<project-dir>/.brainyard/loops/<name>.edn`, for a
@@ -157,7 +157,7 @@ looks, in order:
 
 The project dir comes from the run's config (`:project-dir`): a session's and
 a turn's tree, a persona's turn loop, an agent spec's `:loop`, the SDK's,
-`--print-tree` and `flow check`/`flow$status` (`flow/ctx-opts`) each pass it.
+`--print-tree` and `loops check`/`loop$status` (`loop-author/ctx-opts`) each pass it.
 
 `ctx` keys the interpreter reads: `:registry`, `:st-memory`, `:config`,
 `:on-event`, `:cancellers`, `:ctx-box`. Everything else passes through to leaves. Events it

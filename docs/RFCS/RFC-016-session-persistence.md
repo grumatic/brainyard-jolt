@@ -714,7 +714,7 @@ the project's runtime there. A divergence,
   `:worktree-of` its main checkout's slug. Its checkout lies in the main
   checkout's folder, its runtime in its own.
 - **S5 One folder, one record.** Writing to a project's folder writes its
-  record. A run that is not registered (`:register-project? false`: a flow,
+  record. A run that is not registered (`:register-project? false`: a loop check,
   a program's evaluation, a loop evaluation's clone) writes it with
   `:listed? false`, which `byj project` leaves out, and the gone-project
   prune removes it with its last session.

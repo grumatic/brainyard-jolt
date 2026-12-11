@@ -45,7 +45,7 @@
             [brainyard.effect :as fx]
             [brainyard.json :as json]
             [brainyard.evaluate :as evaluate]
-            [brainyard.flow :as flow]
+            [brainyard.loop-author :as loop-author]
             [brainyard.loop-proposals :as loop-proposals]
             [brainyard.loop-tasks :as loop-tasks]
             [brainyard.project-loops :as project-loops]
@@ -427,7 +427,7 @@
     (let [d (io/file (str dir))
           files (words/overlays-in d)]
       {:dir (.getPath d)
-       :hash (flow/tree-hash (vec (for [{:keys [path]} files] [path (slurp (io/file d path))])))
+       :hash (loop-author/tree-hash (vec (for [{:keys [path]} files] [path (slurp (io/file d path))])))
        :files files})))
 
 (defn evaluate!
@@ -443,7 +443,7 @@
   (USD, none when nil), `:aim` (`:cost` for non-inferiority), `:guards`
   (over `default-guards`), `:run-turn` and the `:containment` it gives
   (`containment`; in process when none), `:work` (where clones go: a temp
-  dir), `:check-opts` (`flow check`'s), `:keep?` (keep the clones).
+  dir), `:check-opts` (`loops check`'s), `:keep?` (keep the clones).
 
   The report: `{:set :set-hash :loop :base :candidate :byj :model :repeats
   :aim :tasks :unscored :runs :arms :primary :guards :verdict :spent
@@ -502,11 +502,11 @@
                 :else (verdict base cand-sum {:aim aim :guards (:guards opts)}))
             report (merge {:set (or tasks loop-tasks/default-set) :set-hash (:hash set-data)
                            :loop ln
-                           :base (cond-> (assoc (loop-proposals/in-force config ln) :expanded-hash (flow/tree-hash base-tree))
+                           :base (cond-> (assoc (loop-proposals/in-force config ln) :expanded-hash (loop-author/tree-hash base-tree))
                                    (words-of in-force) (assoc :words (words-of in-force)))
                            :candidate (if wording
                                         {:words wording}
-                                        {:hash (flow/tree-hash cand-tree) :expanded-hash (flow/tree-hash cand)
+                                        {:hash (loop-author/tree-hash cand-tree) :expanded-hash (loop-author/tree-hash cand)
                                          :file (when-not (vector? (:candidate opts)) (str (:candidate opts)))})
                            :byj (version/version) :model (select-keys lm [:provider :model])
                            :repeats repeats :aim (or aim :checks)

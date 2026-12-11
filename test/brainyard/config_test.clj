@@ -324,6 +324,21 @@
   (is (some #{"~/.brainyard/share/credentials"} (:denied-paths (:config (config/load-config {:working-dir "."}))))
       "byj-share's login is denied by default"))
 
+(deftest a-renamed-key-is-read-under-its-new-name
+  ;; byj-6b9o: flow$* became loop$*, and :flows? :loops?; a file that still
+  ;; says :flows? keeps the tools off rather than being called unknown
+  (let [old (write-config! (fresh-dir "renamed-old") {:agent {:config {:flows? false}}})
+        both (write-config! (fresh-dir "renamed-both") {:agent {:config {:flows? false :loops? true}}})]
+    (let [{:keys [config problems]} (load :working-dir old)]
+      (is (false? (:loops? config)))
+      (is (not (contains? config :flows?)))
+      (is (some #(str/includes? % ":flows? is now :loops? — read as it") problems))
+      (is (not-any? #(str/includes? % "unknown keys") problems)))
+    (is (true? (:loops? (:config (load :working-dir both)))) "the new name wins")
+    (is (= [{:kind :renamed :key :flows?}]
+           (map #(select-keys % [:kind :key])
+                (:issues (config/read-file (io/file old ".brainyard" "config.edn"))))))))
+
 (deftest a-key-another-program-declares-is-not-called-unknown
   ;; byj-ahf.21: Share keeps its own keys in the same [:agent :config], and
   ;; byj-share setup declares them, so byj neither warns of them nor reads them

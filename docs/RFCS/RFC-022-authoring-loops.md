@@ -9,7 +9,7 @@ decision, not a gap (`byj-gly.63`).
 ## Purpose
 
 Specifies how an agent — a person's, or the model's — goes from "I want a
-workflow that does X" to a **runnable agent**: a named artifact with its own
+loop that does X" to a **runnable agent**: a named artifact with its own
 loop, its own steps and its own tools, that can be checked before it is run and
 run without a rebuild.
 
@@ -23,10 +23,10 @@ does not, and §"What does not transfer" says where.
 
 ## Scope
 
-**This layer decides** how a workflow is described, what makes it valid, and
+**This layer decides** how a loop is described, what makes it valid, and
 what a caller may ask about it before running it.
 
-**It must not know** what any particular workflow is for.
+**It must not know** what any particular loop is for.
 
 **It must not add a way to run host code.** An authored step is data — Tool
 Lisp (RFC-010) or a predictor (RFC-005) — never host `eval`.
@@ -35,7 +35,7 @@ Lisp (RFC-010) or a predictor (RFC-005) — never host `eval`.
 
 ## The problem, precisely
 
-Everything a workflow is made of is already data:
+Everything a loop is made of is already data:
 
 | part | RFC | authorable today |
 |---|---|---|
@@ -45,7 +45,7 @@ Everything a workflow is made of is already data:
 | an agent | RFC-018 `agent.edn` | yes |
 | what it costs | RFC-021 | yes |
 
-And yet **an agent cannot build a workflow**, for one reason:
+And yet **an agent cannot build a loop**, for one reason:
 
 ```clojure
 (def registry
@@ -89,7 +89,7 @@ already merged it — but building this found it being silently overwritten by a
 computed `nil` when nothing else set `:max-iterations`.
 
 No new artifact type. An agent that names its own loop **is** the runnable
-workflow, `agent$triage` already dispatches to it (RFC-018), and everything
+loop, `agent$triage` already dispatches to it (RFC-018), and everything
 RFC-018 says about depth, cycles and turn budgets still holds.
 
 ### 2. The keystone: a leaf an agent can implement
@@ -130,7 +130,7 @@ stringified; a tool takes what the blackboard holds.
 with no error at all, and the first implementation read that as success — which
 would have made the tree a way *past* the permission stack. The leaf fails on
 any of `:error-message`, `:error` or `:hook-blocked`, and
-`flow-test/a-tool-leaf-is-gated-like-any-other-tool-call` is what caught it.
+`loop-author-test/a-tool-leaf-is-gated-like-any-other-tool-call` is what caught it.
 
 ### 3. Check: every problem, before anything runs
 
@@ -171,7 +171,7 @@ result is a malli schema (its `:output-schema`, `:returns` until byj-gly.238). N
 keys that schema declares (`schema/result-keys`): a map's keys, or every key
 of an `:or` whose branches are all maps. A mistyped key used to write nil,
 silently; now it is named with the keys there are (byj-gly.201,
-`flow-test/a-tool-leaf-is-checked-against-the-tool-it-names`). Some schemas
+`loop-author-test/a-tool-leaf-is-checked-against-the-tool-it-names`). Some schemas
 cannot say what a result holds: prose, a vector result (`list-tools`), or a
 `:map-of`. For those, `:out` stays unchecked, because "no such key" is a claim,
 and a guess would refuse a tree that is right.
@@ -215,14 +215,14 @@ it is attached to the fn it describes.
 **Three leaves are node-determined**, and reading them from the fn would be
 wrong: `:predictor/run` and `:tool/run` write what their `:out` names and read
 what their `:in` names, and `:hooks/fire` reads what its `:payload` names (minus
-`:config/…` values, which are not blackboard reads). `flow/contract` is the
+`:config/…` values, which are not blackboard reads). `loop-author/contract` is the
 union of the fixed half and the node's. `:tool/run` also appends its call to the
 turn's record, `:trajectory-iterations` (RFC-025, `byj-gly.322`). That key
 is one of the engine's own `bt/record-keys`, as `:bt/error` is, so neither
-the write observer nor `flow/probe` counts it as the node's write.
+the write observer nor `loop-author/probe` counts it as the node's write.
 
 **The annotations are machine-verified.** `bt/*leaf-observer*` diffs st-memory
-around every leaf; `flow/write-observer` reports any write a leaf did not
+around every leaf; `loop-author/write-observer` reports any write a leaf did not
 declare, and the suite runs under it. This is not theoretical: it immediately
 caught `:predictor/run` writing `:usage` through `run-node-predictor`, which no
 amount of reading the `:out` mapping would have suggested. Reads are declared
@@ -261,7 +261,7 @@ subagent needs that node's contract and nothing else — not the whole tree, not
 the repository.
 
 ```clojure
-(flow$brief {:agent "triage" :node :triage/classify})
+(loop$brief {:agent "triage" :node :triage/classify})
 ;; => {:node      :triage/classify
 ;;     :kind      :tool
 ;;     :implements "user/classify"
@@ -276,7 +276,7 @@ the repository.
 `:reads`/`:writes` are *derived from the neighbours* — what upstream provides
 and what downstream needs — which is what makes a brief a contract rather than a
 description. A subagent given this can write the Tool Lisp body, test it with
-`tool$test` (RFC-010) or `flow$probe`, and stop.
+`tool$test` (RFC-010) or `loop$probe`, and stop.
 
 As built, each read names **the nodes that actually write it** and whether it is
 guaranteed, and each write names **the nodes downstream that read it**. A write
@@ -286,7 +286,7 @@ consumer is still missing. Keys the *caller* reads when the tree finishes
 turn's `:usage` would read as dead.
 
 ```clojure
-(flow$status {:agent "triage"})
+(loop$status {:agent "triage"})
 ;; => {:nodes 7 :ready 5 :missing 1 :failing 1
 ;;     :detail [{:node :triage/classify :kind :tool :status :missing}
 ;;              {:node :triage/route :kind :predictor :status :failing
@@ -304,7 +304,7 @@ An agent asked to add a node should not rewrite the tree file. mycelium's
 directly:
 
 ```clojure
-(flow$patch {:agent "triage"
+(loop$patch {:agent "triage"
              :expect-hash "4e4b9111bb67"
              :ops [{:op :add-node :parent :triage/iteration :after :triage/init
                     :node [:action {:id :triage/classify :tool "user/classify"}]}
@@ -337,10 +337,10 @@ Running is mostly done: `agent$triage` dispatches it (RFC-018), `by ask -a` runs
 it, `:on-event` traces it. Two things are missing.
 
 **probe** — mycelium's `test-cell`, which is how a node is debugged without
-running the workflow that reaches it:
+running the loop that reaches it:
 
 ```clojure
-(flow$probe {:agent "triage" :node :triage/classify
+(loop$probe {:agent "triage" :node :triage/classify
              :memory {:question "the disk is full"}})
 ;; => {:status :success :wrote {:severity "high"} :read [:question] :elapsed-ms 12}
 ```
@@ -410,7 +410,7 @@ A `:tool/run` or `:predictor/run` step emits `:agent.tree/step-start`
 result the keys its node keeps (`:out`), each short — and a step may report
 what it is doing between them with `:agent.tree/step-progress` `{:line}`. The
 TUI draws a step as a call in the turn or in a subagent's view (RFC-028): a
-workflow — agent$claude's loop, `plan-act-eval` — had shown only its question
+tree — agent$claude's loop, `plan-act-eval` — had shown only its question
 and its answer, for minutes, and its judgements nowhere.
 
 ## API (proposed)
@@ -425,27 +425,33 @@ fn carries `^{:reads #{} :writes #{}}`. `tool-run-action` for the `:tool` leaf.
 wrote — and `node-kinds`, the interpreter's own set, so a checker cannot drift
 from what `tick-task` dispatches on.
 
-`brainyard.flow` (new): **`check`, `config-refs`, `ctx-opts`, `known-zones`,
+`brainyard.loop-author` (new): **`check`, `config-refs`, `ctx-opts`, `known-zones`,
 `check-tree-name`, `contract`, `all-writes`, `check-memory-chain`,
 `write-observer`, `node-kind`, `find-node`, `status`, `brief`, `probe`,
-`tree-hash`, `apply-op`, `patch`, `commands`** — built. All five `flow$*` commands are built. `ctx-opts` takes the check's options from a live ctx, so a tree
+`tree-hash`, `apply-op`, `patch`, `commands`** — built. All six `loop$*` commands are built. `ctx-opts` takes the check's options from a live ctx, so a tree
 is checked against the capabilities it would actually run with.
 
 `brainyard.bt`: **`nodes`, `node-id`** (new). `validate` stays as the structural
 question *can this run at all*.
-Named `flow$` because `agent$<name>` already means *dispatch to that agent*
-(RFC-018), so the verbs need a family of their own.
+Named `loop$` because `agent$<name>` already means *dispatch to that agent*
+(RFC-018), so the verbs need a family of their own. They were `flow$*`, with
+`byj flow` and `:flows?`, until byj-6b9o: a loop is the one thing checked
+here and measured by RFC-071's `byj loops`, and a *workflow* is RFC-076's, a
+project's graph of stages, so the verbs joined `loops`. `byj flow` still
+answers as `byj loops`, and a config file's `:flows?` is read as `:loops?`
+(`config/renamed-keys`, `config-test/a-renamed-key-is-read-under-its-new-name`,
+`main-test/a-loop-is-checked-under-loops-and-flow-is-its-old-name`).
 
-CLI: **`by flow check|status|brief|probe|patch|format`** (built; `format`
-prints `prompts/loop-format.md` as `flow$format` gives it, byj-payl.8; `--json`,
+CLI: **`byj loops check|status|brief|probe|patch|format`** (built; `format`
+prints `prompts/loop-format.md` as `loop$format` gives it, byj-payl.8; `--json`,
 `--expect-hash`, `--agent NAME`: the tree as that agent's turns run it —
 its predictors, tools and config — and its own loop when no tree is named;
 a tree that is an agent's own `:loop` file is that agent's without the flag,
-byj-payl.7). `flow check --json` says `:hash`, of the tree's source,
+byj-payl.7). `loops check --json` says `:hash`, of the tree's source,
 and `:expanded-hash`, of the tree as it runs, which is what a turn that ran
 it records (`:loop {:hash}`, RFC-025, `byj-ng7.19`).
 
-Config (RFC-013): `:flows?` (true).
+Config (RFC-013): `:loops?` (true).
 
 ## What does not transfer
 
@@ -475,43 +481,45 @@ Each stage is useful alone and leaves the tree runnable.
 
 | stage | delivers | bead |
 |---|---|---|
-| 1 | ~~the `:tool` leaf + `check` 1–10 + `by flow check`~~ **done** | `byj-gly.59` |
+| 1 | ~~the `:tool` leaf + `check` 1–10 + `byj loops check`~~ **done** | `byj-gly.59` |
 | 2 | ~~`:reads`/`:writes` annotations, the dev-mode assertion, check 11~~ **done** | `byj-gly.60` |
 | 3 | ~~`brief`, `status`, `probe` and their commands~~ **done** (`paths` withdrawn) | `byj-gly.61` |
 | 4 | ~~`patch` with hash guard, agent spec `:loop`/`:config`~~ **done** | `byj-gly.62` |
 | 5 | an authoring loop as a tree, measured against real tasks (RFC-021) | `byj-gly.63` |
 
-Stage 1 alone makes a workflow authorable; stage 3 makes it authorable *by an
+Stage 1 alone makes a loop authorable; stage 3 makes it authorable *by an
 agent working one node at a time*, which is the point.
 
 ## Invariants
 
 | invariant | enforced by |
 |---|---|
-| A tool runs as a tree node, mapping `:in`/`:out`, and a failing one fails the node. | `flow-test/a-leaf-can-be-a-tool` |
-| A tool leaf is gated, arg-checked and hooked exactly as a model's call is — a blocked call fails the node and writes nothing. | `flow-test/a-tool-leaf-is-gated-like-any-other-tool-call` |
-| `check` reports every problem at once, including the four that are silent at run time. | `flow-test/check-reports-every-problem-at-once` |
-| The loops this repository ships are sound, and their memory chain is sound. | `flow-test/the-loops-this-repository-ships-are-sound`, `flow-test/the-loops-this-repository-ships-have-a-sound-memory-chain` |
-| A key nothing writes is reported as a typo; one written too late as an ordering mistake; `:fallback`, `:repeat` and `:scope` guarantee only what they can. | `flow-test/the-chain-tells-a-typo-from-an-ordering-mistake` |
-| A contract is the fn's metadata plus what its node parameterizes. | `flow-test/a-contract-travels-with-the-fn-and-the-node-that-parameterizes-it` |
-| **No leaf writes a key its `:writes` does not declare.** | `flow-test/a-declared-write-cannot-quietly-drift` |
-| `status` distinguishes a node that is unimplemented from one that is wrong, and goes green when the tool it names exists. | `flow-test/status-says-what-is-left-to-build` |
-| A brief names each read's actual suppliers and each write's actual consumers, and flags a write nothing reads. | `flow-test/a-brief-is-a-contract-taken-from-the-neighbours` |
-| One node runs against a supplied blackboard and reports what it wrote; a failing one says so rather than throwing. | `flow-test/probe-runs-one-node-without-the-loop-that-reaches-it` |
-| **The authoring loop closes**: status names the node, the brief specifies it, probe confirms the implementation, status goes green and the tree checks clean. | `flow-test/the-authoring-loop-closes` |
-| An invented node kind is reported, not passed to an interpreter that throws on it. | `flow-test/check-reports-every-problem-at-once` |
-| A patch names the tree it was written against and is refused on a stale hash. | `flow-test/a-patch-names-the-tree-it-was-written-against` |
-| A patch that would make the tree invalid is refused with the problems it would have caused, and writes nothing. | `flow-test/a-patch-that-would-break-the-tree-is-refused` |
-| Each op does what it says, and an op naming a node that is not there writes nothing. | `flow-test/the-ops` |
-| **A patch edits the source, so an `:include` stays an include**, and the hash `check` reports is the one `patch` accepts. | `flow-test/patching-edits-the-source-not-its-expansion`, `flow-test/the-hash-check-reports-is-the-one-a-patch-guards` |
-| An agent runs its own loop, its own config and its own predictors. | `flow-test/an-agent-can-bring-its-own-loop-and-predictors` |
+| A tool runs as a tree node, mapping `:in`/`:out`, and a failing one fails the node. | `loop-author-test/a-leaf-can-be-a-tool` |
+| A tool leaf is gated, arg-checked and hooked exactly as a model's call is — a blocked call fails the node and writes nothing. | `loop-author-test/a-tool-leaf-is-gated-like-any-other-tool-call` |
+| `check` reports every problem at once, including the four that are silent at run time. | `loop-author-test/check-reports-every-problem-at-once` |
+| The loops this repository ships are sound, and their memory chain is sound. | `loop-author-test/the-loops-this-repository-ships-are-sound`, `loop-author-test/the-loops-this-repository-ships-have-a-sound-memory-chain` |
+| A key nothing writes is reported as a typo; one written too late as an ordering mistake; `:fallback`, `:repeat` and `:scope` guarantee only what they can. | `loop-author-test/the-chain-tells-a-typo-from-an-ordering-mistake` |
+| A contract is the fn's metadata plus what its node parameterizes. | `loop-author-test/a-contract-travels-with-the-fn-and-the-node-that-parameterizes-it` |
+| **No leaf writes a key its `:writes` does not declare.** | `loop-author-test/a-declared-write-cannot-quietly-drift` |
+| `status` distinguishes a node that is unimplemented from one that is wrong, and goes green when the tool it names exists. | `loop-author-test/status-says-what-is-left-to-build` |
+| A brief names each read's actual suppliers and each write's actual consumers, and flags a write nothing reads. | `loop-author-test/a-brief-is-a-contract-taken-from-the-neighbours` |
+| One node runs against a supplied blackboard and reports what it wrote; a failing one says so rather than throwing. | `loop-author-test/probe-runs-one-node-without-the-loop-that-reaches-it` |
+| **The authoring loop closes**: status names the node, the brief specifies it, probe confirms the implementation, status goes green and the tree checks clean. | `loop-author-test/the-authoring-loop-closes` |
+| An invented node kind is reported, not passed to an interpreter that throws on it. | `loop-author-test/check-reports-every-problem-at-once` |
+| A patch names the tree it was written against and is refused on a stale hash. | `loop-author-test/a-patch-names-the-tree-it-was-written-against` |
+| A patch that would make the tree invalid is refused with the problems it would have caused, and writes nothing. | `loop-author-test/a-patch-that-would-break-the-tree-is-refused` |
+| Each op does what it says, and an op naming a node that is not there writes nothing. | `loop-author-test/the-ops` |
+| **A patch edits the source, so an `:include` stays an include**, and the hash `check` reports is the one `patch` accepts. | `loop-author-test/patching-edits-the-source-not-its-expansion`, `loop-author-test/the-hash-check-reports-is-the-one-a-patch-guards` |
+| An agent runs its own loop, its own config and its own predictors. | `loop-author-test/an-agent-can-bring-its-own-loop-and-predictors` |
 | An agent's case runs on a model scripted per predictor, in a scratch copy holding the project's `.brainyard/` but its secrets and what the case names, and is held to its `:expect`; a predictor it scripts nothing for fails saying so; the project is untouched; a case recorded from a model's replies replays to the same end. | `agent-cases-test/an-agents-cases-run-on-a-scripted-model-in-a-scratch-copy` |
 | Two agents run on the same cases on one model, alternately, repeated; each one's pass rate and the paired verdict favour the one that passes, never the other; a spend cap reached stops it before the next run and says so. | `agent-cases-test/two-agents-are-compared-on-the-same-cases` |
 | Each template's own cases pass as `byj agent new` writes them. | `main-test/a-new-agent-is-written-from-a-template-and-checks-clean` |
-| `:mem/compare` routes on two numbers — keys, paths, literals, a numeric string as a number — and fails on a side that is not one; `check` reports an unknown `:op`, a bad operand, and a compared key nothing writes. | `flow-test/a-tree-compares-numbers-on-the-blackboard` |
+| `:mem/compare` routes on two numbers — keys, paths, literals, a numeric string as a number — and fails on a side that is not one; `check` reports an unknown `:op`, a bad operand, and a compared key nothing writes. | `loop-author-test/a-tree-compares-numbers-on-the-blackboard` |
 | A predictor leaf with `:retries N` asks again, up to N times, when a reply does not fit, telling the model what did not (`prompts/predictor-retry.md`); each attempt is a call the turn counts; without it the first such reply fails the step. | `predictor-test/a-predictor-leaf-asks-again-when-a-reply-does-not-fit` |
 | A loop of predictor leaves needs no ReAct leaf to run: the turn's usage counts start from zero when `:react/init` did not seed them. | `predictor-test/a-loop-without-react-init-runs-its-predictors` |
-| An agent's own `predictors/` is seen wherever the agent is: its turns search it first and then the project's and the person's roots; `flow` check, status, brief and probe take `--agent NAME` (or infer it from the agent's own `:loop` file) and check as its turns run, its loop when no tree is named; `--print-tree` and `--print-predictor` with `--agent` print its loop and find its predictors; `programs list` names its predictors with it. | `main-test/an-agents-own-loop-and-predictors-are-seen-where-it-is-checked` |
+| An agent's own `predictors/` is seen wherever the agent is: its turns search it first and then the project's and the person's roots; `loops` check, status, brief and probe take `--agent NAME` (or infer it from the agent's own `:loop` file) and check as its turns run, its loop when no tree is named; `--print-tree` and `--print-predictor` with `--agent` print its loop and find its predictors; `programs list` names its predictors with it. | `main-test/an-agents-own-loop-and-predictors-are-seen-where-it-is-checked` |
+| A loop is checked, inspected and edited under `byj loops` (`check status brief probe patch format`), beside what measures it; `byj flow` still answers as it, and its page is `loops`'. | `main-test/a-loop-is-checked-under-loops-and-flow-is-its-old-name`, `cli-help-test/flow-is-the-loops-page` |
+| A config file's `:flows?`, the switch's name before byj-6b9o, is read as `:loops?` and said to be renamed, never called unknown; `:loops?` wins when both are set. | `config-test/a-renamed-key-is-read-under-its-new-name` |
 
 ## Stage 5 — does the surface pay for itself?
 
@@ -520,10 +528,11 @@ tree like any other, so the question is not *can* it be built but *should* it.
 RFC-021's lesson applies to its own successor: a measured null beats an
 unmeasured feature, so this is measured (`byj-gly.63`).
 
-**Method.** `dev/brainyard/dev/flow_authoring_eval.clj`
-(`REPS=3 jolt -A:dev -m brainyard.dev.flow-authoring-eval sonnet`), jolt 0.8.8,
-`claude-code` provider, 2026-09-19. The same three authoring tasks run through
-the unmodified loop with `flow$*` bound and with `:flows? false`. **The prompts
+**Method.** `dev/brainyard/dev/loop_authoring_eval.clj`
+(`REPS=3 jolt -A:dev -m brainyard.dev.loop-authoring-eval sonnet`), jolt 0.8.8,
+`claude-code` provider, 2026-09-19 (the commands were `flow$*` then, the
+switch `:flows?`). The same three authoring tasks run through
+the unmodified loop with `loop$*` bound and with `:loops? false`. **The prompts
 never mention the commands**; the model finds them in the tool listing or it
 does not.
 
@@ -548,7 +557,7 @@ per task and should be — see `byj-gly.122`.
 
 ### The cost side, measured without a model
 
-`flow$*` adds **2,197 prompt characters per turn** (29,143 vs 26,946 on the same
+`loop$*` adds **2,197 prompt characters per turn** (29,143 vs 26,946 on the same
 task), about 8% of a ~27k prompt. Identical across all three tasks, since it is
 just the tool listing. That half of the ledger needs no live call.
 
@@ -604,14 +613,14 @@ node — the mistake a live model actually made), the three node-parameterized
 fns with their `:in`/`:out` directions, how the blackboard and `:config/…`
 resolve, and a worked tree.
 
-It is **pulled, not pushed**. `flow$format` returns it, costing the prompt one
+It is **pulled, not pushed**. `loop$format` returns it, costing the prompt one
 line until a model asks — RFC-020's rule, and the reason a 4,945-character
 reference can exist at all. Two things make it findable at the moment it is
 needed: the command says *read this before writing or editing a loop*, and
-`check`'s `unknown node kind` problem now names `flow$format`, so **the checker
+`check`'s `unknown node kind` problem now names `loop$format`, so **the checker
 teaches exactly when the model errs**.
 
-`flow-test/the-worked-example-in-the-format-doc-checks-clean` runs the doc's own
+`loop-author-test/the-worked-example-in-the-format-doc-checks-clean` runs the doc's own
 example through `check`. A reference that drifts from the code teaches a model
 to write trees this repository rejects, which is worse than no reference because
 it is believed.
@@ -639,7 +648,7 @@ effect and that its mechanism is understood. That degeneracy is the same one
 that later crowned a proposal on a real compile (`byj-gly.57`).
 
 **The code now agrees with the caveat.** Re-judging the saved run of this stage
-(`target/flow-authoring-eval/results.edn`, no new model calls) shows what
+(`target/loop-authoring-eval/results.edn`, no new model calls) shows what
 changed:
 
 | | verdict |
@@ -652,8 +661,8 @@ direction is unchanged and so is the conclusion — the effect is large and its
 mechanism is understood, which is what this stage rested on — but it is no
 longer labelled as tested. The eval now pairs over `[model rep task]` rather
 than averaging each arm to a per-rep mean (`byj-gly.122`), and its summary line
-says `UNTESTED` rather than "flow$* helps" when nothing weighed the direction. And the control arm (`:flows?
-false`) cannot see `flow$format`, so it measures nothing about the doc — it
+says `UNTESTED` rather than "loop$* helps" when nothing weighed the direction. And the control arm (`:loops?
+false`) cannot see `loop$format`, so it measures nothing about the doc — it
 scored 0.25 either way, and its earlier 0.00s were noise, not a floor, which is
 a correction to stage 5's write-up.
 
@@ -672,7 +681,7 @@ reported an unknown tool but not an invalid node kind, so a model that wrote
 (`byj-gly.65`, found by this eval and fixed after it). The with-arm's `extend`
 score understates what a correct checker would have given it.
 
-## A workflow of agents is still a workflow
+## A chain of agents is still a loop
 
 RFC-023 uses this layer for the thing it was not designed for and fits anyway:
 brainyard's implementation chain — `plan-agent` → `todo-agent` → `exec-agent` →
@@ -686,7 +695,7 @@ become predictors. Only the durable checklist is new, because a blackboard dies
 with its turn.
 
 Three leaves were added there and belong to this layer's set — `:mem/true?`,
-`:mem/set` and `:mem/match?` — because a workflow over tools and agents must
+`:mem/set` and `:mem/match?` — because a loop over tools and agents must
 branch and seed on what they wrote, and an agent's output is prose, so the last
 of them branches on text. A fourth, `:mem/compare` (`:a`, `:op`, `:b`: a key, a path or a number
 each; a side that is not a number fails it), branches on numbers: a refund
@@ -701,7 +710,7 @@ so a loop can end on data rather than on a fn written for it.
 
 - **Does a tool leaf want its own permission story?** A tool called by the model
   is gated (RFC-012); a tool called by the *tree* was authorised when the
-  workflow was accepted. Treating them the same is safe and possibly noisy.
+  loop was accepted. Treating them the same is safe and possibly noisy.
 - **Should stage 5 exist at all?** RFC-021's lesson was that a measured null
   beats an unmeasured feature. An authoring loop should be built only if
   `status`-driven authoring is measurably better than a person writing the EDN.

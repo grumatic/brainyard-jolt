@@ -33,7 +33,7 @@ A number missing from the table is an RFC that is not byj's.
 | [019](RFC-019-background-tasks.md) | Background tasks | Work that outlives the call that started it, and what a turn is told meanwhile |
 | [020](RFC-020-memory.md) | Memory | Durable knowledge as an external command, pulled when asked and never injected |
 | [021](RFC-021-programs.md) | Programs | Datasets, measurement with its spread, and demos proposed for a person to accept |
-| [022](RFC-022-authoring-workflows.md) | Authoring workflows | A leaf an agent can implement, and every problem with a loop before it runs |
+| [022](RFC-022-authoring-loops.md) | Authoring loops | A leaf an agent can implement, and every problem with a loop before it runs |
 | [023](RFC-023-work-that-outlives-a-turn.md) | Work that outlives a turn | A checklist on disk, and the implementation pipeline as a workflow rather than four agents |
 | [024](RFC-024-mcp.md) | MCP | An MCP server's tools as this agent's tools, over stdio |
 | [025](RFC-025-trajectory-log.md) | Trajectory log | What a turn writes down about itself, and what counts as having succeeded |

@@ -10,7 +10,7 @@
             [brainyard.trajectory :as trajectory]
             [brainyard.delegation :as delegation]
             [brainyard.bt :as bt]
-            [brainyard.flow :as flow]
+            [brainyard.loop-author :as loop-author]
             [brainyard.instructions :as instructions]
             [brainyard.json :as json]
             [brainyard.llm :as llm]
@@ -1373,7 +1373,7 @@
       (is (str/includes? (prompt-of {}) "Run `make test` before committing.")))))
 
 (deftest a-loop-is-named-by-its-name-a-resource-or-a-file
-  ;; byj-gly.374: :flow$status :tree react said "not found"
+  ;; byj-gly.374: :loop$status :tree react said "not found"
   (is (= (agent/resolve-tree "brainyard/loops/react.edn") (agent/resolve-tree "react"))
       "a bare name is the bundled loop of that name")
   (is (= (agent/resolve-tree "brainyard/loops/plan-act-eval.edn") (agent/resolve-tree "plan-act-eval")))
@@ -1438,12 +1438,12 @@
     (testing "an accept writes the tree with what it was based on"
       (is (= {:loop "react" :hash (project-loops/bundled-hash "react") :byj (version/version)}
              (:based-on (second written))))
-      (is (= (project-loops/bundled-hash "react") (flow/tree-hash (agent/resolve-tree "react")))
-          "the bundled loop's hash is flow's tree-hash of it as read")
+      (is (= (project-loops/bundled-hash "react") (loop-author/tree-hash (agent/resolve-tree "react")))
+          "the bundled loop's hash is loop-author's tree-hash of it as read")
       (is (= (assoc-in own-react [1 :based-on] (:based-on (second written))) written)))
     (testing "and one history line"
       (is (= [accepted] (project-loops/history pd)))
-      (is (= {:action :accept :loop "react" :hash (flow/tree-hash written) :replaced nil :proposal "loop/1"}
+      (is (= {:action :accept :loop "react" :hash (loop-author/tree-hash written) :replaced nil :proposal "loop/1"}
              (select-keys accepted [:action :loop :hash :replaced :proposal]))))
     (agent/load-tree "session" pd)
     (agent/tree-sources "session" pd)
@@ -1452,7 +1452,7 @@
       (let [reverted (project-loops/write-loop! pd "brainyard/loops/react.edn" nil {:action :revert})]
         (is (not (.exists f)))
         (is (= (agent/resolve-tree "react") (agent/resolve-tree "react" pd)))
-        (is (= {:action :revert :loop "react" :hash nil :replaced (flow/tree-hash written)}
+        (is (= {:action :revert :loop "react" :hash nil :replaced (loop-author/tree-hash written)}
                (select-keys reverted [:action :loop :hash :replaced])))
         (is (= [:accept :revert] (mapv :action (project-loops/history pd))))))
     (testing "a candidate that says what it was made from keeps saying it"

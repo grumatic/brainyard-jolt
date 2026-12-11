@@ -1,4 +1,4 @@
-The behavior-tree format. A loop is ONE EDN vector in a file, `[kind opts & children]`, where `opts` is always a map. Read this before writing or editing a loop; `flow$check` tells you what is wrong with one, and it cannot tell you what a node is.
+The behavior-tree format. A loop is ONE EDN vector in a file, `[kind opts & children]`, where `opts` is always a map. Read this before writing or editing a loop; `loop$check` tells you what is wrong with one, and it cannot tell you what a node is.
 
 ## The seven node kinds
 
@@ -33,11 +33,11 @@ A leaf runs a fn from the registry, and `:fn` is mandatory. Three of those fns a
 [:action {:id :my/pre :fn :hooks/fire :event :agent.ask/pre :payload {:input :question}}]
 ```
 
-Everything else is a compiled fn — `list-tools` will not show them, but `flow$check` reports any `:fn` that is not registered. The ReAct loop's are `:react/*` (`init`, `inc-iter`, `think-act`, `repair`, `tool-dispatch`, `accumulate`, `terminated?`, `stamp-answer`, `ensure-answer`, …) plus `:context/enforce`.
+Everything else is a compiled fn — `list-tools` will not show them, but `loop$check` reports any `:fn` that is not registered. The ReAct loop's are `:react/*` (`init`, `inc-iter`, `think-act`, `repair`, `tool-dispatch`, `accumulate`, `terminated?`, `stamp-answer`, `ensure-answer`, …) plus `:context/enforce`.
 
 ## The blackboard
 
-Leaves share one mutable map. A node reads what earlier nodes wrote, so **order is the contract**: a key must be written by something that always runs first. `flow$check` verifies this and distinguishes a key nothing writes (a typo) from one written too late (an ordering mistake).
+Leaves share one mutable map. A node reads what earlier nodes wrote, so **order is the contract**: a key must be written by something that always runs first. `loop$check` verifies this and distinguishes a key nothing writes (a typo) from one written too late (an ordering mistake).
 
 `:sequence` accumulates writes left to right. A `:fallback` guarantees only what EVERY branch writes, since only one branch ran. A `:repeat` body may run zero times, so nothing it writes is guaranteed after it.
 
@@ -58,7 +58,7 @@ A `:fallback` whose first child is a `:condition` is a branch. Four leaves read 
 
 ## Values from config
 
-Any opt value may be `:config/<key>`, resolved from the run's config when the node ticks — `{:max-n :config/max-iterations}`. The key must exist; a misspelling reads as nil and the loop quietly misbehaves, which is why `flow$check` reports unknown ones.
+Any opt value may be `:config/<key>`, resolved from the run's config when the node ticks — `{:max-n :config/max-iterations}`. The key must exist; a misspelling reads as nil and the loop quietly misbehaves, which is why `loop$check` reports unknown ones.
 
 ## Worked example
 
@@ -81,8 +81,8 @@ Any opt value may be `:config/<key>`, resolved from the run's config when the no
  [:action {:id :my/ensure :fn :react/ensure-answer}]]
 ```
 
-Give every node an `:id`: it names the node in a trace, in `flow$check`'s problems and in `flow$brief`, and duplicates are reported.
+Give every node an `:id`: it names the node in a trace, in `loop$check`'s problems and in `loop$brief`, and duplicates are reported.
 
 ## Before you finish
 
-Run `flow$check` on the file. It reports every problem at once — unregistered fns, predictors and tools that do not exist or whose `:in`/`:out` name fields they do not have, unknown config keys, zones and events, duplicate ids, an unbounded `:repeat`, and a blackboard key nothing feeds. Most of those are SILENT at run time, so a loop that has not been checked is a loop that has not been tested.
+Run `loop$check` on the file. It reports every problem at once — unregistered fns, predictors and tools that do not exist or whose `:in`/`:out` name fields they do not have, unknown config keys, zones and events, duplicate ids, an unbounded `:repeat`, and a blackboard key nothing feeds. Most of those are SILENT at run time, so a loop that has not been checked is a loop that has not been tested.

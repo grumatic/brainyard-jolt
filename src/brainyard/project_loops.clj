@@ -10,7 +10,7 @@
 
   Mechanism only. The file is a tree like any other, whose root opts carry
   `:based-on {:loop :hash :byj}`: the bundled loop it was made from, by
-  `flow/tree-hash`, and byj's version stamp (RFC-029) then. Writing one is
+  `loop-author/tree-hash`, and byj's version stamp (RFC-029) then. Writing one is
   `write-loop!`, which an accept and a revert call (byj-ng7.2) and nothing
   else: no tool reaches it, and resolving a loop never writes. Each write is a
   line in `.brainyard/loops/history.edn`.
@@ -29,7 +29,7 @@
             [clojure.pprint :as pp]
             [clojure.string :as str]
             [brainyard.bt :as bt]
-            [brainyard.flow :as flow]
+            [brainyard.loop-author :as loop-author]
             [brainyard.version :as version]))
 
 (defn loop-name
@@ -72,11 +72,11 @@
   (some-> (io/resource (bundled-resource ln)) slurp edn/read-string))
 
 (defn bundled-hash
-  "`flow/tree-hash` of bundled loop `ln` — of the tree as read, so a comment
+  "`loop-author/tree-hash` of bundled loop `ln` — of the tree as read, so a comment
   or a re-indent of the resource does not change it — or nil when byj bundles
-  none of that name. The same hash `flow$status` shows for the loop."
+  none of that name. The same hash `loop$status` shows for the loop."
   [ln]
-  (some-> (bundled-tree ln) flow/tree-hash))
+  (some-> (bundled-tree ln) loop-author/tree-hash))
 
 (defn based-on
   "What a project loop made now from bundled loop `ln` records:
@@ -109,7 +109,7 @@
 
 (defn- read-hash [f]
   (when (.isFile f)
-    (try (flow/tree-hash (edn/read-string (slurp f))) (catch Throwable _ nil))))
+    (try (loop-author/tree-hash (edn/read-string (slurp f))) (catch Throwable _ nil))))
 
 (defn write-loop!
   "Make `tree` the project's loop for `name` — or, `tree` nil, remove the
@@ -145,7 +145,7 @@
         line (cond-> {:at (str (java.time.Instant/now))
                       :action action
                       :loop ln
-                      :hash (some-> written flow/tree-hash)
+                      :hash (some-> written loop-author/tree-hash)
                       :replaced replaced}
                base (assoc :based-on base)
                proposal (assoc :proposal proposal))]
@@ -341,7 +341,7 @@
                       :action (if tree :attach :detach)
                       :loop (str (or (:loop opts) "react"))
                       :slot slot :name name
-                      :hash (some-> written flow/tree-hash)
+                      :hash (some-> written loop-author/tree-hash)
                       :replaced replaced}
                proposal (assoc :proposal proposal))]
     (when (and (nil? tree) (not (some #{name} names)))

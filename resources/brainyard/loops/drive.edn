@@ -27,7 +27,7 @@
 ;; comes back out too: a retry's brief carries it (:progress), or the next
 ;; turn redoes what the last one did (byj-dw0).
 ;;
-;; Check it before changing it: `byj flow check brainyard/loops/drive.edn`.
+;; Check it before changing it: `byj loops check brainyard/loops/drive.edn`.
 [:sequence {:id :drive/turn}
  [:action {:id :drive/start :fn :react/init}]
  [:action {:id :drive/seed :fn :mem/set

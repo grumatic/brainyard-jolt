@@ -20,7 +20,7 @@
   ["loop_tasks.clj" "summary-lines"       1 :cli]
   ["main.clj" "agent-eval"                1 :cli]
   ["main.clj" "init-command"              1 :cli]
-  ["main.clj" "loops-command"             6 :cli]
+  ["main.clj" "loops-command"             7 :cli]
   ["main.clj" "project-command"           3 :cli]
   ["main.clj" "run-session"               2 :cli]
   ["main.clj" "turns-diff"                1 :cli]

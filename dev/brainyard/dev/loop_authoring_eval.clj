@@ -1,14 +1,14 @@
 ;; Copyright (c) 2026 Grumatic, Inc. and byj contributors
 ;; SPDX-License-Identifier: MIT
 
-(ns brainyard.dev.flow-authoring-eval
-  "Does the `flow$*` surface pay for itself? (byj-gly.63, RFC-022 stage 5)
+(ns brainyard.dev.loop-authoring-eval
+  "Does the `loop$*` surface pay for itself? (byj-gly.63, RFC-022 stage 5)
 
-      REPS=3 jolt -A:dev -m brainyard.dev.flow-authoring-eval sonnet
-      TASKS=repair jolt -A:dev -m brainyard.dev.flow-authoring-eval sonnet haiku
+      REPS=3 jolt -A:dev -m brainyard.dev.loop-authoring-eval sonnet
+      TASKS=repair jolt -A:dev -m brainyard.dev.loop-authoring-eval sonnet haiku
 
-  The same authoring tasks run through the unmodified loop with `flow$*` bound
-  and without it (`:flows? false`). The prompts never mention the commands; the
+  The same authoring tasks run through the unmodified loop with `loop$*` bound
+  and without it (`:loops? false`). The prompts never mention the commands; the
   model finds them in the tool listing or it does not.
 
   Three tasks, graded structurally rather than by reading an answer:
@@ -35,7 +35,7 @@
             [clojure.string :as str]
             [brainyard.agent :as agent]
             [brainyard.evaluate :as ev]
-            [brainyard.flow :as flow]
+            [brainyard.loop-author :as loop-author]
             [brainyard.llm :as llm]
             [brainyard.predictor :as predictor]
             [brainyard.tools :as tools]))
@@ -84,7 +84,7 @@
   what a dry run of this grader did before it was fixed."
   [dir path]
   (let [ctx (agent/make-ctx {:config {:working-dir dir :project-dir dir}})
-        {:keys [tree problems]} (flow/check-tree-name path (flow/ctx-opts ctx))]
+        {:keys [tree problems]} (loop-author/check-tree-name path (loop-author/ctx-opts ctx))]
     (and tree (empty? problems))))
 
 (defn- node-with [tree pred]
@@ -92,12 +92,12 @@
                  (tree-seq vector? #(filter vector? (drop 2 %)) tree))))
 
 (defn- problems-for
-  "`flow/check`'s problems for the tree the model left behind, checked against
+  "`loop-author/check`'s problems for the tree the model left behind, checked against
   a ctx built from the TASK's own directory so its user tools and predictors
   are bound exactly as they were for the model."
   [dir path]
   (let [ctx (agent/make-ctx {:config {:working-dir dir :project-dir dir}})
-        {:keys [tree problems]} (flow/check-tree-name path (flow/ctx-opts ctx))]
+        {:keys [tree problems]} (loop-author/check-tree-name path (loop-author/ctx-opts ctx))]
     (if tree (map :problem problems) [::unloadable])))
 
 (defn- fraction
@@ -174,8 +174,8 @@
       (.mkdirs (.getParentFile f))
       (spit f content))))
 
-(defn run-task [model flows? {:keys [id prompt files graded]}]
-  (let [dir (str "target/flow-authoring-eval/" model "/" (if flows? "with" "without") "/" (name id))
+(defn run-task [model loops? {:keys [id prompt files graded]}]
+  (let [dir (str "target/loop-authoring-eval/" model "/" (if loops? "with" "without") "/" (name id))
         _ (setup! dir files)
         prompt-chars (atom 0)
         called (atom [])
@@ -192,7 +192,7 @@
                         :tools tools/builtin-tools
                         :config {:working-dir dir :project-dir dir
                                  :max-iterations 12
-                                 :flows? flows?}
+                                 :loops? loops?}
                         :on-event (fn [e d]
                                     (case e
                                       :agent.llm/request
@@ -202,12 +202,12 @@
                                       nil))})
             (catch Throwable e {:error (ex-message e)}))
         score (try (double (graded dir)) (catch Throwable _ 0.0))]
-    {:model model :task id :flows? flows?
+    {:model model :task id :loops? loops?
      :score score
      :iterations (:iterations r) :llm-calls (get-in r [:usage :llm-calls])
      :prompt-chars @prompt-chars
      :tool-calls (count @called)
-     :flow-calls (count (filter #(str/starts-with? % "flow$") @called))
+     :loop-calls (count (filter #(str/starts-with? % "loop$") @called))
      :tools-used (frequencies @called)
      :terminated-by (:terminated-by r) :error (:error r)
      :elapsed-ms (- (System/currentTimeMillis) t0)}))
@@ -236,16 +236,16 @@
   per-rep means are still reported: they are what a reader compares by eye, but
   they are no longer what the test weighs."
   [rows]
-  (let [arm (fn [flows?] (into {} (map (juxt unit :score))
-                               (filter #(= flows? (:flows? %)) rows)))
+  (let [arm (fn [loops?] (into {} (map (juxt unit :score))
+                               (filter #(= loops? (:loops? %)) rows)))
         a (arm true) b (arm false)
         shared (vec (sort (filter #(contains? b %) (keys a))))
         xa (mapv a shared) xb (mapv b shared)
-        per-rep (fn [flows?] (->> rows (filter #(= flows? (:flows? %))) (group-by :rep)
+        per-rep (fn [loops?] (->> rows (filter #(= loops? (:loops? %))) (group-by :rep)
                                   (sort-by key)
                                   (mapv (fn [[_ rs]] (/ (reduce + (map :score rs)) (double (count rs)))))))
-        stat (fn [flows? xs]
-               (let [ms (per-rep flows?)
+        stat (fn [loops? xs]
+               (let [ms (per-rep loops?)
                      k (count ms)
                      mean (if (empty? xs) 0.0 (/ (reduce + xs) (double (count xs))))
                      var (when (> k 1)
@@ -264,7 +264,7 @@
      :comparison (ev/compare-scores with without)}))
 
 (defn -main [& models]
-  (let [out (io/file "target/flow-authoring-eval/results.edn")
+  (let [out (io/file "target/loop-authoring-eval/results.edn")
         only (some-> (System/getenv "TASKS") (str/split #",") set)
         reps (or (some-> (System/getenv "REPS") parse-long) 1)
         rows (atom [])]
@@ -273,13 +273,13 @@
             rep (range reps)
             task tasks
             :when (or (nil? only) (contains? only (name (:id task))))
-            flows? [false true]]
-      (let [r (assoc (run-task model flows? task) :rep rep)]
+            loops? [false true]]
+      (let [r (assoc (run-task model loops? task) :rep rep)]
         (swap! rows conj r)
         (spit out (str (pr-str r) "\n") :append true)
-        (println (format "r%d %-7s %-7s %-8s score=%-5s iters=%s calls=%s flow=%d prompt-chars=%d %.0fs%s"
-                         rep model (name (:task r)) (if flows? "with" "without")
-                         (format "%.2f" (:score r)) (:iterations r) (:llm-calls r) (:flow-calls r)
+        (println (format "r%d %-7s %-7s %-8s score=%-5s iters=%s calls=%s loop=%d prompt-chars=%d %.0fs%s"
+                         rep model (name (:task r)) (if loops? "with" "without")
+                         (format "%.2f" (:score r)) (:iterations r) (:llm-calls r) (:loop-calls r)
                          (:prompt-chars r) (/ (:elapsed-ms r) 1000.0)
                          (if (:error r) (str " ERROR " (:error r)) "")))
         (flush)))
@@ -301,8 +301,8 @@
                          ;; finding (byj-gly.57)
                          (not (:tested? comparison))
                          (format "UNTESTED — %s is the raw direction, nothing weighed it"
-                                 (if (:better? comparison) "flow$* ahead" "flow$* behind"))
-                         (:better? comparison) "flow$* helps"
+                                 (if (:better? comparison) "loop$* ahead" "loop$* behind"))
+                         (:better? comparison) "loop$* helps"
                          :else "NO detectable difference")))
       (spit out (str (pr-str {:verdict v}) "\n") :append true))
     (System/exit 0)))

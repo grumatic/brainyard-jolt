@@ -201,7 +201,7 @@ and keep a prose `:output-schema`, `tools/descriptions/toolbox.edn`'s like
 every argument's and result's description (RFC-010). The other 112 registered tools carry a schema.
 Written from the code, not the prose, they found a good deal the prose never
 said: error branches (`config$read`, `log$events`, `session$analytics`, …),
-keys (`flow$check`'s `:hash`, `tool$create`'s `:description`), keywords
+keys (`loop$check`'s `:hash`, `tool$create`'s `:description`), keywords
 where it said strings (`task$*`'s `:status`), and a promised `:usage` that
 `agent-registry$detail` never returned.
 
@@ -239,7 +239,7 @@ writes it, or on the entry.
   argument now says `array`.
 - **`get-tool-info` and `list-tools :detail`** return `:input-schema`, as
   brainyard does, where they returned `:params`.
-- **Tool Lisp's call check** (`tool-lisp/validate`) and **flow's `:in` check**
+- **Tool Lisp's call check** (`tool-lisp/validate`) and **loop-author's `:in` check**
   read the same entries.
 - **MCP**: `mcp/input-schema` is brainyard's `mcp-json-schema->input-schema`:
   enum, the primitives, arrays by their items, objects by their properties
@@ -252,7 +252,7 @@ writes it, or on the entry.
 - **Messages**: a wrong kind where a collection is wanted says "should be an
   array" or "should be an object" for every schema, not malli's "invalid type".
 - Arguments the conversion left as `:any` got their real type where the tool's
-  code said it: `flow$patch`'s `ops` is `[:vector :map]`, `todo$*`'s `items`
+  code said it: `loop$patch`'s `ops` is `[:vector :map]`, `todo$*`'s `items`
   `[:vector [:or :string :map]]`, and `grep`'s `include-exts` `[:vector :string]`.
 
 ## Stage 4 — `:output-schema` (`byj-gly.238`)

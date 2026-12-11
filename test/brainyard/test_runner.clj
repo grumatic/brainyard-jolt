@@ -31,7 +31,7 @@
             [brainyard.ebb-bindings-test]
             [brainyard.eventlog-test]
             [brainyard.events-test]
-            [brainyard.flow-test]
+            [brainyard.loop-author-test]
             [brainyard.hooks-test]
             [brainyard.effect-ratchet-test]
             [brainyard.effect-test]
@@ -145,7 +145,7 @@
     brainyard.ebb-bindings-test
     brainyard.eventlog-test
     brainyard.events-test
-    brainyard.flow-test
+    brainyard.loop-author-test
     brainyard.hooks-test
     brainyard.effect-ratchet-test
     brainyard.effect-test

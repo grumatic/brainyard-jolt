@@ -542,7 +542,7 @@
   `agent/resolve-tree` finds before the bundled one, or `history.edn` — or
   that directory itself. `project-loops/loops-dir` says where it is; this
   namespace cannot require that one, which `hookbox` would reach through
-  `flow`. What is under it in a directory of its own — `tasks/`,
+  `loop-author`. What is under it in a directory of its own — `tasks/`,
   `proposals/` — makes no loop live (RFC-071, byj-ng7.12), but for `ext/`,
   whose every file is a tree attached to a slot or the list of them, and is
   guarded whole (RFC-072)."

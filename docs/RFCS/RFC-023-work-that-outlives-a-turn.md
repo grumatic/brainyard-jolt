@@ -45,12 +45,12 @@ What the tree gives that the dossier chain does not:
 | handoff | frontmatter parsed by `plan$read-dossier`, `todo$read-dossier`, `exec$read-dossier` | a blackboard key, **checked before the run** |
 | gating | prose: *"C2. assert `post.verdict` = pass"* | a `:condition` in a `:fallback` |
 | changing the order | edit four agents' instructions | edit one EDN file, no rebuild |
-| inspecting a stage | read its source | `flow$brief`, `flow$probe` |
+| inspecting a stage | read its source | `loop$brief`, `loop$probe` |
 
 **The check earns its place immediately.** The first draft of the bundled
 pipeline read `:step` and `:remaining` at the eval gate, both written inside the
 `:repeat` body — and a repeat may run zero times, so neither was guaranteed.
-`flow$check` reported it before anything ran. In brainyard's shape that is a
+`loop$check` reported it before anything ran. In brainyard's shape that is a
 `nil` discovered at runtime, or never.
 
 So each kind of step goes where it belongs:

@@ -16,7 +16,7 @@
       replaced.edn once accepted: the project's loop it replaced, which a
                    revert puts back
 
-  Staging refuses a candidate `flow check` refuses — a fn not registered, a
+  Staging refuses a candidate `loops check` refuses — a fn not registered, a
   tool not bound, a predictor not found, a broken memory chain — and one that
   names a config key of the permissions family anywhere in its opts: the
   gates run in `tools/call-tool` whatever the tree, and a loop must not try
@@ -41,7 +41,7 @@
             [clojure.string :as str]
             [brainyard.bt :as bt]
             [brainyard.config :as config]
-            [brainyard.flow :as flow]
+            [brainyard.loop-author :as loop-author]
             [brainyard.project-loops :as project-loops]))
 
 (defn project-dir
@@ -84,17 +84,17 @@
   ((requiring-resolve 'brainyard.agent/expand-tree) tree (project-dir config)))
 
 (defn check-opts
-  "`flow check`'s options as `byj flow check` builds them: a ctx's registry,
+  "`loops check`'s options as `byj loops check` builds them: a ctx's registry,
   tools and config, with the session loop's own fns."
   [config]
   (let [ctx ((requiring-resolve 'brainyard.agent/make-ctx) {:config config})]
-    (-> (flow/ctx-opts ctx)
+    (-> (loop-author/ctx-opts ctx)
         (update :registry merge @(requiring-resolve 'brainyard.session/registry)))))
 
 (defn problems
   "Why `tree` cannot be staged, as `[{:node :problem}]`, or nil: not a tree, an
-  include that does not expand, what `flow check` refuses, a permissions key.
-  `opts` are `flow check`'s (`check-opts` when nil)."
+  include that does not expand, what `loops check` refuses, a permissions key.
+  `opts` are `loops check`'s (`check-opts` when nil)."
   [config tree opts]
   (if-not (and (vector? tree) (keyword? (first tree)) (map? (second tree)))
     [{:node :tree :problem "a loop is a tree: [kind opts & children]"}]
@@ -107,7 +107,7 @@
                               " family; the gates read the person's config, whatever the tree")}])
             (if (instance? Throwable expanded)
               [{:node :tree :problem (ex-message expanded)}]
-              (flow/check expanded (or opts (check-opts config)))))))))
+              (loop-author/check expanded (or opts (check-opts config)))))))))
 
 ;; --- the loop in force -----------------------------------------------------------
 
@@ -117,7 +117,7 @@
   [config ln]
   (let [pd (project-dir config)]
     (if-let [f (project-loops/project-loop-file pd ln)]
-      {:from :project :hash (some-> (read-edn f) flow/tree-hash)}
+      {:from :project :hash (some-> (read-edn f) loop-author/tree-hash)}
       {:from :bundled :hash (project-loops/bundled-hash ln)})))
 
 ;; --- staging --------------------------------------------------------------------
@@ -137,7 +137,7 @@
   `:action`  `:accept` (default) or `:revert`
   `:report`  the evaluation it won, kept as `report.edn` (byj-ng7.5)
   `:why`     why it is proposed, in words
-  `:check-opts` `flow check`'s options (`check-opts` when nil)
+  `:check-opts` `loops check`'s options (`check-opts` when nil)
 
   Nothing a tool calls: a candidate is staged by `byj loops` and by a
   revert, and accepted by a person (`accept!`)."
@@ -298,7 +298,7 @@
   :attached :hash}`, the hash of its expansion — an attachment's base."
   [config]
   {:from :attached
-   :hash (flow/tree-hash ((requiring-resolve 'brainyard.agent/load-tree) "react" (project-dir config)))})
+   :hash (loop-author/tree-hash ((requiring-resolve 'brainyard.agent/load-tree) "react" (project-dir config)))})
 
 (defn attachment-problems
   "Why `tree` cannot be attached to `slot` as `name`, `[{:node :problem}]`,
@@ -322,7 +322,7 @@
                 [{:node :tree :problem (str "it names " (str/join ", " ks) " — an attachment sets nothing of the permissions family")}])
               (if (instance? Throwable expanded)
                 [{:node :tree :problem (ex-message expanded)}]
-                (flow/check expanded (or opts (check-opts config))))))))))
+                (loop-author/check expanded (or opts (check-opts config))))))))))
 
 (defn stage-attachment!
   "Stage attaching `:tree` to `:slot` as `:name` — or, `:tree` nil,

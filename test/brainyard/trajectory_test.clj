@@ -12,7 +12,7 @@
             [clojure.test :refer [deftest is testing]]
             [brainyard.persist]
             [brainyard.agent :as agent]
-            [brainyard.flow :as flow]
+            [brainyard.loop-author :as loop-author]
             [brainyard.json :as json]
             [brainyard.schema :as schema]
             [brainyard.trajectory :as tr]))
@@ -284,7 +284,7 @@
     (agent/ask "one" {:lm (lm) :config cfg})
     (agent/ask "two" {:lm (lm) :config cfg :tree (agent/load-tree (.getPath f) (.getPath dir))})
     (let [[a b] (tr/read-trajectories cfg "s1")
-          checked (flow/check-tree-name (.getPath f) {:project-dir (.getPath dir)})]
-      (is (= {:hash (flow/tree-hash bundled)} (:loop a)) "the bundled loop, as it ran: expanded")
-      (is (= {:hash (:expanded-hash checked)} (:loop b)) "the chosen one: the hash flow check gives its file")
+          checked (loop-author/check-tree-name (.getPath f) {:project-dir (.getPath dir)})]
+      (is (= {:hash (loop-author/tree-hash bundled)} (:loop a)) "the bundled loop, as it ran: expanded")
+      (is (= {:hash (:expanded-hash checked)} (:loop b)) "the chosen one: the hash loops check gives its file")
       (is (not= (:loop a) (:loop b))))))

@@ -11,7 +11,7 @@
             [brainyard.agent :as agent]
             [brainyard.drive :as drive]
             [brainyard.effect :as fx]
-            [brainyard.flow :as flow]
+            [brainyard.loop-author :as loop-author]
             [brainyard.json :as json]))
 
 (defn- fresh-dir [name]
@@ -390,8 +390,8 @@
                (:stopped (drive/next-bead (assoc cfg :gh-path (fresh-dir "gh-none-path")) {} {}))))))))
 
 (deftest the-drive-loop-is-sound
-  (is (nil? (:problems (flow/check-tree-name "brainyard/loops/drive.edn"
-                                             (flow/ctx-opts (agent/make-ctx {:config {:drive-tools? true}})))))))
+  (is (nil? (:problems (loop-author/check-tree-name "brainyard/loops/drive.edn"
+                                             (loop-author/ctx-opts (agent/make-ctx {:config {:drive-tools? true}})))))))
 
 (deftest drive-works-the-goals-beads-until-nothing-is-ready
   ;; each bead a turn of the ReAct loop (the mock answers at once), judged

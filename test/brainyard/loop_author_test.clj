@@ -1,11 +1,11 @@
 ;; Copyright (c) 2026 Grumatic, Inc. and byj contributors
 ;; SPDX-License-Identifier: MIT
 
-(ns brainyard.flow-test
-  "Building and checking a workflow (RFC-022 stage 1).
+(ns brainyard.loop-author-test
+  "Building and checking a loop (RFC-022 stage 1).
 
   Two things are asserted here. That a leaf can be a TOOL — the node kind that
-  makes a workflow authorable without a rebuild — and that `check` reports
+  makes a loop authorable without a rebuild — and that `check` reports
   every problem a composition has at once, including the ones that are silent
   at run time."
   (:require [clojure.java.io :as io]
@@ -14,7 +14,7 @@
             [brainyard.agent :as agent]
             [brainyard.agents :as agents]
             [brainyard.bt :as bt]
-            [brainyard.flow :as flow]
+            [brainyard.loop-author :as loop-author]
             [brainyard.json]
             [brainyard.predictor :as predictor]
             [brainyard.session :as session]
@@ -24,10 +24,10 @@
   "A project dir of this test's own — a turn under the git root leaves a
   trajectory in the developer's repository (`byj-gly.88`)."
   []
-  (let [d (clojure.java.io/file "target" "flow-scratch")] (.mkdirs d) (.getPath d)))
+  (let [d (clojure.java.io/file "target" "loop-author-scratch")] (.mkdirs d) (.getPath d)))
 
 (defn- fresh-dir [nm]
-  (let [d (io/file "target/flow-test" nm)]
+  (let [d (io/file "target/loop-author-test" nm)]
     (doseq [f (reverse (file-seq d))] (.delete f))
     (.mkdirs d)
     (.getAbsolutePath d)))
@@ -127,12 +127,12 @@
   ;; a regression guard on the trees themselves: they are behaviour, edited by
   ;; hand, and nothing else would notice a typo in one
   (let [roots (predictor/default-roots "." "predictors")]
-    (is (nil? (flow/check (agent/load-tree agent/react-loop)
+    (is (nil? (loop-author/check (agent/load-tree agent/react-loop)
                           {:registry agent/registry :predictor-roots roots
                            ;; a turn is handed its question before the tree runs
                            :initial #{:question}}))
         "the ReAct loop")
-    (is (nil? (flow/check (agent/load-tree session/session-loop)
+    (is (nil? (loop-author/check (agent/load-tree session/session-loop)
                           {:registry (merge agent/registry session/registry)
                            :predictor-roots roots}))
         "the session loop")))
@@ -154,7 +154,7 @@
 (defn- problems-for [node ps] (map :problem (filter #(= node (:node %)) ps)))
 
 (deftest check-reports-every-problem-at-once
-  (let [ps (flow/check broken {:registry agent/registry
+  (let [ps (loop-author/check broken {:registry agent/registry
                                :predictor-roots (predictor/default-roots "." "predictors")})
         has? (fn [node re] (some #(re-find re %) (problems-for node ps)))]
     (is (= 11 (count ps)) "one round trip, not eleven")
@@ -187,7 +187,7 @@
       ;; live model wrote [:tool {:tool :classify …}], inventing a kind. check
       ;; reported the unknown tool and nothing else, so it passed a tree that
       ;; bt/tick throws on.
-      (let [ps (flow/check '[:sequence {} [:tool {:id :x :tool :classify}]]
+      (let [ps (loop-author/check '[:sequence {} [:tool {:id :x :tool :classify}]]
                            {:registry agent/registry})
             for-x (map :problem (filter #(= :x (:node %)) ps))]
         (is (some #(re-find #"unknown node kind :tool" %) for-x))
@@ -206,19 +206,19 @@
 
 (deftest the-loops-this-repository-ships-have-a-sound-memory-chain
   (testing "every key a node reads is written by something that always runs first"
-    (is (empty? (flow/check-memory-chain (agent/load-tree agent/react-loop)
+    (is (empty? (loop-author/check-memory-chain (agent/load-tree agent/react-loop)
                                          agent/registry #{:question})))
-    (is (empty? (flow/check-memory-chain (agent/load-tree session/session-loop)
+    (is (empty? (loop-author/check-memory-chain (agent/load-tree session/session-loop)
                                          (merge agent/registry session/registry) #{}))))
   (testing "non-vacuously: the analysis does find a mistake in the same trees"
     ;; drop the node that seeds the blackboard and the rest of the loop is unfed
     (let [tree (agent/load-tree agent/react-loop)
           without-init (into [(first tree) (second tree)]
                              (remove #(= :react/init (:id (second %))) (drop 2 tree)))]
-      (is (seq (flow/check-memory-chain without-init agent/registry #{:question}))))))
+      (is (seq (loop-author/check-memory-chain without-init agent/registry #{:question}))))))
 
 (deftest the-chain-tells-a-typo-from-an-ordering-mistake
-  (let [chain #(flow/check-memory-chain % agent/registry #{})
+  (let [chain #(loop-author/check-memory-chain % agent/registry #{})
         problems #(map :problem (chain %))]
     (testing "a key nothing writes is a typo, and says so"
       (is (some #(re-find #"nothing in this tree writes it" %)
@@ -236,7 +236,7 @@
                         [:action {:id :c :fn :react/answer-non-blank?}]]))))
 
     (testing "unless EVERY branch writes it, in which case one of them did"
-      (is (empty? (flow/check-memory-chain
+      (is (empty? (loop-author/check-memory-chain
                    '[:sequence {} [:fallback {} [:action {:id :a :fn :react/init}]
                                    [:action {:id :b :fn :react/ensure-answer}]]
                      [:action {:id :c :fn :react/answer-non-blank?}]]
@@ -253,18 +253,18 @@
 
 (deftest a-contract-travels-with-the-fn-and-the-node-that-parameterizes-it
   (testing "the fixed half is metadata on the fn, reached through the registry's var"
-    (is (contains? (:writes (flow/contract agent/registry [:action {:fn :react/init}])) :answer))
-    (is (= #{:question :iterations} (:reads (flow/contract agent/registry [:action {:fn :react/think-act}])))))
+    (is (contains? (:writes (loop-author/contract agent/registry [:action {:fn :react/init}])) :answer))
+    (is (= #{:question :iterations} (:reads (loop-author/contract agent/registry [:action {:fn :react/think-act}])))))
 
   (testing "a generic leaf is parameterized by its node, so its contract is too"
-    (let [c (flow/contract agent/registry
+    (let [c (loop-author/contract agent/registry
                            [:action {:fn :tool/run :tool "x" :in {:text :question} :out {:severity :severity}}])]
       (is (= #{:question} (:reads c)))
       (is (= #{:severity} (:writes c)))))
 
   (testing "a hook reads what its payload names, and a :config/ value is not a read"
     (is (= #{:question}
-           (:reads (flow/contract agent/registry
+           (:reads (loop-author/contract agent/registry
                                   [:action {:fn :hooks/fire
                                             :payload {:input :question
                                                       :max :config/max-iterations}}]))))))
@@ -273,7 +273,7 @@
   ;; the mechanism that stops :writes becoming a comment: run a real turn with
   ;; the observer bound and assert no leaf wrote something it did not declare
   (let [reg (merge agent/registry session/registry)
-        [violations obs] (flow/write-observer reg)
+        [violations obs] (loop-author/write-observer reg)
         answer (fn [_] (brainyard.json/write-str {:reasoning "r" :tool-calls [] :answer "hi"}))]
     (binding [bt/*leaf-observer* obs]
       (agent/ask "a question" {:lm {:provider :mock :format :mock :responses answer}
@@ -286,7 +286,7 @@
 (deftest a-tool-leaf-is-checked-against-the-tool-it-names
   (let [dir (fresh-dir "check-tool")
         ctx (ctx-with-tool dir classify)
-        check #(flow/check % (flow/ctx-opts ctx))]
+        check #(loop-author/check % (loop-author/ctx-opts ctx))]
     (is (nil? (check [:action {:id :t/ok :fn :tool/run :tool "user$tool$classify"
                                :in {:text :question}}])))
     (is (some #(re-find #"no param :txt" (:problem %))
@@ -300,7 +300,7 @@
       (let [typed (assoc classify :name "user$tool$typed"
                          :output-schema [:or [:map [:severity :string]] [:map [:error-message :string]]])
             ctx (ctx-with-tool dir typed)
-            check #(flow/check % (flow/ctx-opts ctx))]
+            check #(loop-author/check % (loop-author/ctx-opts ctx))]
         (is (nil? (check [:action {:id :t/ok2 :fn :tool/run :tool "user$tool$typed"
                                    :in {:text :question} :out {:sev :severity :err :error-message}}]))
             "a key from any branch is one a result may have")
@@ -316,16 +316,16 @@
             "and one with a branch that is not a map cannot say, so says nothing")))))
 
 (deftest an-unloadable-tree-is-itself-the-problem
-  (let [r (flow/check-tree-name "no/such/tree.edn" {:registry agent/registry})]
+  (let [r (loop-author/check-tree-name "no/such/tree.edn" {:registry agent/registry})]
     (is (= :tree (:node (first (:problems r)))))
     (is (str/includes? (:problem (first (:problems r))) "not found"))))
 
 ;; --- the command --------------------------------------------------------------------
 
-(deftest flow-check-is-a-command
+(deftest loop-check-is-a-command
   (let [dir (fresh-dir "cmd")
         ctx (agent/make-ctx {:config {:working-dir dir :project-dir dir}})
-        call (fn [args] (tools/call-tool (get @(:tools ctx) "flow$check") args ctx))]
+        call (fn [args] (tools/call-tool (get @(:tools ctx) "loop$check") args ctx))]
     (testing "it checks the bundled loop and counts its nodes"
       (let [r (call {:tree agent/react-loop})]
         (is (true? (:ok r)))
@@ -333,9 +333,9 @@
         (is (pos? (:nodes r)))))
     (testing "and reports a tree it cannot load rather than throwing"
       (is (false? (:ok (call {:tree "nope.edn"})))))
-    (testing ":flows? false removes it"
-      (let [ctx (agent/make-ctx {:config {:working-dir dir :project-dir dir :flows? false}})]
-        (is (nil? (get @(:tools ctx) "flow$check")))))))
+    (testing ":loops? false removes it"
+      (let [ctx (agent/make-ctx {:config {:working-dir dir :project-dir dir :loops? false}})]
+        (is (nil? (get @(:tools ctx) "loop$check")))))))
 
 ;; --- the helpers check stands on ------------------------------------------------------
 
@@ -344,7 +344,7 @@
   (is (= :a/b (bt/node-id [:action {:id :a/b}])))
   (is (= :action-anonymous (bt/node-id [:action {}])) "an unnamed node can still be located")
   (is (= #{:config/max-iterations :config/x}
-         (flow/config-refs {:max-n :config/max-iterations
+         (loop-author/config-refs {:max-n :config/max-iterations
                             :payload {:deep {:k :config/x}}
                             :other :not-config}))
       "config refs are found however deeply they are nested"))
@@ -352,7 +352,7 @@
 ;; --- authoring one node at a time (stage 3) ---------------------------------------
 
 (def ^:private triage
-  "A workflow with one node deliberately unimplemented: `:triage/classify`
+  "A loop with one node deliberately unimplemented: `:triage/classify`
   names a tool nobody has written yet."
   '[:sequence {:id :triage/turn}
     [:action {:id :triage/init :fn :react/init}]
@@ -363,12 +363,12 @@
     [:action {:id :triage/stamp :fn :react/stamp-answer}]])
 
 (defn- triage-opts [ctx]
-  (assoc (flow/ctx-opts ctx) :registry agent/registry))
+  (assoc (loop-author/ctx-opts ctx) :registry agent/registry))
 
 (deftest status-says-what-is-left-to-build
   (let [dir (fresh-dir "status")
         ctx (agent/make-ctx {:config {:working-dir dir :project-dir dir}})
-        st (flow/status triage (triage-opts ctx))]
+        st (loop-author/status triage (triage-opts ctx))]
     (is (= 4 (:nodes st)))
     (is (= 1 (:missing st)) "the tool nobody has written yet")
     (is (= 3 (:ready st)))
@@ -379,13 +379,13 @@
       (is (= "user$tool$classify" (:implements row))))
     (testing "and once the tool exists, nothing is missing — the loop terminates"
       (swap! (:tools ctx) assoc (:name classify) classify)
-      (is (= 0 (:missing (flow/status triage (triage-opts ctx)))))
-      (is (= 4 (:ready (flow/status triage (triage-opts ctx))))))))
+      (is (= 0 (:missing (loop-author/status triage (triage-opts ctx)))))
+      (is (= 4 (:ready (loop-author/status triage (triage-opts ctx))))))))
 
 (deftest a-brief-is-a-contract-taken-from-the-neighbours
   (let [dir (fresh-dir "brief")
         ctx (agent/make-ctx {:config {:working-dir dir :project-dir dir}})
-        b (flow/brief triage :triage/classify (assoc (triage-opts ctx) :initial #{:question}))]
+        b (loop-author/brief triage :triage/classify (assoc (triage-opts ctx) :initial #{:question}))]
     (is (= :tool (:kind b)))
     (is (= "missing" (:status b)))
 
@@ -401,28 +401,28 @@
         (is (false? (:unused w)))))
 
     (testing "a key nothing reads is reported, so a node doing too much is visible"
-      (let [b (flow/brief '[:sequence {} [:action {:id :a :fn :react/init}]]
+      (let [b (loop-author/brief '[:sequence {} [:action {:id :a :fn :react/init}]]
                           :a (triage-opts ctx))]
         (is (some :unused (:writes b)))))
 
     (testing "an unknown node is an error, not an empty brief"
-      (is (:error (flow/brief triage :triage/nope (triage-opts ctx)))))))
+      (is (:error (loop-author/brief triage :triage/nope (triage-opts ctx)))))))
 
 (deftest probe-runs-one-node-without-the-loop-that-reaches-it
   (let [dir (fresh-dir "probe")
         ctx (agent/make-ctx {:config {:working-dir dir :project-dir dir}})]
     (swap! (:tools ctx) assoc (:name classify) classify)
     (testing "seed only what the brief said it reads; get back what it wrote"
-      (let [r (flow/probe triage :triage/classify {:question "the disk is full"} ctx)]
+      (let [r (loop-author/probe triage :triage/classify {:question "the disk is full"} ctx)]
         (is (= "success" (:status r)))
         (is (= {:severity "high"} (:wrote r)))))
 
     (testing "a node that fails says so, rather than throwing"
-      (let [r (flow/probe triage :triage/classify {:question "  "} ctx)]
+      (let [r (loop-author/probe triage :triage/classify {:question "  "} ctx)]
         (is (= "failure" (:status r)))))
 
     (testing "and an unknown node is an error"
-      (is (:error (flow/probe triage :triage/nope {} ctx))))))
+      (is (:error (loop-author/probe triage :triage/nope {} ctx))))))
 
 (deftest the-authoring-loop-closes
   ;; the point of the stage: status says what is missing, a brief says what that
@@ -431,11 +431,11 @@
         ctx (agent/make-ctx {:config {:working-dir dir :project-dir dir}})
         opts #(assoc (triage-opts ctx) :initial #{:question})]
 
-    (let [st (flow/status triage (opts))
+    (let [st (loop-author/status triage (opts))
           todo (first (filter #(= "missing" (:status %)) (:detail st)))]
       (is (some? todo) "1. status names the node to work on")
 
-      (let [b (flow/brief triage (:node todo) (opts))
+      (let [b (loop-author/brief triage (:node todo) (opts))
             needs (set (map :key (:reads b)))
             gives (set (map :key (remove :unused (:writes b))))]
         (is (= #{:question} needs) "2. the brief says what it may read")
@@ -444,36 +444,36 @@
         ;; 3. implement exactly that contract, and nothing else
         (swap! (:tools ctx) assoc (:name classify) classify)
 
-        (let [r (flow/probe triage (:node todo) {(first needs) "the disk is full"} ctx)]
+        (let [r (loop-author/probe triage (:node todo) {(first needs) "the disk is full"} ctx)]
           (is (= "success" (:status r)) "4. probe runs it alone")
           (is (= gives (set (keys (:wrote r))))
               "   and what it wrote is exactly what the brief asked for"))
 
-        (let [st (flow/status triage (opts))]
+        (let [st (loop-author/status triage (opts))]
           (is (= 0 (:missing st)) "5. nothing is missing")
           (is (= 0 (:failing st)))
-          (is (nil? (flow/check triage (opts))) "   and the whole tree checks clean"))))))
+          (is (nil? (loop-author/check triage (opts))) "   and the whole tree checks clean"))))))
 
 (deftest the-stage-3-commands
   (let [dir (fresh-dir "cmds")
         ctx (agent/make-ctx {:config {:working-dir dir :project-dir dir}})
         call (fn [n args] (tools/call-tool (get @(:tools ctx) n) args ctx))]
-    (is (= #{"flow$check" "flow$status" "flow$brief" "flow$probe" "flow$patch" "flow$format"}
-           (set (filter #(str/starts-with? % "flow$") (keys @(:tools ctx))))))
+    (is (= #{"loop$check" "loop$status" "loop$brief" "loop$probe" "loop$patch" "loop$format"}
+           (set (filter #(str/starts-with? % "loop$") (keys @(:tools ctx))))))
     (testing "status and brief work over the bundled loop"
-      (is (= 0 (:missing (call "flow$status" {:tree agent/react-loop}))))
-      (is (= :react/think-act (:node (call "flow$brief" {:tree agent/react-loop
+      (is (= 0 (:missing (call "loop$status" {:tree agent/react-loop}))))
+      (is (= :react/think-act (:node (call "loop$brief" {:tree agent/react-loop
                                                          :node "react/think-act"})))))
     (testing "a node id may be written with or without its colon"
-      (is (= :react/think-act (:node (call "flow$brief" {:tree agent/react-loop
+      (is (= :react/think-act (:node (call "loop$brief" {:tree agent/react-loop
                                                          :node ":react/think-act"})))))
     (testing "probe reports what a node wrote"
-      (let [r (call "flow$probe" {:tree agent/react-loop :node "react/init"})]
+      (let [r (call "loop$probe" {:tree agent/react-loop :node "react/init"})]
         (is (= "success" (:status r)))
         (is (contains? (:wrote r) :iterations))))
     (testing "and a tree that will not load is an error, not a crash"
-      (is (:error (call "flow$status" {:tree "nope.edn"})))
-      (is (:error (call "flow$brief" {:tree "nope.edn" :node "x"}))))))
+      (is (:error (call "loop$status" {:tree "nope.edn"})))
+      (is (:error (call "loop$brief" {:tree "nope.edn" :node "x"}))))))
 
 ;; --- patching (stage 4) --------------------------------------------------------------
 
@@ -487,31 +487,31 @@
     [:action {:id :p/init :fn :react/init}]
     [:action {:id :p/stamp :fn :react/stamp-answer}]])
 
-(defn- patch-opts [ctx] (assoc (flow/ctx-opts ctx) :registry agent/registry))
+(defn- patch-opts [ctx] (assoc (loop-author/ctx-opts ctx) :registry agent/registry))
 
 (deftest a-patch-names-the-tree-it-was-written-against
   (let [dir (fresh-dir "patch-hash")
         ctx (agent/make-ctx {:config {:working-dir dir :project-dir dir}})
         path (tree-file! dir patchable)
-        h (flow/tree-hash patchable)]
+        h (loop-author/tree-hash patchable)]
     (testing "an edit computed from a stale read is refused, and says what to do"
-      (let [r (flow/patch path "0000deadbeef" [] (patch-opts ctx))]
+      (let [r (loop-author/patch path "0000deadbeef" [] (patch-opts ctx))]
         (is (str/includes? (:error r) "hash mismatch"))
         (is (= h (:hash r)) "and hands back the hash it actually has")))
 
     (testing "the guard may be skipped deliberately"
-      (is (:applied (flow/patch path nil [{:op :set-opt :node :p/turn :key :note :value "x"}]
+      (is (:applied (loop-author/patch path nil [{:op :set-opt :node :p/turn :key :note :value "x"}]
                                 (patch-opts ctx)))))
 
     (testing "and the hash changes when the tree does"
-      (is (not= h (flow/tree-hash (read-string (slurp path))))))))
+      (is (not= h (loop-author/tree-hash (read-string (slurp path))))))))
 
 (deftest a-patch-that-would-break-the-tree-is-refused
   (let [dir (fresh-dir "patch-check")
         ctx (agent/make-ctx {:config {:working-dir dir :project-dir dir}})
         path (tree-file! dir patchable)
         before (slurp path)
-        r (flow/patch path (flow/tree-hash patchable)
+        r (loop-author/patch path (loop-author/tree-hash patchable)
                       [{:op :add-node :parent :p/turn
                         :node [:action {:id :p/bad :fn :react/nope}]}]
                       (patch-opts ctx))]
@@ -529,12 +529,12 @@
 
     (testing "add-node places a child where it was asked to"
       (let [path (fresh)]
-        (flow/patch path nil [{:op :add-node :parent :p/turn :after :p/init
+        (loop-author/patch path nil [{:op :add-node :parent :p/turn :after :p/init
                                :node [:action {:id :p/mid :fn :react/inc-iter}]}]
                     (patch-opts ctx))
         (is (= [:p/init :p/mid :p/stamp] (ids path))))
       (let [path (fresh)]
-        (flow/patch path nil [{:op :add-node :parent :p/turn :after :first
+        (loop-author/patch path nil [{:op :add-node :parent :p/turn :after :first
                                :node [:action {:id :p/first :fn :hooks/fire
                                                :event :agent.ask/pre}]}]
                     (patch-opts ctx))
@@ -544,7 +544,7 @@
       ;; :react/inc-iter reads :iteration-count, which :p/init writes — putting
       ;; it first breaks the chain, and the patch says so instead of writing it
       (let [path (fresh)
-            r (flow/patch path nil [{:op :add-node :parent :p/turn :after :first
+            r (loop-author/patch path nil [{:op :add-node :parent :p/turn :after :first
                                      :node [:action {:id :p/early :fn :react/inc-iter}]}]
                           (patch-opts ctx))]
         (is (some #(re-find #"iteration-count" (:problem %)) (:problems r)))
@@ -552,29 +552,29 @@
 
     (testing "remove-node and rename-node"
       (let [path (fresh)]
-        (flow/patch path nil [{:op :remove-node :node :p/stamp}] (patch-opts ctx))
+        (loop-author/patch path nil [{:op :remove-node :node :p/stamp}] (patch-opts ctx))
         (is (= [:p/init] (ids path))))
       (let [path (fresh)]
-        (flow/patch path nil [{:op :rename-node :node :p/stamp :to :p/final}] (patch-opts ctx))
+        (loop-author/patch path nil [{:op :rename-node :node :p/stamp :to :p/final}] (patch-opts ctx))
         (is (= [:p/init :p/final] (ids path)))))
 
     (testing "set-opt writes an opt, and a nil value removes one"
       (let [path (fresh)]
-        (flow/patch path nil [{:op :set-opt :node :p/turn :key :note :value "hello"}] (patch-opts ctx))
+        (loop-author/patch path nil [{:op :set-opt :node :p/turn :key :note :value "hello"}] (patch-opts ctx))
         (is (= "hello" (:note (second (read-string (slurp path))))))
-        (flow/patch path nil [{:op :set-opt :node :p/turn :key :note :value nil}] (patch-opts ctx))
+        (loop-author/patch path nil [{:op :set-opt :node :p/turn :key :note :value nil}] (patch-opts ctx))
         (is (nil? (:note (second (read-string (slurp path))))))))
 
     (testing "an op naming a node that is not there is refused, and writes nothing"
       (let [path (fresh)
             before (slurp path)]
-        (is (str/includes? (:error (flow/patch path nil [{:op :remove-node :node :p/ghost}]
+        (is (str/includes? (:error (loop-author/patch path nil [{:op :remove-node :node :p/ghost}]
                                                (patch-opts ctx)))
                            "no node :p/ghost"))
         (is (= before (slurp path)))))
 
     (testing "an unknown op names the ops that exist"
-      (is (str/includes? (:error (flow/patch (fresh) nil [{:op :frobnicate}] (patch-opts ctx)))
+      (is (str/includes? (:error (loop-author/patch (fresh) nil [{:op :frobnicate}] (patch-opts ctx)))
                          "add-node")))))
 
 (deftest patching-edits-the-source-not-its-expansion
@@ -588,7 +588,7 @@
                '[:action {:id :o/init :fn :react/init}]
                [:include {:tree (.getPath inner)}]]
         path (tree-file! dir outer)]
-    (is (:applied (flow/patch path (flow/tree-hash outer)
+    (is (:applied (loop-author/patch path (loop-author/tree-hash outer)
                               [{:op :set-opt :node :o/turn :key :note :value "x"}]
                               (patch-opts ctx))))
     (let [written (read-string (slurp path))]
@@ -605,10 +605,10 @@
                '[:action {:id :o/init :fn :react/init}]
                [:include {:tree (.getPath inner)}]]
         path (tree-file! dir outer)
-        {:keys [hash tree]} (flow/check-tree-name path (patch-opts ctx))]
-    (is (= hash (flow/tree-hash outer)) "check reports the source hash")
-    (is (not= hash (flow/tree-hash tree)) "which is NOT the expansion's")
-    (is (:applied (flow/patch path hash [{:op :set-opt :node :o/turn :key :n :value 1}]
+        {:keys [hash tree]} (loop-author/check-tree-name path (patch-opts ctx))]
+    (is (= hash (loop-author/tree-hash outer)) "check reports the source hash")
+    (is (not= hash (loop-author/tree-hash tree)) "which is NOT the expansion's")
+    (is (:applied (loop-author/patch path hash [{:op :set-opt :node :o/turn :key :n :value 1}]
                               (patch-opts ctx)))
         "so the hash check hands back is the one a patch accepts")))
 
@@ -618,17 +618,17 @@
         call (fn [n args] (tools/call-tool (get @(:tools ctx) n) args ctx))
         path (tree-file! dir patchable)]
     (testing "read the hash, patch against it, read it back — what an agent does"
-      (let [h (:hash (call "flow$check" {:tree path}))
-            r (call "flow$patch" {:path path :expect-hash h
+      (let [h (:hash (call "loop$check" {:tree path}))
+            r (call "loop$patch" {:path path :expect-hash h
                                   :ops [{:op "add-node" :parent :p/turn :after :p/init
                                          :node [:action {:id :p/mid :fn :react/inc-iter}]}]})]
         (is (= 1 (:applied r)))
-        (is (= (:hash r) (:hash (call "flow$check" {:tree path}))))
-        (is (true? (:ok (call "flow$check" {:tree path}))))))
+        (is (= (:hash r) (:hash (call "loop$check" {:tree path}))))
+        (is (true? (:ok (call "loop$check" {:tree path}))))))
     (testing "and the same patch a second time is refused, its hash now stale"
-      (is (str/includes? (:error (call "flow$patch" {:path path :expect-hash "0000deadbeef" :ops []}))
+      (is (str/includes? (:error (call "loop$patch" {:path path :expect-hash "0000deadbeef" :ops []}))
                          "hash mismatch")))
-    (is (str/includes? (str (:error-message (call "flow$patch" {:path path :ops "nope"}))) "`ops.0` should be an object"))))
+    (is (str/includes? (str (:error-message (call "loop$patch" {:path path :ops "nope"}))) "`ops.0` should be an object"))))
 
 ;; --- an agent that names its own loop -------------------------------------------------
 
@@ -686,7 +686,7 @@
         ctx (agent/make-ctx {:config {:working-dir "." :project-dir "."}})]
     (is (seq trees) "the doc still contains a worked tree")
     (doseq [t trees]
-      (is (nil? (flow/check t (assoc (flow/ctx-opts ctx) :initial #{:question})))
+      (is (nil? (loop-author/check t (assoc (loop-author/ctx-opts ctx) :initial #{:question})))
           (str "the documented example does not check clean: " (:id (second t)))))))
 
 (deftest the-format-doc-is-pulled-not-pushed
@@ -694,17 +694,17 @@
         ctx (agent/make-ctx {:config {:working-dir dir :project-dir dir}})
         call (fn [n args] (tools/call-tool (get @(:tools ctx) n) args ctx))]
     (testing "the doc is reachable on demand"
-      (let [r (call "flow$format" {})]
+      (let [r (call "loop$format" {})]
         (is (str/includes? (:format r) "node kinds"))
         (is (str/includes? (:format r) ":tool/run"))))
     (testing "and costs the prompt one line until it is asked for"
       (let [zone (:session-context (:zones ctx))]
-        (is (str/includes? zone "flow$format"))
+        (is (str/includes? zone "loop$format"))
         (is (not (str/includes? zone "seven node kinds"))
             "the doc itself is not in the prompt")))
     (testing "an invented node kind is pointed at it"
-      (is (some #(str/includes? (:problem %) "flow$format")
-                (flow/check '[:sequence {} [:tool {:id :x}]] {:registry agent/registry}))
+      (is (some #(str/includes? (:problem %) "loop$format")
+                (loop-author/check '[:sequence {} [:tool {:id :x}]] {:registry agent/registry}))
           "the checker teaches at the moment the model errs"))))
 
 (deftest a-tool-that-spent-money-says-so-and-the-turn-counts-it
@@ -746,7 +746,7 @@
       (is (= "review" (route "about a hundred thousand")))
       (is (= "review" (route nil)))))
   (let [ctx (agent/make-ctx {:config {:working-dir "." :project-dir "."}})
-        check #(flow/check % (assoc (flow/ctx-opts ctx) :initial #{:question}))]
+        check #(loop-author/check % (assoc (loop-author/ctx-opts ctx) :initial #{:question}))]
     (testing "check names an op it does not make, and an operand that is no key, path or number"
       (let [ps (map :problem (check [:sequence {:id :c/turn}
                                      [:action {:id :c/seed :fn :mem/set :set {:amount 1}}]

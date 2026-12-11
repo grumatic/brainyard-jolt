@@ -180,7 +180,7 @@
         (is (= "the project's\n" (words/text "prompts/answer-format.md" dir))))))
   (let [dir (project)
         agent-dir (.getPath (doto (io/file dir ".brainyard" "agents" "desk") .mkdirs))
-        path "tools/descriptions/flow.edn"
+        path "tools/descriptions/loop-author.edn"
         [k1 k2] (take 2 (sort (keys (words/edn-map path nil))))]
     (put dir path (pr-str {k1 "project one" k2 "project two"}))
     (let [f (io/file agent-dir "words" path)] (io/make-parents f) (spit f (pr-str {k2 "desk two"})))

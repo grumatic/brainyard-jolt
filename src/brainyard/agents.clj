@@ -566,7 +566,7 @@
 (defn spec-for
   "The agent a command about loops and predictors works on, so it sees what
   that agent's turns would: the one `name`d, or, with no name, the one whose
-  own `:loop` file IS `tree` — `byj flow check .brainyard/agents/x/loop.edn`
+  own `:loop` file IS `tree` — `byj loops check .brainyard/agents/x/loop.edn`
   is about agent x. `{:agent spec}`, `{:error \"no agent named …\"}`, or nil
   for no agent at all (byj-payl.7)."
   [config name tree]

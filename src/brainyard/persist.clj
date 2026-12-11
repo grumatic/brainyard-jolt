@@ -680,7 +680,7 @@
 (defn- mark-project!
   "The project's folder holds its record once the folder is there — one
   folder, one record (RFC-016's second revision, S5): the registry's, written
-  `:listed? false` when the project was never registered (a flow, an
+  `:listed? false` when the project was never registered (a loop check, an
   evaluation, a loop evaluation's clone), so a folder whose project is gone
   can be told and the list leaves it out (`projects/ensure-record!`)."
   [config]

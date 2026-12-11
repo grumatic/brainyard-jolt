@@ -69,7 +69,7 @@ kind to `brainyard.proposals`, a task set and a report to whoever asks.
 
 ```
  vary            check             run as a clone         judge              propose          accept           watch
- a candidate ─→ flow check     ─→ current and candidate ─→ paired, past  ─→ /proposals  ─→ a person   ─→ the turns after
+ a candidate ─→ loops check     ─→ current and candidate ─→ paired, past  ─→ /proposals  ─→ a person   ─→ the turns after
  (a person, or  registered fns     on the same tasks,       the margin;      loop/<id>       from the      against the turns
   an improver   no permissions     N times, isolated        guards hold      evidence and    next session  before; a revert
   agent)        keys                                                         the tree's diff                 is a proposal too
@@ -305,16 +305,16 @@ How it is built (`byj-ng7.1`, `brainyard.project-loops`):
 - **Found.** `agent/resolve-tree` and `load-tree` take the run's
   `:project-dir`, and every place a loop is named passes it: the session's
   tree and its includes, a turn's, a persona's turn loop, an agent spec's
-  `:loop`, the SDK's, `flow check` and `flow$status` (RFC-002 says the
+  `:loop`, the SDK's, `loops check` and `loop$status` (RFC-002 says the
   order). Finding a loop only reads. `--print-tree` prints, above the tree,
   a `;;` line per loop in it saying where it was found — the project's file
   with its `:based-on`, or bundled.
 - **`:based-on`** sits in the tree's root opts, so the file is a tree like
-  any other — `flow check`, `--loop` and `:include` take it as it is.
-  `:hash` is `flow/tree-hash` of the bundled loop: the first 12 hex of the
+  any other — `loops check`, `--loop` and `:include` take it as it is.
+  `:hash` is `loop-author/tree-hash` of the bundled loop: the first 12 hex of the
   SHA-256 of the tree **as read and printed** (`pr-str`), not of the
   resource's bytes, so a comment or a re-indent of the bundled file is not a
-  new base; it is the hash `flow$status` shows. `:byj` is
+  new base; it is the hash `loop$status` shows. `:byj` is
   `version/version` (RFC-029).
 - **Written** only by `project-loops/write-loop!`, which an accept and a
   revert call (`byj-ng7.2`) and nothing a tool reaches; the path gate
@@ -342,7 +342,7 @@ How a proposal is staged, read and decided (`byj-ng7.2`,
   :action :status :created-ts :base}`, `:base` the loop in force then: the
   project's file, else the bundled loop, and its hash), `loop.edn`,
   `report.edn` and `why.md`. Refused, nothing written, when the tree does not
-  expand, when its expansion fails `flow check` with `byj flow check`'s
+  expand, when its expansion fails `loops check` with `byj loops check`'s
   options, or when it names a key of the permissions family
   (`loop-proposals/permission-keys`) anywhere in its opts.
 - **Read** at `/proposals show loop/<id>`, and by the model with
@@ -697,7 +697,7 @@ not shaped to one:
    - `byj ask --loop FILE` runs a turn on a loop of the harness's choosing
      (since v0.3.17);
    - every turn's record says which loop it ran, `:loop {:hash}` — the
-     hash of the tree as it ran (RFC-025) — and `byj flow check FILE
+     hash of the tree as it ran (RFC-025) — and `byj loops check FILE
      --json` gives a candidate's as `:expanded-hash`, so a harness shows
      that each trial of an arm ran that arm's loop rather than assuming it
      (`trajectory-test/a-turn-records-which-loop-it-ran`).
@@ -784,12 +784,12 @@ wording.
 
 | invariant | enforced by |
 |---|---|
-| A candidate is data: it is staged only when its expansion passes `flow check` — registered fns, bound tools, found predictors, a sound memory chain — and it runs no host `eval` | `loop-proposals-test/staging-refuses-what-may-not-be-a-loop` |
+| A candidate is data: it is staged only when its expansion passes `loops check` — registered fns, bound tools, found predictors, a sound memory chain — and it runs no host `eval` | `loop-proposals-test/staging-refuses-what-may-not-be-a-loop` |
 | A loop proposal carries no config key of the permissions family, and the gates run in `tools/call-tool` (`:agent.tool-use/pre`) whatever the tree, so no candidate weakens them | `loop-proposals-test/staging-refuses-what-may-not-be-a-loop` |
 | No tool reaches a loop's accept; only a person, at `/proposals` | `loop-proposals-test/no-tool-reaches-a-loops-accept` |
 | A proposal staged against a loop no longer in force is not accepted | `loop-proposals-test/a-proposal-made-against-another-loop-is-not-accepted` |
 | A revert is a proposal: the file the last change replaced, or the bundled loop when it replaced none | `loop-proposals-test/a-revert-is-a-proposal-that-puts-back-the-loop-before`, `loop-proposals-test/byj-loops-revert-stages-a-proposal` |
-| No tool writes a project's loop, its history or the directory, in any mode — `flow$patch` and another agent through byj's hook included; a shell line naming one is refused as a tripwire (RFC-012) | `permission-test/a-projects-loop-is-written-by-no-tool`, `tool-hook-test/another-agent-writes-no-project-loop` |
+| No tool writes a project's loop, its history or the directory, in any mode — `loop$patch` and another agent through byj's hook included; a shell line naming one is refused as a tripwire (RFC-012) | `permission-test/a-projects-loop-is-written-by-no-tool`, `tool-hook-test/another-agent-writes-no-project-loop` |
 | An accepted loop is in force from the next session, and every accept and revert is a history line | `loop-proposals-test/a-person-accepts-a-loop-and-it-is-in-force-from-the-next-session`, `loop-proposals-test/the-session-says-an-accepted-loop-waits-for-the-next-session` |
 | A project's loop is found before the bundled one, for a bare name and the bundled resource path alike | `agent-test/a-project-loop-is-found-before-the-bundled-one` |
 | A kept evaluation's child runs leave their raw trace in their clone, and the row names it; a run not kept leaves none | `loop-eval-test/a-run-can-be-a-byj-of-its-own` |

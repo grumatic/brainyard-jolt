@@ -11,7 +11,7 @@
             [brainyard.agent :as agent]
             [brainyard.config :as config]
             [brainyard.effect :as fx]
-            [brainyard.flow :as flow]
+            [brainyard.loop-author :as loop-author]
             [brainyard.init :as init]
             [brainyard.trajectory :as trajectory]
             [brainyard.version :as version]
@@ -496,8 +496,8 @@
         "what it did, said first")))
 
 (deftest the-init-loop-is-sound
-  (is (nil? (:problems (flow/check-tree-name "brainyard/loops/init.edn"
-                                             (flow/ctx-opts (agent/make-ctx {:config {:init-tools? true}})))))))
+  (is (nil? (:problems (loop-author/check-tree-name "brainyard/loops/init.edn"
+                                             (loop-author/ctx-opts (agent/make-ctx {:config {:init-tools? true}})))))))
 
 (deftest the-check-says-what-the-planner-decides-from
   ;; byj-gly.315.8, .10: whether there is code to describe, whether the

@@ -39,7 +39,7 @@ slot's keys and to what a tree may already contain; it does not judge it.
 Whether an attachment is worth having is RFC-071's evaluation, unchanged.
 
 **It hands** to RFC-002 a node kind that `bt/expand` removes before a tree
-runs, as it removes `:include`; to RFC-022 a node `flow check` checks like
+runs, as it removes `:include`; to RFC-022 a node `loops check` checks like
 any other; to RFC-071 a new kind of change to stage, evaluate, accept and
 watch; to RFC-012 a directory its loop tripwire covers; to `contract/` the
 slots the bundled loops offer.
@@ -88,7 +88,7 @@ does.
 Expanding rather than dispatching is the point of the design: everything
 that already reads a loop reads the extended one with no change.
 
-- `flow check` checks an attachment's memory chain where it sits: inside the
+- `loops check` checks an attachment's memory chain where it sits: inside the
   scope it has the slot's `:reads` and nothing else, so a read of any other
   key is reported as it is in any loop. A write outside `:writes` needs no
   check: it lands in the scope's memory and never reaches the loop's.
@@ -184,7 +184,7 @@ counted about 30 of 77 calls as the model's before that.
 
 `project-loops/attachments` reads them for every expansion that resolves
 loops for the project (`agent/expand-tree`): a turn's loop, the session's,
-a subagent's, `flow check`'s, a proposal's diff. A name in `attach.edn`
+a subagent's, `loops check`'s, a proposal's diff. A name in `attach.edn`
 with no file, or a file that does not read, stops the loop from loading
 rather than running a loop that is not the one accepted.
 
@@ -422,7 +422,7 @@ Each waits for a use.
 ### What a slot is not
 
 - **A hook.** `:hooks/fire` (RFC-011) runs a command the person configured,
-  outside the tree: `flow check`, the loop hash and `loops eval` do not see
+  outside the tree: `loops check`, the loop hash and `loops eval` do not see
   it. A slot is tree, inside the loop, seen by all three. The two can stand
   at the same place, as `ext-after-tools` and `agent.iteration/post` nearly
   do.
@@ -709,7 +709,7 @@ The rows naming a bead are proposed and enforced by nothing yet.
 |---|---|
 | The delegation table is said once a worker has run `:min-runs` times at a work-tier on one model and mode, and not before; the same worker on another model or mode is another row. | `agent-test/the-delegation-table-is-in-the-turns-context-once-there-is-something-to-say` |
 | A loop with no attachments behaves exactly as without its slots. | `extension-test/a-slot-with-nothing-attached-is-a-node-that-does-nothing` |
-| An attachment reads only its slot's `:reads` and changes no key of the loop outside its `:writes`; a slot's `:writes` are under `:ext/`. | `extension-test/an-attachment-sees-the-slots-reads-and-changes-only-its-writes`, `extension-test/flow-check-reads-an-attachment-where-it-sits`, `extension-test/a-malformed-slot-is-refused-at-expansion` |
+| An attachment reads only its slot's `:reads` and changes no key of the loop outside its `:writes`; a slot's `:writes` are under `:ext/`. | `extension-test/an-attachment-sees-the-slots-reads-and-changes-only-its-writes`, `extension-test/loop-check-reads-an-attachment-where-it-sits`, `extension-test/a-malformed-slot-is-refused-at-expansion` |
 | An attachment's tool calls are in the turn's record and its spending in the turn's usage. | `extension-test/what-an-attachment-spends-and-calls-is-the-turns` |
 | An attachment's call is recorded as its slot's, not the model's, and no evaluation, watch or simulation counts it as the model's error. | `agent-test/a-call-the-loops-tree-made-says-so-in-the-record`, `loop-watch-test/a-call-the-loops-tree-made-is-no-tool-error-of-the-model`, `sim-test/a-call-the-loops-tree-made-is-counted-apart-from-the-models` |
 | Attachments run in the order declared. | `extension-test/attachments-run-in-the-order-declared` |

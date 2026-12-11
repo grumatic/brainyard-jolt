@@ -212,9 +212,9 @@ There is no code-blocks channel for this agent — to reach a tool not bound bel
 The other families, one line each — their names say what they do. `get-tool-info {"tool-id": "<id>"}` gives one tool's arguments; `list-tools {"family": "<family>"}` all of a family's descriptions.
 - `agent-registry$…` (4) — the subagents you dispatched and that are still alive: list them, ask one again, close one: `agent-registry$list`, `agent-registry$detail`, `agent-registry$ask`, `agent-registry$close`
 - `config$…` (6) — read and change this project's settings, snapshot and revert them: `config$read`, `config$reload`, `config$snapshots`, `config$set`, `config$unset`, `config$revert`
-- `flow$…` (6) — check, inspect and edit behavior-tree loops without running them: `flow$check`, `flow$format`, `flow$status`, `flow$brief`, `flow$probe`, `flow$patch`
 - `hook$…` (6) — code that runs on agent events: list the events, define, validate and delete hooks: `hook$events`, `hook$create`, `hook$validate`, `hook$list`, `hook$read`, `hook$delete`
 - `log$…` (2) — what earlier runs did, from the event log: `log$events`, `log$search`
+- `loop$…` (6) — check, inspect and edit behavior-tree loops without running them: `loop$check`, `loop$format`, `loop$status`, `loop$brief`, `loop$probe`, `loop$patch`
 - `memory$…` (1) — what this project remembers between sessions: recall it, read it, add to it: `memory$history`
 - `profile$…` (1): `profile$edit`
 - `program$…` (5) — measure a predictor on a dataset and propose better demos: `program$list`, `program$build-dataset`, `program$eval`, `program$compile`, `program$proposals`

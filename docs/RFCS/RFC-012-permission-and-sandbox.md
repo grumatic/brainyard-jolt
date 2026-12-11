@@ -418,7 +418,7 @@ directory, in every mode and first of all (`permission/loop-file`); reading
 one, and writing what sits in a directory under it (`tasks/`, `proposals/`),
 it leaves to the rest of the gate — but for `ext/`, which holds the trees a
 project attached to a loop's slots and the list of them (RFC-072), and is
-refused whole. `flow$patch` declares its `:path`, so its file meets the path
+refused whole. `loop$patch` declares its `:path`, so its file meets the path
 gate as `write-file`'s does. The command gate refuses a line naming
 `.brainyard/loops/<name>.edn` or `.brainyard/loops/ext`, before anything is
 asked — a tripwire, as for a login. byj's hook gives Claude Code and Codex the same
@@ -966,7 +966,7 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | The seatbelt profile is brainyard's, its write roots are ordered, deduped and escaped, and network can be denied. | `permission-test/sandbox-profile` |
 | The argv is `sandbox-exec -p <profile>`, or `-f` with brainyard's `-D` parameters. | `permission-test/sandbox-argv` |
 | `--sandbox-allow-write` expands `~`, resolves relatives and dedupes. | `permission-test/sandbox-allow-writes` |
-| A write to a project's loop — `.brainyard/loops/<name>.edn`, its `history.edn`, the directory, and anything under `ext/` (RFC-072) — is refused for every tool in every mode, `flow$patch` included; a shell line naming one is refused as a tripwire; Claude Code's and Codex's through byj's hook alike (RFC-071) | `permission-test/a-projects-loop-is-written-by-no-tool`, `tool-hook-test/another-agent-writes-no-project-loop` |
+| A write to a project's loop — `.brainyard/loops/<name>.edn`, its `history.edn`, the directory, and anything under `ext/` (RFC-072) — is refused for every tool in every mode, `loop$patch` included; a shell line naming one is refused as a tripwire; Claude Code's and Codex's through byj's hook alike (RFC-071) | `permission-test/a-projects-loop-is-written-by-no-tool`, `tool-hook-test/another-agent-writes-no-project-loop` |
 | A write to a project's profile, `.brainyard/profile.edn`, is refused for every tool in every mode, and a shell line naming it as a tripwire; Claude Code's and Codex's through byj's hook alike (RFC-073) | `permission-test/a-projects-profile-is-written-by-no-tool`, `tool-hook-test/another-agent-writes-no-project-profile` |
 | A write to a project's own words, `.brainyard/words/` and anything under it, is refused for every tool in every mode; a shell line that may change them is refused, one that only reads them is not (byj-8wu) | `permission-test/a-projects-own-words-are-written-by-no-tool` |
 | A shell line removing or moving `.brainyard`, `.brainyard/loops`, `.brainyard/words` or all in one, while it holds a loop, the profile or the project's words, is refused in every mode | `permission-test/the-directory-holding-a-loop-or-the-profile-is-not-taken-away-whole`, `permission-test/a-projects-own-words-are-written-by-no-tool` |

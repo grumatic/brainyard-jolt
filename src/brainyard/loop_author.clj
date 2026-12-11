@@ -1,11 +1,11 @@
 ;; Copyright (c) 2026 Grumatic, Inc. and byj contributors
 ;; SPDX-License-Identifier: MIT
 
-(ns brainyard.flow
-  "Checking a workflow before it runs (RFC-022).
+(ns brainyard.loop-author
+  "Checking, inspecting and editing a loop before it runs (RFC-022).
 
   `bt/validate` answers one question — can this tree run at all — and answers it
-  with the first class of problem it finds. A workflow being *authored* needs
+  with the first class of problem it finds. A loop being *authored* needs
   the other question: everything wrong with it, at once. A caller that fixes one
   problem per round trip pays a round trip per problem, and an agent authoring a
   tree pays a model call.
@@ -160,7 +160,7 @@
     (not (contains? bt/node-kinds kind))
     [(problem node (str "unknown node kind " kind " — it must be one of "
                         (str/join ", " (sort (map str bt/node-kinds)))
-                        ". A tool or predictor step is an :action naming :fn; call flow$format"))]
+                        ". A tool or predictor step is an :action naming :fn; call loop$format"))]
     (not (map? opts))
     [(problem node "node needs an opts map as its second element")]))
 
@@ -497,7 +497,7 @@
 
 (defn probe
   "Run ONE node against a blackboard you supply — mycelium's `test-cell`. How a
-  node is debugged without running the workflow that reaches it.
+  node is debugged without running the loop that reaches it.
 
   Returns what it wrote, so a brief's `:writes` can be checked against what the
   node does rather than what it claims."
@@ -656,13 +656,13 @@
                :iteration-count :trajectory-iterations :usage}})
 
 (defn commands
-  "`flow$check` — the build/check/run surface's first verb (RFC-022)."
+  "`loop$check` — the build/check/run surface's first verb (RFC-022)."
   [config]
-  (when (:flows? config true)
-    [{:name "flow$check" :kind :command
-      :description (tool-words/description "flow$check")
-      :input-schema [:map [:tree [:string {:desc (tool-words/description "flow$check :tree")}]]]
-      :output-schema [:map {:desc (tool-words/description "flow$check result")}
+  (when (:loops? config true)
+    [{:name "loop$check" :kind :command
+      :description (tool-words/description "loop$check")
+      :input-schema [:map [:tree [:string {:desc (tool-words/description "loop$check :tree")}]]]
+      :output-schema [:map {:desc (tool-words/description "loop$check result")}
                 [:ok :boolean]
                 [:problems [:vector [:map [:node :any] [:problem :string]]]]
                 [:nodes {:optional true} :int]
@@ -673,16 +673,16 @@
               (cond-> {:ok (empty? problems) :problems (vec problems)}
                 tree (assoc :nodes (count (bt/nodes tree)) :hash hash))))}
 
-     {:name "flow$format" :kind :command
-      :description (tool-words/description "flow$format")
+     {:name "loop$format" :kind :command
+      :description (tool-words/description "loop$format")
       :input-schema [:map]
       :output-schema [:map [:format :string]]
       :effects #{}
       :fn (fn [_ _] {:format (words/text "prompts/loop-format.md")})}
 
-     {:name "flow$status" :kind :command
-      :description (tool-words/description "flow$status")
-      :input-schema [:map [:tree [:string {:desc (tool-words/description "flow$status :tree")}]]]
+     {:name "loop$status" :kind :command
+      :description (tool-words/description "loop$status")
+      :input-schema [:map [:tree [:string {:desc (tool-words/description "loop$status :tree")}]]]
       :output-schema [:or
                 [:map [:nodes :int] [:ready :int] [:missing :int] [:failing :int]
                  [:detail [:vector [:map
@@ -698,11 +698,11 @@
                   {:keys [tree problems]} (check-tree-name tree opts)]
               (if-not tree {:error (:problem (first problems))} (status tree opts))))}
 
-     {:name "flow$brief" :kind :command
-      :description (tool-words/description "flow$brief")
+     {:name "loop$brief" :kind :command
+      :description (tool-words/description "loop$brief")
       :input-schema [:map [:tree :string]
-                          [:node [:string {:desc (tool-words/description "flow$brief :node")}]]]
-      :output-schema [:or {:desc (tool-words/description "flow$brief result")}
+                          [:node [:string {:desc (tool-words/description "loop$brief :node")}]]]
+      :output-schema [:or {:desc (tool-words/description "loop$brief result")}
                 [:map
                  [:node :keyword]
                  [:kind [:enum :tool :predictor :fn]]
@@ -721,12 +721,12 @@
                 {:error (:problem (first problems))}
                 (brief tree (keyword (str/replace (str node) #"^:" "")) opts))))}
 
-     {:name "flow$probe" :kind :command
-      :description (tool-words/description "flow$probe")
+     {:name "loop$probe" :kind :command
+      :description (tool-words/description "loop$probe")
       :input-schema [:map [:tree :string]
-                          [:node [:string {:desc (tool-words/description "flow$probe :node")}]]
-                          [:memory {:optional true} [:map {:desc (tool-words/description "flow$probe :memory")}]]]
-      :output-schema [:or {:desc (tool-words/description "flow$probe result")}
+                          [:node [:string {:desc (tool-words/description "loop$probe :node")}]]
+                          [:memory {:optional true} [:map {:desc (tool-words/description "loop$probe :memory")}]]]
+      :output-schema [:or {:desc (tool-words/description "loop$probe result")}
                 [:map [:node :keyword] [:status [:enum "success" "failure"]]
                  [:wrote [:map-of :any :any]] [:elapsed-ms :int]]
                 [:map [:node {:optional true} :keyword] [:error :string]]]
@@ -740,12 +740,12 @@
                        (when (map? memory) (update-keys memory #(if (keyword? %) % (keyword (str %)))))
                        ctx))))}
 
-     {:name "flow$patch" :kind :command
-      :description (tool-words/description "flow$patch")
-      :input-schema [:map [:path [:string {:desc (tool-words/description "flow$patch :path")}]]
-                          [:expect-hash {:optional true} [:string {:desc (tool-words/description "flow$patch :expect-hash")}]]
-                          [:ops [:vector {:desc (tool-words/description "flow$patch :ops")} :map]]]
-      :output-schema [:or {:desc (tool-words/description "flow$patch result")}
+     {:name "loop$patch" :kind :command
+      :description (tool-words/description "loop$patch")
+      :input-schema [:map [:path [:string {:desc (tool-words/description "loop$patch :path")}]]
+                          [:expect-hash {:optional true} [:string {:desc (tool-words/description "loop$patch :expect-hash")}]]
+                          [:ops [:vector {:desc (tool-words/description "loop$patch :ops")} :map]]]
+      :output-schema [:or {:desc (tool-words/description "loop$patch result")}
                 [:map [:hash :string] [:applied :int]]
                 [:map [:error :string]
                  [:hash {:optional true} :string]

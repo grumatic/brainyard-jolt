@@ -75,7 +75,7 @@
             [brainyard.channel :as channel]
             [brainyard.cli-help :as cli-help]
             [jolt.ffi :as ffi]
-            [brainyard.flow :as flow]
+            [brainyard.loop-author :as loop-author]
             [brainyard.predictor :as predictor]
             [brainyard.programs :as programs]
             [brainyard.projects :as projects]
@@ -94,14 +94,23 @@
 (defn- effects [s] (set (map keyword (globs s))))
 
 (def ^:private command-names
-  #{"ask" "run" "programs" "flow" "session" "update" "init" "doctor" "agent" "acp" "emacs" "turns" "hook" "loops" "project" "config" "deps" "profile" "workflow" "env" "mcp" "schedule"})
+  #{"ask" "run" "programs" "session" "update" "init" "doctor" "agent" "acp" "emacs" "turns" "hook" "loops" "project" "config" "deps" "profile" "workflow" "env" "mcp" "schedule"})
 
 (def ^:private command-aliases
   "Old names a command still answers to: `sessions` (brainyard's `by
   sessions`) and `agents`, singular since byj-gly.435 — `session list`,
   `agent NAME` — and `projects` (brainyard's `by projects`), one with `project`
-  since byj-84c, kept for scripts and the programs that ask by the old one."
-  {"sessions" "session" "agents" "agent" "projects" "project"})
+  since byj-84c, kept for scripts and the programs that ask by the old one —
+  and `flow`, whose subcommands are `loops`' since byj-6b9o: a loop checked,
+  inspected and edited is the loop measured, and a workflow (RFC-076) is
+  another thing."
+  {"sessions" "session" "agents" "agent" "projects" "project" "flow" "loops"})
+
+(def ^:private loop-author-subs
+  "`byj loops`' subcommands that check, inspect and edit a loop without
+  running it (RFC-022), `loop-author-command`'s; the rest are
+  `loops-command`'s (RFC-071)."
+  #{"check" "status" "brief" "probe" "patch" "format"})
 
 (defn- settle-command
   "The command the parsed words come to. None named is `run`, a session,
@@ -1128,7 +1137,7 @@
                    :else (do (println (str "staged loop/" (:id r) " — /proposals show loop/" (:id r)
                                            " to read it, accept to make it the project's loop from the next session"))
                              0)))
-      (do (err-println (str "loops: unknown subcommand " (pr-str sub) " — tasks build, eval, propose, attach, detach, watch, revert")) 2))))
+      (do (err-println (str "loops: unknown subcommand " (pr-str sub) " — check, status, brief, probe, patch, format, tasks build, eval, propose, attach, detach, watch, revert")) 2))))
 
 (defn- hook-answer
   "What `byj hook pretooluse` prints for the payload `json`, its decision
@@ -2119,8 +2128,9 @@
                    (update-in [:signature :instructions] #(str (subs % 0 (min 160 (count %))) " …"))
                    (assoc :resolved-params r)))))
 
-(defn- flow-command
-  "`by flow check <tree>` (RFC-022) — every problem with a loop, before it runs.
+(defn- loop-author-command
+  "`byj loops check <tree>` (RFC-022) — every problem with a loop, before it
+  runs; `status`, `brief`, `probe`, `patch` and `format` beside it.
   The tree is checked against the capabilities it would run with, plus the
   session loop's own defaults, which the session merges later (byj-gly.64)."
   [{:keys [questions json] :as opts-hash} lm config]
@@ -2134,7 +2144,7 @@
         ;; as its turns do; its loop when no tree is given (byj-payl.7)
         found (agents/spec-for config (:agent opts-hash) tree)
         _ (when-let [e (:error found)]
-            (err-println (str "flow: " e " — byj agent names them"))
+            (err-println (str "loops: " e " — byj agent names them"))
             (*exit* 1))
         a (:agent found)
         config (if a (agents/persona-config a config) config)
@@ -2143,10 +2153,10 @@
     (case (str sub)
       "check"
       (let [ctx (agent/make-ctx {:lm lm :config config})
-            opts (cond-> (-> (flow/ctx-opts ctx) (update :registry merge session/registry))
+            opts (cond-> (-> (loop-author/ctx-opts ctx) (update :registry merge session/registry))
                    ;; what its caller hands it is on its blackboard from the start (byj-tfc4)
                    a (update :initial into (agents/input-keys a)))
-            {:keys [tree problems hash expanded-hash]} (flow/check-tree-name (or tree agent/react-loop) opts)
+            {:keys [tree problems hash expanded-hash]} (loop-author/check-tree-name (or tree agent/react-loop) opts)
             out (cond-> {:ok (empty? problems) :problems (vec problems)
                          :nodes (count (bt/nodes (or tree []))) :hash hash}
                   expanded-hash (assoc :expanded-hash expanded-hash))]
@@ -2160,13 +2170,13 @@
                 (*exit* 1)))))
       "status"
       (let [ctx (agent/make-ctx {:lm lm :config config})
-            opts (cond-> (-> (flow/ctx-opts ctx) (update :registry merge session/registry))
+            opts (cond-> (-> (loop-author/ctx-opts ctx) (update :registry merge session/registry))
                    ;; what its caller hands it is on its blackboard from the start (byj-tfc4)
                    a (update :initial into (agents/input-keys a)))
-            {:keys [tree problems]} (flow/check-tree-name (or tree agent/react-loop) opts)]
+            {:keys [tree problems]} (loop-author/check-tree-name (or tree agent/react-loop) opts)]
         (if-not tree
           (do (err-println (:problem (first problems))) (*exit* 1))
-          (let [st (flow/status tree opts)]
+          (let [st (loop-author/status tree opts)]
             (if json
               (println (json/write-str st))
               (do (doseq [{:keys [node kind implements status problems]} (:detail st)]
@@ -2177,20 +2187,20 @@
 
       ("brief" "probe")
       (let [ctx (agent/make-ctx {:lm lm :config config})
-            opts (cond-> (-> (flow/ctx-opts ctx) (update :registry merge session/registry))
+            opts (cond-> (-> (loop-author/ctx-opts ctx) (update :registry merge session/registry))
                    ;; what its caller hands it is on its blackboard from the start (byj-tfc4)
                    a (update :initial into (agents/input-keys a)))
-            {:keys [tree problems]} (flow/check-tree-name (or tree agent/react-loop) opts)]
+            {:keys [tree problems]} (loop-author/check-tree-name (or tree agent/react-loop) opts)]
         (cond
           (not tree) (do (err-println (:problem (first problems))) (*exit* 1))
-          (str/blank? (str node)) (do (err-println (str "flow " sub ": a node id is required"))
+          (str/blank? (str node)) (do (err-println (str "loops " sub ": a node id is required"))
                                       (*exit* 1))
           :else (let [id (keyword (str/replace (str node) #"^:" ""))]
                   (out (if (= "brief" (str sub))
-                         (flow/brief tree id opts)
-                         (flow/probe tree id {} ctx))))))
+                         (loop-author/brief tree id opts)
+                         (loop-author/probe tree id {} ctx))))))
 
-      ;; the loop format a person can read, as flow$format gives it to a
+      ;; the loop format a person can read, as loop$format gives it to a
       ;; model — a project's words overlay included (byj-payl.8)
       "format"
       (binding [words/*project-dir* (:project-dir config)]
@@ -2198,20 +2208,20 @@
 
       "patch"
       (let [ctx (agent/make-ctx {:lm lm :config config})
-            opts (cond-> (-> (flow/ctx-opts ctx) (update :registry merge session/registry))
+            opts (cond-> (-> (loop-author/ctx-opts ctx) (update :registry merge session/registry))
                    ;; what its caller hands it is on its blackboard from the start (byj-tfc4)
                    a (update :initial into (agents/input-keys a)))
             ops (try (edn/read-string (or node "[]")) (catch Throwable _ ::bad))]
         (cond
-          (str/blank? (str tree)) (do (err-println "flow patch: a tree file path is required")
+          (str/blank? (str tree)) (do (err-println "loops patch: a tree file path is required")
                                       (*exit* 1))
           (or (= ::bad ops) (not (sequential? ops)))
-          (do (err-println "flow patch: OPS must be an EDN vector of ops") (*exit* 1))
-          :else (let [r (flow/patch tree (:expect-hash opts-hash) ops opts)]
+          (do (err-println "loops patch: OPS must be an EDN vector of ops") (*exit* 1))
+          :else (let [r (loop-author/patch tree (:expect-hash opts-hash) ops opts)]
                   (out r)
                   (when (:error r) (*exit* 1)))))
 
-      (do (err-println (str "flow: unknown subcommand " (pr-str sub)
+      (do (err-println (str "loops: unknown subcommand " (pr-str sub)
                             " — check|status|brief|probe|patch|format"))
           (*exit* 1)))))
 
@@ -2959,18 +2969,18 @@
       (do (err-println "usage: byj profile [--json] | byj profile write [--json] < NEW.json") 2))))
 
 (defn- agent-loop-report
-  "A saved agent's own `:loop` checked as its turns run it (byj flow check
+  "A saved agent's own `:loop` checked as its turns run it (byj loops check
   --agent): `{:loop {:path :hash :problems} :status {:nodes :ready :missing
   :failing}}`, or nil for an agent running the ReAct loop."
   [config a]
   (when-let [lp (agents/loop-path a)]
     (let [ctx (agent/make-ctx {:lm {:provider :mock :format :mock :model "mock"}
                                :config (agents/persona-config a config)})
-          fo (-> (flow/ctx-opts ctx) (update :registry merge session/registry)
+          fo (-> (loop-author/ctx-opts ctx) (update :registry merge session/registry)
                  ;; what its caller hands it is on its blackboard from the start (byj-tfc4)
                  (update :initial into (agents/input-keys a)))
-          {:keys [tree problems hash]} (flow/check-tree-name lp fo)
-          st (when tree (flow/status tree fo))]
+          {:keys [tree problems hash]} (loop-author/check-tree-name lp fo)
+          st (when tree (loop-author/status tree fo))]
       {:loop {:path lp :hash hash :problems (vec problems)}
        :status (select-keys st [:nodes :ready :missing :failing])})))
 
@@ -3302,7 +3312,9 @@
         (*exit* (project-command opts config)))
 
       ;; a loop measured on the project's own work (RFC-071)
-      (= :loops command)
+      ;; check, status, brief, probe, patch and format go on below, with
+      ;; the run's tools and MCP servers, as flow's did (byj-6b9o)
+      (and (= :loops command) (not (loop-author-subs (first (:questions opts)))))
       (let [wd (or working-dir (System/getProperty "user.dir") ".")
             env (env-fn wd)
             {:keys [config]} (config/load-config {:working-dir wd :overrides overrides :env-fn env})
@@ -3491,7 +3503,7 @@
             ;; before the sinks below capture it (`byj-gly.76`)
             config (run-config opts config command)
             ;; the project in the person's registry, as brainyard's run-tui! and
-            ;; cmd-ask register it: a session or a question, not a flow or a
+            ;; cmd-ask register it: a session or a question, not a loop check or a
             ;; program's evaluation, nor a loop evaluation's clone
             ;; (:register-project? false); a failure is the registry's, never
             ;; the run's
@@ -3569,8 +3581,8 @@
                                    (catch Throwable _ nil)))]
         ;; the run's MCP servers end with the run (byj-gly.225)
         (try
-        (if (= :flow command)
-          (flow-command opts lm config)
+        (if (= :loops command)
+          (loop-author-command opts lm config)
           (if (= :programs command)
           (programs-command opts lm config)
           (if (= :run command)

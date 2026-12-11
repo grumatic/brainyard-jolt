@@ -74,7 +74,7 @@ registration saw (RFC-075, `byj-339`).
 - **A record keeps what it does not know.** A newer `by`'s keys are merged
   through a registration, not dropped, and `:created-at` is kept.
 - **One folder, one record** (RFC-016's second revision, S5). A folder a
-  run keeps its sessions in has a record: one never registered — a flow, an
+  run keeps its sessions in has a record: one never registered — a loop check, an
   evaluation, a loop evaluation's clone — is written `:listed? false`
   (`ensure-record!`), left out of `list-projects` unless asked for, and
   removed whole by the gone-project prune with its last session. A
@@ -103,7 +103,7 @@ registration saw (RFC-075, `byj-339`).
 
 As a session (`byj`, `byj run`) or a question (`byj ask`) starts, after the
 configuration is loaded, so `-C` has taken effect — brainyard's `run-tui!`
-and `cmd-ask` — and by `byj project add`. Not by a flow, a program's
+and `cmd-ask` — and by `byj project add`. Not by a loop check, a program's
 evaluation, `byj init` or any command that only reads. A loop evaluation's
 clones (RFC-071) are not registered: `loop-eval/clone-config` sets
 `:register-project?` false, and a child byj reads it from the clone's config.

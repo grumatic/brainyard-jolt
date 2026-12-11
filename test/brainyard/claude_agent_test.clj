@@ -17,7 +17,7 @@
             [brainyard.claude-host :as host]
             [brainyard.claude-sessions :as cs]
             [brainyard.effect :as fx]
-            [brainyard.flow :as flow]
+            [brainyard.loop-author :as loop-author]
             [brainyard.json :as json]
             [brainyard.trajectory :as trajectory]))
 
@@ -328,8 +328,8 @@
   ;; behaviour, edited by hand: a key a node reads that nothing writes, or a
   ;; command output that is not declared, is caught here
   (let [{:keys [config]} (world "sound")]
-    (is (nil? (:problems (flow/check-tree-name "brainyard/loops/claude.edn"
-                                               (flow/ctx-opts (agent/make-ctx {:config config}))))))))
+    (is (nil? (:problems (loop-author/check-tree-name "brainyard/loops/claude.edn"
+                                               (loop-author/ctx-opts (agent/make-ctx {:config config}))))))))
 
 ;; --- publishing: ask, push, the pull request, the bead (byj-gly.290.4) -----------------
 

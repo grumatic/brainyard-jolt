@@ -20,7 +20,7 @@
             [brainyard.codex-agent :as cxa]
             [brainyard.codex-host :as host]
             [brainyard.effect :as fx]
-            [brainyard.flow :as flow]
+            [brainyard.loop-author :as loop-author]
             [brainyard.json :as json]))
 
 (defn- fresh-dir [name]
@@ -139,8 +139,8 @@
 
 (deftest the-loop-is-sound
   (let [{:keys [config]} (world "sound")]
-    (is (nil? (:problems (flow/check-tree-name "brainyard/loops/codex.edn"
-                                               (flow/ctx-opts (agent/make-ctx {:config config}))))))))
+    (is (nil? (:problems (loop-author/check-tree-name "brainyard/loops/codex.edn"
+                                               (loop-author/ctx-opts (agent/make-ctx {:config config}))))))))
 
 (deftest a-dialog-is-answered-with-the-keys-codex-takes
   (is (= {"1" "y" "2" "p" "3" "Escape"} cxa/choice-keys))

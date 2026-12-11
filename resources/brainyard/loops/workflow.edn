@@ -36,7 +36,7 @@
 ;; managing turn, so the turn's usage — what workflow$settle holds to the
 ;; profile's :usd — counts every one.
 ;;
-;; Check it before changing it: `byj flow check brainyard/loops/workflow.edn`.
+;; Check it before changing it: `byj loops check brainyard/loops/workflow.edn`.
 [:sequence {:id :workflow/turn}
  [:action {:id :workflow/init :fn :react/init}]
  [:action {:id :workflow/seed :fn :mem/set

@@ -319,8 +319,8 @@
    :todos? {:type "boolean" :default true :family :tools
             :doc "Offer todo$* — a checklist under ~/.brainyard/projects/<slug>/todos that survives the turn that wrote it."}
    ;; checking a loop before running it (RFC-022)
-   :flows? {:type "boolean" :default true :family :tools
-            :doc "Offer flow$check — report every problem with a behavior-tree loop without running it."}
+   :loops? {:type "boolean" :default true :family :tools
+            :doc "Offer loop$* — check, inspect and edit a behavior-tree loop without running it. A file's :flows?, its name before byj-6b9o, is read as it."}
    ;; measuring and tuning predictors (RFC-021)
    :programs? {:type "boolean" :default true :family :tools
                :doc "Offer program$* — measure a predictor on a dataset and propose demos. Accepting a proposal stays a CLI action."}
@@ -733,6 +733,20 @@
     (contains? (:permissions m) :mode) (assoc :permission-mode (get-in m [:permissions :mode]))
     (contains? (:permissions m) :allowed-dirs) (assoc :allowed-dirs (get-in m [:permissions :allowed-dirs]))))
 
+(def renamed-keys
+  "Keys byj renamed, old to new: a config file that still says the old one
+  is read as the new one, which wins when both are there, and told so
+  (`:renamed`). `:flows?` became `:loops?` when flow$* became loop$*
+  (byj-6b9o)."
+  {:flows? :loops?})
+
+(defn- rename-old-keys [m]
+  (reduce-kv (fn [m old new]
+               (if (contains? m old)
+                 (cond-> (dissoc m old) (not (contains? m new)) (assoc new (get m old)))
+                 m))
+             m renamed-keys))
+
 (defn declared-keys
   "The keys other programs say they keep in config.edn's `[:agent :config]`
   (byj-ahf.21): each `<user-dir>/.brainyard/config-keys/<program>.edn`, a map
@@ -753,9 +767,10 @@
   throws. Unknown keys, schema keys at the top level (brainyard's
   `::misplaced-config-keys`) and values of the wrong type are reported and
   dropped; a key another program declares (`others`, `declared-keys`) is
-  dropped unreported. `:problems` says each in words; `:issues` says the same
+  dropped unreported; a key byj renamed (`renamed-keys`) is read under its
+  new name, and reported. `:problems` says each in words; `:issues` says the same
   as data, a key at a time — `{:file :kind :key :message}`, `:kind` one of
-  `:unreadable`, `:not-a-map`, `:misplaced`, `:unknown`, `:wrong-value` and
+  `:unreadable`, `:not-a-map`, `:misplaced`, `:renamed`, `:unknown`, `:wrong-value` and
   `:key` nil for a file that does not read — for `byj config --json`
   (byj-d9q)."
   [^java.io.File f & [others]]
@@ -770,7 +785,9 @@
         (not (map? m)) {:config {} :problems [(str path ": expected a map")]
                         :issues [(issue :not-a-map nil "expected a map")]}
         :else
-        (let [declared (bridge m)
+        (let [said (bridge m)
+              renamed (sort (filter #(contains? said %) (keys renamed-keys)))
+              declared (rename-old-keys said)
               misplaced (sort (filter config-keys (keys m)))
               unknown (sort (remove #(or (config-keys %) (contains? others %)) (keys declared)))
               bad (sort (for [[k v] declared :when (and (config-keys k) (not (valid? k v)))] k))]
@@ -778,11 +795,14 @@
            :problems (cond-> []
                        (seq misplaced) (conj (str path ": " (str/join ", " misplaced)
                                                   " belong under [:agent :config] — ignored"))
+                       (seq renamed) (conj (str path ": " (str/join ", " (for [k renamed] (str k " is now " (renamed-keys k))))
+                                                " — read as it"))
                        (seq unknown) (conj (str path ": unknown keys ignored: " (str/join ", " unknown)))
                        (seq bad) (conj (str path ": wrong value, ignored: "
                                             (str/join "; " (for [k bad] (value-problem k (get declared k)))))))
            :issues (vec (concat
                          (for [k misplaced] (issue :misplaced k "belongs under [:agent :config] — ignored"))
+                         (for [k renamed] (issue :renamed k (str "now " (renamed-keys k) ", read as it")))
                          (for [k unknown] (issue :unknown k "unknown key, ignored"))
                          (for [k bad] (issue :wrong-value k (str "wrong value, ignored: " (value-problem k (get declared k)))))))})))))
 

@@ -13,7 +13,7 @@
             [brainyard.channel :as channel]
             [brainyard.deps :as deps]
             [brainyard.effect :as fx]
-            [brainyard.flow :as flow]
+            [brainyard.loop-author :as loop-author]
             [brainyard.json :as json]
             [brainyard.llm :as llm]
             [brainyard.persist :as persist]
@@ -230,8 +230,8 @@
     {:bin bin :dir dir :cfg {:project-dir dir :working-dir dir :bd-path bin :gh-path bin}}))
 
 (deftest the-workflow-loop-is-sound
-  (is (nil? (:problems (flow/check-tree-name "brainyard/loops/workflow.edn"
-                                             (flow/ctx-opts (agent/make-ctx {:config {:workflow-tools? true}})))))))
+  (is (nil? (:problems (loop-author/check-tree-name "brainyard/loops/workflow.edn"
+                                             (loop-author/ctx-opts (agent/make-ctx {:config {:workflow-tools? true}})))))))
 
 (deftest a-run-opens-or-says-why-not
   (let [{:keys [dir cfg]} (run-setup "start" {:preset :collaborator :issues [{:tracker :beads}]})]

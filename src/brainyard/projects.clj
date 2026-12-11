@@ -397,7 +397,7 @@
 
 (defn ensure-record!
   "`path`'s folder holds a record: when it has none, one is written
-  `:listed? false` — a folder that a run which is not registered (a flow, an
+  `:listed? false` — a folder that a run which is not registered (a loop check, an
   evaluation, a loop evaluation's clone) left its sessions in, which the list
   leaves out and the gone-project prune removes whole (RFC-016's second
   revision, S5). A registration later lists it. A record already there is

@@ -64,22 +64,6 @@
              :summary "install a proposal's params"}
             {:name "reject" :args "ID PROPOSAL-ID"
              :summary "mark a proposal rejected"}]}]}
-  {:name "flow"
-   :summary "Check, inspect and edit a loop's behavior tree without running it"
-   :doc "--agent NAME checks, shows, briefs and probes a tree as that agent's turns would run it: its own predictors first, its tools and its config; with no TREE, its own loop (byj flow brief --agent NAME NODE). A TREE that is an agent's own :loop file is that agent's without the flag."
-   :subcommands
-   [{:subs [{:name "check" :args "[TREE]"
-             :summary "every problem with a loop, without running it"}
-            {:name "status" :args "[TREE]"
-             :summary "every leaf: ready, missing or failing"}
-            {:name "brief" :args "TREE NODE"
-             :summary "what one node must read and write, and who supplies it"}
-            {:name "probe" :args "TREE NODE"
-             :summary "run one node alone and report what it wrote"}
-            {:name "patch" :args "FILE OPS [--expect-hash H]"
-             :summary "a structural edit, as EDN ops; --expect-hash guards it"}
-            {:name "format" :args ""
-             :summary "the loop format — node kinds, leaves, the blackboard, a worked example — as a model reads it"}]}]}
   {:name "init"
    :summary "Prepare a project for brainyard: tools checked, AGENTS.md, beads (RFC-040)"
    :usage "byj init [DIR] [--check | --install] [--prefix P] [--no-guide]"
@@ -114,10 +98,26 @@
             {:name "fork" :args "SESSION [TURN [keep-files]] [--json]"
              :summary "a new session with the conversation before a turn, the files put back to it too"
              :doc "A new saved session from SESSION's snapshot, its history and transcript cut before TURN (the whole session when none is named), with :forked-from naming SESSION, which is not touched. With a turn the files are put back as they were when it began, as rewind does, so the new session's conversation and the work tree agree; keep-files leaves them. byj run --resume NEW continues it; a session's own /fork opens it beside, in the full-screen window."}]}]}
-  {:name "loops"
-   :summary "A loop measured on the project's own work: tasks rebuilt from past turns, a candidate evaluated and proposed, a change watched and taken back (RFC-071)"
+  {:name "loops" :aliases ["flow"]
+   :summary "A loop checked, inspected and edited without running it (RFC-022), and measured on the project's own work: tasks rebuilt from past turns, a candidate evaluated and proposed, a change watched and taken back (RFC-071)"
    :subcommands
-   [{:subs [{:name "tasks" :args "build [--name SET] [--from SESSIONS] [--check CMD | --plan FILE [--stage ID]] [--judge LM [--max-cost USD]] [--json]  |  retire ID… [--name SET] [--json]"
+   [{:group "a loop as written" :subs [{:name "check" :args "[TREE]"
+             :summary "every problem with a loop, without running it"
+             :doc "--agent NAME checks, shows, briefs and probes a tree as that agent's turns would run it: its own predictors first, its tools and its config; with no TREE, its own loop (byj loops brief --agent NAME NODE). A TREE that is an agent's own :loop file is that agent's without the flag."}
+            {:name "status" :args "[TREE]"
+             :summary "every leaf: ready, missing or failing"
+             :doc "--agent NAME checks, shows, briefs and probes a tree as that agent's turns would run it: its own predictors first, its tools and its config; with no TREE, its own loop (byj loops brief --agent NAME NODE). A TREE that is an agent's own :loop file is that agent's without the flag."}
+            {:name "brief" :args "TREE NODE"
+             :summary "what one node must read and write, and who supplies it"
+             :doc "--agent NAME checks, shows, briefs and probes a tree as that agent's turns would run it: its own predictors first, its tools and its config; with no TREE, its own loop (byj loops brief --agent NAME NODE). A TREE that is an agent's own :loop file is that agent's without the flag."}
+            {:name "probe" :args "TREE NODE"
+             :summary "run one node alone and report what it wrote"
+             :doc "--agent NAME checks, shows, briefs and probes a tree as that agent's turns would run it: its own predictors first, its tools and its config; with no TREE, its own loop (byj loops brief --agent NAME NODE). A TREE that is an agent's own :loop file is that agent's without the flag."}
+            {:name "patch" :args "FILE OPS [--expect-hash H]"
+             :summary "a structural edit, as EDN ops; --expect-hash guards it"}
+            {:name "format" :args ""
+             :summary "the loop format — node kinds, leaves, the blackboard, a worked example — as a model reads it"}]}
+    {:group "a loop measured" :subs [{:name "tasks" :args "build [--name SET] [--from SESSIONS] [--check CMD | --plan FILE [--stage ID]] [--judge LM [--max-cost USD]] [--json]  |  retire ID… [--name SET] [--json]"
              :summary "a task set from the project's past turns: each task's question, start commit and check; or tasks taken out of it"
              :doc "Each kept turn (refs/byj/turns, RFC-069) of SESSIONS (comma-separated; every session when none) with its trajectory record (RFC-025) is a task: the record's question, the turn's start snapshot as the commit it starts from — pinned as refs/byj/tasks/SET/ID so git's gc keeps it — and a check. The machine's check is CMD, run with sh -c in the task's tree as a dogfood stage's check is; else the :checks of a dogfood plan's stage (--plan FILE, --stage ID or its last stage); else what the set already holds; else the project's :check-command (config). Then what the person did: a turn rewound or undone is a failure, a turn whose change HEAD holds a success. A turn with neither is dropped, and every drop is counted with why. Cases a person writes in SET.cases.edn are added. Each task's split is RFC-021's content hash of its question and start, so a task never moves. Written to .brainyard/loops/tasks/SET.edn (SET default); what the set held is kept, and CMD is remembered. --json gives {file, set, tasks, added, splits, hash, check, dropped}. retire takes tasks ID… out of SET and releases their pins, so git may collect a start nothing else holds; the set keeps them as :retired, so a rebuild does not bring them back. With --judge LM (light: the run's light model; or provider/model), a judge model reads each task's question, answer and changed files and its verdict (pass, fail, unsure) is kept beside the task as a second signal — it makes no turn a task, and it stops once its calls cost --max-cost (0.25 USD)."}
             {:name "eval" :args "CANDIDATE | --words DIR [--tasks SET] [--repeats N] [--max-cost USD] [--aim cost] [--in-process] [--keep] [--json]"
@@ -128,7 +128,7 @@
              :doc "Runs byj loops eval and stages CANDIDATE at /proposals only when it wins: more checks passed past the margin with no guard regressed, or, with --aim cost, not worse and cheaper. Otherwise the report is written and it says why nothing was staged. The proposal keeps the report and --why (else a line made from the verdict). With --bundled the bundled LOOP (react) is the candidate against the project's own: when the project's loop does not beat it past the margin, a revert to the bundled loop is staged — what doctor offers once byj's upgrade has changed the loop a project's was made from. A person accepts at /proposals; nothing changes until then."}
             {:name "attach" :args "SLOT FILE [--name NAME] [--tasks SET] [--repeats N] [--max-cost USD] [--aim cost] [--in-process] [--why TEXT] [--json]"
              :summary "the tree in FILE attached to a slot of the ReAct loop, evaluated, and staged when it wins (RFC-072)"
-             :doc "SLOT is a slot of the ReAct loop in force — :react/ext-after-tools, :react/ext-answer-check — and FILE a tree, attached as NAME (FILE's name when none) after what is attached there. It is checked where it would sit (flow check, no permissions key, no node id the loop already has), then the loop with it attached is evaluated against the loop in force as byj loops eval does, and staged at /proposals as loop/ext-NAME-… only when it wins. A person accepts it there; from the next session every turn runs it, from .brainyard/loops/ext/NAME.edn, which no tool writes. byj loops watch and revert treat it as any change to the loop."}
+             :doc "SLOT is a slot of the ReAct loop in force — :react/ext-after-tools, :react/ext-answer-check — and FILE a tree, attached as NAME (FILE's name when none) after what is attached there. It is checked where it would sit (loops check, no permissions key, no node id the loop already has), then the loop with it attached is evaluated against the loop in force as byj loops eval does, and staged at /proposals as loop/ext-NAME-… only when it wins. A person accepts it there; from the next session every turn runs it, from .brainyard/loops/ext/NAME.edn, which no tool writes. byj loops watch and revert treat it as any change to the loop."}
             {:name "detach" :args "SLOT NAME [--why TEXT] [--json]"
              :summary "taking NAME off SLOT, staged as a proposal a person accepts at /proposals (RFC-072)"
              :doc "Stages a detach of NAME from SLOT, unevaluated, as a revert is. Accepted, NAME is no longer attached from the next session and its file is kept in the proposal as replaced.edn. --json gives {id, dir} or {error}."}

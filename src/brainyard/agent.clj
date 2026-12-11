@@ -42,7 +42,7 @@
             [brainyard.mcp :as mcp]
             [brainyard.memory :as memory]
             [brainyard.store :as store]
-            [brainyard.flow :as flow]
+            [brainyard.loop-author :as loop-author]
             [brainyard.programs :as programs]
             [brainyard.todo :as todo]
             [brainyard.proposals :as proposals]
@@ -657,7 +657,7 @@
 
   A workflow needs somewhere for a key to come from before the node that fills
   it properly — a `:repeat` body may run zero times, so what it writes is not
-  guaranteed afterwards, and `flow/check` says so (RFC-022). This is how the
+  guaranteed afterwards, and `loop-author/check` says so (RFC-022). This is how the
   tree answers that without a compiled fn per loop."
   [{:keys [st-memory node config]}]
   ;; a `:config/…` value resolves from the run's config, as a node opt does
@@ -1347,7 +1347,7 @@
     :file      a file
 
   A bare name — no `/`, no `.` — is a loop's name, as a person names a loop
-  and as `flow$status` was asked for one and said it was not found
+  and as `loop$status` was asked for one and said it was not found
   (byj-gly.374). No project dir: no project loop."
   [name project-dir]
   (let [bundled (when (re-matches #"[\w-]+" (str name)) (project-loops/bundled-resource name))]
@@ -1804,8 +1804,8 @@
         program-cmds (programs/commands config)
         _ (swap! reg into (map (juxt :name identity)) program-cmds)
         ;; checking a loop before running it (RFC-022)
-        flow-cmds (flow/commands config)
-        _ (swap! reg into (map (juxt :name identity)) flow-cmds)
+        loop-cmds (loop-author/commands config)
+        _ (swap! reg into (map (juxt :name identity)) loop-cmds)
         ;; work that outlives the turn (RFC-023)
         todo-cmds (todo/commands config)
         _ (swap! reg into (map (juxt :name identity)) todo-cmds)
@@ -1823,8 +1823,8 @@
         drive-cmds (when (:drive-tools? config) (drive/commands config))
         _ (swap! reg into (map (juxt :name identity)) drive-cmds)
         ;; keeping and running the project's workflows (RFC-076): agent$workflow's config turns them on
-        workflow-cmds (when (:workflow-tools? config) (workflow/commands config))
-        _ (swap! reg into (map (juxt :name identity)) workflow-cmds)
+        workloop-cmds (when (:workflow-tools? config) (workflow/commands config))
+        _ (swap! reg into (map (juxt :name identity)) workloop-cmds)
         ;; changing the profile as the person asks, on their yes (RFC-073, byj-8b3)
         profile-cmds (when (:profile-tools? config true) (init/profile-commands config))
         _ (swap! reg into (map (juxt :name identity)) profile-cmds)
@@ -1855,7 +1855,7 @@
         ;; (RFC-017): the `### Agents` section names each in one line, and an
         ;; agent's own instruction is for the agent, not for its caller
         listed (visible (concat base-tools authoring hook-cmds skill-cmds agent-cmds task-cmds schedule-cmds session-cmds team-cmds memory-cmds
-                                log-cmds config-cmds export-cmds analytics-cmds program-cmds flow-cmds todo-cmds stamp-cmds claude-cmds codex-cmds mcp-cmds share-cmds profile-cmds
+                                log-cmds config-cmds export-cmds analytics-cmds program-cmds loop-cmds todo-cmds stamp-cmds claude-cmds codex-cmds mcp-cmds share-cmds profile-cmds
                                 (sort-by :name (filter #(= :composite (:kind %)) (vals @reg)))))
         agent-roster (filterv #(agents/visible? config (agents/tool-id (:name %))) agent-roster)
         skill-list (filterv #(agents/visible? config (:id %)) skill-list)]
@@ -1932,10 +1932,10 @@
   "`ctx` knowing the hash of the tree it runs, as it ran — expanded —, which
   every turn's record carries (`:loop {:hash}`, RFC-025): so a harness that
   ran a loop of its choosing can say which loop each turn ran (RFC-071
-  \"Promotion\", byj-ng7.19). `byj flow check --json` gives the same hash of
+  \"Promotion\", byj-ng7.19). `byj loops check --json` gives the same hash of
   a loop file, as `:expanded-hash`."
   [ctx tree]
-  (assoc ctx :loop-hash (flow/tree-hash tree)))
+  (assoc ctx :loop-hash (loop-author/tree-hash tree)))
 
 (defn run-tree!
   "Validate tree against ctx's registry, then tick it."

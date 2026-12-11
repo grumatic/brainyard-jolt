@@ -17,7 +17,7 @@
   what a project upgrading byj meets. For each step from one version to the
   next it counts:
 
-  - **semantic:** the tree as data changed (`flow/tree-hash`, comments and
+  - **semantic:** the tree as data changed (`loop-author/tree-hash`, comments and
     layout not counted). Each is one a whole-loop override falls behind and is
     asked to be evaluated again for (RFC-071).
   - **anchors broken:** node ids removed or moved under another parent. Each
@@ -37,7 +37,7 @@
             [brainyard.agent :as agent]
             [brainyard.bt :as bt]
             [brainyard.effect :as fx]
-            [brainyard.flow :as flow]))
+            [brainyard.loop-author :as loop-author]))
 
 (def paths ["resources/brainyard/react-loop.edn" "resources/brainyard/loops/react.edn"])
 
@@ -119,7 +119,7 @@
         moved (set (for [[id {:keys [parent]}] ia
                          :when (and (contains? ib id) (not= parent (get-in ib [id :parent])))]
                      id))]
-    {:semantic? (not= (flow/tree-hash a) (flow/tree-hash b))
+    {:semantic? (not= (loop-author/tree-hash a) (loop-author/tree-hash b))
      :added (set/difference (set (keys ib)) (set (keys ia)))
      :removed removed
      :moved moved
@@ -175,7 +175,7 @@
                             (fn [n] (if (str/includes? (str n) "react") % (agent/resolve-tree n nil))))
         n 200]
     {:expand-ms {:without-slots (time-ms n #(session without)) :with-slots (time-ms n #(session react))}
-     :hash {:without-slots (flow/tree-hash without) :with-slots (flow/tree-hash with)}
+     :hash {:without-slots (loop-author/tree-hash without) :with-slots (loop-author/tree-hash with)}
      :nodes {:without-slots (count (index without)) :with-slots (count (index with))}}))
 
 (defn- print-series [label {:keys [versions steps totals]}]

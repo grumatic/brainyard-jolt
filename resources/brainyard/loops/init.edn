@@ -16,7 +16,7 @@
 ;; check again — for a request that only checks, the check alone — then what
 ;; to do next (init$next, from init/next-steps.edn).
 ;;
-;; Check it before changing it: `by flow check brainyard/loops/init.edn`.
+;; Check it before changing it: `byj loops check brainyard/loops/init.edn`.
 [:sequence {:id :init/turn}
  [:action {:id :init/start :fn :react/init}]
  [:action {:id :init/seed :fn :mem/set

@@ -71,9 +71,9 @@ every call approved, as Claude Code's transcript says on every line; brainyard's
 has no such key. No `:v` bump, as for `:jolt`.
 
 **`:loop` is the port's, and optional** (divergence
-`trajectory-keeps-the-loop-hash`, byj-ng7.19): `{:hash}`, `flow/tree-hash`
+`trajectory-keeps-the-loop-hash`, byj-ng7.19): `{:hash}`, `loop-author/tree-hash`
 of the tree the turn ran, expanded — a session's turn, the session tree; an
-`ask`, its loop — the hash `byj flow check --json` gives a loop file as
+`ask`, its loop — the hash `byj loops check --json` gives a loop file as
 `:expanded-hash`. A harness that chose the loop (`byj ask --loop FILE`) reads
 from it that every trial ran that loop (RFC-071 "Promotion"). No `:v` bump.
 
@@ -275,10 +275,10 @@ hold, and neither does the default.
 | What a turn leaves on disk — `trajectory.edn` and the session's `meta.edn` — is exported as `contract/trajectory/` and held to what byj writes (RFC-070 phase 2) | `contract-test/the-session-socket-and-the-trajectory-are-byjs-contract` |
 | A turn appends exactly one record, with its question, answer, iterations, model, provider, usage and duration. | `trajectory-test/a-turn-records-what-it-did` |
 | A call's record says when it began and how long it ran, and the prompt that shows the call again does not | `trajectory-test/a-call-is-recorded-with-when-it-began-and-how-long-it-ran` |
-| A turn's record says which loop it ran, by the hash `flow check` gives that loop's file expanded | `trajectory-test/a-turn-records-which-loop-it-ran` |
+| A turn's record says which loop it ran, by the hash `loops check` gives that loop's file expanded | `trajectory-test/a-turn-records-which-loop-it-ran` |
 | Turns append; position is the ordering. | `trajectory-test/a-second-turn-appends-rather-than-replacing` |
 | The record keeps every iteration, though the prompt is capped. | `trajectory-test/the-record-keeps-what-the-prompt-was-made-to-forget` |
-| A `:tool/run` leaf's call is in the record, failed or not, and not in the prompt's history; agent$init's record holds its commands. | `flow-test/a-leaf-can-be-a-tool`, `init-test/init-sets-up-a-project-and-reports-what-it-did` |
+| A `:tool/run` leaf's call is in the record, failed or not, and not in the prompt's history; agent$init's record holds its commands. | `loop-author-test/a-leaf-can-be-a-tool`, `init-test/init-sets-up-a-project-and-reports-what-it-did` |
 | A tree's call says its `:node`, and its `:slot` when an attachment made it; a model's says neither. | `agent-test/a-call-the-loops-tree-made-says-so-in-the-record` |
 | An answer written after the loop still gets a terminal iteration, and it claims no reasoning. | `trajectory-test/a-turn-that-answered-outside-the-loop-still-has-an-answer-iteration` |
 | The answer reads the same from a v2 or a v3 record. | `trajectory-test/the-answer-is-read-the-same-way-whatever-wrote-the-record` |

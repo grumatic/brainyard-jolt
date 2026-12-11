@@ -38,13 +38,22 @@
         helped (cli-help/subcommands)]
     ;; eval, exam and app are Share's (RFC-070 D4), byj-share's
     (doseq [[cmd f] {"programs" 'programs-command
-                     "flow" 'flow-command "session" 'session-command
-                     "emacs" 'emacs-command "loops" 'loops-command
+                     "session" 'session-command
+                     "emacs" 'emacs-command "loops" ['loops-command 'loop-author-command]
                      "project" 'project-command}]
       (testing cmd
         (let [d (apply clojure.set/union (map #(dispatched forms %) (if (vector? f) f [f])))]
           (is (seq d) "the dispatch was found")
           (is (= d (get helped cmd)) "the help names what the dispatch handles, no more"))))))
+
+(deftest flow-is-the-loops-page
+  ;; byj-6b9o: flow's subcommands are loops', under a group of their own
+  (let [t (cli-help/text ["loops" "-h"] "v0.0.0")]
+    (is (= t (cli-help/text ["flow" "-h"] "v0.0.0")))
+    (is (str/includes? t "A LOOP AS WRITTEN:"))
+    (is (str/includes? t "A LOOP MEASURED:"))
+    (is (re-find #"(?m)^   check " t))
+    (is (not (re-find #"(?m)^   flow " (cli-help/text ["-h"] "v0.0.0"))) "not a command of its own")))
 
 (deftest every-flag-the-help-names-is-parsed
   ;; byj-gly.438: programs eval's usage named --lm, which parse-args did not
@@ -66,7 +75,7 @@
     (let [t (cli-help/text ["-h"] "v0.0.0")]
       (is (str/starts-with? t "NAME:\n byj - "))
       (doseq [s ["USAGE:" "VERSION:\n v0.0.0" "COMMANDS:" "GLOBAL OPTIONS:"]] (is (str/includes? t s)))
-      (doseq [c ["ask" "run" "session" "agent" "programs" "flow" "update"]]
+      (doseq [c ["ask" "run" "session" "agent" "programs" "loops" "update"]]
         (is (re-find (re-pattern (str "(?m)^   " c " ")) t)))
       (is (not (str/includes? t "undo-turn")) "no subcommand on the top page")
       (doseq [c ["eval" "exam" "app" "file"]]

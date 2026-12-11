@@ -2278,9 +2278,9 @@
     (is (= "exit: 0\noutput:\n  a\n  b" (tui/pretty-result "{\"exit\":0,\"output\":\"a\\nb\"}"))
         "a JSON result's text too, keys as JSON names"))
   (testing "one cut short — by its cap, or by a resumed transcript's 400 chars — is broken by its punctuation"
-    (is (= (str "[{:id \"flow$brief\",\n  :type \"command\",\n  :description \"one, two\"}\n"
-                " {:id \"flow$check\",\n  :type \"comm")
-           (tui/pretty-result "[{:id \"flow$brief\", :type \"command\", :description \"one, two\"} {:id \"flow$check\", :type \"comm")))
+    (is (= (str "[{:id \"loop$brief\",\n  :type \"command\",\n  :description \"one, two\"}\n"
+                " {:id \"loop$check\",\n  :type \"comm")
+           (tui/pretty-result "[{:id \"loop$brief\", :type \"command\", :description \"one, two\"} {:id \"loop$check\", :type \"comm")))
     (is (= "{\"a\":1,\n \"b\":[1,2,{\"c\":\"d, e\"}],\n \"z\":\"trunc"
            (tui/pretty-result "{\"a\":1,\"b\":[1,2,{\"c\":\"d, e\"}],\"z\":\"trunc"))
         "a comma in a string is text, and a short inner vector stays on its line"))

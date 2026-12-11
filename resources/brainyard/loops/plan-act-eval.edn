@@ -7,7 +7,7 @@
 ;; parsing the previous one's frontmatter and refusing unless its post-flight
 ;; passed. That is a WORKFLOW, and this port already has one (RFC-022), so the
 ;; chain is a tree and the dossiers are blackboard keys — checked by
-;; `flow$check` before the pipeline runs rather than by three parsers while it
+;; `loop$check` before the pipeline runs rather than by three parsers while it
 ;; does.
 ;;
 ;; Each kind of step lands where it belongs:
@@ -17,7 +17,7 @@
 ;;   state that outlives a turn→ a substrate (todo$*)
 ;;   the order and the gates   → this file
 ;;
-;; Check it before changing it: `by flow check brainyard/loops/plan-act-eval.edn`.
+;; Check it before changing it: `byj loops check brainyard/loops/plan-act-eval.edn`.
 [:sequence {:id :impl/turn}
  [:action {:id :impl/init :fn :react/init}]
  [:action {:id :impl/seed :fn :mem/set

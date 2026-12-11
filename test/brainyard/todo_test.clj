@@ -12,7 +12,7 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [brainyard.agent :as agent]
-            [brainyard.flow :as flow]
+            [brainyard.loop-author :as loop-author]
             [brainyard.json :as json]
             [brainyard.todo :as todo]
             [brainyard.tools :as tools]))
@@ -103,8 +103,8 @@
   ;; it is behaviour, edited by hand, and nothing else would notice a typo
   (let [dir (fresh-dir "check")
         ctx (agent/make-ctx {:config (config dir)})]
-    (is (nil? (:problems (flow/check-tree-name "brainyard/loops/plan-act-eval.edn"
-                                               (flow/ctx-opts ctx)))))))
+    (is (nil? (:problems (loop-author/check-tree-name "brainyard/loops/plan-act-eval.edn"
+                                               (loop-author/ctx-opts ctx)))))))
 
 (defn- pipeline-mock
   "A model that answers as whichever stage is asking."
