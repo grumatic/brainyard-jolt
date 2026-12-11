@@ -15,16 +15,20 @@
 
   `add!` writes a part into an agent from a template, for `byj agent add`
   (byj-zk1i.2); `try-tool!` runs one of its tools outside a turn, for `byj
-  agent try` (byj-zk1i.4)."
+  agent try` (byj-zk1i.4). `check` is all of `byj agent check NAME`, and
+  `check-draft` the same of a spec not yet written, laid over the agent's
+  directory as it stands — `meta-agent$validate`'s (byj-w5sk)."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pp]
             [clojure.string :as str]
             [brainyard.agent :as agent]
             [brainyard.agent-cases :as agent-cases]
+            [brainyard.agent-reach :as agent-reach]
             [brainyard.agents :as agents]
             [brainyard.bt :as bt]
             [brainyard.config :as config]
+            [brainyard.loop-author :as loop-author]
             [brainyard.loop-eval :as loop-eval]
             [brainyard.predictor :as predictor]
             [brainyard.project-loops :as project-loops]
@@ -173,6 +177,76 @@
                (slot-problems config a)
                (word-problems a)
                (case-problems a))))
+
+;; --- the whole agent -------------------------------------------------------------------
+
+(defn loop-report
+  "Saved agent `a`'s own `:loop` checked as its turns run it (byj loops check
+  --agent): `{:loop {:path :hash :problems} :status {:nodes :ready :missing
+  :failing}}` — the ReAct loop for an agent with none of its own that
+  attaches to its slots, since what it attached is checked only there
+  (byj-zk1i.1); nil for an agent that does neither."
+  [config a]
+  (when-let [lp (or (agents/loop-path a)
+                    (when (seq (try (project-loops/agent-attachments (:dir a)) (catch Throwable _ nil)))
+                      agent/react-loop))]
+    (let [ctx (agent/make-ctx {:lm {:provider :mock :format :mock :model "mock"}
+                               :config (agents/persona-config a config)})
+          fo (-> (loop-author/ctx-opts ctx) (update :registry merge session/registry)
+                 ;; what its caller hands it is on its blackboard from the start (byj-tfc4)
+                 (update :initial into (agents/input-keys a)))
+          {:keys [tree problems hash]} (loop-author/check-tree-name lp fo)
+          st (when tree (loop-author/status tree fo))]
+      {:loop {:path lp :hash hash :problems (vec problems)}
+       :status (select-keys st [:nodes :ready :missing :failing])})))
+
+(defn check
+  "Saved agent `a` checked whole, as `byj agent check NAME` says it: its
+  spec and reach (`agent-reach/check`), every part (`problems`) and its loop
+  (`loop-report`)."
+  [config a]
+  (merge (agent-reach/check config (dissoc a :dir :source))
+         {:defined-in (str (:dir a))
+          :part-problems (problems config a)}
+         (loop-report config a)))
+
+(defn- copy-dir! [^java.io.File from ^java.io.File to]
+  (doseq [^java.io.File f (file-seq from)
+          :when (.isFile f)
+          :let [t (io/file to (rel from f))]]
+    (io/make-parents t)
+    (io/copy f t)))
+
+(defn check-draft
+  "A spec not yet written, checked as `check` checks a saved agent: laid over
+  a scratch copy of its directory as it stands — its tools, predictors and
+  cases — with its `agent.edn` what writing it would give (the keys there
+  kept, the call's replacing them), its prose, and its `:loop`, the tree's
+  text, as `loop.edn` (byj-w5sk). The copy is removed after. Nil for a spec
+  that does not parse."
+  [config {nm :name :as spec}]
+  (let [existing (io/file (agents/write-dir config) (str nm))
+        root (io/file (System/getProperty "java.io.tmpdir") (str "byj-draft-" (random-uuid)))
+        d (io/file root (str nm))]
+    (try
+      (when (.isDirectory existing) (copy-dir! existing d))
+      (.mkdirs d)
+      (let [f (io/file d "agent.edn")
+            before (when (.isFile f) (try (edn/read-string (slurp f)) (catch Throwable _ nil)))
+            m (cond-> (merge before (apply dissoc spec :loop :instruction :tool-context agents/asked-keys)
+                             (select-keys spec agents/grant-keys))
+                (some? (:loop spec)) (assoc :loop "loop.edn"))]
+        (spit f (pr-str m))
+        (when-not (str/blank? (str (:instruction spec))) (spit (io/file d "instruction.md") (:instruction spec)))
+        (when-not (str/blank? (str (:tool-context spec))) (spit (io/file d "tool-context.md") (:tool-context spec)))
+        (when (some? (:loop spec)) (spit (io/file d "loop.edn") (str (:loop spec))))
+        (when-let [a (:agent (agents/parse-agent (str nm) m d))]
+          (dissoc (check config a) :defined-in)))
+      (finally
+        (doseq [^java.io.File x (reverse (file-seq root))] (.delete x))))))
+
+;; meta-agent$validate checks a draft as byj agent check checks a saved agent (byj-w5sk)
+(reset! agents/draft-check check-draft)
 
 ;; --- adding one ----------------------------------------------------------------------
 

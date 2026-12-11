@@ -2973,26 +2973,6 @@
       :else
       (do (err-println "usage: byj profile [--json] | byj profile write [--json] < NEW.json") 2))))
 
-(defn- agent-loop-report
-  "A saved agent's own `:loop` checked as its turns run it (byj loops check
-  --agent): `{:loop {:path :hash :problems} :status {:nodes :ready :missing
-  :failing}}` — the ReAct loop for an agent with none of its own that
-  attaches to its slots, since what it attached is checked only there
-  (byj-zk1i.1); nil for an agent that does neither."
-  [config a]
-  (when-let [lp (or (agents/loop-path a)
-                    (when (seq (try (project-loops/agent-attachments (:dir a)) (catch Throwable _ nil)))
-                      agent/react-loop))]
-    (let [ctx (agent/make-ctx {:lm {:provider :mock :format :mock :model "mock"}
-                               :config (agents/persona-config a config)})
-          fo (-> (loop-author/ctx-opts ctx) (update :registry merge session/registry)
-                 ;; what its caller hands it is on its blackboard from the start (byj-tfc4)
-                 (update :initial into (agents/input-keys a)))
-          {:keys [tree problems hash]} (loop-author/check-tree-name lp fo)
-          st (when tree (loop-author/status tree fo))]
-      {:loop {:path lp :hash hash :problems (vec problems)}
-       :status (select-keys st [:nodes :ready :missing :failing])})))
-
 (defn- agent-check
   "`byj agent check [NAME] [-C DIR] [--json] [< SPEC.json]` (byj-cdj9): an
   agent checked — a saved one by NAME, or a spec not yet written, read as JSON
@@ -3010,11 +2990,7 @@
         text (when-not nm (slurp *in*))
         parsed (when text (try {:ok (json/read-str text)} (catch Throwable e {:error (ex-message e)})))
         r (cond (:error saved) {:valid false :errors [(:error saved)] :unmatched [] :blocked-calls []}
-                (:agent saved) (let [a (:agent saved)]
-                                 (merge (agent-reach/check config (dissoc a :dir :source))
-                                        {:defined-in (str (:dir a))
-                                         :part-problems (agent-parts/problems config a)}
-                                        (agent-loop-report config a)))
+                (:agent saved) (agent-parts/check config (:agent saved))
                 (:error parsed) {:valid false :errors [(str "the spec is not JSON: " (:error parsed))] :unmatched [] :blocked-calls []}
                 (not (map? (:ok parsed))) {:valid false :errors ["the spec is not a JSON object"] :unmatched [] :blocked-calls []}
                 :else (agent-reach/check config (agent-reach/spec-of (:ok parsed))))

@@ -11,7 +11,7 @@
             [brainyard.agent :as agent]
             [brainyard.schema :as schema]
             [brainyard.agents :as agents]
-            [brainyard.agent-reach]
+            [brainyard.agent-parts]
             [brainyard.claude-agent :as claude-agent]
             [brainyard.codex-agent :as codex-agent]
             [brainyard.trajectory :as trajectory]
@@ -1029,6 +1029,74 @@
       (let [r (v {:name "Bad Name" :instruction "x"})]
         (is (false? (:valid r)))
         (is (nil? (:reach r)))))))
+
+;; byj-w5sk: an agent with a loop of its own is written through meta-agent$create, the loop asked of the person as a grant is
+(deftest an-agent-with-a-loop-of-its-own-is-written-on-the-persons-yes
+  (let [dir (fresh-dir "authoring-loop")
+        lm-replies (atom [])
+        ctx (agent/make-ctx {:config (only dir :agent-authoring? true :permission-mode :auto-approve)
+                             :lm {:provider :mock :format :mock :responses lm-replies}})
+        asked (atom [])
+        ctx (assoc ctx :permission-fn (fn [req] (swap! asked conj req) {:allowed true}))
+        cmd (fn [n args] (tools/call-tool (get @(:tools ctx) n) args ctx))
+        adir (io/file dir ".brainyard" "agents" "desk")
+        tree (fn [tool] (str "[:sequence {:id :desk/turn}
+ [:action {:id :desk/classify :fn :predictor/run :predictor \"user/desk/classify\"
+           :in {:question :question} :out {:category :category}}]
+ [:fallback {:id :desk/branch}
+  [:sequence {:id :desk/refund}
+   [:condition {:id :desk/is-refund :fn :mem/match? :key :category :pattern \"^refund$\"}]
+   [:action {:id :desk/refund-answer :fn :mem/set :set {:answer \"refund procedure\"}}]]
+  [:sequence {:id :desk/lookup}
+   [:condition {:id :desk/is-lookup :fn :mem/match? :key :category :pattern \"^lookup$\"}]
+   [:action {:id :desk/look :fn :tool/run :tool \"" tool "\" :in {:path :question} :out {:answer :content}}]]
+  [:action {:id :desk/hand-off :fn :mem/set :set {:answer \"handed to a person\"}}]]]"))]
+    (testing "a call carrying a loop is asked of the person, as a grant is"
+      (is (some? (permission/permission-gate {:tool-name "meta-agent$create"
+                                              :args {:name "desk" :instruction "x" :loop "[:sequence {}]"}}
+                                             (dissoc ctx :permission-fn) nil))
+          "headless: refused"))
+    (testing "a loop that is not one tree is refused, and nothing written"
+      (is (str/includes? (:error (cmd "meta-agent$create" {:name "desk" :instruction "x" :loop "(not a vector"}))
+                         "agent :loop must be the text of its tree"))
+      (is (not (.exists adir))))
+    (testing "its prose first, which makes its directory; then its predictor"
+      (is (nil? (:error (cmd "meta-agent$create" {:name "desk" :instruction "You route customer inquiries."}))))
+      (let [pf (io/file adir "predictors" "user" "desk" "classify.edn")]
+        (io/make-parents pf)
+        (spit pf (pr-str {:id "user/desk/classify" :strategy :predict :description "classify an inquiry"
+                          :instructions "Classify the inquiry."
+                          :inputs [[:question {:desc "the inquiry"} :string]]
+                          :outputs [[:category {:desc "its kind"} [:enum "refund" "lookup" "other"]]]}))))
+    (testing "validate checks the draft's loop against the parts in its directory"
+      (let [r (cmd "meta-agent$validate" {:name "desk" :instruction "You route customer inquiries."
+                                          :tools ["read-file"] :loop (tree "nosuch$tool")})]
+        (is (true? (:valid r)))
+        (is (some #(str/includes? % "nosuch$tool") (:loop-problems r)) (pr-str r)))
+      (let [r (cmd "meta-agent$validate" {:name "desk" :tools ["read-file"] :loop (tree "read-file")})]
+        (is (true? (:valid r)) "its prose is the one written")
+        (is (empty? (:loop-problems r)) (pr-str (:loop-problems r)))
+        (is (empty? (:part-problems r)) (pr-str (:part-problems r))))
+      (is (not (.exists (io/file adir "loop.edn"))) "and writes nothing"))
+    (testing "written on the person's yes: loop.edn beside agent.edn, read back as text"
+      (reset! asked [])
+      (is (= [false 1] [(some? (permission/permission-gate {:tool-name "meta-agent$create"
+                                                            :args {:name "desk" :instruction "x" :loop (tree "read-file")}}
+                                                           ctx nil))
+                        (count @asked)]))
+      (let [r (cmd "meta-agent$create" {:name "desk" :tools ["read-file"] :loop (tree "read-file")})
+            a (edn/read-string (slurp (io/file adir "agent.edn")))]
+        (is (= "You route customer inquiries." (slurp (io/file adir "instruction.md")))
+            "a redraft of its loop alone keeps its prose")
+        (is (nil? (:error r)) (pr-str r))
+        (is (= "loop.edn" (:loop a)))
+        (is (= ["read-file"] (:tools a)))
+        (is (= (tree "read-file") (slurp (io/file adir "loop.edn"))))
+        (is (= (tree "read-file") (:loop (cmd "meta-agent$read" {:name "desk"}))))))
+    (testing "and it runs its own procedure, the branch its classifier chose"
+      (doseq [[category want] [["refund" "refund procedure"] ["other" "handed to a person"]]]
+        (reset! lm-replies [(json/write-str {:category category})])
+        (is (= want (:answer (tools/call-tool (get @(:tools ctx) "agent$desk") {:question "q"} ctx))) category)))))
 
 ;; --- work tiers (RFC-005, RFC-018) ---------------------------------------------------
 

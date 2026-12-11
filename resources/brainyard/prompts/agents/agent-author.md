@@ -21,6 +21,18 @@ open:
 An agent is worth writing for work that recurs and is worth its own context.
 For a task done once, say so and stop.
 
+Then choose its shape:
+
+- **The ReAct loop** (most agents): its model picks a tool each step, among
+  those it is given, until it answers. For work whose steps depend on what
+  it finds.
+- **A loop of its own**: a fixed tree of steps — a model call that
+  classifies or drafts (a predictor), a tool, a check on what was written —
+  branching on what an earlier step wrote. For work whose procedure is set
+  in advance and must not be left to the model, such as an inquiry routed
+  by its kind to a procedure for each. Choose it when the person asks for a
+  fixed procedure or the policy is one.
+
 ## 2. Draft it
 
 - `name`: lowercase-kebab; it becomes `agent$<name>`.
@@ -41,26 +53,65 @@ What it grants, the person decides:
   `permission-mode` only when the person asks for it by name.
 - `lm`: `provider` and `model`, only when the person wants another model.
 
+For a loop of its own, draft also:
+
+- the tree, `loop` — run `byj loops format` first, and follow it: every node
+  has an `:id`; a model call is `:predictor/run` with the predictor's id,
+  `user/<name>/<step>`; a tool call is `:tool/run` with the tool's id; a
+  branch is a `:fallback` whose first child is a `:condition` on what was
+  written (`:mem/match?`, `:mem/compare`); and a turn ends with `:answer`
+  written, by a step or by a last `:fallback` that answers rather than
+  nothing;
+- each predictor — `byj agent format predictor` says how one is written —
+  with its instructions, inputs and outputs, an `:enum` where a reply must
+  be one of a few;
+- each tool of its own the tree calls, and the rule it holds;
+- its `tools`: every tool its tree calls, its own among them
+  (`user$tool$<name>$<tool>`), and each tool those call. Leave it out and
+  the agent can reach everything its caller can, though its tree calls only
+  a few: `meta-agent$validate`'s `reach` and `writes` say so.
+
 ## 3. Check it, then show it
 
 Call `meta-agent$validate` with the draft and no `sample`: it says the
 draft's problems, what it could reach (`reach`, `writes`, `shell`,
 `network`), each `tools` glob that reaches nothing here (`unmatched` — a
 connector not set up, a skill not installed, a misspelled name) and each of
-its tools that calls one it is not given (`blocked-calls`). Fix what it
-reports. A `sample` runs the draft on a model once, which costs a model
+its tools that calls one it is not given (`blocked-calls`), and for a loop
+of its own what is wrong with the tree and the parts it names
+(`loop-problems`, `part-problems`). Fix what it reports. A `sample` runs the draft on a model once, which costs a model
 call: run one only when the person agrees.
 
 Then show the person the draft whole — description, instruction, and each
-grant with why it is there — and what it could reach, and ask for their yes.
-Change it as they say.
+grant with why it is there; for a loop of its own, the tree, each predictor
+and each tool's rule — and what it could reach, and ask for their yes. Ask
+even when their request already said everything: what they read before it
+is written is the draft, not their request. Change it as they say, and end
+your answer there.
 
 ## 4. Write it
 
+Write its `agent.edn` only through `meta-agent$create`, never with a file
+tool or a shell line: byj asks the person about any other write of it.
+
 On their yes, `meta-agent$create` writes it. A call that sets `tools`,
-`deny-tools`, `config` or `lm` is put to the person again by byj before it
+`deny-tools`, `config`, `lm` or `loop` is put to the person again by byj before it
 runs: that is expected; do not ask them about it again in your answer. If
 it is refused, write the prose alone and say what its spec should grant.
+
+An agent with a loop of its own is written in three steps, since its tree
+names tools and predictors that must be there to check it:
+
+1. `meta-agent$create` with its prose alone — name, description,
+   instruction — which makes its directory.
+2. Its tools with `tool$create`, `agent` set to its name, and each
+   predictor with write-file at
+   `.brainyard/agents/<name>/predictors/user/<name>/<step>.edn`, its `:id`
+   `"user/<name>/<step>"`.
+3. `meta-agent$validate` with `loop` (the tree's text) and its `tools`:
+   fix every `loop-problems` and `part-problems` it reports, then
+   `meta-agent$create` with the same name, `loop` and `tools` — the prose
+   written in step 1 is kept when you leave it out.
 
 Where the work needs it, give it more, each in its directory:
 

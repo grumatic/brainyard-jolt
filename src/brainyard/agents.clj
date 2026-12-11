@@ -1252,12 +1252,16 @@
   (let [d (io/file (write-dir config) name)
         f (io/file d "agent.edn")
         existing (when (.isFile f) (try (edn/read-string (slurp f)) (catch Throwable _ nil)))
-        now (System/currentTimeMillis)]
+        now (System/currentTimeMillis)
+        ;; a loop of its own arrives as its tree's text, written beside agent.edn (byj-w5sk)
+        loop-file (when (some? (:loop spec)) "loop.edn")]
     (.mkdirs d)
+    (when loop-file (io/make-parents (io/file d loop-file)) (spit (io/file d loop-file) (str (:loop spec))))
     (spit f (with-out-str
               (clojure.pprint/pprint
                (cond-> (merge (dissoc existing :description)
                               (select-keys spec grant-keys)
+                              (when loop-file {:loop loop-file})
                               {:name name :scope :project
                                :version (inc (or (:version existing) 0))
                                :created (or (:created existing) now)
@@ -1269,12 +1273,18 @@
       (spit (io/file d "tool-context.md") tool-context))
     d))
 
+(def asked-keys
+  "What a `meta-agent$` call is asked of the person for: what the spec grants,
+  and the loop of its own it runs (`:loop`, the tree's text) — what it does
+  and in what order, every step's tool among them (byj-w5sk)."
+  (conj grant-keys :loop))
+
 (defn- grant-effects
   "`:effects-for` of the authoring commands: `#{:agents/grant}` when `args`
-  carry a grant key, whatever its value — an empty `:tools` grants nothing,
+  carry an asked key, whatever its value — an empty `:tools` grants nothing,
   which is itself the person's to decide."
   [args]
-  (when (some #(some? (get args %)) grant-keys) #{:agents/grant}))
+  (when (some #(some? (get args %)) asked-keys) #{:agents/grant}))
 
 (defn- spec-from-args
   "The spec a `meta-agent$` call describes: its prose, and what it grants as
@@ -1282,12 +1292,25 @@
   the model's JSON says `\"auto-approve\"` for `:auto-approve`), `:lm`'s
   `:provider` a keyword."
   [args]
-  (cond-> (select-keys args (into [:name :description :instruction :tool-context] grant-keys))
+  (cond-> (select-keys args (into [:name :description :instruction :tool-context] asked-keys))
     (map? (:config args)) (update :config config/from-json)
     (map? (:lm args)) (update :lm (fn [lm] (let [lm (into {} (map (fn [[k v]] [(keyword (name k)) v])) lm)]
                                              (cond-> lm
                                                (string? (:provider lm)) (update :provider #(keyword (str/replace % #"^:" "")))))))
     true (->> (remove (fn [[_ v]] (nil? v))) (into {}))))
+
+(defn- with-kept-prose
+  "`spec`, its instruction and tool context taken from the project's agent of
+  its name where the call says none: a redraft of its loop or its grants
+  alone keeps its prose, as `persist!` keeps what it grants (byj-w5sk)."
+  [config {nm :name :as spec}]
+  (if-not (str/blank? (str (:instruction spec)))
+    spec
+    (let [d (io/file (write-dir config) (str nm))
+          side #(let [f (io/file d %)] (when (.isFile f) (slurp f)))]
+      (cond-> spec
+        (side "instruction.md") (assoc :instruction (side "instruction.md"))
+        (and (nil? (:tool-context spec)) (side "tool-context.md")) (assoc :tool-context (side "tool-context.md"))))))
 
 (defn- grant-problems
   "What is wrong with what a spec grants, each as `agent :<key> <what>`: a
@@ -1314,41 +1337,59 @@
             [(str "agent :lm :provider " (pr-str (:provider lm)) " is not one ("
                   (str/join ", " (map name (sort (keys llm/providers)))) ")")])))))
 
+(defn- loop-problems
+  "What is wrong with a call's `:loop`, the text of the tree it runs: it must
+  read as one EDN vector, a node (`byj loops format`). What the tree does is
+  `draft-check`'s to say."
+  [{:keys [loop]}]
+  (when (some? loop)
+    (let [t (try (edn/read-string (str loop)) (catch Throwable e (ex-message e)))]
+      (when-not (vector? t)
+        [(str (tool-words/says "agents/loop-not-a-tree") (when (string? t) (str " (" t ")")))]))))
+
 (defn- spec-problems [spec]
-  (not-empty (vec (concat (problems spec) (grant-problems spec)))))
+  (not-empty (vec (concat (problems (dissoc spec :loop)) (grant-problems spec) (loop-problems spec)))))
 
 (defn- definition-schema []
   [:map
    [:name [:string {:desc (tool-words/description "meta-agent$create :name")}]]
-   [:instruction [:string {:desc (tool-words/description "meta-agent$create :instruction")}]]
+   ;; optional: a redraft of its loop or grants alone keeps the prose written (with-kept-prose)
+   [:instruction {:optional true} [:string {:desc (tool-words/description "meta-agent$create :instruction")}]]
    [:description {:optional true} [:string {:desc (tool-words/description "meta-agent$create :description")}]]
    [:tool-context {:optional true} [:string {:desc (tool-words/description "meta-agent$create :tool-context")}]]
    [:tools {:optional true} [:vector {:desc (tool-words/description "meta-agent$create :tools")} :string]]
    [:deny-tools {:optional true} [:vector {:desc (tool-words/description "meta-agent$create :deny-tools")} :string]]
    [:config {:optional true} [:map {:desc (tool-words/description "meta-agent$create :config")}]]
+   [:loop {:optional true} [:string {:desc (tool-words/description "meta-agent$create :loop")}]]
    [:lm {:optional true} [:map {:desc (tool-words/description "meta-agent$create :lm")}
                           [:provider {:optional true} :string]
                           [:model {:optional true} :string]]]])
 
-(defonce ^{:doc "How `meta-agent$validate` checks a valid spec's reach, as `byj agent check` does:
-  `(fn [config spec])` → `agent-reach/check`'s map. `brainyard.agent-reach`, which requires this
-  namespace, sets it as it loads (byj-2jyd); nil where it is not loaded, and validate then says
-  only the spec's problems."}
-  spec-check (atom nil))
+(defonce ^{:doc "How `meta-agent$validate` checks a valid draft as `byj agent check NAME` checks a
+  saved agent: `(fn [config spec])` → its reach (`agent-reach/check`), its loop's problems and every
+  part's, the draft laid over the agent's directory as it stands. `brainyard.agent-parts`, which
+  requires this namespace, sets it as it loads (byj-2jyd, byj-w5sk); nil where it is not loaded, and
+  validate then says only the spec's problems."}
+  draft-check (atom nil))
 
 (defn- reach-of
-  "What `spec-check` says of `spec` that a model shows the person before it is written: its reach,
-  what it writes, runs and reaches on the network, each `:tools` glob that reaches nothing here, and
-  each of its tools that calls one it is not given. Nil when there is no check or it failed."
+  "What `draft-check` says of `spec` that a model shows the person before it is written: its reach,
+  what it writes, runs and reaches on the network, each `:tools` glob that reaches nothing here, each
+  of its tools that calls one it is not given, its loop's problems and its parts'. Nil when there is
+  no check or it failed."
   [config spec]
-  (when-let [check @spec-check]
+  (when-let [check @draft-check]
     (when-let [c (try (check config spec) (catch Throwable _ nil))]
       (cond-> {:unmatched (vec (:unmatched c))}
         (:level c) (assoc :reach (:level c))
         (seq (:writes c)) (assoc :writes (vec (:writes c)))
         (:shell c) (assoc :shell (:shell c))
         (seq (:network c)) (assoc :network (vec (:network c)))
-        (seq (:blocked-calls c)) (assoc :blocked-calls (vec (:blocked-calls c)))))))
+        (seq (:blocked-calls c)) (assoc :blocked-calls (vec (:blocked-calls c)))
+        (:loop c) (assoc :loop-problems (vec (for [{:keys [node problem]} (get-in c [:loop :problems])]
+                                               (str node " " problem))))
+        (seq (:part-problems c)) (assoc :part-problems (vec (for [{:keys [file problem]} (:part-problems c)]
+                                                              (str file " " problem))))))))
 
 (defn authoring-tools
   "brainyard's `meta-agent$*` (`common/user_agents.clj`), with its verbs and
@@ -1370,7 +1411,7 @@
     :effects #{:fs/write :agents/define}
     :effects-for grant-effects
     :fn (fn [{:keys [name] :as args} ctx]
-          (let [spec (spec-from-args args)
+          (let [spec (with-kept-prose (:config ctx) (spec-from-args args))
                 ps (spec-problems spec)]
             (if (seq ps)
               {:error (str "meta-agent$create failed:\n- " (str/join "\n- " ps))}
@@ -1400,12 +1441,15 @@
               [:network {:optional true} [:vector :any]]
               [:unmatched {:optional true} [:vector :string]]
               [:blocked-calls {:optional true} [:vector :any]]
-              [:sample-answer {:optional true} [:maybe :string]]]
+              [:loop-problems {:optional true} [:vector :string]]
+              [:part-problems {:optional true} [:vector :string]]
+              [:sample-answer {:optional true} [:maybe :string]]
+              [:sample-note {:optional true} :string]]
     :effects #{:dynamic}
     ;; a dry run runs the spec — what it grants with it — so it is asked as a write is
     :effects-for (fn [args] (when-not (str/blank? (str (:sample args))) (grant-effects args)))
     :fn (fn [{:keys [name sample] :as args} ctx]
-          (let [spec (spec-from-args args)
+          (let [spec (with-kept-prose (:config ctx) (spec-from-args args))
                 ps (spec-problems spec)
                 existing (first (filter #(= name (:name %)) (:agents (load-agents (:config ctx)))))]
             (cond-> (merge {:valid (empty? ps)
@@ -1413,7 +1457,10 @@
                             :exists (boolean existing)}
                            ;; what it could do, as byj agent check says it (byj-2jyd)
                            (when (empty? ps) (reach-of (:config ctx) spec)))
-              (and (empty? ps) (not (str/blank? (str sample))))
+              (and (empty? ps) (not (str/blank? (str sample))) (some? (:loop spec)))
+              (assoc :sample-answer nil
+                     :sample-note (format (tool-words/says "agents/loop-sample-note") name))
+              (and (empty? ps) (not (str/blank? (str sample))) (nil? (:loop spec)))
               (assoc :sample-answer
                      ;; a dry run, so nothing is written and no instance is kept
                      (:answer (dispatch spec {:question sample} ctx run-turn {:keep? false}))))))}
@@ -1447,12 +1494,18 @@
     :output-schema [:or [:map [:name :string] [:description {:optional true} :string] [:instruction :string]
                   [:tool-context {:optional true} :string] [:source :string]
                   [:version {:optional true} :int] [:dir {:optional true} :string]
-                  [:tools {:optional true} [:sequential :string]] [:deny-tools {:optional true} [:sequential :string]]]
+                  [:tools {:optional true} [:sequential :string]] [:deny-tools {:optional true} [:sequential :string]]
+                  [:loop {:optional true} :string]]
              [:map [:error :string]]]
     :effects #{:fs/read}
     :fn (fn [{:keys [name]} ctx]
           (if-let [a (first (filter #(= name (:name %)) (:agents (load-agents (:config ctx)))))]
-            (select-keys a [:name :description :instruction :tool-context :source :version :dir :tools :deny-tools])
+            (cond-> (select-keys a [:name :description :instruction :tool-context :source :version :dir :tools :deny-tools])
+              ;; its own loop's text, which meta-agent$create takes back as :loop (byj-w5sk)
+              (loop-path a) (assoc :loop (let [p (loop-path a)]
+                                           (or (when (.isFile (io/file p)) (slurp p))
+                                               (some-> (io/resource p) slurp)
+                                               p))))
             {:error (str "no agent named " name)}))}
 
    {:name "meta-agent$delete" :kind :command

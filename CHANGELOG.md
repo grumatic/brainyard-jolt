@@ -6,6 +6,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **`/agent-author` builds an agent with a fixed procedure of its own.**
+  Where you want one — an inquiry sorted by its kind and each kind handled
+  by its own steps — it drafts the steps, the model calls that sort and
+  draft, and the tools that hold its rules, shows them to you, and writes
+  them once you say yes; the procedure is asked of you before it is
+  written, as the agent's tools are. `meta-agent$validate` checks such a
+  draft as `byj agent check` checks a saved agent.
 - **An agent's `agent.edn` is not changed behind your back.** A model that
   wrote an agent's tools through a file tool or a shell line (`cat >
   agent.edn`, `sed -i`, `byj agent install`) was not asked, though

@@ -79,7 +79,7 @@
  :why-profile-write "the line may change the project's profile, which the person confirms each time"
  ;; a model writing an agent's :tools, :deny-tools, :config or :lm (byj-yba9)
  :why-agent-spec "it may change an agent's spec (agent.edn): what it may do, which model and loop it runs on, which the person decides each time"
- :why-agent-grant "it writes what an agent may do or which model it runs on (:tools, :deny-tools, :config, :lm), which the person decides each time"
+ :why-agent-grant "it writes what an agent may do, which model it runs on or the loop it runs (:tools, :deny-tools, :config, :lm, :loop), which the person decides each time"
  :why-command-glob "the command matches :bash-ask-commands {glob}"
  :ask-expired-note "no one answered the permission ask for {display} within {seconds} s, so it was refused"
  :ask-expired "No one answered the permission ask for {display} within {seconds} s, so it was not run, and nothing is remembered of it. Do not retry the same call at once: say in your reply what you need and why, and let the person answer."}

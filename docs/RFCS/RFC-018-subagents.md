@@ -181,10 +181,27 @@ what the agent is for, drafts it, checks it with `meta-agent$validate`,
 shows it whole and writes it on the person's yes — its grants asked of them
 again by the gate (below) — then gives it tools of its own (`tool$create
 :agent`) and test cases, and ends with `byj agent check`, `test` and `eval`.
-`meta-agent$validate` says a valid draft's reach as `byj agent check` does
-— `reach`, `writes`, `shell`, `network`, `unmatched`, `blocked-calls` —
-through `agents/spec-check`, which `brainyard.agent-reach` sets as it loads,
-since it requires this namespace (`agents-test/validate-says-what-a-draft-could-reach`).
+`meta-agent$validate` checks a valid draft as `byj agent check NAME` checks
+a saved agent — `reach`, `writes`, `shell`, `network`, `unmatched`,
+`blocked-calls`, and `loop-problems` and `part-problems` — through
+`agents/draft-check`, which `brainyard.agent-parts` sets as it loads, since
+it requires this namespace: `agent-parts/check-draft` lays the draft over a
+scratch copy of the agent's directory as it stands, its own tools,
+predictors and cases with it, and checks that whole
+(`agents-test/validate-says-what-a-draft-could-reach`). It builds an agent
+with **a loop of its own** too (byj-w5sk): where the person asks for a fixed
+procedure — an inquiry routed by its kind to a procedure for each — it
+drafts the tree, its predictors and the tools of its own the tree calls,
+shows them for a yes, and writes them in three steps, since the tree names
+parts that must be there to check it: the prose (which makes the
+directory), the tools (`tool$create :agent`) and predictors, then
+`meta-agent$create` with `:loop`, the tree's text, written as `loop.edn`
+beside `agent.edn` — asked of the person as a grant is, since it decides
+what the agent does and in what order. A call that leaves out the
+instruction keeps the one written (`with-kept-prose`), so the last step
+says only the loop and the tools. A live trial built one with
+`byj agent new` and shell heredocs before `meta-agent$create` took a loop,
+its `:tools` unasked (`byj-vtbj`).
 `general-purpose` is brainyard's `react-agent`: no loop of its own, the
 bundled ReAct loop with every tool its caller has but itself, at the
 `:subagent-max-iterations` cap, and an instruction that opens with
@@ -670,7 +687,9 @@ by a child turn and a headless session started `--agent`, RFC-031),
 works on: named, or the one whose own `:loop` file a tree is, byj-payl.7), `child-lm`, for tiers `tier-entry`, `clamp-tier`, `resolve-work-tier`,
 for instances `instance-id`, `caller-id`, `resolve-id`,
 `instance-summary`, `claim!`, `close-instance!`, and for authoring `write-dir`,
-`persist!`, `grant-keys`, `spec-check`, `authoring-tools`.
+`persist!`, `grant-keys`, `asked-keys`, `draft-check`, `authoring-tools`;
+`brainyard.agent-parts`: `check` (`byj agent check NAME`), `check-draft`,
+`loop-report`.
 
 `brainyard.history` (shared with RFC-004's session loop, which is where it used
 to live): `clip`, `turn-summary`, `format-previous-turns`, `append`. A session's
@@ -743,6 +762,7 @@ delegation dataset, RFC-025, byj-kjs.1),
 | An agent defined mid-turn is written as three files and is dispatchable in that same turn. | `agents-test/an-agent-can-be-defined-mid-turn` |
 | A definition — checked against `agents/agent-schema`, malli, each rule with its own message — reports every problem and writes nothing; a dry run keeps no files and no instance; redefining versions it; delete removes the files and the tool, and refuses a built-in. | `agents-test/defining-an-agent-is-checked-and-versioned` |
 | `agent$agent-author`'s turns have the `meta-agent$*` and `tool$*` commands and never itself; a session that does not call it has no `meta-agent$*`. | `agents-test/the-agent-author-carries-the-authoring-commands-in-its-turns-alone` |
+| An agent with a loop of its own is written by `meta-agent$create` with `:loop`, the tree's text, as `loop.edn` beside its `agent.edn` and read back as text by `meta-agent$read`; a call carrying one is asked of the person as a grant is; a loop that is not one EDN vector is refused with nothing written; `meta-agent$validate` checks the draft's loop against the parts in its directory and writes nothing; a redraft that leaves out the instruction keeps the one written; the agent written runs the branch its predictor chose. | `agents-test/an-agent-with-a-loop-of-its-own-is-written-on-the-persons-yes` |
 | **What an agent grants — `:tools`, `:deny-tools`, `:config`, `:lm` — a model writes on the person's yes alone**: a `meta-agent$create` carrying any of them, or a `meta-agent$validate` that runs one, is asked of the person every time in every mode (`:auto-approve`, an autopilot profile included), never remembered; refused headless, under `:deny-by-default` and where the profile has `:team/assistant` at `:never`; checked (`:config` keys and types, `:lm` a known provider and no credential) before anything is written; kept through a redraft of the prose. | `agents-test/a-model-writes-what-an-agent-grants-on-the-persons-yes` |
 | Claiming an instance for a turn is atomic, so two parallel tool calls cannot both run one instance. | `agents-test/only-the-dispatcher-may-ask-or-close` |
 
