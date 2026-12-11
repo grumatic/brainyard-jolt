@@ -87,7 +87,7 @@
   {:name "agent" :aliases ["agents"]
    :summary "Each agent and what it can make happen — reads, hands off, runs, writes, every tool — least first; one in full; --json for byj-share"
    :usage "byj agent [--name NAME] [--json] | byj agent check [-C DIR] [--json] < SPEC.json"
-   :doc "check reads an agent spec not yet written, as JSON (name, description, instruction, tool-context, tools, deny-tools, max-iterations, config), and says what writing it would give in the folder -C names: --json gives {name, valid, errors, exists, defined-in, level, writes, network, shell, services, service-writes, hands-off, tool-names, unmatched}, unmatched being each glob of its tools that reaches no tool, skill or enabled MCP server there; exit 1 when it is not valid or a glob reaches nothing. byj ask --agent-spec FILE runs a turn as that spec, writing no agent."
+   :doc "check reads an agent spec not yet written, as JSON (name, description, instruction, tool-context, tools, deny-tools, max-iterations, config), and says what writing it would give in the folder -C names: --json gives {name, valid, errors, exists, defined-in, level, writes, writes-through, network, shell, services, service-writes, hands-off, tool-names, unmatched}, unmatched being each glob of its tools that reaches no tool, skill or enabled MCP server there, writes what its own tools write (a user tool counting what its body calls), writes-through each agent it hands work to that writes; exit 1 when it is not valid or a glob reaches nothing. byj ask --agent-spec FILE runs a turn as that spec, writing no agent."
    :options [:name :json :working-dir]}
   {:name "acp"
    :summary "An Agent Client Protocol agent on stdio, for an SDK or an editor (RFC-053)"

@@ -2968,6 +2968,7 @@
           (when-let [sh (:shell r)]
             (println (str "  shell:   " (if (:any sh) "any command" (str "only " (str/join ", " (:programs sh)))))))
           (when (seq (:writes r)) (println (str "  writes:  " (str/join ", " (:writes r)))))
+          (when (seq (:writes-through r)) (println (str "  writes through: " (str/join ", " (:writes-through r)))))
           (when (seq (:network r)) (println (str "  network: " (str/join ", " (:network r)))))
           (when (seq (:services r)) (println (str "  services: " (str/join ", " (:services r)))))
           (when (:valid r) (println (str "  tools:   " (count (:tool-names r)))))))
@@ -3001,6 +3002,7 @@
                 (println (str "  shell:   " (if (:any sh) "any command" (str "only " (str/join ", " (:programs sh)))))))
               (when (seq (:network one)) (println (str "  network: " (str/join ", " (:network one)))))
               (when (seq (:hands-off one)) (println (str "  hands off: " (str/join ", " (:hands-off one)))))
+              (when (seq (:writes-through one)) (println (str "  writes through: " (str/join ", " (:writes-through one)))))
               (when (seq (:services one)) (println (str "  services: " (str/join ", " (:services one)))))
               (when (seq (:service-writes one)) (println (str "  changes there: " (str/join ", " (:service-writes one)))))
               (println (str "  permission mode: " (name (:permission-mode one))))

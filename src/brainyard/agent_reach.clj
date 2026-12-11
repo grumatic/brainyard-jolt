@@ -12,7 +12,8 @@
             [brainyard.agents :as agents]
             [brainyard.llm :as llm]
             [brainyard.mcp :as mcp]
-            [brainyard.permission :as permission]))
+            [brainyard.permission :as permission]
+            [brainyard.toolbox :as toolbox]))
 
 (defn- unseen-mcp-tools
   "The tools config `c` lets an agent call of each enabled MCP server that
@@ -48,13 +49,42 @@
   builds, filtered), their reach (`agents/tool-reach`), and the names of
   those tools, `:tool-names` (byj-cdj9). nil `a` is byj's main agent, no
   persona."
-  [config a {:keys [mcp-box]}]
-  (let [c (if a (agents/persona-config a config) config)
+  [config a {:keys [mcp-box seen memo] :or {seen #{}}}]
+  (let [memo (or memo (atom {}))
+        c (if a (agents/persona-config a config) config)
         ctx (agent/make-ctx {:config c :lm {:provider :mock :format :mock :model "mock"} :mcp-box mcp-box})
         running (set (keys (some-> mcp-box mcp/box-clients)))
-        tools (concat (vals @(:tools ctx)) (unseen-mcp-tools c running))]
-    (assoc (agents/tool-reach tools {:bash-allow-commands (:bash-allow-commands c) :every-tool? (nil? a)})
-           :tool-names (vec (sort (distinct (map :name tools)))))))
+        ;; a user tool does what its body's calls do — those it was
+        ;; delegated past the allow list included — not only what its body
+        ;; does itself, which is nothing: write-file in issue-refund's body
+        ;; had left the agent granted it reading only (byj-payl.6)
+        reachable (merge (:delegated-tools ctx) @(:tools ctx))
+        whole (fn [t] (if (= :composite (:kind t))
+                        (assoc t :effects (toolbox/effects reachable (:name t) #{}))
+                        t))
+        tools (map whole (concat (vals @(:tools ctx)) (unseen-mcp-tools c running)))
+        own (agents/tool-reach tools {:bash-allow-commands (:bash-allow-commands c) :every-tool? (nil? a)})
+        ;; the agents it hands work to that write: a specialist may be given
+        ;; what its caller was not (RFC-018), so a desk that hands refunds on
+        ;; writes them (byj-payl.6). Each agent's reach once a report, and an
+        ;; agent already on the way is not asked again. byj's main agent
+        ;; reaches every tool already.
+        roster (delay (:agents (agents/load-agents config)))
+        child (fn [cn ca]
+                (or (get @memo cn)
+                    (let [r (spec-reach config ca {:mcp-box mcp-box :seen (conj seen (:name a)) :memo memo})]
+                      (swap! memo assoc cn r)
+                      r)))
+        through (when a
+                  (vec (sort (for [n (:hands-off own)
+                                   :let [[_ cn] (re-matches #"agent\$(.+)" n)]
+                                   :when (and cn (not= cn (:name a)) (not (seen cn)))
+                                   :let [ca (first (filter #(= cn (:name %)) @roster))]
+                                   :when (and ca (= :writes (:level (child cn ca))))]
+                               n))))]
+    (cond-> (assoc own :writes-through (vec through)
+                   :tool-names (vec (sort (distinct (map :name tools)))))
+      (and (seq through) (not (#{:every-tool :writes} (:level own)))) (assoc :level :writes))))
 
 (defn agent-reach
   "Agent `nm` as a headless session started as it would run — what a shared

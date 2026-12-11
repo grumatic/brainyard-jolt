@@ -19,6 +19,7 @@
             [brainyard.changes :as changes]
             [brainyard.effect]
             [brainyard.agent-reach :as agent-reach]
+            [brainyard.agents :as agents]
             [brainyard.persist :as persist]
             [brainyard.tui :as tui]
             [brainyard.rail-state :as rail-state]
@@ -301,6 +302,37 @@
         (is (str/blank? out))))
     (testing "an unknown name"
       (is (= 1 (:code (run "agent" "--name" "no-such-agent")))))))
+
+(deftest an-agents-reach-counts-what-its-user-tools-and-its-agents-do
+  ;; byj-payl.6: an agent whose user tool writes was reported as reading, and
+  ;; one handing work to it as handing off: a user tool's own effects are its
+  ;; body's, which does everything through its calls
+  (let [dir (.getPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "by-agent-reach-" (System/nanoTime))) .mkdirs))
+        tools (doto (io/file dir ".brainyard" "tools") .mkdirs)
+        agent! (fn [n spec] (let [d (doto (io/file dir ".brainyard" "agents" n) .mkdirs)]
+                              (spit (io/file d "agent.edn") (pr-str spec))))
+        config {:project-dir dir :working-dir dir :default-lm "claude-code/sonnet"
+                :agent-roots [(str dir "/.brainyard/agents")] :builtin-agents? false}
+        reach (fn [n] (agent-reach/spec-reach config (first (filter #(= n (:name %)) (:agents (agents/load-agents config)))) {}))]
+    (spit (io/file tools "note.edn") (pr-str {:name "note" :description "Write a note." :input-schema [:map [:text :string]]}))
+    (spit (io/file tools "note.clj") "(fn [{:keys [text]}] (write-file {:path \"note.txt\" :content text}))")
+    (agent! "clerk" {:instruction "You keep notes." :tools ["user$tool$note"]})
+    (agent! "desk" {:instruction "You take requests." :tools ["read-file" "agent$clerk"]})
+    (agent! "loop-a" {:instruction "a" :tools ["agent$loop-b"]})
+    (agent! "loop-b" {:instruction "b" :tools ["agent$loop-a" "user$tool$note"]})
+    (testing "a user tool writes what its body writes, though the agent was not given write-file"
+      (let [r (reach "clerk")]
+        (is (= :writes (:level r)))
+        (is (= ["user$tool$note"] (:writes r)))
+        (is (= 1 (:tool-count r)))))
+    (testing "what an agent it hands work to writes, it writes"
+      (let [r (reach "desk")]
+        (is (= :writes (:level r)))
+        (is (= [] (:writes r)) "it writes nothing itself")
+        (is (= ["agent$clerk"] (:writes-through r) (:hands-off r)))
+        (is (= 2 (:tool-count r)))))
+    (testing "two agents handing work to each other are each counted once"
+      (is (= :writes (:level (reach "loop-a")))))))
 
 (deftest an-agent-spec-is-checked-before-anyone-writes-it
   ;; byj-cdj9: a program writing a spec for a person (the workbench's
