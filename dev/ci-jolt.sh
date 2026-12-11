@@ -12,6 +12,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 v=$(sed -nE 's/.*:jolt "(v[^"]+)".*/\1/p' "$root/dev/jolt-verified.edn")
 name="jolt-${v}-$(uname -m)-linux"
 base="https://github.com/jolt-lang/jolt/releases/download/${v}"
+echo "jolt ${v}: ${base}/${name}.tar.gz"
 curl -fsSL -o "$RUNNER_TEMP/jolt.tgz" "${base}/${name}.tar.gz"
 want=$(curl -fsSL "${base}/${name}.tar.gz.sha256" | cut -d' ' -f1)
 got=$(sha256sum "$RUNNER_TEMP/jolt.tgz" | cut -d' ' -f1)
@@ -19,5 +20,6 @@ if [ -z "$want" ] || [ "$want" != "$got" ]; then
   echo "::error::${name}.tar.gz: checksum ${got}, expected ${want}"
   exit 1
 fi
+echo "sha256 ${got}: matches ${name}.tar.gz.sha256"
 tar xzf "$RUNNER_TEMP/jolt.tgz" -C "$RUNNER_TEMP"
 echo "$RUNNER_TEMP/${name}" >> "$GITHUB_PATH"
