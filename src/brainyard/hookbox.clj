@@ -55,20 +55,28 @@
                                   (iter-tool-calls r)))
           uses (fn [] (reduce + (map (fn [r] (count (filter #(= tool-name (str (:tool-name %))) (iter-tool-calls r))))
                                      priors)))
-          answer (fn [prefix] (str prefix (or (some-> (iter-tool-calls (last priors)) last :tool-result)
-                                              "(no prior result captured)")
-                                   "\n```"))]
+          ;; brainyard's report — its words, then the latest result — unless
+          ;; the run says what to answer instead: an agent whose answer goes
+          ;; to someone other than the person at the terminal sets
+          ;; :loop-guard-answer in its :config, and no internal wording or
+          ;; raw record reaches them (byj-dog7)
+          answer (fn [said]
+                   (or (not-empty (str/trim (str (get-in ctx [:config :loop-guard-answer]))))
+                       (str (tool-words/says said) "\n\n```\n"
+                            (or (some-> (iter-tool-calls (last priors)) last :tool-result)
+                                "(no prior result captured)")
+                            "\n```")))]
       (cond
         (and (= window (count priors)) (every? has-call? priors))
         {:result :block
          :reason (str "Same tool call issued in each of the last " window " iterations.")
-         :answer (answer "*(Loop guard: detected 3 consecutive identical tool calls. Stopping early. Latest tool result:)*\n\n```\n")}
+         :answer (answer "hookbox/redundant-tool-call-guard")}
 
         (and (= window (count priors)) (contains? (set idempotent-tools) tool-name) (>= (uses) 2))
         {:result :block
          :reason (str "Idempotent tool '" tool-name "' already called " (uses) " time(s) in the last " window
                       " iterations. Reuse the prior result from iteration history instead of re-fetching.")
-         :answer (answer "*(Loop guard: an idempotent read-only tool was called repeatedly with varying args. Stopping early to break the loop. Latest tool result:)*\n\n```\n")}))))
+         :answer (answer "hookbox/redundant-tool-call-guard-idempotent")}))))
 
 (defn task-poll-park
   "brainyard's `deflect-decision` / auto-park (`common/auto_notify.clj`), as a

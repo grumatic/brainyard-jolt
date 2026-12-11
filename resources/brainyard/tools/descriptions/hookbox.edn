@@ -41,5 +41,12 @@
  "hook$create result"
   "the error lists every problem"
  ;; what its tools say back to the model, as "<namespace>/<definition>" (byj-2e8.9)
+ ;; the loop guard's stop, the answer a turn ends with: brainyard's
+ ;; loop_guard_hook wording; the latest tool result follows it, unless the
+ ;; run's :loop-guard-answer says what to answer instead (byj-dog7)
+ "hookbox/redundant-tool-call-guard"
+  "*(Loop guard: detected 3 consecutive identical tool calls. Stopping early. Latest tool result:)*"
+ "hookbox/redundant-tool-call-guard-idempotent"
+  "*(Loop guard: an idempotent read-only tool was called repeatedly with varying args. Stopping early to break the loop. Latest tool result:)*"
  "hookbox/task-poll-park"
   "Parked — {tid} is still running. I stopped polling it: this turn ends here, and I will be given a fresh turn when the task finishes."}

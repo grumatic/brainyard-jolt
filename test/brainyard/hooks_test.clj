@@ -156,6 +156,13 @@
         (is (str/starts-with? (:answer r) "*(Loop guard: detected 3 consecutive identical tool calls."))
         (is (str/includes? (:answer r) ":entries"))
         (is (= 3 (:llm-calls r)))))
+    (testing "a run that says what to answer instead answers that, and no raw result (byj-dog7)"
+      ;; an agent whose answer goes to a customer had answered with the
+      ;; guard's wording and the order record, a customer's name in it
+      (let [r (ask dir [(reply (ls ".")) (reply (ls ".")) (reply (ls ".")) (reply {:answer "never"})]
+                   :config {:loop-guard-answer "Sorry, we could not finish this. A person will contact you."})]
+        (is (= :tool-blocked-by-hook (:terminated-by r)))
+        (is (= "Sorry, we could not finish this. A person will contact you." (:answer r)))))
     (testing "different args are not a loop"
       (is (= "done" (:answer (ask dir [(reply (ls ".")) (reply (ls "./")) (reply (ls ".")) (reply {:answer "done"})])))))
     (testing "the idempotent path reads its tool set from the spec's :opts"

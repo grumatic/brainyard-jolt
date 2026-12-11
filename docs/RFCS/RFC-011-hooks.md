@@ -229,7 +229,7 @@ built-ins. Config: `:builtin-hooks?`, `:hook-authoring?`, `:enable-user-hooks`
 | A turn fires brainyard's events in order, each payload within its catalogued keys. | `hooks-test/a-turn-fires-brainyards-events` |
 | A session fires `created` (or `resumed`, from its snapshot) before anything else and `closed` after everything, however it ends; `:session` is a value; a user hook on disk sees them (byj-gly.334). | `hooks-test/a-session-fires-created-or-resumed-and-closed` |
 | A blocked tool call ends the turn with no further LLM call. | `hooks-test/a-blocked-tool-call-ends-the-turn` |
-| The loop guard blocks the third identical call, reads its idempotent set from the spec, and goes with `:builtin-hooks? false`. | `hooks-test/the-loop-guard-is-a-builtin-hook` |
+| The loop guard blocks the third identical call, reads its idempotent set from the spec, and goes with `:builtin-hooks? false`. Its stop answers brainyard's words (`tools/descriptions/hookbox.edn`) and the latest result, or, where the run sets `:loop-guard-answer` (an agent answering someone other than the person at the terminal), that text alone. | `hooks-test/the-loop-guard-is-a-builtin-hook` |
 | User hooks: validated all at once, persisted in brainyard's layout, fired by match, not re-fired by their own tool calls, reloaded from disk, switched off by `:enable-user-hooks`, deleted. | `hooks-test/user-hooks` |
 | A user hook observes a whole turn from files on disk. | `hooks-test/a-user-hook-observes-a-turn` |
 | A user hook on `:agent.tool-use/pre` replaces, rewrites or blocks calls, from disk too; a failing body allows by default and blocks with `:on-error :block`; a malformed decision is skipped; built-in guards outrank it by default. | `hooks-test/user-hooks-gate-tool-calls` |
