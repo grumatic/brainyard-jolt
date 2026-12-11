@@ -3657,12 +3657,17 @@
               (concat
                ;; the question's lines together, a row between them and the buttons
                ;; a window of them, which the arrows, PgUp/PgDn and the wheel move (byj-3thn)
-               [(into [:vbox {}] (let [lines (gate-lines (gate-wrapped prompt (:w @size)) (:h @size) top)
-                                       {:keys [fits?]} (gate-window (gate-wrapped prompt (:w @size)) (:h @size) top)]
+               [(into [:vbox {}] (let [wrapped (gate-wrapped prompt (:w @size))
+                                       lines (gate-lines wrapped (:h @size) top)
+                                       {:keys [fits?]} (gate-window wrapped (:h @size) top)
+                                       ;; as wide as its widest line, shown or not: the
+                                       ;; frame would narrow and widen as the window moved
+                                       wide (reduce max 0 (map text/width (concat wrapped lines)))
+                                       pad #(str % (apply str (repeat (max 0 (- wide (text/width %))) " ")))]
                                    (map-indexed (fn [i line]
                                                   (if (and (not fits?) (= i (dec (count lines))))
-                                                    [:label {:label line :dim true}]
-                                                    [:label {:label line}]))
+                                                    [:label {:label (pad line) :dim true}]
+                                                    [:label {:label (pad line)}]))
                                                 lines)))]
                [(into [:hbox {:spacing 2 :halign :center}]
                       (for [[i [label letter]] (map-indexed vector choices)]
