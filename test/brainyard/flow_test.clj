@@ -719,3 +719,41 @@
     (agent/account-tool-cost! m "not a map")
     (is (= 0.75 (get-in @m [:usage :cost])) "zero, a string, a cumulative figure under another name: not counted")
     (is (nil? (get-in @m [:usage :unpriced])))))
+
+;; --- comparing numbers (byj-7xir) ------------------------------------------------------
+
+(deftest a-tree-compares-numbers-on-the-blackboard
+  ;; a refund decision whose predictor invented 999,999 was recorded against
+  ;; an order of 189,000: the tree had no way to say 'no more than the order'
+  (let [dir (fresh-dir "compare")
+        route (fn [amount]
+                (:answer (agent/ask "q" {:lm {:provider :mock :format :mock :responses (fn [_] "{}")}
+                                         :config {:working-dir dir :project-dir dir}
+                                         :tree [:sequence {:id :c/turn}
+                                                [:action {:id :c/seed :fn :mem/set
+                                                          :set {:amount amount :order {:amount 189000}}}]
+                                                [:fallback {:id :c/route}
+                                                 [:sequence {:id :c/ok}
+                                                  [:condition {:id :c/within :fn :mem/compare
+                                                               :a :amount :op :<= :b [:order :amount]}]
+                                                  [:action {:id :c/refund :fn :mem/set :set {:answer "refund"}}]]
+                                                 [:action {:id :c/review :fn :mem/set :set {:answer "review"}}]]]})))]
+    (testing "a key against a path into the blackboard"
+      (is (= "refund" (route 189000)))
+      (is (= "review" (route 999999))))
+    (testing "a numeric string counts, as a model writes one; prose and absence fail the condition"
+      (is (= "refund" (route "120000")))
+      (is (= "review" (route "about a hundred thousand")))
+      (is (= "review" (route nil)))))
+  (let [ctx (agent/make-ctx {:config {:working-dir "." :project-dir "."}})
+        check #(flow/check % (assoc (flow/ctx-opts ctx) :initial #{:question}))]
+    (testing "check names an op it does not make, and an operand that is no key, path or number"
+      (let [ps (map :problem (check [:sequence {:id :c/turn}
+                                     [:action {:id :c/seed :fn :mem/set :set {:amount 1}}]
+                                     [:condition {:id :c/x :fn :mem/compare :a :amount :op :less :b "many"}]]))]
+        (is (some #(str/includes? % ":op :less is none of") ps))
+        (is (some #(str/includes? % ":mem/compare :b must be a key, a path or a number") ps))))
+    (testing "the keys it compares are reads the memory chain holds it to"
+      (let [ps (map :problem (check [:sequence {:id :c/turn}
+                                     [:condition {:id :c/x :fn :mem/compare :a :amount :op :<= :b 5}]]))]
+        (is (some #(str/includes? % ":amount") ps) (pr-str ps))))))

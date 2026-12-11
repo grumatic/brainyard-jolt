@@ -497,6 +497,7 @@ agent working one node at a time*, which is the point.
 | An agent runs its own loop, its own config and its own predictors. | `flow-test/an-agent-can-bring-its-own-loop-and-predictors` |
 | An agent's case runs on a model scripted per predictor, in a scratch copy holding the project's `.brainyard/` but its secrets and what the case names, and is held to its `:expect`; a predictor it scripts nothing for fails saying so; the project is untouched; a case recorded from a model's replies replays to the same end. | `agent-cases-test/an-agents-cases-run-on-a-scripted-model-in-a-scratch-copy` |
 | Each template's own cases pass as `byj agent new` writes them. | `main-test/a-new-agent-is-written-from-a-template-and-checks-clean` |
+| `:mem/compare` routes on two numbers — keys, paths, literals, a numeric string as a number — and fails on a side that is not one; `check` reports an unknown `:op`, a bad operand, and a compared key nothing writes. | `flow-test/a-tree-compares-numbers-on-the-blackboard` |
 | A predictor leaf with `:retries N` asks again, up to N times, when a reply does not fit, telling the model what did not (`prompts/predictor-retry.md`); each attempt is a call the turn counts; without it the first such reply fails the step. | `predictor-test/a-predictor-leaf-asks-again-when-a-reply-does-not-fit` |
 | A loop of predictor leaves needs no ReAct leaf to run: the turn's usage counts start from zero when `:react/init` did not seed them. | `predictor-test/a-loop-without-react-init-runs-its-predictors` |
 | An agent's own `predictors/` is seen wherever the agent is: its turns search it first and then the project's and the person's roots; `flow` check, status, brief and probe take `--agent NAME` (or infer it from the agent's own `:loop` file) and check as its turns run, its loop when no tree is named; `--print-tree` and `--print-predictor` with `--agent` print its loop and find its predictors; `programs list` names its predictors with it. | `main-test/an-agents-own-loop-and-predictors-are-seen-where-it-is-checked` |
@@ -676,7 +677,13 @@ with its turn.
 Three leaves were added there and belong to this layer's set — `:mem/true?`,
 `:mem/set` and `:mem/match?` — because a workflow over tools and agents must
 branch and seed on what they wrote, and an agent's output is prose, so the last
-of them branches on text. `:repeat` also hands its own opts to the `:until` predicate now,
+of them branches on text. A fourth, `:mem/compare` (`:a`, `:op`, `:b`: a key, a path or a number
+each; a side that is not a number fails it), branches on numbers: a refund
+agent's tree had no way to say "no more than the order" (byj-7xir). `check`
+names an `:op` it does not make and an operand that is no key, path or
+number, and the memory chain holds the keys it compares. A rule that guards
+money or a permission still belongs in the tool that acts on it, and
+`loop-format.md` says so: the tree routes on the outcome. `:repeat` also hands its own opts to the `:until` predicate now,
 so a loop can end on data rather than on a fn written for it.
 
 ## Open questions

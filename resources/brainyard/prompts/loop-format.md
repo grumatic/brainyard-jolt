@@ -43,6 +43,19 @@ Leaves share one mutable map. A node reads what earlier nodes wrote, so **order 
 
 A turn starts with `:question` on the blackboard and its caller reads back `:answer`, `:terminated-by`, `:usage` and the rest. A turn has answered when its tree succeeded with an `:answer` that is not blank; a loop that sets `:terminated-by` (the ReAct leaves do) has answered only when it is `:answer-channel`.
 
+## Branching on what was written
+
+A `:fallback` whose first child is a `:condition` is a branch. Four leaves read the blackboard for it:
+
+```clojure
+[:condition {:fn :mem/true? :key :approved}]                              ; truthy
+[:condition {:fn :mem/match? :key :category :pattern "^refund$"}]          ; text, a regex
+[:condition {:fn :mem/compare :a :amount :op :<= :b [:order :amount]}]     ; numbers: key, path or literal
+[:action {:fn :mem/set :set {:answer "Handed to a person."}}]               ; seed literals
+```
+
+`:mem/compare`'s `:op` is one of `:<` `:<=` `:>` `:>=` `:=` `:not=`; a side that is not a number fails it. A rule that guards money or a permission belongs in the tool that acts on it — the tool that records a refund refuses one larger than the order — and the tree routes on the outcome: a model's reply can be wrong, and a tree only checks what it was told to check.
+
 ## Values from config
 
 Any opt value may be `:config/<key>`, resolved from the run's config when the node ticks — `{:max-n :config/max-iterations}`. The key must exist; a misspelling reads as nil and the loop quietly misbehaves, which is why `flow$check` reports unknown ones.

@@ -82,6 +82,21 @@
       (when-not (hooks/known-event? e)
         [(problem node (str "unknown hook event " e " — it would never fire"))]))))
 
+(def compare-ops
+  "The comparisons `:mem/compare` makes (byj-7xir)."
+  #{:< :<= :> :>= := :not=})
+
+(defn- check-compare [node]
+  (let [[_ opts] node
+        operand? #(or (keyword? %) (number? %) (and (vector? %) (keyword? (first %))))]
+    (when (= :mem/compare (:fn opts))
+      (concat
+       (when-not (compare-ops (:op opts))
+         [(problem node (str ":mem/compare :op " (pr-str (:op opts)) " is none of "
+                             (str/join " " (sort-by name compare-ops)) " — the condition would always fail"))])
+       (for [k [:a :b] :when (not (operand? (get opts k)))]
+         (problem node (str ":mem/compare " k " must be a key, a path or a number, not " (pr-str (get opts k)))))))))
+
 (defn- check-repeat [node]
   (let [[kind opts] node]
     (when (and (= :repeat kind) (not (:max-n opts)) (not (:until opts)))
@@ -176,14 +191,17 @@
   (`(meta #'init-action)`). Three leaves are node-determined instead, and those
   are read from the node: `:predictor/run` and `:tool/run` write what their
   `:out` names and read what their `:in` names, and `:hooks/fire` reads what its
-  `:payload` names."
+  `:payload` names; `:mem/compare` reads the keys its `:a` and `:b` name."
   [registry [_ opts]]
   (let [m (some-> (get registry (:fn opts)) meta)
         ;; a payload value may be a literal, or a :config/… key the runtime
         ;; resolves — neither is a blackboard read
         mem-keys (fn [vs] (into #{} (filter #(and (keyword? %) (not= "config" (namespace %)))) vs))]
     {:reads (into (set (:reads m))
-                  (mem-keys (concat (vals (:in opts)) (vals (:payload opts)))))
+                  (mem-keys (concat (vals (:in opts)) (vals (:payload opts))
+                                    ;; :mem/compare's operands: a key, or a path's first
+                                    (when (= :mem/compare (:fn opts))
+                                      (map #(if (vector? %) (first %) %) [(:a opts) (:b opts)])))))
      ;; `:out` for a leaf that maps a result, `:set` for one that seeds literals
      :writes (into (into (set (:writes m)) (keys (:out opts))) (keys (:set opts)))}))
 
@@ -340,6 +358,7 @@
                            (check-config node config-keys)
                            (check-zones node zones)
                            (check-event node)
+                           (check-compare node)
                            (check-repeat node)
                            (check-predictor node predictor-roots)
                            (check-tool node tools)))

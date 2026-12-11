@@ -616,6 +616,38 @@
   (boolean (re-find (re-pattern (str (:pattern node)))
                     (str (get (mem ctx) (:key node))))))
 
+(defn- operand
+  "A `:mem/compare` operand's value: a blackboard key, a path into it (a
+  vector, its first a key), or a number as it is; a numeric string counts,
+  as a model's \"189000\" does."
+  [m x]
+  (let [v (cond (keyword? x) (get m x)
+                (vector? x) (get-in m x)
+                :else x)]
+    (cond (number? v) v
+          (string? v) (parse-double (str/trim v))
+          :else nil)))
+
+(defn ^{:reads #{} :writes #{}}
+  mem-compare-condition
+  "Compare two numbers on the blackboard:
+
+    [:condition {:fn :mem/compare :a :amount :op :<= :b [:order :amount]}]
+
+  `:a` and `:b` are each a key, a path (a vector) or a number; `:op` one of
+  :< :<= :> :>= := :not=. A side that is not a number — absent, prose — fails
+  the condition, as a rule that cannot be checked must not pass. A tree had
+  no way to say 'the refund is no more than the order', and an invented
+  999,999 was recorded against an order of 189,000 (byj-7xir). A rule that
+  guards money or a permission still belongs in the tool that acts on it;
+  this lets the tree route on it."
+  [{:keys [node] :as ctx}]
+  (let [m (mem ctx)
+        a (operand m (:a node))
+        b (operand m (:b node))
+        f (get {:< < :<= <= :> > :>= >= := == :not= (complement ==)} (:op node))]
+    (boolean (and f a b (f a b)))))
+
 (defn ^{:reads #{} :writes #{}}
   mem-set-action
   "Seed blackboard keys from literals:
@@ -1284,6 +1316,7 @@
    :mem/set #'mem-set-action
    :mem/join #'mem-join-action
    :mem/match? #'mem-matches?-condition
+   :mem/compare #'mem-compare-condition
    :react/answer-decision #'answer-decision-action
    :react/accept-answer? #'accept-answer?
    :react/refine-self? #'refine-self?
