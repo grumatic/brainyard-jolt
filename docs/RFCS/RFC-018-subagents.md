@@ -87,7 +87,9 @@ because a subagent dispatch is an ordinary tool call.
          "agent-context" "the loop lives under src/brainyard/"}}
 ```
 
-It returns the child's answer, what it cost, and a handle:
+It returns the child's answer, what it cost, and a handle — and, when the
+child's tree failed, `:error-message` saying at which of its steps and why
+(byj-payl.3), beside whatever it answered:
 
 ```clojure
 {:agent "explore" :answer "…" :iterations 4 :terminated-by :answer-channel
@@ -603,6 +605,7 @@ delegation dataset, RFC-025, byj-kjs.1),
 | An agent is a `:kind :agent` registry entry that `list-tools :type "agent"` finds and `get-tool-info` describes. | `agents-test/an-agent-is-a-tool` |
 | `byj agent check` says of a spec not yet written its problems, whether its name is defined, its reach and tools, and each `:tools` glob reaching nothing (a connector set up here is reached though not running); `byj ask --agent-spec` takes its persona. | `main-test/an-agent-spec-is-checked-before-anyone-writes-it`, `contract-test/an-agent-specs-check-is-byjs-contract` |
 | A dispatch runs a full child turn and returns only its answer, iterations and usage. | `agents-test/delegation-runs-a-child-turn` |
+| A child whose tree failed is a failed dispatch: the result carries `:error-message` naming the child's failing step and why, so a model reads it and a tree leaf calling the agent fails. | `agents-test/a-child-whose-tree-failed-is-a-failed-dispatch` |
 | The child sees the agent's tools and no others; `:deny-tools` removes what `:tools` allowed. | `agents-test/an-agent-narrows-its-tools` |
 | The child gets none of the parent's history or st-memory, and the parent gets none of the child's trajectory. | `agents-test/a-child-turn-is-isolated` |
 | The child's usage rolls up into the parent's, with a dispatch count. | `agents-test/usage-rolls-up` |

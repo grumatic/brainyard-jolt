@@ -187,6 +187,31 @@
         (is (= "probe" (:subagent (second (second iterations)))))
         (is (nil? (:subagent-id dispatch)) "the dispatch is the caller's own act")))))
 
+(deftest a-child-whose-tree-failed-is-a-failed-dispatch
+  ;; byj-payl.3: a child agent whose own loop failed came back with a blank
+  ;; answer and no error, so its caller — a tree leaf above all — went on as
+  ;; if it had answered
+  (let [dir (fresh-dir "failed-child")
+        _ (agent! dir "broken" {:instruction "x" :tools ["read-file"] :loop "loop.edn"}
+                  {"loop.edn" (pr-str '[:sequence {:id :b/turn}
+                                        [:action {:id :b/read :fn :tool/run :tool "read-file"
+                                                  :in {:path :question} :out {:text :content}}]])})]
+    (testing "a model's dispatch reads the error: where the child failed, and why"
+      (let [r (run [(dispatch-reply "broken" {:question "no-such-file.txt"})
+                    (reply {:answer "handed to a person"})]
+                   :config (only dir :max-iterations 5))
+            sub (subagent-result r)]
+        (is (str/starts-with? (:error-message sub) "agent broken failed at b/read: "))
+        (is (= "handed to a person" (:answer r)) "the caller goes on with the error in hand")))
+    (testing "a tree leaf calling it fails, and the caller's turn says why"
+      (let [r (run [] :config (only dir)
+                   :tree [:sequence {:id :p/turn}
+                          [:action {:id :p/call :fn :tool/run :tool "agent$broken"
+                                    :in {:question :question} :out {:answer :answer}}]])]
+        (is (= :failure (:result r)))
+        (is (= :p/call (get-in r [:failure :node])))
+        (is (str/includes? (get-in r [:failure :message]) "agent broken failed at b/read"))))))
+
 (deftest an-agent-narrows-its-tools
   (let [dir (fresh-dir "narrow")
         _ (agent! dir "reader" {:instruction "read only" :tools ["read-file" "grep"] :deny-tools ["grep"]})

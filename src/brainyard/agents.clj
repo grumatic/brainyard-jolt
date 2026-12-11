@@ -889,6 +889,15 @@
               (swap! m assoc :command-suggestion (str/trim (str (:next-user-prompt result))))))
           (cond-> (-> (select-keys result [:answer :iterations :terminated-by :usage])
                       (assoc :agent name))
+            ;; a child whose tree failed is a failed dispatch: its blank
+            ;; answer had read as success, so a tree leaf calling it went on
+            ;; and handed nothing onward (byj-payl.3). What it answered, if
+            ;; anything, stays beside the error.
+            (= :failure (:result result))
+            (assoc :error-message
+                   (str "agent " name " failed"
+                        (when-let [{:keys [node message]} (:failure result)]
+                          (str " at " (if (keyword? node) (subs (str node) 1) node) ": " message))))
             ;; what the child suggests the person type next is the person's
             ;; when they called it themselves (`/init`, a typed `:agent$…`);
             ;; a model calling it is told nothing of it (byj-gly.337.1)
@@ -917,7 +926,9 @@
   [[:answer {:optional true} :string]
    [:iterations {:optional true} :int]
    [:terminated-by {:optional true} [:maybe :keyword]]
-   [:usage {:optional true} [:maybe [:map-of :keyword :any]]]])
+   [:usage {:optional true} [:maybe [:map-of :keyword :any]]]
+   ;; a child whose tree failed: where and why (byj-payl.3)
+   [:error-message {:optional true} :string]])
 
 (def ^:private instance-summary-entries
   "`instance-summary`, as a schema."
