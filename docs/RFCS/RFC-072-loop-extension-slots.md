@@ -225,6 +225,19 @@ A subagent that brings no loop of its own runs the project's ReAct loop
 (`agents/child-opts`), and so runs its attachments, as it runs a project's
 `react.edn`. A slot limited to the root turn waits for a use that needs it.
 
+**An agent may attach for itself** (byj-payl.14). Its directory holds the
+same layout — `<agent-dir>/loops/ext/attach.edn` and the trees it names —
+and its turns' loop, its own `:loop` or the ReAct loop, has them expanded
+into its slots after the project's (`project-loops/agent-attachments`,
+`with-agent`; `agent/expand-tree`'s `agent-dir`): a refund agent's answer
+check is that agent's, and no other agent runs it. They are held as a
+project's are: the loop tripwire (`permission/loop-file`) covers
+`.brainyard/agents/<name>/loops/ext/` whole, so no tool writes one, and a
+check of the agent (`byj loops check --agent`, `byj agent check NAME`)
+checks them where they sit. An agent's attachment is not evaluated and
+staged as a project's is: it changes that agent alone, which its own cases
+(`byj agent test`, `agent eval`) measure.
+
 ### The first slots
 
 The bundled loops offer slots one at a time, each with a use behind it,
@@ -707,6 +720,7 @@ The rows naming a bead are proposed and enforced by nothing yet.
 
 | invariant | enforced by |
 |---|---|
+| An agent's own `loops/ext/` attachments are expanded into its turns' loop alone, after the project's; its caller's turn has none of them; the loop tripwire holds them as a project's. | `agents-test/an-agents-own-slot-attachments-run-in-its-turns-alone` |
 | The delegation table is said once a worker has run `:min-runs` times at a work-tier on one model and mode, and not before; the same worker on another model or mode is another row. | `agent-test/the-delegation-table-is-in-the-turns-context-once-there-is-something-to-say` |
 | A loop with no attachments behaves exactly as without its slots. | `extension-test/a-slot-with-nothing-attached-is-a-node-that-does-nothing` |
 | An attachment reads only its slot's `:reads` and changes no key of the loop outside its `:writes`; a slot's `:writes` are under `:ext/`. | `extension-test/an-attachment-sees-the-slots-reads-and-changes-only-its-writes`, `extension-test/loop-check-reads-an-attachment-where-it-sits`, `extension-test/a-malformed-slot-is-refused-at-expansion` |

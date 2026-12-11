@@ -271,20 +271,47 @@
                                           (throw (ex-info (str "not an attachment's name: " (pr-str name)) {:name name})))
                                       ".edn")))
 
+(defn- attached-at
+  "`ext`'s attach.edn: `{slot-id [name …]}`, `{}` when there is none.
+  Throws when it does not read as that, since every turn's loop is made
+  from it; `label` names the directory in what it says."
+  [^java.io.File ext label]
+  (let [f (io/file ext "attach.edn")]
+    (if-not (.isFile f)
+      {}
+      (let [m (try (edn/read-string (slurp f))
+                   (catch Throwable e
+                     (throw (ex-info (str label "/attach.edn does not read: " (ex-message e)) {:file (.getPath f)}))))]
+        (when-not (and (map? m) (every? keyword? (keys m)) (every? #(and (vector? %) (every? attachment-name %)) (vals m)))
+          (throw (ex-info (str label "/attach.edn is {slot-id [name …]}, each name a file under ext/") {:file (.getPath f)})))
+        m))))
+
 (defn attached
   "The project's `ext/attach.edn`: `{slot-id [name …]}`, `{}` when there is
   none. Throws when it does not read as that, since every turn's loop is made
   from it."
   [project-dir]
-  (let [f (attach-file project-dir)]
-    (if-not (and project-dir (.isFile f))
-      {}
-      (let [m (try (edn/read-string (slurp f))
-                   (catch Throwable e
-                     (throw (ex-info (str ".brainyard/loops/ext/attach.edn does not read: " (ex-message e)) {:file (.getPath f)}))))]
-        (when-not (and (map? m) (every? keyword? (keys m)) (every? #(and (vector? %) (every? attachment-name %)) (vals m)))
-          (throw (ex-info ".brainyard/loops/ext/attach.edn is {slot-id [name …]}, each name a file under ext/" {:file (.getPath f)})))
-        m))))
+  (if project-dir (attached-at (ext-dir project-dir) ".brainyard/loops/ext") {}))
+
+(defn- attachments-at
+  "`ext`'s attachments as `bt/expand` takes them: `{slot-id [{:name :tree}
+  …]}`, each tree read from `<name>.edn` there. Throws when an attached tree
+  is missing or does not read."
+  [^java.io.File ext label]
+  (into {} (for [[slot names] (attached-at ext label)]
+             [slot (vec (for [n names
+                              :let [f (io/file ext (str (or (attachment-name n)
+                                                            (throw (ex-info (str "not an attachment's name: " (pr-str n)) {:name n})))
+                                                        ".edn"))]]
+                          {:name n
+                           :tree (if (.isFile f)
+                                   (try (edn/read-string (slurp f))
+                                        (catch Throwable e
+                                          (throw (ex-info (str label "/" n ".edn does not read: " (ex-message e))
+                                                          {:file (.getPath f)}))))
+                                   (throw (ex-info (str label "/attach.edn attaches " n " to " slot
+                                                        ", and there is no " label "/" n ".edn")
+                                                   {:file (.getPath f)})))}))])))
 
 (defn attachments
   "The project's attachments as `bt/expand` takes them: `{slot-id [{:name
@@ -292,18 +319,28 @@
   dir or nothing attached. Throws when an attached tree is missing or does
   not read: the loop a turn runs would not be the one accepted."
   [project-dir]
-  (into {} (for [[slot names] (attached project-dir)]
-             [slot (vec (for [n names
-                              :let [f (attachment-file project-dir n)]]
-                          {:name n
-                           :tree (if (.isFile f)
-                                   (try (edn/read-string (slurp f))
-                                        (catch Throwable e
-                                          (throw (ex-info (str ".brainyard/loops/ext/" n ".edn does not read: " (ex-message e))
-                                                          {:file (.getPath f)}))))
-                                   (throw (ex-info (str ".brainyard/loops/ext/attach.edn attaches " n " to " slot
-                                                        ", and there is no .brainyard/loops/ext/" n ".edn")
-                                                   {:file (.getPath f)})))}))])))
+  (if project-dir (attachments-at (ext-dir project-dir) ".brainyard/loops/ext") {}))
+
+(defn agent-ext-dir
+  "`<agent-dir>/loops/ext`: an agent's own attachments, for its turns alone
+  (byj-payl.14)."
+  [agent-dir]
+  (io/file (str agent-dir) "loops" "ext"))
+
+(defn agent-attachments
+  "An agent's own attachments, as `attachments` gives the project's; `{}`
+  with no agent or nothing attached. A slot's agent attachments run after
+  the project's (`with-agent`)."
+  [agent-dir]
+  (if (str/blank? (str agent-dir))
+    {}
+    (attachments-at (agent-ext-dir agent-dir) (str (.getName (io/file (str agent-dir))) "/loops/ext"))))
+
+(defn with-agent
+  "The project's attachments and agent `agent-dir`'s, a slot's project ones
+  first (byj-payl.14)."
+  [project-dir agent-dir]
+  (merge-with into (attachments project-dir) (agent-attachments agent-dir)))
 
 (defn slots
   "Every slot in the expanded `tree`, `{slot-id contract}`: what a project

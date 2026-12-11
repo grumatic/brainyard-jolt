@@ -1377,9 +1377,11 @@
 (defn expand-tree
   "`tree` as it runs for `project-dir`: each `:include` found by
   `resolve-tree` — the project's own loop first — and each slot filled with
-  what the project attached to it (RFC-072, `project-loops/attachments`)."
-  [tree project-dir]
-  (bt/expand tree #(resolve-tree % project-dir) (project-loops/attachments project-dir)))
+  what the project attached to it (RFC-072, `project-loops/attachments`),
+  then what the agent at `agent-dir` attached for its own turns
+  (byj-payl.14)."
+  [tree project-dir & [agent-dir]]
+  (bt/expand tree #(resolve-tree % project-dir) (project-loops/with-agent project-dir agent-dir)))
 
 (defn load-tree
   "A loop tree by name, resource or file path (default the ReAct loop), with
@@ -1388,8 +1390,8 @@
   wherever it is named — and its slots filled with the project's
   attachments (`expand-tree`)."
   ([name] (load-tree name nil))
-  ([name project-dir]
-   (expand-tree (resolve-tree (or name react-loop) project-dir) project-dir)))
+  ([name project-dir & [agent-dir]]
+   (expand-tree (resolve-tree (or name react-loop) project-dir) project-dir agent-dir)))
 
 (defn tree-sources
   "Every loop the tree `name` is made of, each with where it was found
@@ -2002,7 +2004,8 @@
         failure (atom nil)
         opts (update opts :on-event (fn [f] (fn [e d] (note-failure! failure e d) (when f (f e d)))))
         ctx (assoc (make-ctx opts) :st-memory st-memory)
-        tree (or tree (load-tree nil (:project-dir (:config ctx))))
+        ;; the agent's own slot attachments too, for its turns (byj-payl.14)
+        tree (or tree (load-tree nil (:project-dir (:config ctx)) (:agent-dir (:config ctx))))
         ctx (with-loop-hash ctx tree)]
     ;; the words the turn is given, where a project changed them (byj-8wu):
     ;; in its record, so its raw trace says what the model was told; and

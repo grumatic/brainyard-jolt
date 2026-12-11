@@ -550,12 +550,17 @@
   (when (and project-dir (not (str/blank? (str project-dir))) path)
     (let [dir (canonical (io/file (str project-dir) ".brainyard" "loops"))
           ext (canonical (io/file dir "ext"))
+          agents (canonical (io/file (str project-dir) ".brainyard" "agents"))
           p (canonical path)]
       (when (or (= dir p)
                 (= ext p)
                 (str/starts-with? p (str ext "/"))
                 (and (str/ends-with? p ".edn")
-                     (= dir (some-> (io/file p) .getParentFile .getPath))))
+                     (= dir (some-> (io/file p) .getParentFile .getPath)))
+                ;; an agent's own attachments, held as the project's are
+                ;; (byj-payl.14): <agent>/loops/ext and all under it
+                (when (str/starts-with? p (str agents "/"))
+                  (re-matches #"[^/]+/loops/ext(/.*)?" (subs p (inc (count agents))))))
         p))))
 
 (defn named-loop-files

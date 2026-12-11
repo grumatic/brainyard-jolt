@@ -341,6 +341,39 @@
     (is (str/includes? child "ANSWER IN PLAIN SENTENCES, NO MARKDOWN."))
     (is (not (str/includes? caller "ANSWER IN PLAIN SENTENCES")) "the caller's own words stay the bundled ones")))
 
+(deftest an-agents-own-slot-attachments-run-in-its-turns-alone
+  ;; byj-payl.14: a slot extension was the project's, and every agent running
+  ;; the ReAct loop ran it; one agent's check could not be its own
+  (let [dir (fresh-dir "own-slots")
+        _ (agent! dir "guarded" {:instruction "You read files." :tools ["read-file"]})
+        ext (io/file dir ".brainyard" "agents" "guarded" "loops" "ext")
+        _ (.mkdirs ext)
+        _ (spit (io/file ext "attach.edn") (pr-str {:react/ext-after-tools ["note"]}))
+        _ (spit (io/file ext "note.edn") (pr-str [:action {:id :guard/note :fn :mem/set
+                                                          :set {:ext/notices "GUARD SAW THE TOOLS"}}]))
+        _ (spit (io/file dir "x.txt") "x")
+        agent-dir (.getPath (io/file dir ".brainyard" "agents" "guarded"))
+        ids (fn [t] (set (keep #(when (vector? %) (:id (second %))) (tree-seq vector? seq t))))]
+    (testing "its loop carries the attachment; the project's does not"
+      (is (contains? (ids (agent/load-tree nil dir agent-dir)) :guard/note))
+      (is (not (contains? (ids (agent/load-tree nil dir)) :guard/note))))
+    (testing "in its turn the attachment runs after its tools, and its caller's turn has none of it"
+      (let [r (run [(dispatch-reply "guarded" {:question "read x"})
+                    (reply {:tool-calls [{:tool-name "read-file" :tool-args {:path "x.txt"}}]})
+                    (reply {:answer "read"})
+                    (reply {:answer "done"})]
+                   :config (only dir :max-iterations 5))
+            [caller child-1 child-2 caller-2] (:prompts r)]
+        (is (= "read" (:answer (subagent-result r))))
+        (is (not (str/includes? (str child-1) "GUARD SAW THE TOOLS")))
+        (is (str/includes? (str (:trajectory r) (pr-str (:events r))) "GUARD SAW THE TOOLS")
+            "the note reached the child's next step")
+        (is (not (str/includes? (str caller caller-2) "GUARD SAW THE TOOLS")))))
+    (testing "no tool writes it: the loop tripwire holds an agent's loops/ext as the project's"
+      (is (some? (permission/loop-file dir (.getPath (io/file ext "note.edn")))))
+      (is (some? (permission/loop-file dir (.getPath (io/file ext "attach.edn")))))
+      (is (nil? (permission/loop-file dir (.getPath (io/file agent-dir "loop.edn")))) "its own :loop is not a slot"))))
+
 (deftest an-agent-narrows-its-tools
   (let [dir (fresh-dir "narrow")
         _ (agent! dir "reader" {:instruction "read only" :tools ["read-file" "grep"] :deny-tools ["grep"]})

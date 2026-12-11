@@ -3852,14 +3852,16 @@
   (RFC-022) is to a session started as that agent (RFC-031), as it is to a
   subagent of it. Both are found for `project-dir`, the project's own loop
   first (RFC-071)."
-  [turn-tree & [project-dir]]
+  [turn-tree & [project-dir agent-dir]]
   (agent/expand-tree (walk/postwalk (fn [x]
                                       (if (and (vector? x) (= :include (first x))
                                                (= agent/react-loop (:tree (second x))))
                                         (assoc-in x [1 :tree] turn-tree)
                                         x))
                                     (agent/resolve-tree session-loop project-dir))
-                     project-dir))
+                     project-dir
+                     ;; an agent's own slot attachments (byj-payl.14)
+                     agent-dir))
 
 (defn with-persona
   "The base — `session/run`'s argument map, `:config`, `:lm` and `:tree` among
@@ -3884,8 +3886,14 @@
           (and (:lm a) (not (:lm-flagged? base))) (assoc :lm (agents/child-lm a base nil))
           (and (agents/loop-path a) (not loop))
           (assoc :tree (if turn?
-                         (agent/load-tree (agents/loop-path a) dir)
-                         (tree-with-turn-loop (agents/loop-path a) dir))))))))
+                         (agent/load-tree (agents/loop-path a) dir (:dir a))
+                         (tree-with-turn-loop (agents/loop-path a) dir (:dir a))))
+          ;; a session as an agent running the ReAct loop with slots of its
+          ;; own: the turn loop it runs carries them (byj-payl.14); ask's turn
+          ;; finds them through :agent-dir
+          (and (not (agents/loop-path a)) (not loop) (not turn?)
+               (seq (project-loops/agent-attachments (:dir a))))
+          (assoc :tree (tree-with-turn-loop agent/react-loop dir (:dir a))))))))
 
 (defn cancel-turn!
   "Cancel the running turn, if any, through the cancellers atom given to

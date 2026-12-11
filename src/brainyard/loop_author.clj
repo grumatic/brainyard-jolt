@@ -394,7 +394,7 @@
   [tree-name opts]
   (try
     (let [resolve-tree (requiring-resolve 'brainyard.agent/resolve-tree)
-          tree ((requiring-resolve 'brainyard.agent/load-tree) tree-name (:project-dir opts))]
+          tree ((requiring-resolve 'brainyard.agent/load-tree) tree-name (:project-dir opts) (:agent-dir opts))]
       {:tree tree :problems (check tree opts) :hash (tree-hash (resolve-tree tree-name (:project-dir opts)))
        :expanded-hash (tree-hash tree)})
     (catch Throwable e
@@ -636,6 +636,8 @@
   {:registry (:registry ctx)
    ;; where a loop named by name is found: the project's own first (RFC-071)
    :project-dir (:project-dir (:config ctx))
+   ;; an agent's own slot attachments, when the check is that agent's (byj-payl.14)
+   :agent-dir (:agent-dir (:config ctx))
    :tools (some-> (:tools ctx) deref)
    ;; the run's own roots — an agent's predictors/ first when the run is
    ;; that agent's (agents/persona-config) — which make-ctx always sets; the
