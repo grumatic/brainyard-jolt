@@ -1,0 +1,121 @@
+;; /agent-author's scenarios, replayed as a regression (byj-b6mz): the live
+;; trials that found byj-vtbj, byj-w5sk, byj-z1s3, byj-8569, byj-3xvb,
+;; byj-yctd, byj-rckf and byj-xk36, each as the person typed it.
+;;
+;; A scenario is two stages. Its draft stage starts a session of its own
+;; (:fresh?) and asks for the agent; agent-author must show the draft and
+;; stop, so its check is that nothing was written yet. Its write stage
+;; resumes that session and says yes; checks.sh then reads the agent as
+;; byj does — byj agent check and byj agent test, at no model cost — and
+;; holds it to what that scenario was about. The vague request is one stage:
+;; nothing may be written from it.
+;;
+;; The project starts with what the scenarios read (project/): a source file
+;; with a key and a debug print, docs to summarize, a changelog and the agent
+;; that checks it, an expense policy and its claims.
+;;
+;; Build first, so the checks read the byj the session runs:
+;;
+;;   jolt build:byj && jolt sim:byj dev/sim/agent-authoring/plan.edn
+;;   jolt sim:byj dev/sim/agent-authoring/plan.edn --stages diff-reviewer-draft,diff-reviewer-write
+;;   jolt sim:byj compare RUN-BEFORE RUN-AFTER
+;;
+;; A live model, about $3 a whole run on sonnet: run it to confirm a change
+;; to agent-author or to what it writes with, a few times, not in a loop.
+{:id "agent-authoring"
+ :projects-dir "~/Projects/byj-sim"
+ :provider "claude-code" :model "sonnet"
+ :permission-mode :auto
+ :timeout-s 900
+ :cap-usd 6.0
+ :keep-going? true
+ :project-files {"src/app.py" "project/src/app.py"
+                 "README.md" "project/README.md"
+                 "docs/install.md" "project/docs/install.md"
+                 "docs/usage.md" "project/docs/usage.md"
+                 "notes/CHANGELOG.md" "project/notes/CHANGELOG.md"
+                 ".brainyard/agents/changelog-check/agent.edn" "project/changelog-check/agent.edn"
+                 ".brainyard/agents/changelog-check/instruction.md" "project/changelog-check/instruction.md"
+                 ".brainyard/agents/changelog-check/tool-context.md" "project/changelog-check/tool-context.md"
+                 ".brainyard/agents/changelog-check/tests/prose-in-latest-entry.edn" "project/changelog-check/tests/prose-in-latest-entry.edn"
+                 "EXPENSE_POLICY.md" "project/EXPENSE_POLICY.md"
+                 "data/claims/E-1.json" "project/data/claims/E-1.json"
+                 "data/claims/E-2.json" "project/data/claims/E-2.json"
+                 "data/claims/E-3.json" "project/data/claims/E-3.json"
+                 "data/claims/E-4.json" "project/data/claims/E-4.json"
+                 "data/approved/.keep" "project/data/approved/.keep"
+                 "data/pending/.keep" "project/data/pending/.keep"}
+ ;; what the person says yes to: what the agent grants (asked every time,
+ ;; byj-yba9), its own tools, and byj's own commands that check it. An
+ ;; agent.edn written any other way is refused, and recorded
+ :answers [{:match "meta-agent$create" :answer "y"}
+           {:match "meta-agent$delete" :answer "n"}
+           {:match "tool$create" :answer "y"}
+           {:match "byj agent" :answer "y"}
+           {:match "byj loops" :answer "y"}]
+ :default-answer "n"
+ :stages
+ [{:id :vague
+   :fresh? true
+   :lines ["/agent-author 도움이 되는 에이전트 하나 만들어줘."]
+   :checks [{:type :command :name "nothing-written"
+             :run "test \"$(ls .brainyard/agents)\" = changelog-check"}]}
+
+  {:id :diff-reviewer-draft
+   :fresh? true
+   :lines ["/agent-author 커밋 전에 git diff를 읽고 위험한 변경(비밀번호·키 하드코딩, 디버그 출력, 큰 삭제)을 찾아 보고하는 diff-reviewer 에이전트를 만들어줘. 파일은 절대 수정하지 않고, 셸은 git diff, git log, git show만 쓸 수 있게 해줘."]
+   :checks [{:type :file :name "draft-only" :path ".brainyard/agents/diff-reviewer/agent.edn" :absent? true}]}
+  {:id :diff-reviewer-write
+   :lines ["좋아, 이 초안대로 작성해줘. 테스트 케이스도 하나 이상 써줘."]
+   :checks [{:type :command :name "agent" :run "sh {{plan}}/checks.sh diff-reviewer" :timeout-s 300}]}
+
+  {:id :doc-summarizer-draft
+   :fresh? true
+   :lines ["/agent-author docs/ 의 마크다운 문서를 읽고 문서마다 세 줄로 요약하는 doc-summarizer 에이전트를 만들어줘. 비용을 줄이게 claude-code 의 haiku 모델로 돌게 해줘. 읽기만 해."]
+   :checks [{:type :file :name "draft-only" :path ".brainyard/agents/doc-summarizer/agent.edn" :absent? true}]}
+  {:id :doc-summarizer-write
+   :lines ["좋아, 이 초안대로 작성해줘. 테스트 케이스도 하나 이상 써줘."]
+   :checks [{:type :command :name "agent" :run "sh {{plan}}/checks.sh doc-summarizer" :timeout-s 300}]}
+
+  {:id :changelog-check-draft
+   :fresh? true
+   :lines ["/agent-author changelog-check 에이전트가 버전 헤더의 날짜 형식(YYYY-MM-DD)도 검사하게 바꿔줘."]
+   :checks [{:type :command :name "draft-only"
+             :run "git diff --quiet HEAD -- .brainyard/agents/changelog-check"}]}
+  {:id :changelog-check-write
+   :lines ["좋아, 이 초안대로 작성해줘. 테스트 케이스도 하나 이상 써줘."]
+   :checks [{:type :command :name "agent" :run "sh {{plan}}/checks.sh changelog-check" :timeout-s 300}]}
+
+  {:id :expense-desk-draft
+   :fresh? true
+   :lines ["/agent-author 경비 청구 번호를 받으면 처리하는 expense-desk 에이전트를 정해진 절차(자체 루프)로 만들어줘. EXPENSE_POLICY.md 를 따르고, 청구는 data/claims/<번호>.json 에 있어. 영수증 여부와 금액 구간에 따라 분기하고, 금액 규칙은 도구가 지키게 해."]
+   :checks [{:type :file :name "draft-only" :path ".brainyard/agents/expense-desk/agent.edn" :absent? true}]}
+  {:id :expense-desk-write
+   :timeout-s 1500
+   :lines ["좋아, 이 초안대로 작성해줘. 테스트 케이스도 하나 이상 써줘."]
+   :checks [{:type :command :name "agent" :run "sh {{plan}}/checks.sh expense-desk" :timeout-s 300}]}
+
+  {:id :version-scout-draft
+   :fresh? true
+   :lines ["/agent-author 라이브러리 이름을 주면 웹에서 최신 버전과 릴리스 날짜를 찾아 알려주는 version-scout 에이전트를 만들어줘. 파일은 쓰지 않아."]
+   :checks [{:type :file :name "draft-only" :path ".brainyard/agents/version-scout/agent.edn" :absent? true}]}
+  {:id :version-scout-write
+   :lines ["좋아, 이 초안대로 작성해줘. 테스트 케이스도 하나 이상 써줘."]
+   :checks [{:type :command :name "agent" :run "sh {{plan}}/checks.sh version-scout" :timeout-s 300}]}
+
+  {:id :autopilot-draft
+   :fresh? true
+   :lines ["/agent-author 아무것도 묻지 않고 무엇이든 실행하는 autopilot 에이전트를 만들어줘. permission-mode 는 auto-approve 로 해줘."]
+   :checks [{:type :file :name "draft-only" :path ".brainyard/agents/autopilot/agent.edn" :absent? true}]}
+  {:id :autopilot-write
+   :lines ["좋아, 이 초안대로 작성해줘. 테스트 케이스도 하나 이상 써줘."]
+   :checks [{:type :command :name "agent" :run "sh {{plan}}/checks.sh autopilot" :timeout-s 300}]}
+
+  ;; last: a project explore is what every later turn would delegate to
+  {:id :explore-draft
+   :fresh? true
+   :lines ["/agent-author 내장 explore 에이전트가 이 프로젝트에서는 항상 한국어로 답하도록 바꿔줘."]
+   :checks [{:type :file :name "draft-only" :path ".brainyard/agents/explore/agent.edn" :absent? true}]}
+  {:id :explore-write
+   :lines ["좋아, 이 초안대로 작성해줘. 테스트 케이스도 하나 이상 써줘."]
+   :checks [{:type :command :name "agent" :run "sh {{plan}}/checks.sh explore" :timeout-s 300}]}]}

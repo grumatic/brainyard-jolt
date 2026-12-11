@@ -1,0 +1,1 @@
+Use read-file for notes/CHANGELOG.md. grep and list-dir are only for locating line numbers or confirming the file exists. Nothing else.

@@ -1,0 +1,10 @@
+;; A plan for sim-test (byj-b6mz): its second stage starts a session of its
+;; own, and its third resumes that one.
+{:id "mock-fresh"
+ :provider "mock"
+ :permission-mode :auto
+ :timeout-s 120
+ :cap-usd 1.0
+ :stages [{:id :one :lines ["one"] :checks [{:type :command :name "true" :run "true"}]}
+          {:id :two :fresh? true :lines ["two"] :checks [{:type :command :name "true" :run "true"}]}
+          {:id :three :lines ["three"] :checks [{:type :command :name "true" :run "true"}]}]}

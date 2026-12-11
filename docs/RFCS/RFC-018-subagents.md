@@ -212,7 +212,11 @@ what the agent does and in what order. A call that leaves out the
 instruction keeps the one written (`with-kept-prose`), so the last step
 says only the loop and the tools. A live trial built one with
 `byj agent new` and shell heredocs before `meta-agent$create` took a loop,
-its `:tools` unasked (`byj-vtbj`).
+its `:tools` unasked (`byj-vtbj`). Those trials are kept as a simulation
+plan, `dev/sim/agent-authoring/plan.edn` (RFC-041, byj-b6mz), whose
+`checks.sh` reads what each scenario wrote with `byj agent check` and
+`byj agent test`: a change to agent-author or to what it writes with is
+run against it on a live model before it is sent.
 `general-purpose` is brainyard's `react-agent`: no loop of its own, the
 bundled ReAct loop with every tool its caller has but itself, at the
 `:subagent-max-iterations` cap, and an instruction that opens with

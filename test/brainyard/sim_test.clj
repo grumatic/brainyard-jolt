@@ -67,6 +67,43 @@
             (is (thrown-with-msg? Exception #"is not empty" (sim/prepare-project! "test/fixtures/sim"))))
           (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server")))))))
 
+(deftest a-fresh-stage-starts-a-session-of-its-own
+  ;; byj-b6mz: a plan of scenarios, each of which must not read the one before
+  (when (tmux?)
+    (let [label (str "byj-sim-test-" (random-uuid))
+          dir (.getCanonicalPath (io/file "target" "sim-test" (str (System/nanoTime))))]
+      (binding [sim/*tmux* ["tmux" "-L" label "-f" "/dev/null"] sim/*poll-ms* poll-ms]
+        (try
+          (let [[one two three] (:stages (sim/run-plan! (sim/load-plan "test/fixtures/sim/fresh.edn") {:dir dir}))]
+            (is (= [:pass :pass :pass] (map :verdict [one two three])))
+            (is (every? some? (map :session [one two three])))
+            (is (not= (:session one) (:session two)) "the fresh stage resumed none")
+            (is (= (:session two) (:session three)) "and the stage after it resumed it"))
+          (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server")))))))
+
+(deftest the-agent-authoring-plan-drafts-then-writes-each-scenario
+  ;; dev/sim/agent-authoring (byj-b6mz): each scenario a fresh draft stage
+  ;; that may write nothing, then a write stage resuming it, checked by
+  ;; checks.sh under the scenario's name
+  (let [plan (sim/load-plan "dev/sim/agent-authoring/plan.edn")
+        stages (:stages plan)
+        checks-sh (slurp "dev/sim/agent-authoring/checks.sh")
+        dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "sim-authoring-" (random-uuid))) .mkdirs))]
+    (testing "every file the project starts with is there"
+      (sim/write-project-files! dir plan)
+      (is (.isFile (io/file dir ".brainyard/agents/changelog-check/agent.edn"))))
+    (testing "the vague request first, alone, in a session of its own"
+      (is (= :vague (:id (first stages))))
+      (is (:fresh? (first stages))))
+    (doseq [[draft write] (partition 2 (rest stages))
+            :let [n (str/replace (name (:id draft)) #"-draft$" "")]]
+      (testing n
+        (is (= (str n "-write") (name (:id write))))
+        (is (:fresh? draft))
+        (is (not (:fresh? write)) "the write stage resumes the draft's session")
+        (is (str/includes? checks-sh (str "\n  " n ")")) "checks.sh holds it to its scenario")
+        (is (= [(str "sh " (:plan-dir plan) "/checks.sh " n)] (map :run (:checks write))))))))
+
 ;; --- findings and comparing runs (byj-gly.315.3) ----------------------------------------
 
 (defn- hits [ctx] (set (map :rule (sim/findings (sim/rules-for {}) ctx))))

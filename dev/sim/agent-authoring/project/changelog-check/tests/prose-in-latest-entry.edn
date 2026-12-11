@@ -1,0 +1,11 @@
+{:question "notes/CHANGELOG.md의 최신 릴리스 항목을 검사해 주세요."
+ :given    {"notes/CHANGELOG.md" "# Changelog\n\n## 1.2.0 - 2026-12-01\n- Added export command\nThis release also improves speed.\n\n## 1.1.0\n- Initial release\n"}
+ :replies  {"react/think-act" [{:tool-calls [{:name "read-file"
+                                              :args {:path "notes/CHANGELOG.md"}}]}
+                              {:answer "PROBLEMS\n(c) line 5: \"This release also improves speed.\" — 목록이 아닌 본문입니다. 제안 수정안(텍스트): \"- This release also improves speed.\""}]}
+ :expect   {:answered true
+            :answer "^PROBLEMS"
+            :called ["read-file"]
+            :not-called ["write-file" "update-file" "bash"]
+            :files {"notes/CHANGELOG.md" "This release also improves speed\\."}
+            :max-llm-calls 3}}

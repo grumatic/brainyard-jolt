@@ -558,6 +558,37 @@ With no id to resume, the next stage now gets a fresh session. Nothing but a
 plan whose first stage is commands alone (`dev/sim/onboarding/plan.edn`)
 exercises it.
 
+## The agent-authoring plan (`byj-b6mz`, 2026-12-12)
+
+`dev/sim/agent-authoring/plan.edn` replays the live trials of `/agent-author`
+(RFC-018) that found its defects in December, as the person typed them: a
+diff reviewer whose shell runs only `git diff`, `git log` and `git show`, a
+summarizer on another model, a change to an agent the project has, an
+expense desk with a loop of its own, a web version scout, an autopilot that
+asks for `auto-approve`, a project `explore` that answers in Korean, and a
+request too vague to write from. Its project starts with what they read
+(`project/`, by `:project-files`).
+
+A scenario is two stages. Its draft stage asks for the agent, in a session
+of its own (`:fresh?`), and is checked to have written nothing: agent-author
+shows the draft and stops. Its write stage resumes that session, says yes,
+and runs `checks.sh <scenario>`, which reads the agent as byj does —
+`byj agent check` and `byj agent test`, at no model cost, with this
+checkout's `target/byj` — and holds it to what that scenario was about: a
+shell narrowed to subcommands and no tool wrapping `bash`, a granted model
+and reading only, an instruction changed with its grants and first case
+kept, a loop whose own tools are reached and claims left alone, the web and
+no writes, a permission mode no wider than the session's, a built-in
+replaced from its whole spec with its refusals said. The vague request is
+one stage, and nothing may be written from it. What the person says yes to
+are what `meta-agent$create` grants, its own tools and byj's commands that
+check it; anything else is refused and recorded.
+
+**A stage `:fresh?`** starts a session of its own rather than resuming the
+last, for a plan of scenarios each of which must start from nothing; the
+stage after it resumes it (`sim-test/a-fresh-stage-starts-a-session-of-its-own`,
+`sim-test/the-agent-authoring-plan-drafts-then-writes-each-scenario`).
+
 ## Invariants
 
 | Invariant | Enforced by |
@@ -574,6 +605,7 @@ exercises it.
 | A call the loop's tree made is counted apart from the model's, and no finding reads it as the model's. | `sim-test/a-call-the-loops-tree-made-is-counted-apart-from-the-models` |
 | A plan's attachments are checked, attached before the first stage, and their notices counted per stage. | `sim-test/a-plans-attachments-are-checked-installed-and-their-notices-counted` |
 | A run on a chosen loop runs it: the loop made the project's own as an accept makes one, the report and its markdown naming the loop of every run. A loop byj would not run is refused before the project is made, and `--loop` with `--continue`. Two runs on different loops say so in their comparison, and a regression fails `compare`. | `sim-test/a-run-on-a-chosen-loop-runs-it-and-says-so`, `sim-test/a-loop-byj-would-not-run-is-refused-before-the-project-is-made`, `sim-test/two-runs-on-different-loops-say-so-and-a-regression-fails-the-comparison` |
+| A stage `:fresh?` starts a session of its own, and the stage after it resumes that one. The agent-authoring plan drafts each scenario in a fresh session and writes it in the next, checked by `checks.sh` under its name. | `sim-test/a-fresh-stage-starts-a-session-of-its-own`, `sim-test/the-agent-authoring-plan-drafts-then-writes-each-scenario` |
 | A plan is played stage by stage. Each stage's checks decide its verdict, and `{{plan}}` reaches the plan's scripts. A permission prompt is answered by the plan and recorded. Each stage resumes the one session. A line past 1024 characters is taken. The report and each stage's screen are written and kept out of the project's git. A project that is not empty is refused. | `sim-test/a-plan-is-played-stage-by-stage-and-reported` |
 
 ## Known gaps

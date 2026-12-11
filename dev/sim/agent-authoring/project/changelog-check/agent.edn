@@ -1,0 +1,3 @@
+{:description "notes/CHANGELOG.md의 최신 릴리스 항목이 형식(버전 헤더, 글머리 목록)에 맞는지 검사하고 문제를 보고합니다. 파일은 읽기만 합니다."
+ :tools ["read-file" "grep" "list-dir"]
+ :deny-tools ["write-file" "update-file" "bash"]}

@@ -20,7 +20,9 @@
   `:file`, the shapes of an evaluator's task verifiers), and what the stage cost is read from the
   session's trajectory: every record since it began, subagents' included.
   With `:resume?` (the default) each stage is a new process resuming the
-  session, so every stage also exercises resuming (RFC-016).
+  session, so every stage also exercises resuming (RFC-016); a stage
+  `:fresh?` starts a session of its own instead, for a plan of scenarios
+  each of which must start from nothing.
 
   A run writes `<project>/.sim/report.edn`, `report.md`, and each stage's
   screen, `<stage>.screen.txt`; `.sim/` is kept out of the project's git.
@@ -954,9 +956,12 @@
               ;; fresh one when there is no id to resume: a session that ran only
               ;; commands (/init) holds no turn and says none at /quit, and its
               ;; lines went to the exited pane until the stage timed out (byj-gly.340)
+              ;; a stage `:fresh?` starts a session of its own, resuming none:
+              ;; the first of a scenario that must not read the one before
+              ;; (dev/sim/agent-authoring, byj-b6mz)
               _ (when (and resume? (not (and prior (= (count done) (count kept))))
                            (or session-id (seq done)))
-                  (start-session! sess (cond-> session-opts session-id (assoc :resume session-id)))
+                  (start-session! sess (cond-> session-opts (and session-id (not (:fresh? stage))) (assoc :resume session-id)))
                   (wait-for sess #(#{:ready :exited} (:state %)) 120000 (constantly "n") (atom [])))
               rechecked (when (and failed-id (= failed-id (:id stage)))
                           (let [checks (checks dir (:checks stage))]
