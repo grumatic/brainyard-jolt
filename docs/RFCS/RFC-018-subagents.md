@@ -275,13 +275,27 @@ tool's is — and is named in the roster listing from the next turn, since the
 prompt's zones are fixed once a turn starts. Redefining a name bumps `:version`
 and keeps `:created`.
 
-**What the model may write is prose and nothing else** — `name`, `description`,
-`instruction`, `tool-context`. That is brainyard's rule ("you NEVER bind
-tools"), and here it is also a fence: an agent's `:tools` is an allow list its
-child inherits *instead of* its caller's, so a model that could write one could
-hand a subagent a palette wider than its own. `:config` and `:lm` are withheld
-for the same reason — they would let a turn choose its own model, or its own
-permission mode (divergence `authored-agents-are-prose-only`).
+**What the model writes beyond prose, the person decides** (byj-yba9).
+brainyard's model writes `name`, `description`, `instruction` and
+`tool-context` and never binds tools. Here it may also write what the agent
+grants (`agents/grant-keys`): `:tools` and `:deny-tools`, `:config` and `:lm`
+(`:provider` and `:model`, never a credential). Those are what a fence
+withheld until the person decided otherwise: an agent's `:tools` is an allow
+list its child inherits *instead of* its caller's, so one could hand a
+subagent a palette wider than its caller's, and `:config` and `:lm` choose
+its permission mode and its model. So a call that carries any of them —
+`meta-agent$create`, or `meta-agent$validate` with a `sample`, which runs the
+spec — carries the effect `:agents/grant` (its `:effects-for`), and the
+permission gate puts it to the person **every time, in every mode**,
+`:auto-approve` and a profile that lets the agent add assistants on its own
+included, never remembered (`:every-time?`) and never left to the
+classifier; it is refused under `:deny-by-default` and where nobody can be
+asked, with a hint to write the prose alone (RFC-012). What it grants is
+checked before anything is written: `:config` read as the declared types and
+each key one the config declares, `:lm` a known provider. A redraft that says
+only prose keeps what the spec grants (divergence
+`authored-agents-grant-on-the-persons-yes`). A shell or file tool writing
+`agent.edn` directly is not held to this (`byj-vtbj`).
 
 `meta-agent$validate` with a `sample` question runs the **unsaved** spec once,
 writing nothing and keeping no instance: brainyard's dry run, which forks its
@@ -712,6 +726,7 @@ delegation dataset, RFC-025, byj-kjs.1),
 | Closing an instance closes what it dispatched, transitively, and nothing else. | `agents-test/closing-an-instance-closes-what-it-dispatched` |
 | An agent defined mid-turn is written as three files and is dispatchable in that same turn. | `agents-test/an-agent-can-be-defined-mid-turn` |
 | A definition — checked against `agents/agent-schema`, malli, each rule with its own message — reports every problem and writes nothing; a dry run keeps no files and no instance; redefining versions it; delete removes the files and the tool, and refuses a built-in. | `agents-test/defining-an-agent-is-checked-and-versioned` |
+| **What an agent grants — `:tools`, `:deny-tools`, `:config`, `:lm` — a model writes on the person's yes alone**: a `meta-agent$create` carrying any of them, or a `meta-agent$validate` that runs one, is asked of the person every time in every mode (`:auto-approve`, an autopilot profile included), never remembered; refused headless, under `:deny-by-default` and where the profile has `:team/assistant` at `:never`; checked (`:config` keys and types, `:lm` a known provider and no credential) before anything is written; kept through a redraft of the prose. | `agents-test/a-model-writes-what-an-agent-grants-on-the-persons-yes` |
 | Claiming an instance for a turn is atomic, so two parallel tool calls cannot both run one instance. | `agents-test/only-the-dispatcher-may-ask-or-close` |
 
 ## Known gaps

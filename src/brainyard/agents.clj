@@ -41,6 +41,7 @@
             [clojure.java.io :as io]
             [clojure.pprint]
             [clojure.string :as str]
+            [brainyard.config :as config]
             [brainyard.events :as events]
             [brainyard.effect :as fx]
             [brainyard.history :as history]
@@ -1221,6 +1222,14 @@
 
 ;; --- authoring --------------------------------------------------------------------
 
+(def grant-keys
+  "What a spec grants rather than says: its reach (`:tools`, `:deny-tools`),
+  its own config — its permission mode among it — and its model. A model
+  writes them only on the person's yes: a call carrying any of them carries
+  `:agents/grant`, which the permission gate asks the person about every time,
+  in every mode (byj-yba9, RFC-018)."
+  [:tools :deny-tools :config :lm])
+
 (defn write-dir
   "Where a defined agent is written: the project's own roster. brainyard writes
   under `.brainyard/agents/user$agent/`, keeping authored agents in their own
@@ -1236,9 +1245,10 @@
   auto-increments and `:created` is kept, as brainyard's `register-agent!`
   does, so a redefinition is visibly a new version of the same agent rather
   than a different agent with the same name. Every other key of the spec
-  there is kept: what the model writes is prose, and a redraft must not
-  take away the `:tools` a person gave it (byj-1wv.115.9)."
-  [config {:keys [name description instruction tool-context]}]
+  there is kept: a redraft must not take away the `:tools` a person gave it
+  (byj-1wv.115.9). What it grants — `grant-keys`, written on the person's yes
+  (byj-yba9) — replaces what is there, key by key, when the spec carries it."
+  [config {:keys [name description instruction tool-context] :as spec}]
   (let [d (io/file (write-dir config) name)
         f (io/file d "agent.edn")
         existing (when (.isFile f) (try (edn/read-string (slurp f)) (catch Throwable _ nil)))
@@ -1247,6 +1257,7 @@
     (spit f (with-out-str
               (clojure.pprint/pprint
                (cond-> (merge (dissoc existing :description)
+                              (select-keys spec grant-keys)
                               {:name name :scope :project
                                :version (inc (or (:version existing) 0))
                                :created (or (:created existing) now)
@@ -1258,22 +1269,78 @@
       (spit (io/file d "tool-context.md") tool-context))
     d))
 
+(defn- grant-effects
+  "`:effects-for` of the authoring commands: `#{:agents/grant}` when `args`
+  carry a grant key, whatever its value — an empty `:tools` grants nothing,
+  which is itself the person's to decide."
+  [args]
+  (when (some #(some? (get args %)) grant-keys) #{:agents/grant}))
+
+(defn- spec-from-args
+  "The spec a `meta-agent$` call describes: its prose, and what it grants as
+  agent.edn holds it — `:config` as the declared types (`config/from-json`:
+  the model's JSON says `\"auto-approve\"` for `:auto-approve`), `:lm`'s
+  `:provider` a keyword."
+  [args]
+  (cond-> (select-keys args (into [:name :description :instruction :tool-context] grant-keys))
+    (map? (:config args)) (update :config config/from-json)
+    (map? (:lm args)) (update :lm (fn [lm] (let [lm (into {} (map (fn [[k v]] [(keyword (name k)) v])) lm)]
+                                             (cond-> lm
+                                               (string? (:provider lm)) (update :provider #(keyword (str/replace % #"^:" "")))))))
+    true (->> (remove (fn [[_ v]] (nil? v))) (into {}))))
+
+(defn- grant-problems
+  "What is wrong with what a spec grants, each as `agent :<key> <what>`: a
+  `:config` key nobody declares or a value its type refuses, and an `:lm`
+  that says more than `:provider` and `:model` — a credential is the
+  environment's, never a spec's a model wrote (byj-gly.91)."
+  [{:keys [config lm]}]
+  (vec (concat
+        (when (some? config)
+          (if-not (map? config)
+            ["agent :config must be a map of config keys"]
+            (for [[k v] config
+                  :let [p (if (contains? config/config-keys k)
+                            (config/value-problem k v)
+                            (str k " is not a config key"))]
+                  :when p]
+              (str "agent :config " p))))
+        (when (some? lm)
+          (cond
+            (not (map? lm)) ["agent :lm must be a map of :provider and :model"]
+            (seq (remove #{:provider :model} (keys lm)))
+            [(str "agent :lm may say :provider and :model only (got " (str/join ", " (map pr-str (sort (keys lm)))) ")")]
+            (and (:provider lm) (not (contains? llm/providers (:provider lm))))
+            [(str "agent :lm :provider " (pr-str (:provider lm)) " is not one ("
+                  (str/join ", " (map name (sort (keys llm/providers)))) ")")])))))
+
+(defn- spec-problems [spec]
+  (not-empty (vec (concat (problems spec) (grant-problems spec)))))
+
 (defn- definition-schema []
   [:map
    [:name [:string {:desc (tool-words/description "meta-agent$create :name")}]]
    [:instruction [:string {:desc (tool-words/description "meta-agent$create :instruction")}]]
    [:description {:optional true} [:string {:desc (tool-words/description "meta-agent$create :description")}]]
-   [:tool-context {:optional true} [:string {:desc (tool-words/description "meta-agent$create :tool-context")}]]])
+   [:tool-context {:optional true} [:string {:desc (tool-words/description "meta-agent$create :tool-context")}]]
+   [:tools {:optional true} [:vector {:desc (tool-words/description "meta-agent$create :tools")} :string]]
+   [:deny-tools {:optional true} [:vector {:desc (tool-words/description "meta-agent$create :deny-tools")} :string]]
+   [:config {:optional true} [:map {:desc (tool-words/description "meta-agent$create :config")}]]
+   [:lm {:optional true} [:map {:desc (tool-words/description "meta-agent$create :lm")}
+                          [:provider {:optional true} :string]
+                          [:model {:optional true} :string]]]])
 
 (defn authoring-tools
   "brainyard's `meta-agent$*` (`common/user_agents.clj`), with its verbs and
   this port's authoring shape (RFC-010, RFC-011).
 
-  What the model may write is PROSE and nothing else — brainyard's rule, and
-  here it is also a fence: an agent's `:tools` is an allow list that a child
-  inherits instead of its caller's, so a model that could write one could hand
-  a subagent a palette wider than its own. `:config` and `:lm` are withheld for
-  the same reason (RFC-018)."
+  brainyard's model writes prose alone. Here it may write what the agent
+  grants too — `:tools`, `:deny-tools`, `:config`, `:lm` — and the person
+  decides each such call: an agent's `:tools` is an allow list that a child
+  inherits instead of its caller's, so one could hand a subagent a palette
+  wider than its caller's, and `:config`/`:lm` would choose its permission
+  mode and its model. The call carries `:agents/grant`, which the gate asks
+  the person about every time, in every mode (byj-yba9, RFC-018)."
   [config run-turn]
   [{:name "meta-agent$create" :kind :command
     :description (words/text "prompts/meta-agent-create.md")
@@ -1281,17 +1348,21 @@
     :output-schema [:or [:map [:agent :string] [:id :string] [:version :int] [:persisted :string] [:note :string]]
              [:map {:desc (tool-words/description "meta-agent$create result error")} [:error :string]]]
     :effects #{:fs/write :agents/define}
+    :effects-for grant-effects
     :fn (fn [{:keys [name] :as args} ctx]
-          (let [spec (select-keys args [:name :description :instruction :tool-context])
-                ps (problems spec)]
+          (let [spec (spec-from-args args)
+                ps (spec-problems spec)]
             (if (seq ps)
               {:error (str "meta-agent$create failed:\n- " (str/join "\n- " ps))}
-              (let [d (persist! (:config ctx) spec)]
+              (let [d (persist! (:config ctx) spec)
+                    ;; as written, what a redraft kept included, not the call's args alone
+                    saved (or (:agent (parse-agent name (edn/read-string (slurp (io/file d "agent.edn"))) d))
+                              spec)]
                 ;; callable in the SAME turn, as a user tool is (RFC-010): the
                 ;; prompt's roster listing is fixed for this turn, so the model
                 ;; is told the id rather than shown it
                 (when-let [reg (:tools ctx)]
-                  (swap! reg assoc (tool-id name) (agent-tool spec run-turn)))
+                  (swap! reg assoc (tool-id name) (agent-tool saved run-turn)))
                 (events/emit! ctx :agents/defined {:name name :dir (.getPath d)})
                 {:agent name :id (tool-id name)
                  :version (:version (edn/read-string (slurp (io/file d "agent.edn"))))
@@ -1305,9 +1376,11 @@
     :output-schema [:map [:valid :boolean] [:errors [:vector :string]] [:exists :boolean]
               [:sample-answer {:optional true} [:maybe :string]]]
     :effects #{:dynamic}
+    ;; a dry run runs the spec — what it grants with it — so it is asked as a write is
+    :effects-for (fn [args] (when-not (str/blank? (str (:sample args))) (grant-effects args)))
     :fn (fn [{:keys [name sample] :as args} ctx]
-          (let [spec (select-keys args [:name :description :instruction :tool-context])
-                ps (problems spec)
+          (let [spec (spec-from-args args)
+                ps (spec-problems spec)
                 existing (first (filter #(= name (:name %)) (:agents (load-agents (:config ctx)))))]
             (cond-> {:valid (empty? ps)
                      :errors (vec ps)

@@ -189,9 +189,9 @@
  {:id "claude-cli-takes-its-settings-credential"
   :brainyard "clj-llm claude-code provider (claude -p --setting-sources \"\": none of Claude Code's settings, its env's credential included)"
   :test "brainyard.agent-test/claude-cli-signs-in-from-its-settings-credential"}
- {:id "authored-agents-are-prose-only"
+ {:id "authored-agents-grant-on-the-persons-yes"
   :brainyard "agent/common/user_agents.clj meta-agent$create (:instruction and :tool-context; tools are never bound)"
-  :test "brainyard.agents-test/defining-an-agent-is-checked-and-versioned"}
+  :test "brainyard.agents-test/a-model-writes-what-an-agent-grants-on-the-persons-yes"}
  {:id "a-user-tool-body-keeps-the-agents-deny"
   :brainyard "agent/common/user_tools.clj bind-peer-symbol! (a body runs in the shared tools sandbox, its calls resolving no agent: neither the agent's allow list nor its deny list reaches them)"
   :test "brainyard.agents-test/a-granted-user-tool-reaches-what-its-body-calls-and-the-model-does-not"}

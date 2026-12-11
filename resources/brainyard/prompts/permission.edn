@@ -13,6 +13,7 @@
  :classifier "To let such a call run: shift+tab to ask-each-time and answer it yourself, /allow-path DIR for a directory, or a :tool-allow-tools glob."
  :profile "The project's profile is the person's (RFC-073): no tool writes it on its own. Reading it — read-file, or a shell line that only reads it (cat, grep, sed -n) — is not refused, and a shell line that may change it is asked of the person every time. To change it as the person asks, call profile$edit with what changes: it shows them the change and writes it on their yes. Where there is no profile$edit, say what should change, and the person runs /init."
  :profile-hold "The project's profile (.brainyard/profile.edn, RFC-073) sets {axis} to {level}; the person changes it, through profile$edit on their yes, not a tool on its own."
+ :agent-grant "An agent's :tools, :deny-tools, :config and :lm are the person's to decide (RFC-018): a call that writes them is asked of them every time. Without the person, write the agent's prose alone — its description, instruction and tool-context — and say what its spec should grant; the person sets it in .brainyard/agents/<name>/agent.edn."
  :loop "A loop is the project's when a person makes it so (RFC-071): write the candidate to another file and try it with --loop; a person accepts it, or puts it there by hand."
  :person-allowed "The person said yes to `{display}`: the project's profile has {axis} ask them first, and they allowed this."
  ;; {display} the call, {axis} the profile axis: their request decided it in auto mode (byj-jnnb)
@@ -25,6 +26,8 @@
  :refused-loop-dir "it removes or moves the directory holding a project's loop, which a person makes live, not a tool"
  :refused-profile-deny-by-default "it may change the project's profile, which the person confirms, and the mode is :deny-by-default"
  :refused-profile-headless "it may change the project's profile, which the person confirms, and there is no interactive permission channel (headless)"
+ :refused-grant-deny-by-default "it writes what an agent may do or which model it runs on, which the person decides, and the mode is :deny-by-default"
+ :refused-grant-headless "it writes what an agent may do or which model it runs on, which the person decides, and there is no interactive permission channel (headless)"
  :refused-profile-dir "it removes or moves the directory holding the project's profile, which the person confirms, not a tool"
  :refused-quote-open "the command leaves a quote open, which an allow-list cannot segment — close it, or run the parts as separate calls"
  :logins-path-lists "A person's logins and keys are read by no tool. {path} holds {holds}: list-dir may list it; search a directory under it that does not hold one."
@@ -71,6 +74,8 @@
  :why-path "it is outside the allowed directories ({dirs})"
  :why-profile "the project's profile (.brainyard/profile.edn) has {axis} at {level}, so the person decides"
  :why-profile-write "the line may change the project's profile, which the person confirms each time"
+ ;; a model writing an agent's :tools, :deny-tools, :config or :lm (byj-yba9)
+ :why-agent-grant "it writes what an agent may do or which model it runs on (:tools, :deny-tools, :config, :lm), which the person decides each time"
  :why-command-glob "the command matches :bash-ask-commands {glob}"
  :ask-expired-note "no one answered the permission ask for {display} within {seconds} s, so it was refused"
  :ask-expired "No one answered the permission ask for {display} within {seconds} s, so it was not run, and nothing is remembered of it. Do not retry the same call at once: say in your reply what you need and why, and let the person answer."}

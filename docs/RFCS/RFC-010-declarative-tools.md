@@ -141,8 +141,8 @@ not for an agent in the person's home or the binary. Its body is compiled
 against what the agent's turns are given and nothing more: a person's tool
 may use, by delegation, what the agent's allow list removed, a model's may
 not, so the decision widens what a model can write and not what an agent
-can reach. An agent's spec stays prose to a model (`meta-agent$create`,
-RFC-018).
+can reach. What an agent's spec grants, a model writes on the person's
+yes alone (`meta-agent$create`, RFC-018).
 
 Loading is brainyard-compatible: an inline `:body` or a `<name>.clj` sidecar, and
 brainyard's malli `:input-schema` (`[:map [:path [:string {:desc …}]]]`), which

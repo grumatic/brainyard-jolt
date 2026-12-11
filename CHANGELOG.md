@@ -6,6 +6,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **A model that writes an agent can give it its tools, config and model —
+  with your yes.** `meta-agent$create` wrote an agent's instruction and
+  nothing else, so its tools had to be set by hand. It now also takes
+  `tools`, `deny-tools`, `config` and `lm` (a provider and model, never a
+  key); a call that sets any of them asks you every time, in every
+  permission mode including auto-approve, and is refused where nobody can
+  answer. A call that sets only the instruction is asked about as before.
 - **`byj flow` is `byj loops` now.** Checking, inspecting and editing a
   loop — `check`, `status`, `brief`, `probe`, `patch`, `format` — joined the
   commands that measure one under `byj loops`, and the model's tools are

@@ -690,20 +690,23 @@ A model writes one with `tool$create :agent` (byj-zk1i.5), its body held to
 what the agent's turns can call; brainyard's `tool-agent$create` has no agent
 to write for.
 
-<!-- divergence: authored-agents-are-prose-only -->
-**A model-authored agent may carry prose, and nothing else.** brainyard's
-`meta-agent$create` takes `:instruction` and `:tool-context` and says plainly
-that you never bind tools — a user agent is a persona over the inherited
-palette. This port keeps that restriction and has a second reason for it: an
-agent's `:tools` is an allow list its child inherits *instead of* its caller's
-(RFC-018), so a model able to write one could hand a subagent a wider palette
-than its own. `:config` and `:lm` are withheld too, since between them they
-would let a turn pick its own model and its own permission mode. A person
-editing `.brainyard/agents/<name>/agent.edn` may set all of them: the fence is
-on what the model can write, not on what an agent can be. And a model's
-redraft keeps what the person set: `persist!` replaces the prose and the
-description and keeps every other key, so an agent whose tools were set by
-something other than the model keeps them through a redraft.
+<!-- divergence: authored-agents-grant-on-the-persons-yes -->
+**A model-authored agent's reach and model are written on the person's yes.**
+brainyard's `meta-agent$create` takes `:instruction` and `:tool-context` and
+says plainly that you never bind tools — a user agent is a persona over the
+inherited palette. This port kept that until the person decided otherwise
+(byj-yba9): an agent worth building usually narrows its tools, and a model
+helping build one could write its persona and not what it may do. So
+`meta-agent$create` takes `:tools`, `:deny-tools`, `:config` and `:lm` too,
+and a call carrying any of them is put to the person every time, in every
+mode, never remembered and never left to the classifier — what brainyard
+fenced off by never offering it, this port fences by asking: an agent's
+`:tools` is an allow list its child inherits *instead of* its caller's
+(RFC-018), so it can hand a subagent a wider palette than its caller's, and
+`:config` and `:lm` pick its permission mode and its model. `:lm` names a
+provider and a model, never a credential. A redraft of the prose keeps what
+the spec grants: `persist!` replaces the prose and the description, and a
+grant only where the call carries one.
 
 <!-- divergence: authoring-off-by-default -->
 **The `meta-agent$*` commands are off unless asked for.** brainyard registers

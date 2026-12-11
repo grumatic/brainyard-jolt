@@ -932,6 +932,72 @@
                                                     {:name "explore"} with-builtin))
                            "is a built-in agent"))))))
 
+;; byj-yba9: what an agent may do and which model it runs on, written by a model on the person's yes
+(deftest a-model-writes-what-an-agent-grants-on-the-persons-yes
+  (let [dir (fresh-dir "authoring-grants")
+        asked (atom [])
+        answer (atom {:allowed true})
+        ctx (agent/make-ctx {:config (only dir :agent-authoring? true :permission-mode :auto-approve)
+                             :lm {:provider :mock :format :mock
+                                  :responses (atom [(reply {:answer "a sample answer"})])}})
+        ctx (assoc ctx :permission-fn (fn [req] (swap! asked conj req) @answer))
+        gate (fn [c n args] (reset! asked [])
+               [(some? (permission/permission-gate {:tool-name n :args args} c nil)) (count @asked)])
+        cmd (fn [n args] (tools/call-tool (get @(:tools ctx) n) args ctx))
+        saved #(edn/read-string (slurp (io/file dir ".brainyard" "agents" % "agent.edn")))]
+    (testing "prose alone is gated as before: :auto-approve asks nothing"
+      (is (= [false 0] (gate ctx "meta-agent$create" {:name "notes" :instruction "You take notes."}))))
+    (testing "a grant is asked of the person in :auto-approve too, every time, and their no refuses it"
+      (doseq [k [:tools :deny-tools :config :lm]]
+        (is (= [false 1] (gate ctx "meta-agent$create" {:name "notes" :instruction "x" k (if (#{:tools :deny-tools} k) [] {})}))
+            (str k)))
+      (is (true? (:every-time? (first @asked))) "never remembered")
+      (is (= :agents/grant (:pattern (first @asked))))
+      (reset! answer {:denied true :reason "no"})
+      (is (= [true 1] (gate ctx "meta-agent$create" {:name "notes" :instruction "x" :tools ["fs$read"]})))
+      (reset! answer {:allowed true}))
+    (testing "nobody to ask, or :deny-by-default: refused, and nobody is asked"
+      (is (true? (first (gate (dissoc ctx :permission-fn) "meta-agent$create" {:name "n" :instruction "x" :tools []}))))
+      (is (= [true 0] (gate (assoc-in ctx [:config :permission-mode] :deny-by-default)
+                            "meta-agent$create" {:name "n" :instruction "x" :lm {:model "haiku"}}))))
+    (testing "a dry run with a grant is asked as a write is; without a sample it runs nothing"
+      (is (= [false 1] (gate ctx "meta-agent$validate" {:name "n" :instruction "x" :tools ["fs$read"] :sample "hi"})))
+      (is (= [false 0] (gate ctx "meta-agent$validate" {:name "n" :instruction "x" :tools ["fs$read"]}))))
+    (testing "the profile's :never refuses before anyone is asked"
+      (let [f (io/file dir ".brainyard" "profile.edn")]
+        (io/make-parents f)
+        (spit f (pr-str {:profile/version 1 :preset :autopilot :autonomy {:team/assistant :never}}))
+        (is (= [true 0] (gate ctx "meta-agent$create" {:name "n" :instruction "x" :tools []})))
+        (spit f (pr-str {:profile/version 1 :preset :autopilot}))
+        (is (= [false 1] (gate ctx "meta-agent$create" {:name "n" :instruction "x" :tools []}))
+            "autopilot lets a persona through unasked, never a grant")
+        (.delete f)))
+    (testing "written as agent.edn holds it: config as its declared types, the provider a keyword"
+      (let [r (cmd "meta-agent$create" {:name "notes" :instruction "You take notes."
+                                        :tools ["fs$read" "fs$glob"] :deny-tools ["bash"]
+                                        :config {"permission-mode" "ask-each-time" "max-iterations" 12}
+                                        :lm {"provider" "anthropic" "model" "claude-haiku-5-5"}})
+            _ (is (nil? (:error r)) (pr-str r))
+            a (saved "notes")]
+        (is (= ["fs$read" "fs$glob"] (:tools a)))
+        (is (= ["bash"] (:deny-tools a)))
+        (is (= {:permission-mode :ask-each-time :max-iterations 12} (:config a)))
+        (is (= {:provider :anthropic :model "claude-haiku-5-5"} (:lm a)))
+        (is (some? (get @(:tools ctx) "agent$notes")) "callable this turn")
+        (is (= ["fs$read" "fs$glob"] (:tools (cmd "meta-agent$read" {:name "notes"}))))))
+    (testing "a redraft of its prose keeps what it grants"
+      (cmd "meta-agent$create" {:name "notes" :instruction "You take short notes."})
+      (is (= ["fs$read" "fs$glob"] (:tools (saved "notes"))))
+      (is (= 2 (:version (saved "notes")))))
+    (testing "what it grants is checked, and nothing written for a wrong one"
+      (let [r (cmd "meta-agent$create" {:name "bad" :instruction "x"
+                                        :config {"no-such-key" true "permission-mode" 3}
+                                        :lm {"provider" "nosuch" "model" "m" "api-key" "sk-1"}})]
+        (is (str/includes? (:error r) ":no-such-key is not a config key"))
+        (is (str/includes? (:error r) "agent :config :permission-mode"))
+        (is (str/includes? (:error r) "may say :provider and :model only"))
+        (is (not (.exists (io/file dir ".brainyard" "agents" "bad"))))))))
+
 ;; --- work tiers (RFC-005, RFC-018) ---------------------------------------------------
 
 (deftest a-tier-is-clamped-into-the-agents-window

@@ -551,7 +551,11 @@ waits, and Ctrl-C cancels the turn; the TUI's ask gives up after
 answers", below; divergence `permission-prompt-cli`).
 
 A request with `:every-time? true` — a write of the project's profile
-(`init$profile`, `profile$edit`, RFC-073) or an install (`init$install`) —
+(`init$profile`, `profile$edit`, RFC-073), an install (`init$install`), or
+a model writing what an agent grants (`:agents/grant`: its `:tools`,
+`:deny-tools`, `:config` or `:lm`, RFC-018, byj-yba9 — asked by the tool
+gate in every mode, `:auto-approve` included, before the profile's own
+`:team/assistant` and after its `:never`) —
 is asked each time and nothing is remembered of it: the menu is `[y]es /
 [n]o`, any other answer is a no, the TUI shows only the buttons its menu
 names, ACP offers only allow once and reject, and a team member's request

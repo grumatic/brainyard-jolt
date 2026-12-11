@@ -335,6 +335,27 @@
 
 (declare project-profile profile-effect-rule profile-effects profile-hold)
 
+(defn- grant-hold
+  "What the gate does with a call carrying `:agents/grant` — a model writing
+  an agent's `:tools`, `:deny-tools`, `:config` or `:lm` (byj-yba9): the
+  person decides it, in every mode, `:auto-approve` included, and every time
+  (`:every-time?`, never remembered), as a profile write is. The classifier
+  never answers it, nor the person's own request: what the agent may do is
+  what they are shown. Refused under `:deny-by-default` and where nobody can
+  be asked."
+  [ctx tool-name args fx]
+  (let [refuse #(deny-replace {:by "tool-permission-gate" :display tool-name :reason %
+                               :reason-prefix "Tool permission refused"
+                               :error-prefix "Tool call refused (permission)"
+                               :hint (said :agent-grant)})]
+    (if (= :deny-by-default (resolve-mode (mode ctx)))
+      (refuse (said :refused-grant-deny-by-default))
+      (ask-person ctx {:type :tool-use :action :call :tool tool-name :display tool-name
+                       :pattern :agents/grant :args args :effects fx :every-time? true
+                       :why (said :why-agent-grant)}
+                  refuse
+                  (said :refused-grant-headless)))))
+
 (defn permission-gate
   "Priority 85. A tool matching `:tool-approval-patterns` or its MCP
   server's own `:ask-tools` (and not `:tool-allow-tools`), or with an effect
@@ -355,9 +376,18 @@
         prule (when (some (profile-effects spec) fx)
                 (profile-effect-rule (project-profile ctx) spec fx))
         ask-fx (cond-> (set (config ctx :tool-ask-effects #{})) prule (clojure.set/difference (:effects prule)))]
-    (if (and prule (not= :act (:level prule)))
+    (cond
+      ;; the profile's :never refuses before anyone is asked
+      (and prule (= :never (:level prule)))
       (profile-hold ctx "tool-permission-gate" prule tool-name
                     {:type :tool-use :action :call :tool tool-name :display tool-name :args args :effects fx})
+      ;; an agent's reach or model, written by a model: the person's, every time (byj-yba9)
+      (contains? (set fx) :agents/grant)
+      (grant-hold ctx tool-name args fx)
+      (and prule (not= :act (:level prule)))
+      (profile-hold ctx "tool-permission-gate" prule tool-name
+                    {:type :tool-use :action :call :tool tool-name :display tool-name :args args :effects fx})
+      :else
     (when-not (and (seq allow) (first-match allow tool-name))
       (let [pattern (or (when (seq approve) (first-match approve tool-name))
                         (some->> (server-asks ctx tool-name) pr-str (str ":mcp-servers' :ask-tools ")))
