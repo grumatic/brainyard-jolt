@@ -45,11 +45,12 @@
         ;; v0.1.3 fixes a cancelled ap spinning forever (ebb PR #7); v0.1.4
         ;; builds timer deadlines on the clock jolt's timer reads, monotonic
         ;; from jolt 0.8.21 — on v0.1.3 there every sleep and timeout waited
-        ;; forever (byj-b06).
+        ;; forever (byj-b06); v0.1.6 implements Comparable on Publisher, not
+        ;; the cljs IComparable head jolt 0.8.33 refuses in a deftype.
         jlt-commons/ebb
         {:git/url "https://github.com/jlt-commons/ebb"
-         :git/tag "v0.1.4"
-         :git/sha "15f6f7c0ee8b54a862e9f981b5867fab23459498"}
+         :git/tag "v0.1.6"
+         :git/sha "99c054bc6c7d093680820f4cc1c29f26388e00b6"}
         ;; tool schemas: arguments checked and coerced, brainyard's own
         ;; :input-schema read natively (RFC-030, measured before adopting).
         ;; malli.transform needs jolt.time loaded first — brainyard.schema

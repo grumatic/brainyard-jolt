@@ -374,22 +374,34 @@
   `{:last id :since ms}` between tests, from the end of the last one — what
   the watchdog measures."
   [current left-set]
-  (swap! t/registry
-         (fn [entries]
-           (mapv (fn [{:keys [ns name] :as e}]
-                   (update e :fn
-                           (fn [f]
-                             (fn []
-                               (let [id (symbol (str ns) (str name))]
-                                 (reset! current {:test id :since (System/currentTimeMillis)})
-                                 ;; clears AND returns the flag
-                                 (Thread/interrupted)
-                                 (try (f)
-                                      (finally
-                                        (reset! current {:last id :since (System/currentTimeMillis)})
-                                        (when (Thread/interrupted)
-                                          (swap! left-set conj id)))))))))
-                 entries))))
+  (let [tracked (fn [id f]
+                  (fn []
+                    (if (= id (:test @current))
+                      ;; already tracked, by the other of the two wrappers below
+                      (f)
+                      (do (reset! current {:test id :since (System/currentTimeMillis)})
+                          ;; clears AND returns the flag
+                          (Thread/interrupted)
+                          (try (f)
+                               (finally
+                                 (reset! current {:last id :since (System/currentTimeMillis)})
+                                 (when (Thread/interrupted)
+                                   (swap! left-set conj id))))))))]
+    ;; jolt 0.8.34's run-tests runs a namespace through test-all-vars, as the
+    ;; JVM's does, calling each var's :test and never the registry entry's :fn:
+    ;; wrapping only the entry left `current` at the run's start, and the
+    ;; watchdog ended every serial run 120 s in (provenance P-68). Both are
+    ;; wrapped, so either jolt is watched.
+    (doseq [{:keys [ns name]} @t/registry
+            :let [v (try (ns-resolve (the-ns (symbol (str ns))) (symbol (str name)))
+                         (catch Throwable _ nil))]
+            :when (and (var? v) (:test (meta v)))]
+      (alter-meta! v update :test #(tracked (symbol (str ns) (str name)) %)))
+    (swap! t/registry
+           (fn [entries]
+             (mapv (fn [{:keys [ns name] :as e}]
+                     (update e :fn #(tracked (symbol (str ns) (str name)) %)))
+                   entries)))))
 
 (defn- watch!
   "Exit 2 once `current` has not moved for `timeout-ms`, naming the test it

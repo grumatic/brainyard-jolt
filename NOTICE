@@ -56,7 +56,7 @@ jolt-lang/glimmer-tui      v0.2.14 (ced35cfc)  MIT License
 jolt-lang/glimmer          d81af8fb            MIT License
   https://github.com/jolt-lang/glimmer
   Copyright (c) 2026 Dmitri Sotnikov
-jlt-commons/ebb            v0.1.4 (15f6f7c0)   Eclipse Public License 2.0
+jlt-commons/ebb            v0.1.6 (99c054bc)   Eclipse Public License 2.0
   https://github.com/jlt-commons/ebb
 metosin/malli              0.20.2 (76603d58)   Eclipse Public License 2.0
   https://github.com/metosin/malli
