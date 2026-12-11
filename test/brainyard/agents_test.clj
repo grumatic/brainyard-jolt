@@ -11,6 +11,7 @@
             [brainyard.agent :as agent]
             [brainyard.schema :as schema]
             [brainyard.agents :as agents]
+            [brainyard.agent-reach]
             [brainyard.claude-agent :as claude-agent]
             [brainyard.codex-agent :as codex-agent]
             [brainyard.trajectory :as trajectory]
@@ -127,7 +128,7 @@
         (is (= "builtin" (:dropped (first shadowed))))))
     (testing "the built-in roster loads on its own — see the-shipped-roster for what is in it"
       (let [{:keys [agents problems]} (agents/load-agents {:working-dir "/nonexistent" :project-dir "/nonexistent"})]
-        (is (= ["claude" "codex" "drive" "edit" "explore" "general-purpose" "init" "plan" "workflow"] (map :name agents)))
+        (is (= ["agent-author" "claude" "codex" "drive" "edit" "explore" "general-purpose" "init" "plan" "workflow"] (map :name agents)))
         (is (empty? problems))))))
 
 ;; --- an agent is a tool -----------------------------------------------------------
@@ -998,6 +999,37 @@
         (is (str/includes? (:error r) "may say :provider and :model only"))
         (is (not (.exists (io/file dir ".brainyard" "agents" "bad"))))))))
 
+;; byj-2jyd: the agent that builds agents carries the authoring commands in its turns alone
+(deftest the-agent-author-carries-the-authoring-commands-in-its-turns-alone
+  (let [dir (fresh-dir "agent-author")
+        a (first (filter #(= "agent-author" (:name %)) (agents/builtin-agents)))
+        session (agent/make-ctx {:config (only dir :builtin-agents? true)})
+        c (agents/persona-config a (only dir :builtin-agents? true))
+        its (agent/make-ctx {:config c})]
+    (is (some? a) "shipped in the roster")
+    (is (true? (:attended? a)) "it asks the person as it works")
+    (is (str/includes? (:instruction a) "meta-agent$validate"))
+    (is (some? (get @(:tools session) "agent$agent-author")))
+    (is (nil? (get @(:tools session) "meta-agent$create")) "a session pays nothing for authoring")
+    (doseq [t ["meta-agent$create" "meta-agent$validate" "meta-agent$read" "tool$create"]]
+      (is (some? (get @(:tools its) t)) (str t " in its turns")))
+    (is (some #{"agent$agent-author"} (:hidden-tools c)) "never itself")))
+
+(deftest validate-says-what-a-draft-could-reach
+  (let [dir (fresh-dir "authoring-reach")
+        ctx (agent/make-ctx {:config (only dir :agent-authoring? true)})
+        v (fn [args] (tools/call-tool (get @(:tools ctx) "meta-agent$validate") args ctx))]
+    (testing "a reader's reach, and a glob that reaches nothing here"
+      (let [r (v {:name "reader" :instruction "You read." :tools ["read-file" "grep" "nosuch$*"]})]
+        (is (true? (:valid r)))
+        (is (keyword? (:reach r)))
+        (is (= ["nosuch$*"] (:unmatched r)))
+        (is (nil? (:shell r)) "no shell it was not given")))
+    (testing "an invalid draft says its problems alone"
+      (let [r (v {:name "Bad Name" :instruction "x"})]
+        (is (false? (:valid r)))
+        (is (nil? (:reach r)))))))
+
 ;; --- work tiers (RFC-005, RFC-018) ---------------------------------------------------
 
 (deftest a-tier-is-clamped-into-the-agents-window
@@ -1090,7 +1122,7 @@
   (let [{:keys [agents problems]} (agents/load-agents {:working-dir "/nonexistent" :project-dir "/nonexistent"})
         by-name (into {} (map (juxt :name identity)) agents)]
     (is (empty? problems))
-    (is (= #{"explore" "plan" "edit" "general-purpose" "claude" "codex" "init" "drive" "workflow"} (set (keys by-name)))
+    (is (= #{"explore" "plan" "edit" "general-purpose" "claude" "codex" "init" "drive" "workflow" "agent-author"} (set (keys by-name)))
         "no bead-keeper: it is this repository's own agent, not every project's (byj-gly.316); nor Share's, which byj-share setup installs (RFC-070 D4)")
 
     (testing "agent$init is its own loop, and its commands are all it calls (RFC-040)"
@@ -1114,6 +1146,14 @@
         (is (nil? (:tools a)))
         (is (= ["agent$workflow"] (:deny-tools a)))
         (is (true? (:workflow-tools? (:config a))))
+        (is (true? (:attended? a)))))
+
+    (testing "agent$agent-author builds agents with every tool but itself, the authoring commands on, asking as it goes (byj-2jyd)"
+      (let [a (by-name "agent-author")]
+        (is (nil? (:loop a)) "the bundled ReAct loop")
+        (is (nil? (:tools a)))
+        (is (= ["agent$agent-author"] (:deny-tools a)))
+        (is (true? (:agent-authoring? (:config a))))
         (is (true? (:attended? a)))))
 
     (testing "agent$general-purpose is brainyard's react-agent: the ReAct loop, every tool but itself (byj-63b)"

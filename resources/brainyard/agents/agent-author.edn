@@ -1,0 +1,29 @@
+;; agent$agent-author (RFC-018, byj-2jyd): /agent-author. Builds an agent for
+;; this project with the person — its description, instruction and, on their
+;; yes, what it may do and which model it runs on — checks it, writes it to
+;; .brainyard/agents/<name>/, gives it tools of its own and test cases, and
+;; says how to try it. skill-authoring is the skill that writes skills; this is
+;; the agent that writes agents.
+;;
+;; The meta-agent$* commands are off in a session unless asked for (divergence
+;; authoring-off-by-default: their specs cost every prompt); its own :config
+;; turns them on for its turns alone. Every tool the session has, under the
+;; same permission gate, for reading the project and writing an agent's other
+;; parts; not itself. A spec that grants :tools, :deny-tools, :config or :lm
+;; is asked of the person by the gate every time (byj-yba9).
+{:description
+ "Builds or changes an agent for this project with the person: what it is for and must not do, its instruction, and on their yes the tools, config and model it may use; checks what it could reach, writes it to .brainyard/agents/<name>/ with tools of its own and test cases where the work needs them, and says how to test it."
+
+ :instruction-resource "brainyard/prompts/agents/agent-author.md"
+
+ ;; every tool the session has, for reading the project and writing an
+ ;; agent's parts; but not itself
+ :deny-tools ["agent$agent-author"]
+
+ ;; it asks the person as it works, so its call is waited on, never detached
+ :attended? true
+
+ :tier :standard
+
+ :config {:agent-authoring? true
+          :tool-authoring? true}}

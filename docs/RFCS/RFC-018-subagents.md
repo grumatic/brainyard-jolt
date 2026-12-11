@@ -159,10 +159,10 @@ the instance commands are on: those are what the layer is for.
 
 ### The shipped roster
 
-The binary ships nine agents (`resources/brainyard/agents/index.edn`,
+The binary ships ten agents (`resources/brainyard/agents/index.edn`,
 `agents-test/the-shipped-roster`): `explore`, `plan`, `edit`,
-`general-purpose`, `claude`, `codex`, `init`, `drive` and `workflow`, each
-costing the prompt one line.
+`general-purpose`, `claude`, `codex`, `init`, `drive`, `workflow` and
+`agent-author`, each costing the prompt one line.
 `claude` (RFC-039) and `init` (RFC-040) are loops of their own, whose
 `claude$*` and `init$*` commands are registered only for their turns.
 `codex` (RFC-049) is one too, and so is `drive` (RFC-073), whose loop
@@ -170,6 +170,21 @@ runs each bead as a ReAct turn with every tool but itself, and whose
 `drive$*` commands are its own. `workflow` (RFC-076) keeps the project's
 workflows with every tool but itself, and its `workflow$*` commands are
 its own.
+`agent-author` (byj-2jyd, `/agent-author`) builds an agent with the
+person, as the `skill-authoring` skill writes a skill (RFC-017): the bundled
+ReAct loop with every tool but itself, and a `:config` that turns
+`:agent-authoring?` on for its turns alone, so a session pays for the
+`meta-agent$*` specs only when it calls it (divergence
+`authoring-off-by-default`). Its instruction
+(`prompts/agents/agent-author.md`) reads the agents there first, settles
+what the agent is for, drafts it, checks it with `meta-agent$validate`,
+shows it whole and writes it on the person's yes — its grants asked of them
+again by the gate (below) — then gives it tools of its own (`tool$create
+:agent`) and test cases, and ends with `byj agent check`, `test` and `eval`.
+`meta-agent$validate` says a valid draft's reach as `byj agent check` does
+— `reach`, `writes`, `shell`, `network`, `unmatched`, `blocked-calls` —
+through `agents/spec-check`, which `brainyard.agent-reach` sets as it loads,
+since it requires this namespace (`agents-test/validate-says-what-a-draft-could-reach`).
 `general-purpose` is brainyard's `react-agent`: no loop of its own, the
 bundled ReAct loop with every tool its caller has but itself, at the
 `:subagent-max-iterations` cap, and an instruction that opens with
@@ -654,7 +669,7 @@ by a child turn and a headless session started `--agent`, RFC-031),
 works on: named, or the one whose own `:loop` file a tree is, byj-payl.7), `child-lm`, for tiers `tier-entry`, `clamp-tier`, `resolve-work-tier`,
 for instances `instance-id`, `caller-id`, `resolve-id`,
 `instance-summary`, `claim!`, `close-instance!`, and for authoring `write-dir`,
-`persist!`, `authoring-tools`.
+`persist!`, `grant-keys`, `spec-check`, `authoring-tools`.
 
 `brainyard.history` (shared with RFC-004's session loop, which is where it used
 to live): `clip`, `turn-summary`, `format-previous-turns`, `append`. A session's
@@ -726,6 +741,7 @@ delegation dataset, RFC-025, byj-kjs.1),
 | Closing an instance closes what it dispatched, transitively, and nothing else. | `agents-test/closing-an-instance-closes-what-it-dispatched` |
 | An agent defined mid-turn is written as three files and is dispatchable in that same turn. | `agents-test/an-agent-can-be-defined-mid-turn` |
 | A definition — checked against `agents/agent-schema`, malli, each rule with its own message — reports every problem and writes nothing; a dry run keeps no files and no instance; redefining versions it; delete removes the files and the tool, and refuses a built-in. | `agents-test/defining-an-agent-is-checked-and-versioned` |
+| `agent$agent-author`'s turns have the `meta-agent$*` and `tool$*` commands and never itself; a session that does not call it has no `meta-agent$*`. | `agents-test/the-agent-author-carries-the-authoring-commands-in-its-turns-alone` |
 | **What an agent grants — `:tools`, `:deny-tools`, `:config`, `:lm` — a model writes on the person's yes alone**: a `meta-agent$create` carrying any of them, or a `meta-agent$validate` that runs one, is asked of the person every time in every mode (`:auto-approve`, an autopilot profile included), never remembered; refused headless, under `:deny-by-default` and where the profile has `:team/assistant` at `:never`; checked (`:config` keys and types, `:lm` a known provider and no credential) before anything is written; kept through a redraft of the prose. | `agents-test/a-model-writes-what-an-agent-grants-on-the-persons-yes` |
 | Claiming an instance for a turn is atomic, so two parallel tool calls cannot both run one instance. | `agents-test/only-the-dispatcher-may-ask-or-close` |
 

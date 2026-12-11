@@ -6,6 +6,15 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **`/agent-author` builds an agent with you.** As the `skill-authoring`
+  skill writes a skill, the new built-in `agent-author` agent writes an
+  agent: it asks what the agent is for and must not do, drafts its
+  instruction and — on your yes — the tools, config and model it may use,
+  checks what it could reach and each tool name that reaches nothing,
+  writes it to `.brainyard/agents/<name>/` with tools of its own and test
+  cases where the work needs them, and ends with how to check, test and
+  compare it. A session that does not call it pays nothing for the
+  authoring tools.
 - **A model that writes an agent can give it its tools, config and model —
   with your yes.** `meta-agent$create` wrote an agent's instruction and
   nothing else, so its tools had to be set by hand. It now also takes

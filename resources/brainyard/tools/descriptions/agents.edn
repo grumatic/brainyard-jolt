@@ -10,7 +10,7 @@
  "agent-registry$close"
   "End a subagent you are done with, freeing its slot. Anything it dispatched goes with it. Closing what you no longer need keeps a useful instance from being evicted at the cap."
  "meta-agent$validate"
-  "Check a definition without saving it; with `sample`, run the unsaved agent on that question once and return its answer."
+  "Check a definition without saving it: its problems, what it could do here — `reach`, the paths it `writes`, the `shell` it runs, its `network` — each `tools` glob that reaches nothing here (`unmatched`) and each of its tools that calls one it is not given (`blocked-calls`). With `sample`, run the unsaved agent on that question once and return its answer."
  "meta-agent$list"
   "Every agent this project can dispatch, with where it came from."
  "meta-agent$read"

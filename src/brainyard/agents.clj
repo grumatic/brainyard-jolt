@@ -1330,6 +1330,26 @@
                           [:provider {:optional true} :string]
                           [:model {:optional true} :string]]]])
 
+(defonce ^{:doc "How `meta-agent$validate` checks a valid spec's reach, as `byj agent check` does:
+  `(fn [config spec])` → `agent-reach/check`'s map. `brainyard.agent-reach`, which requires this
+  namespace, sets it as it loads (byj-2jyd); nil where it is not loaded, and validate then says
+  only the spec's problems."}
+  spec-check (atom nil))
+
+(defn- reach-of
+  "What `spec-check` says of `spec` that a model shows the person before it is written: its reach,
+  what it writes, runs and reaches on the network, each `:tools` glob that reaches nothing here, and
+  each of its tools that calls one it is not given. Nil when there is no check or it failed."
+  [config spec]
+  (when-let [check @spec-check]
+    (when-let [c (try (check config spec) (catch Throwable _ nil))]
+      (cond-> {:unmatched (vec (:unmatched c))}
+        (:level c) (assoc :reach (:level c))
+        (seq (:writes c)) (assoc :writes (vec (:writes c)))
+        (:shell c) (assoc :shell (:shell c))
+        (seq (:network c)) (assoc :network (vec (:network c)))
+        (seq (:blocked-calls c)) (assoc :blocked-calls (vec (:blocked-calls c)))))))
+
 (defn authoring-tools
   "brainyard's `meta-agent$*` (`common/user_agents.clj`), with its verbs and
   this port's authoring shape (RFC-010, RFC-011).
@@ -1374,6 +1394,12 @@
     :input-schema (conj (schema/all-optional (definition-schema))
                         [:sample {:optional true} [:string {:desc (tool-words/description "meta-agent$validate :sample")}]])
     :output-schema [:map [:valid :boolean] [:errors [:vector :string]] [:exists :boolean]
+              [:reach {:optional true} :keyword]
+              [:writes {:optional true} [:vector :any]]
+              [:shell {:optional true} :any]
+              [:network {:optional true} [:vector :any]]
+              [:unmatched {:optional true} [:vector :string]]
+              [:blocked-calls {:optional true} [:vector :any]]
               [:sample-answer {:optional true} [:maybe :string]]]
     :effects #{:dynamic}
     ;; a dry run runs the spec — what it grants with it — so it is asked as a write is
@@ -1382,9 +1408,11 @@
           (let [spec (spec-from-args args)
                 ps (spec-problems spec)
                 existing (first (filter #(= name (:name %)) (:agents (load-agents (:config ctx)))))]
-            (cond-> {:valid (empty? ps)
-                     :errors (vec ps)
-                     :exists (boolean existing)}
+            (cond-> (merge {:valid (empty? ps)
+                            :errors (vec ps)
+                            :exists (boolean existing)}
+                           ;; what it could do, as byj agent check says it (byj-2jyd)
+                           (when (empty? ps) (reach-of (:config ctx) spec)))
               (and (empty? ps) (not (str/blank? (str sample))))
               (assoc :sample-answer
                      ;; a dry run, so nothing is written and no instance is kept

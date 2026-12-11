@@ -207,3 +207,6 @@
        (if (= :auto-approve permission-mode)
          "; nothing asks first: this project runs auto-approve"
          (tool-words/says "agent-reach/summary"))))
+
+;; meta-agent$validate says what `byj agent check` says of a spec's reach (byj-2jyd)
+(reset! agents/spec-check check)
