@@ -1025,6 +1025,11 @@
         (is (keyword? (:reach r)))
         (is (= ["nosuch$*"] (:unmatched r)))
         (is (nil? (:shell r)) "no shell it was not given")))
+    (testing "a shell narrowed in its config is said narrowed (byj-3xvb)"
+      (let [r (v {:name "git-reader" :instruction "You read git." :tools ["read-file" "bash"]
+                  :config {"bash-allow-commands" ["git"] "bash-deny-commands" ["*git commit*" "*git push*"]}})]
+        (is (true? (:valid r)) (pr-str r))
+        (is (= ["git"] (:programs (:shell r))) (pr-str (:shell r)))))
     (testing "an invalid draft says its problems alone"
       (let [r (v {:name "Bad Name" :instruction "x"})]
         (is (false? (:valid r)))

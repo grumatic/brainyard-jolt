@@ -185,7 +185,11 @@ again by the gate (below) — then gives it tools of its own (`tool$create
 a saved agent — `reach`, `writes`, `shell`, `network`, `unmatched`,
 `blocked-calls`, and `loop-problems` and `part-problems` — through
 `agents/draft-check`, which `brainyard.agent-parts` sets as it loads, since
-it requires this namespace: `agent-parts/check-draft` lays the draft over a
+it requires this namespace: its instruction drafts a granted shell narrowed in `:config` —
+`:bash-allow-commands` for the programs, `:bash-deny-commands` for what an
+allowed one must not run — which `validate`'s `shell` says, rather than in
+the instruction alone or with a tool of its own that wraps `bash`
+(byj-3xvb). `agent-parts/check-draft` lays the draft over a
 scratch copy of the agent's directory as it stands, its own tools,
 predictors and cases with it, and checks that whole
 (`agents-test/validate-says-what-a-draft-could-reach`). It builds an agent

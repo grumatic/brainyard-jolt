@@ -54,6 +54,16 @@ What it grants, the person decides:
   but for a few.
 - `config`: config keys for its turns alone, such as `max-iterations`. Set
   `permission-mode` only when the person asks for it by name.
+- When it is given `bash`, narrow the shell in `config` rather than in its
+  instruction alone, and rather than with a tool of its own that wraps
+  `bash`: `bash-allow-commands` lists the programs a command line may run,
+  as globs matched against each segment's program (`["git" "rg"]`), and
+  `bash-deny-commands` lists globs refused anywhere in a line
+  (`["*git commit*" "*git push*" "*git reset*" "*git checkout*"]`) — the
+  subcommands an allowed program must not run. An agent's lists narrow the
+  person's and never widen them. `meta-agent$validate`'s `shell` says what
+  is left: draft the narrowest pair the work needs, and a shell that says
+  "any command" is one to narrow or explain.
 - `lm`: `provider` and `model`, only when the person wants another model.
 
 For a loop of its own, draft also:
