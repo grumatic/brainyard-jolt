@@ -2,5 +2,5 @@
 ;; scratch copy of the project. :replies says what each predictor answers, in
 ;; order; `byj agent record __name__ CASE` fills them in from a live model instead.
 {:question "What is this for?"
- :replies {"user/__name__-answer" [{:answer "It answers questions."}]}
+ :replies {"user/__name__/answer" [{:answer "It answers questions."}]}
  :expect {:answered true :answer "answers questions" :max-llm-calls 1}}

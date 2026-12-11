@@ -1,5 +1,5 @@
 ;; A reply that does not fit the predictor's schema fails its step; the loop's
 ;; :fallback answers rather than nothing. A string reply is sent as it is.
 {:question "What is this for?"
- :replies {"user/__name__-answer" ["not json at all"]}
+ :replies {"user/__name__/answer" ["not json at all"]}
  :expect {:answered true :answer "could not answer"}}

@@ -69,7 +69,11 @@ against a malli schema and name every problem, e.g. ``"`outputs.0` must be
 :light, :standard or :deep"``.
 
 Built-ins are resources at `brainyard/predictors/<id>.edn`. User predictors are
-files at `<predictor-root>/user/<name>.edn`; a disk id outside `user/` is
+files at `<predictor-root>/user/<name>.edn`, at any depth — an agent's own is
+`user/<agent>/<name>`, a file at `predictors/user/<agent>/<name>.edn` in its
+directory, so its params (`.brainyard/programs/user/<agent>/<name>.edn`) and
+datasets are its own and two agents' `classify` never share them
+(byj-payl.10); a disk id outside `user/` is
 refused, and a built-in id is never redefined from disk (brainyard's
 `source-predictor?` guard).
 
@@ -377,6 +381,7 @@ mem-key}`, `:out {mem-key field}`, `:zones`).
 
 | invariant | enforced by |
 |---|---|
+| A user predictor's id is its path under `user/`, at any depth: `list-ids` lists `user/<agent>/<name>` and it loads by that id. | `predictor-test/an-agents-predictor-id-is-named-for-it-and-listed-at-any-depth` |
 | A spec is validated with every problem reported; ids cannot escape a root. | `predictor-test/spec-validation` |
 | Built-ins win; disk predictors are `user/` only, project root first; a file's `:id` matches its path. | `predictor-test/loading` |
 | First layer wins whole; invalid files are skipped and reported; invalid dynamic params throw. | `predictor-test/params-resolution` |

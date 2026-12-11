@@ -219,15 +219,17 @@
   ["react/think-act" "react/evaluate-answer" "todo/from-plan" "todo/eval"])
 
 (defn list-ids
-  "Every predictor id reachable here — bundled, plus `user/<name>` files in
-  `roots`, sorted."
+  "Every predictor id reachable here — bundled, plus the `user/…` files in
+  `roots`, at any depth (`user/<agent>/<name>`, an agent's own, byj-payl.10),
+  sorted."
   [roots]
   (->> (for [root roots
              :let [d (io/file root "user")]
              :when (.isDirectory d)
-             f (.listFiles d)
-             :when (str/ends-with? (.getName f) ".edn")]
-         (str "user/" (subs (.getName f) 0 (- (count (.getName f)) 4))))
+             f (file-seq d)
+             :when (and (.isFile f) (str/ends-with? (.getName f) ".edn"))
+             :let [rel (subs (.getPath f) (inc (count (.getPath (io/file root)))))]]
+         (subs (str/replace rel java.io.File/separator "/") 0 (- (count rel) 4)))
        (into (set bundled-ids))
        sort vec))
 

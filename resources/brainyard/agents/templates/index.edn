@@ -13,6 +13,6 @@
           :files {"loop/agent.edn" "agent.edn"
                   "loop/instruction.md" "instruction.md"
                   "loop/loop.edn" "loop.edn"
-                  "loop/answer.edn" "predictors/user/__name__-answer.edn"
+                  "loop/answer.edn" "predictors/user/__name__/answer.edn"
                   "loop/test-answers.edn" "tests/answers.edn"
                   "loop/test-a-reply-that-does-not-fit.edn" "tests/a-reply-that-does-not-fit.edn"}}}}

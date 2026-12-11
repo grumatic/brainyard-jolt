@@ -359,7 +359,7 @@
       (let [{:keys [code]} (new! "triage" "loop" "--json")
             r (json/read-str (:out (new! "triage2" "loop" "--json")))]
         (is (= 0 code))
-        (is (.isFile (io/file (adir "triage") "predictors" "user" "triage-answer.edn")))
+        (is (.isFile (io/file (adir "triage") "predictors" "user" "triage" "answer.edn")) "named for the agent (byj-payl.10)")
         (is (= "loop" (get-in r [:written :template])))
         (is (= [] (get-in r [:loop :problems])))
         (is (= 0 (get-in r [:status :missing])))))

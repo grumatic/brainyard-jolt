@@ -239,6 +239,16 @@
     (is (= "short" (:answer r)))
     (is (= 1 (get-in r [:usage :llm-calls])))))
 
+(deftest an-agents-predictor-id-is-named-for-it-and-listed-at-any-depth
+  ;; byj-payl.10: user/<agent>/<name>, so two agents' classify keep their own
+  ;; params; list-ids had read user/ one level deep and listed it nowhere
+  (clean!)
+  (write-edn! "project/.brainyard/predictors/user/shared.edn" (assoc summarize-spec :id "user/shared"))
+  (write-edn! "project/.brainyard/predictors/user/desk/sort.edn" (assoc summarize-spec :id "user/desk/sort"))
+  (let [roots [(str tmp "/project/.brainyard/predictors")]]
+    (is (= ["user/desk/sort" "user/shared"] (filter #(str/starts-with? % "user/") (predictor/list-ids roots))))
+    (is (= "user/desk/sort" (:predictor/id (predictor/load-predictor "user/desk/sort" roots))))))
+
 (deftest a-predictor-leaf-asks-again-when-a-reply-does-not-fit
   ;; byj-05ef: one reply outside an enum failed a custom loop's turn, where
   ;; ReAct's own step repairs
