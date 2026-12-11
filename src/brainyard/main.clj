@@ -217,6 +217,8 @@
           "--against" (recur (rest more) (assoc opts :against (first more)))
           "--aim" (recur (rest more) (assoc opts :aim (keyword (first more))))
           "--keep" (recur more (assoc opts :keep true))
+          ;; `agent try`: a project path the scratch copy takes, again for more
+          "--copy" (recur (rest more) (update opts :copy (fnil conj []) (first more)))
           ;; `loops eval`: a candidate wording, laid out as .brainyard/words/ (byj-8wu.2)
           "--words" (recur (rest more) (assoc opts :words-dir (first more)))
           ;; `loops propose`: why, in words; the bundled loop as the candidate
@@ -3065,6 +3067,33 @@
             (println))
           (agent-check (assoc opts :questions ["check" (str nm)]) config (when json r))))))
 
+(defn- agent-try
+  "`byj agent try NAME TOOL [ARGS-JSON] [--copy PATH]… [--keep] [-C DIR]
+  [--json]` (byj-zk1i.4): tool TOOL of agent NAME called once on ARGS-JSON
+  (an object, `{}` without), as the agent's turns would call it, in a
+  scratch copy of the project holding what --copy names (`agent-parts/
+  try-tool!`); what it returned, and where it differs from its
+  :output-schema. Exit 1 when it is not there, does not compile, or failed."
+  [{:keys [questions json copy keep]} config]
+  (let [[_ nm tool args-text] questions
+        args (try {:ok (if (str/blank? (str args-text)) {} (json/read-str args-text))}
+                  (catch Throwable e {:error (str "ARGS-JSON is not JSON: " (ex-message e))}))
+        r (cond
+            (or (str/blank? (str nm)) (str/blank? (str tool))) {:error "byj agent try NAME TOOL [ARGS-JSON]"}
+            (:error args) {:error (:error args)}
+            (not (map? (:ok args))) {:error "ARGS-JSON is an object of the tool's arguments"}
+            :else (agent-parts/try-tool! config nm tool (:ok args) {:copy copy :keep? keep}))
+        failed? (or (:error r) (tools/failed? (:result r)) (seq (:output-problems r)))]
+    (if json
+      (println (json/write-str r))
+      (if-let [e (:error r)]
+        (err-println (str "agent try: " e))
+        (do (println (str (:tool r) " returned:"))
+            (pp/pprint (:result r))
+            (doseq [p (:output-problems r)] (err-println (str "not its :output-schema: " p)))
+            (when-let [d (:dir r)] (println (str "the copy: " d))))))
+    (if failed? 1 0)))
+
 (def ^:private part-formats
   "The parts `byj agent format` says how to write, each its resource under
   `resources/brainyard/agents/formats/` (byj-zk1i.3)."
@@ -3270,6 +3299,7 @@
     "eval" (agent-eval opts config)
     "format" (agent-format opts config)
     "add" (agent-add opts config)
+    "try" (agent-try opts config)
   (let [nm (:name opts)
         all (when-not (or nm (seq questions))
               (->> (cons "default" (map :name (:agents (agents/load-agents config))))

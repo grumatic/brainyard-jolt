@@ -14,7 +14,8 @@
   makes of them is `loop-author/check`'s.
 
   `add!` writes a part into an agent from a template, for `byj agent add`
-  (byj-zk1i.2)."
+  (byj-zk1i.2); `try-tool!` runs one of its tools outside a turn, for `byj
+  agent try` (byj-zk1i.4)."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.pprint :as pp]
@@ -23,9 +24,14 @@
             [brainyard.agent-cases :as agent-cases]
             [brainyard.agents :as agents]
             [brainyard.bt :as bt]
+            [brainyard.config :as config]
+            [brainyard.loop-eval :as loop-eval]
             [brainyard.predictor :as predictor]
             [brainyard.project-loops :as project-loops]
+            [brainyard.schema :as schema]
+            [brainyard.session :as session]
             [brainyard.skills :as skills]
+            [brainyard.tools :as tools]
             [brainyard.words :as words]))
 
 (defn- rel
@@ -243,3 +249,47 @@
           (spit attach (with-out-str (pp/pprint (update (or attached {}) sk (fnil conj []) (str id))))))
         {:kind (str kind) :id (str id)
          :files (cond-> written (= "slot" (str kind)) (conj (rel dir attach)))}))))
+
+;; --- trying a tool -------------------------------------------------------------------
+
+(defn- delete-tree! [^java.io.File f]
+  (when (.isDirectory f) (doseq [c (.listFiles f)] (delete-tree! c)))
+  (.delete f))
+
+(defn try-tool!
+  "Call tool `tool` of agent `nm` once on `args`, outside a turn, as the
+  agent's turns would call it (byj agent try, byj-zk1i.4): in a scratch copy
+  of the project — its `.brainyard/` but secrets, and the paths `copy`
+  names — with the agent's persona, its own tools and what it delegates, and
+  the gate as a loop evaluation's clone has it, nobody to ask. `tool` is an
+  id, or a name: the agent's own first, then the project's.
+
+  `{:tool :result}` with `:output-problems` for a result its `:output-schema`
+  does not describe, `{:error}` for a tool not there — one of the agent's
+  that does not compile says why — and `:dir` when `keep?`; otherwise the
+  copy is removed."
+  [cfg nm tool args & [{:keys [copy keep?]}]]
+  (let [dir (agent-cases/scratch! (:project-dir cfg) {:copy copy})
+        skipped (atom [])]
+    (try
+      (let [loaded (config/load-config {:working-dir dir :project-dir dir})
+            c (merge (loop-eval/clone-config (:config loaded) dir) {:event-log? false})
+            base (session/with-persona {:config c :lm {:provider :mock :format :mock :model "mock"}} nm {:turn? true})]
+        (if-not base
+          {:error (str "no agent named " nm)}
+          (let [ctx (agent/make-ctx (assoc base :on-event (fn [e d] (when (= e :tools/user-tool-skipped) (swap! skipped conj d)))))
+                reg @(:tools ctx)
+                t (some #(get reg %) [(str tool) (str "user$tool$" nm "$" tool) (str "user$tool$" tool)])
+                own-file (str (io/file dir ".brainyard" "agents" (str nm) "tools" (str tool ".edn")))]
+            (cond-> (cond
+                      t (let [r (tools/call-tool t (or args {}) ctx)
+                              ps (when-not (tools/failed? r) (schema/output-problems t r))]
+                          (cond-> {:tool (:name t) :result r}
+                            (seq ps) (assoc :output-problems ps)))
+                      :else
+                      (if-let [sk (first (filter #(= own-file (str (:file %))) @skipped))]
+                        {:error (str "tools/" tool ".edn does not compile: " (str/join "; " (:problems sk)))}
+                        {:error (str "no tool " tool " in " nm "'s turns")}))
+              keep? (assoc :dir dir)))))
+      (finally
+        (when-not keep? (delete-tree! (io/file dir)))))))

@@ -5,7 +5,8 @@
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [brainyard.agent-parts :as parts]
-            [brainyard.agents :as agents]))
+            [brainyard.agents :as agents]
+            [brainyard.schema :as schema]))
 
 (defn- project! []
   (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "agent-parts-" (System/nanoTime))) .mkdirs)))
@@ -93,3 +94,34 @@
       (is (re-find #"no part" (:error (parts/add! (config d) (a) "widget" "x"))))
       (is (re-find #"no slot :nosuch" (:error (parts/add! (config d) (a) "slot" "x" "nosuch"))))
       (is (not (.exists (io/file d ".brainyard/agents/desk/loops/ext/x.edn")))))))
+
+(deftest a-person-tries-an-agents-tool-outside-a-turn
+  ;; byj-zk1i.4: tool$test was the model's; a person found a tool's fault
+  ;; only in a turn
+  (let [d (project!)
+        _ (agents/new-agent! (io/file d ".brainyard" "agents") "desk" nil)
+        a ".brainyard/agents/desk/"
+        cfg (config d)]
+    (put d "data/x.txt" "hello")
+    (put d (str a "tools/peek.edn") (pr-str {:name "peek" :description "Read x." :input-schema [:map]}))
+    (put d (str a "tools/peek.clj") "(fn [_] {:text (:content (read-file {:path \"data/x.txt\"}))})")
+    (put d (str a "tools/scribble.edn") (pr-str {:name "scribble" :description "w." :input-schema [:map]
+                                                 :output-schema [:map [:ok :boolean]]}))
+    (put d (str a "tools/scribble.clj") "(fn [_] (write-file {:path \"data/y.txt\" :content \"y\"}) {:ok \"yes\"})")
+    (put d (str a "tools/broken.edn") (pr-str {:name "broken" :description "b." :input-schema [:map]}))
+    (put d (str a "tools/broken.clj") "(fn [_] (")
+    (testing "by its name, the agent's own, on the files --copy names"
+      (is (= {:tool "user$tool$desk$peek" :result {:text "hello"}}
+             (parts/try-tool! cfg "desk" "peek" {} {:copy ["data"]}))))
+    (testing "without them, the copy has none"
+      (is (nil? (get-in (parts/try-tool! cfg "desk" "peek" {}) [:result :text]))))
+    (testing "what it writes lands in the copy, and a result its :output-schema does not describe is said"
+      (let [r (binding [schema/*record?* false] ; the mismatch is the point
+                (parts/try-tool! cfg "desk" "scribble" {} {:copy ["data"] :keep? true}))]
+        (is (seq (:output-problems r)))
+        (is (.isFile (io/file (:dir r) "data" "y.txt")))
+        (is (not (.exists (io/file d "data" "y.txt"))) "not in the project")))
+    (testing "one that does not compile says why; one that is not there says so"
+      (is (re-find #"tools/broken.edn does not compile" (:error (parts/try-tool! cfg "desk" "broken" {}))))
+      (is (re-find #"no tool nosuch in desk's turns" (:error (parts/try-tool! cfg "desk" "nosuch" {}))))
+      (is (re-find #"no agent named nobody" (:error (parts/try-tool! cfg "nobody" "peek" {})))))))
