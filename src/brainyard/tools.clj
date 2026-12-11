@@ -308,10 +308,14 @@
 
 (defn read-file [args ctx] (read-file* disk-fs args ctx))
 
-(defn write-file* [fs {:keys [path content append]} ctx]
-  (let [f (resolve-path ctx path)
-        why ((:write fs) f (if append (str ((:read fs) f) content) content))]
-    (if why {:error why} {:path path :chars (count content)})))
+(defn write-file* [fs {:keys [path content append create-only]} ctx]
+  (let [f (resolve-path ctx path)]
+    ;; a record a user tool names is never replaced (byj-wxrb): two customers
+    ;; given one ticket had kept the second's alone
+    (if (and create-only (.exists f))
+      {:error (str path " exists, and :create-only replaces nothing")}
+      (let [why ((:write fs) f (if append (str ((:read fs) f) content) content))]
+        (if why {:error why} {:path path :chars (count content)})))))
 
 (defn write-file [args ctx] (write-file* disk-fs args ctx))
 

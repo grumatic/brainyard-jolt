@@ -219,6 +219,7 @@ The other families, one line each — their names say what they do. `get-tool-in
 - `profile$…` (1): `profile$edit`
 - `program$…` (5) — measure a predictor on a dataset and propose better demos: `program$list`, `program$build-dataset`, `program$eval`, `program$compile`, `program$proposals`
 - `skills$…` (9) — named multi-step procedures: find one, read it, then follow it: `skills$list`, `skills$find`, `skills$read`, `skills$write`, `skills$reload`, `skills$install`, `skills$search`, `skills$import`, `skills$sync`
+- `stamp$…` (2) — the time now, and fresh ids for the records a user tool writes: `stamp$now`, `stamp$new-id`
 - `task$…` (6) — work that outlives a tool call: run it in the background, wait for it, cancel it: `task$run`, `task$list`, `task$detail`, `task$wait`, `task$cancel`, `task$wakeup`
 - `todo$…` (6) — a checklist that outlives the turn: create it, work through it, add to it: `todo$create`, `todo$list`, `todo$read`, `todo$next`, `todo$done`, `todo$add`
 - `tool$…` (7) — define your own tools in Tool Lisp over the ones you have, test them, run one-off compositions: `tool$create`, `tool$validate`, `tool$list`, `tool$read`, `tool$delete`, `tool$run`, `tool$test`

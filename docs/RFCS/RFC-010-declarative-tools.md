@@ -189,6 +189,18 @@ The reference the model reads is `resources/brainyard/prompts/tool-lisp.md` plus
 the allowlist generated from `ops`, so the documentation cannot drift from the
 language.
 
+**The time and a fresh id are calls, not ops** (`byj-wxrb`). A body has no
+clock and no random source, deliberately: its run is its arguments' and its
+calls'. A call-routing tool that named its ticket from the summary gave two
+customers one ticket, and the second record replaced the first. `stamp$now`
+(`{:iso :date :epoch-ms}`, the local time as `brainyard.clock` has it) and
+`stamp$new-id` (`<prefix><yyyymmdd>-<12 hex>`) are commands every run has —
+one family line in the listing — registered before the user tools load, so a
+body may call them; they declare `:clock` and `:random`, so what a body does
+that is not the same twice shows in its effects. And `write-file
+:create-only` refuses, writing nothing, when the file exists, so a record a
+body names is never replaced.
+
 ### Extensions (`byj-gly.258`)
 
 Three tiers widen the base language. They are on by default. Config
@@ -893,6 +905,7 @@ language anyway — and then the pipeline is `let` with extra syntax.
 
 | invariant | enforced by |
 |---|---|
+| A user tool names its records with `stamp$new-id` and writes them `:create-only`: two calls with one summary keep two records, the second never replaces the first; its effects declare `:random` and `:clock`; `stamp$now` gives the time. | `toolbox-test/a-user-tool-names-its-records-uniquely-and-never-replaces-one` |
 | Every built-in tool's description, and its arguments' and result's, is a resource: no tool map in `src/` holds its own, no `:desc` in `src/` is a string, every one a tool asks for is in `tools/descriptions/`, and every one there is asked for; the index names every file. | `tool-words-test/every-tool-description-is-a-resource`, `tool-words-test/no-desc-in-src-is-a-string`, `tool-words-test/every-description-is-asked-for-and-every-one-asked-for-is-there`, `tool-words-test/every-descriptions-file-is-in-the-index` |
 | A spec's `:arg-aliases` are renamed before its schema is checked; an alias and its canonical name with different values are refused, naming both; a missing argument's problem names its aliases; a turn records the call as sent. | `agent-test/update-file-takes-the-names-models-send`, `agents-test/ask-takes-the-name-the-dispatch-result-gives` |
 | A `tool$run` body has a shape its literals do not change, nor the reader's numbering of a `#(…)` literal's parameters; only a run that worked, in a turn that answered, is a candidate; a judge is called when a shape repeats or a body composes tools. | `tool-distill-test/a-body-has-a-shape`, `tool-distill-test/only-a-run-that-worked-in-a-turn-that-answered-is-a-candidate`, `tool-distill-test/a-judge-is-called-when-a-body-repeats-or-composes` |

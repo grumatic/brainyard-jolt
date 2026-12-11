@@ -9,6 +9,7 @@
  "agent-registry" "the subagents you dispatched and that are still alive: list them, ask one again, close one"
  "config" "read and change this project's settings, snapshot and revert them"
  "flow" "check, inspect and edit behavior-tree loops without running them"
+ "stamp" "the time now, and fresh ids for the records a user tool writes"
  "hook" "code that runs on agent events: list the events, define, validate and delete hooks"
  "log" "what earlier runs did, from the event log"
  "mcp" "the connected MCP servers and what each offers"

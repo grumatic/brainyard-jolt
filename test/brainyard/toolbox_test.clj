@@ -693,3 +693,47 @@
     (spit-in dir "docs/b.md" "one")
     (is (str/includes? (str example) "(fn [_]"))
     (is (= {"a.md" 2 "b.md" 1} (cmd "tool$run" {:body example})))))
+
+;; --- the time, fresh ids, and records never replaced (byj-wxrb) -------------------------
+
+(deftest a-user-tool-names-its-records-uniquely-and-never-replaces-one
+  ;; a call-routing tool named its ticket from the summary: two customers got
+  ;; one ticket, and the second record replaced the first
+  (let [dir (fresh-dir "stamp")
+        _ (spit-in dir ".brainyard/tools/ticket.edn"
+                   (pr-str {:name "ticket" :description "Open a ticket."
+                            :input-schema [:map [:summary :string]]
+                            :output-schema [:or [:map [:ticket :string]] [:map [:error-message :string]]]}))
+        _ (spit-in dir ".brainyard/tools/ticket.clj"
+                   (str "(fn [{:keys [summary]}] (let [id (:id (stamp$new-id {:prefix \"T-\"}))"
+                        " w (write-file {:path (str \"tickets/\" id \".txt\") :content summary :create-only true})]"
+                        " (if (:error w) {:error-message (:error w)} {:ticket id})))"))
+        replies [(reply {:tool-calls [{:tool-name "user$tool$ticket" :tool-args {:summary "broken again"}}]})
+                 (reply {:tool-calls [{:tool-name "user$tool$ticket" :tool-args {:summary "broken again"}}]})
+                 (reply {:tool-calls [{:tool-name "stamp$now" :tool-args {}}]})
+                 (reply {:answer "two tickets"})]
+        n (atom -1)
+        r (agent/ask "open two tickets"
+                     {:lm {:provider :mock :format :mock :responses (fn [_] (nth replies (swap! n inc)))}
+                      :config {:working-dir dir :project-dir dir :permission-mode :auto-approve :max-iterations 6}})
+        tickets (sort (map #(.getName %) (.listFiles (io/file dir "tickets"))))
+        results (for [it (:trajectory r) t (:tool-results it)] [(:tool-name t) (str (:tool-result t))])]
+    (testing "two calls with the same summary get two ids, and both records stay"
+      (is (= 2 (count tickets)))
+      (is (every? #(re-matches #"T-\d{8}-[0-9a-f]{12}\.txt" %) tickets) (pr-str tickets)))
+    (testing "the time, as a turn reads it"
+      (is (some (fn [[n res]] (and (= "stamp$now" n) (re-find #":iso \"\d{4}-\d{2}-\d{2}T" res))) results)))
+    (testing "a body's calls are declared: what it does that is not the same twice is in its effects"
+      (is (= #{:fs/write :random :clock}
+             (set (toolbox/effects (toolbox/registry (concat tools/builtin-tools
+                                                             ((requiring-resolve 'brainyard.stamp/commands) {})
+                                                             [(get (into {} (map (juxt :name identity))
+                                                                         (vals @(:tools (agent/make-ctx {:config {:working-dir dir :project-dir dir}}))))
+                                                                   "user$tool$ticket")]))
+                                   "user$tool$ticket")))))
+    (testing "write-file :create-only replaces nothing"
+      (let [f (first tickets)
+            ctx {:config {:working-dir dir :project-dir dir}}
+            res (tools/write-file {:path (str "tickets/" f) :content "x" :create-only true} ctx)]
+        (is (str/includes? (str (:error res)) "exists"))
+        (is (= "broken again" (slurp (io/file dir "tickets" f))))))))

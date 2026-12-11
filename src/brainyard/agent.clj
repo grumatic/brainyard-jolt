@@ -19,6 +19,7 @@
   (:require [clojure.edn :as edn]
             [brainyard.clock :as clock]
             [brainyard.words :as words]
+            [brainyard.stamp :as stamp]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.agents :as agents]
@@ -1682,6 +1683,10 @@
                     (cond->> (toolbox/authoring-tools reg dir)
                       (not (:tool-run? config)) (remove #(= "tool$run" (:name %)))))
         _ (swap! reg into (map (juxt :name identity)) authoring)
+        ;; the time and fresh ids, which a Tool Lisp body cannot make: before
+        ;; the user tools load, so a body that calls them compiles (byj-wxrb)
+        stamp-cmds (stamp/commands config)
+        _ (swap! reg into (map (juxt :name identity)) stamp-cmds)
         ;; a user tool calling a tool of a server still starting is early, not
         ;; malformed: it waits, and so does a turn's start (byj-gly.300)
         {:keys [skipped waiting]} (when (:user-tools? config)
@@ -1837,7 +1842,7 @@
         ;; (RFC-017): the `### Agents` section names each in one line, and an
         ;; agent's own instruction is for the agent, not for its caller
         listed (visible (concat base-tools authoring hook-cmds skill-cmds agent-cmds task-cmds schedule-cmds session-cmds team-cmds memory-cmds
-                                log-cmds config-cmds export-cmds analytics-cmds program-cmds flow-cmds todo-cmds claude-cmds codex-cmds mcp-cmds share-cmds profile-cmds
+                                log-cmds config-cmds export-cmds analytics-cmds program-cmds flow-cmds todo-cmds stamp-cmds claude-cmds codex-cmds mcp-cmds share-cmds profile-cmds
                                 (sort-by :name (filter #(= :composite (:kind %)) (vals @reg)))))
         agent-roster (filterv #(agents/visible? config (agents/tool-id (:name %))) agent-roster)
         skill-list (filterv #(agents/visible? config (:id %)) skill-list)]

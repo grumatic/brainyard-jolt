@@ -1,0 +1,7 @@
+;; What the model reads of each tool brainyard/stamp.clj defines (byj-wxrb).
+{"stamp$now"
+  "The local time now, as {:iso \"2026-12-11T17:05:00+0900\" :date \"2026-12-11\" :epoch-ms …}. For a record's timestamp, in a user tool's body or a turn."
+ "stamp$new-id"
+  "An id no record has had: PREFIX, the date and 12 random hex digits, e.g. \"T-20261211-8f3a2c1d9e04\". For naming a record a user tool writes, so two records never share a name."
+ "stamp$new-id :prefix"
+  "What the id starts with, e.g. \"T-\"; nothing when not given."}

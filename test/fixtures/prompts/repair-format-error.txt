@@ -215,6 +215,7 @@ The other families, one line each — their names say what they do. `get-tool-in
 - `session$…` (5) — how this project's sessions have gone: turns, cost, outcomes: `session$list`, `session$status`, `session$ask`, `session$send`, `session$cancel`
 - `share$…` (6): `share$status`, `share$ls`, `share$start`, `share$login`, `share$record`, `share$control`
 - `skills$…` (9) — named multi-step procedures: find one, read it, then follow it: `skills$list`, `skills$find`, `skills$read`, `skills$write`, `skills$reload`, `skills$install`, `skills$search`, `skills$import`, `skills$sync`
+- `stamp$…` (2) — the time now, and fresh ids for the records a user tool writes: `stamp$now`, `stamp$new-id`
 - `task$…` (6) — work that outlives a tool call: run it in the background, wait for it, cancel it: `task$run`, `task$list`, `task$detail`, `task$wait`, `task$cancel`, `task$wakeup`
 - `team$…` (6): `team$create`, `team$spawn`, `team$assign`, `team$status`, `team$resume`, `team$close`
 - `todo$…` (6) — a checklist that outlives the turn: create it, work through it, add to it: `todo$create`, `todo$list`, `todo$read`, `todo$next`, `todo$done`, `todo$add`
