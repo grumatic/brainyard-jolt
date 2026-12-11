@@ -132,6 +132,18 @@ passes the permission gate. The tool
 listing in the system prompt is fixed when the turn starts, so a new tool is
 listed from the next turn.
 
+**A model may write an agent's own tool** (byj-zk1i.5, decided by the person
+2026-12-11). An agent carries tools of its own in its `tools/`, offered in its
+turns alone as `user$tool$<agent>$<name>` (byj-payl.11); `tool$create` and
+`tool$validate` take `:agent`, a project agent's name, and the tool is
+written there — not into this run's registry, since it is the agent's — and
+not for an agent in the person's home or the binary. Its body is compiled
+against what the agent's turns are given and nothing more: a person's tool
+may use, by delegation, what the agent's allow list removed, a model's may
+not, so the decision widens what a model can write and not what an agent
+can reach. An agent's spec stays prose to a model (`meta-agent$create`,
+RFC-018).
+
 Loading is brainyard-compatible: an inline `:body` or a `<name>.clj` sidecar, and
 brainyard's malli `:input-schema` (`[:map [:path [:string {:desc …}]]]`), which
 the arguments are checked against as written (`byj-gly.237`). A file that still
@@ -927,6 +939,7 @@ language anyway — and then the pipeline is `let` with extra syntax.
 | A tool being made has a malli `:output-schema` or none: `tool$create`, `tool$validate` and a distilled draft refuse prose; one on disk still loads. | `schema-test/a-user-tools-output-schema-is-checked-by-tool-test`, `tool-distill-test/a-verdict-becomes-a-draft` |
 | Composites compose; effects are the union; no tool reaches itself; a deleted dependency fails its dependents as a value. | `toolbox-test/composition-effects-and-cycles` |
 | Loading resolves dependency order and skips bad files. | `toolbox-test/loading-resolves-dependency-order-and-skips-bad-files` |
+| `tool$create :agent` writes the agent's own tool to its `tools/`, for its turns alone and not the run's; a body calling what the agent's turns cannot is refused by it and `tool$validate`, and nothing is written. | `agents-test/the-model-writes-an-agents-own-tool-within-the-agents-reach` |
 | A turn can define a tool and call it; the next turn lists it. | `toolbox-test/a-turn-defines-a-tool-then-uses-it` |
 | A user tool calling a tool of an MCP server still starting, directly or through another user tool, waits rather than being skipped as malformed. | `mcp-test/a-user-tool-waits-for-the-server-it-calls` |
 | A cancelled turn stops a user tool and kills its children. | `toolbox-test/a-cancelled-turn-stops-a-composite-and-its-children` |

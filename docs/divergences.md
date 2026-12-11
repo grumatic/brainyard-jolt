@@ -686,6 +686,9 @@ is loaded for its turns alone, each tool as `user$tool$<agent>$<name>`
 (byj-payl.11): under `user$tool$`, so the rules and the family a project's
 tools are held to hold, and no project tool can have the id. It is granted
 with whatever the agent names, and its body may call the project's tools.
+A model writes one with `tool$create :agent` (byj-zk1i.5), its body held to
+what the agent's turns can call; brainyard's `tool-agent$create` has no agent
+to write for.
 
 <!-- divergence: authored-agents-are-prose-only -->
 **A model-authored agent may carry prose, and nothing else.** brainyard's

@@ -32,6 +32,8 @@
   "the arguments, a malli [:map ...] as EDN, e.g. \"[:map [:path [:string {:desc \\\"File to count\\\"}]] [:min {:optional true} :int]]\"; omit for none"
  "tool$create :output-schema"
   "the result as a malli schema in EDN, e.g. \"[:map [:lines :int]]\", or \"[:or [:map [:lines :int]] [:map [:error-message :string]]]\" when it can also be an error; results are checked against it (tool$test says where one differs); prose is refused"
+ "tool$create :agent"
+  "a project agent's name: the tool becomes that agent's own, user$tool$<agent>$<name>, offered in its turns alone, and its body may call only what that agent can; omit for a project tool"
  "tool$create result"
   ":persisted is the saved file; :repaired, when the body's closers were rebuilt from its indentation; an :error lists every problem"
  "tool$run :body"

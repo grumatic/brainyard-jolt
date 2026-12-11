@@ -316,7 +316,8 @@
    [:body [:string {:desc (tool-words/description "tool$create :body")}]]
    [:description {:optional true} [:string {:desc (tool-words/description "tool$create :description")}]]
    [:input-schema {:optional true} [:string {:desc (tool-words/description "tool$create :input-schema")}]]
-   [:output-schema {:optional true} [:string {:desc (tool-words/description "tool$create :output-schema")}]]])
+   [:output-schema {:optional true} [:string {:desc (tool-words/description "tool$create :output-schema")}]]
+   [:agent {:optional true} [:string {:desc (tool-words/description "tool$create :agent")}]]])
 
 (defn output-schema-problem
   "Why `output-schema` cannot be a NEW user tool's, or nil: it is absent, or a
@@ -354,6 +355,56 @@
 
 (defn- repair? [ctx] (get-in ctx [:config :tool-lisp-repair?] true))
 
+(defn- canonical [f] (.getCanonicalPath (io/file (str f))))
+
+(defn- agent-target
+  "Where a tool made for agent `nm` goes (byj-zk1i.5): `{:agent :dir :reg
+  :prefix}` — the agent's own `tools/`, the registry of what its turns can
+  call, which is all its body may call, and the ids its own tools take —
+  or `{:error}`. Only an agent of this project's is given one: a person's
+  own agents are in their home, a built-in's are in the binary.
+
+  The registry is what the agent's turns are given and no more: a tool a
+  person writes may use, by delegation, what the agent's allow-list removed
+  (byj-payl.4), one a model writes may not, so what the model can write is
+  widened and what the agent can reach is not."
+  [nm ctx]
+  (let [config (:config ctx)
+        found ((requiring-resolve 'brainyard.agents/spec-for) config nm nil)
+        a (:agent found)
+        pd (:project-dir config)
+        own (some-> pd (io/file ".brainyard" "agents") canonical)]
+    (cond
+      (:error found) {:error (:error found)}
+      (nil? a) {:error (str "no agent named " nm)}
+      (not (and own (:dir a) (str/starts-with? (canonical (:dir a)) (str own java.io.File/separator))))
+      {:error (str "agent " nm " is not this project's (" (or (some-> (:dir a) str) (:source a))
+                   "): a tool is written only for an agent under .brainyard/agents/")}
+      :else
+      (let [actx ((requiring-resolve 'brainyard.agent/make-ctx)
+                  {:config ((requiring-resolve 'brainyard.agents/persona-config) a config)
+                   :lm {:provider :mock :format :mock :model "mock"}})]
+        {:agent (:name a) :dir (io/file (:dir a) "tools") :reg (:tools actx)
+         :prefix (str id-prefix (:name a) "$")}))))
+
+(defn- for-agent
+  "`f` of `[reg target]` — `target` nil for the project — with tool ids
+  made as the agent's own when `args` names an agent, or its `{:error}`."
+  [reg args ctx f]
+  (if-let [nm (not-empty (str/trim (str (:agent args))))]
+    (let [t (agent-target nm ctx)]
+      (if (:error t)
+        {:error (:error t)}
+        (binding [*id-prefix* (:prefix t)]
+          (f (:reg t) t))))
+    (f reg nil)))
+
+(defn- invalid-for [target problems]
+  (invalid (cond-> (vec problems)
+             (and target (some #(re-find #"unknown symbol|no tool named" (str %)) problems))
+             (conj (str "a tool of agent " (:agent target) " may call only what " (:agent target)
+                        "'s turns can call")))))
+
 (defn- repaired-note
   "What a reply says of a body saved with its closers rebuilt: the words are a
   prompt resource, the lines are the ones that changed, as they now read."
@@ -374,21 +425,31 @@
       :input-schema (definition-schema)
       :output-schema [:or {:desc (tool-words/description "tool$create result")}
                  [:map [:id :string] [:name :string] [:description :string] [:persisted :string]
-                  [:effects [:vector :keyword]]
+                  [:effects [:vector :keyword]] [:agent {:optional true} :string]
                   [:repaired {:optional true} [:map [:note :string] [:lines [:vector :string]]]]]
                  [:map [:error :string]]]
       :effects #{:fs/write :tools/define}
       :fn (fn [args ctx]
-            (let [{:keys [tool problems args repaired]} (creation reg args :repair? (repair? ctx))]
-              (if problems
-                (invalid problems)
-                ;; both schemas persisted as the forms, not the text they came
-                ;; as, and the body as it runs — repaired, if it was
-                (let [path (persist! dir (cond-> (assoc args :input-schema (:input-schema tool) :body (:body tool))
+            ;; with :agent, the agent's own tool: in its tools/, for its
+            ;; turns alone, so not added to this run's (byj-zk1i.5)
+            (for-agent reg args ctx
+              (fn [reg target]
+                (let [{:keys [tool problems args repaired]} (creation reg (dissoc args :agent) :repair? (repair? ctx))]
+                  (if problems
+                    (invalid-for target problems)
+                    ;; both schemas persisted as the forms, not the text they came
+                    ;; as, and the body as it runs — repaired, if it was
+                    (let [path (persist! (if target (:dir target) dir)
+                                         (cond-> (assoc args :input-schema (:input-schema tool) :body (:body tool))
                                            (:output-schema args) (assoc :output-schema (:output-schema tool))))]
-                  (swap! reg assoc (:name tool) tool)
-                  (cond-> (assoc (describe tool) :name (user-tool-name (:name tool)) :persisted path)
-                    repaired (assoc :repaired (repaired-note repaired)))))))}
+                      (if target
+                        (cond-> {:id (:name tool) :name (user-tool-name (:name args)) :agent (:agent target)
+                                 :description (str (:description tool)) :persisted path
+                                 :effects (vec (sort (effects (atom (assoc @reg (:name tool) tool)) (:name tool))))}
+                          repaired (assoc :repaired (repaired-note repaired)))
+                        (do (swap! reg assoc (:name tool) tool)
+                            (cond-> (assoc (describe tool) :name (user-tool-name (:name tool)) :persisted path)
+                              repaired (assoc :repaired (repaired-note repaired)))))))))))}
      {:name "tool$validate" :kind :command
       :description (tool-words/description "tool$validate")
       :input-schema (definition-schema)
@@ -397,12 +458,14 @@
                  [:map [:error :string]]]
       :effects #{}
       :fn (fn [args ctx]
-            (let [{:keys [tool problems repaired]} (creation reg args :repair? (repair? ctx))]
-              (if problems
-                (invalid problems)
-                (cond-> {:valid true :calls (vec (sort (:calls tool)))
-                         :effects (vec (sort (effects (atom (assoc @reg (:name tool) tool)) (:name tool))))}
-                  repaired (assoc :repaired (repaired-note repaired))))))}
+            (for-agent reg args ctx
+              (fn [reg target]
+                (let [{:keys [tool problems repaired]} (creation reg (dissoc args :agent) :repair? (repair? ctx))]
+                  (if problems
+                    (invalid-for target problems)
+                    (cond-> {:valid true :calls (vec (sort (:calls tool)))
+                             :effects (vec (sort (effects (atom (assoc @reg (:name tool) tool)) (:name tool))))}
+                      repaired (assoc :repaired (repaired-note repaired))))))))}
      {:name "tool$list" :kind :command
       :description (tool-words/description "tool$list")
       :input-schema [:map]

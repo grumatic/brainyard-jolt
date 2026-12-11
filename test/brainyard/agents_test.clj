@@ -375,6 +375,38 @@
       (is (some? (permission/loop-file dir (.getPath (io/file ext "attach.edn")))))
       (is (nil? (permission/loop-file dir (.getPath (io/file agent-dir "loop.edn")))) "its own :loop is not a slot"))))
 
+(deftest the-model-writes-an-agents-own-tool-within-the-agents-reach
+  ;; byj-zk1i.5: tool$create wrote only the project's tools/, so a model
+  ;; building an agent could give it no tool of its own (decided: it may)
+  (let [dir (fresh-dir "model-writes-agent-tool")
+        _ (agent! dir "desk" {:instruction "You read files." :tools ["read-file"]})
+        _ (spit (io/file dir "x.txt") "x")
+        ctx (agent/make-ctx {:config (only dir :tool-authoring? true)})
+        create (get @(:tools ctx) "tool$create")
+        validate (get @(:tools ctx) "tool$validate")
+        spec {:name "peek" :description "Read x." :input-schema "[:map]"
+              :body "(fn [_] (read-file {:path \"x.txt\"}))"}
+        tool-file (io/file dir ".brainyard" "agents" "desk" "tools" "peek.edn")]
+    (testing "a body the agent can run is written to its tools/, for its turns alone"
+      (let [r (tools/call-tool create (assoc spec :agent "desk") ctx)]
+        (is (= {:id "user$tool$desk$peek" :name "peek" :agent "desk"} (select-keys r [:id :name :agent])) (pr-str r))
+        (is (.isFile tool-file))
+        (is (not (.isFile (io/file dir ".brainyard" "tools" "peek.edn"))) "not the project's")
+        (is (nil? (get @(:tools ctx) "user$tool$desk$peek")) "not this run's either")
+        (let [desk (agents/persona-config (first (filter #(= "desk" (:name %)) (:agents (agents/load-agents (only dir))))) (only dir))]
+          (is (contains? @(:tools (agent/make-ctx {:config desk})) "user$tool$desk$peek")))))
+    (testing "a body calling what the agent cannot reach is refused, and nothing is written"
+      (let [bad (assoc spec :name "scribble" :agent "desk"
+                       :body "(fn [_] (write-file {:path \"y.txt\" :content \"y\"}))")]
+        (is (re-find #"may call only what desk's turns can call" (str (:error (tools/call-tool validate bad ctx)))))
+        (is (re-find #"may call only what desk's turns can call" (str (:error (tools/call-tool create bad ctx)))))
+        (is (not (.isFile (io/file dir ".brainyard" "agents" "desk" "tools" "scribble.edn"))))))
+    (testing "no agent of that name, no tool"
+      (is (re-find #"no agent named \"nosuch\"" (str (:error (tools/call-tool create (assoc spec :agent "nosuch") ctx))))))
+    (testing "without :agent it is the project's, as before"
+      (is (= "user$tool$peek" (:id (tools/call-tool create spec ctx))))
+      (is (.isFile (io/file dir ".brainyard" "tools" "peek.edn"))))))
+
 (deftest an-agents-own-skills-are-offered-in-its-turns-alone
   ;; byj-payl.15: skills were the project's and the person's; an agent could
   ;; carry none of its own
