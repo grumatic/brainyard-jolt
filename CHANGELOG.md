@@ -6,6 +6,15 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **A long permission ask scrolls, and leads with what it asks.** An ask
+  taller than the screen showed its first lines and "… N more lines", with no
+  way to see the rest — and an agent's grant listed its instruction before
+  the tools and config it asks for, so on a small terminal those were what
+  was cut. The ask now says why it is asked and what it grants first, long
+  text last, and scrolls inside the dialog with ↑↓, PgUp/PgDn, Home/End and
+  the wheel, saying which lines show. Scrolling keeps it open, and an ask
+  now waits five minutes, not two, before it is refused
+  (`:permission-ask-timeout-ms`).
 - **A shell allow-list can name a program's subcommands.** An entry of
   several words in `:bash-allow-commands` allows that subcommand with
   whatever arguments follow: `["git diff" "git log" "git show"]` lets an

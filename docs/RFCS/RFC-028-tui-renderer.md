@@ -1308,9 +1308,14 @@ shows them and takes the keys.
 
 - **The question.** The modal's lines are the ones `asking-permission-fn`
   builds: what runs, its arguments in full, why, and what each button does.
-  Lines wider than the frame wrap to its width; `gate-lines` still cuts to the
-  screen's height and says how many more there are, and `gate-chrome-rows` grows
-  by the countdown's row. The legend is the question's own line, not a tooltip. A line that wraps
+  Lines wider than the frame wrap to its width. An ask taller than the screen
+  shows a window of them (`gate-window`, `gate-lines`), its last row saying
+  which lines show (`lines 6–14 of 27 · ↑↓ PgUp PgDn`): ↑ ↓, PgUp PgDn, Home
+  End and the wheel over it move the window, held full at either end, and the
+  gate cell keeps where it is (`:top`). It used to cut to the first lines and
+  say how many more, which no key showed: an agent's grant lost the tools and
+  config it asks for (byj-3thn, `tui-test/a-long-ask-is-read-to-its-end-and-reading-it-keeps-it-open`).
+  `gate-chrome-rows` grows by the countdown's row. The legend is the question's own line, not a tooltip. A line that wraps
   hangs under its own text (`wrap-hanging`, byj-mcbr): a menu line's `  y  `
   marker stays blank beside its continuation rows and any other indented line
   keeps its indent, so a wrapped description never reads as a line of its own.
@@ -1321,7 +1326,10 @@ shows them and takes the keys.
   ask never opens a list under itself. The choice a request names as its safe one
   (`:focus`) still starts focused. The menu's letters are unchanged.
 - **The countdown.** The gate cell carries `:deadline` (epoch ms), set when
-  `:permission-ask-timeout-ms` is above 0. The modal's last row counts down to
+  `:permission-ask-timeout-ms` is above 0 (default five minutes), and the
+  timeout it was set from (`:timeout-ms`): reading is answering, so a scroll
+  moves the deadline back to a whole timeout from then, and `:ask` waits on
+  the deadline the cell holds, not the one it set (byj-3thn). The modal's last row counts down to
   it — dim, yellow in the last 30 s — and says the call is refused at zero; the
   tick repaints it. With `0` there is no row.
 - **Giving up.** `:ask` derefs its promise to the deadline as `:approve` does,

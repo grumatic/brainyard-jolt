@@ -3591,17 +3591,53 @@
       [[:label {:label (str "no answer in " left " s refuses this call")
                 :dim (> left 30) :color (if (> left 30) :default :yellow)}]])))
 
+(defn gate-window
+  "The window of a permission ask's question lines on a screen `h` rows high,
+  from line `top` (byj-3thn): `:shown`, the lines in it, `:top` held where
+  the window stays full, `:n` the lines there are and `:room` how many show.
+  An ask that fits shows whole; one that does not leaves a row for where the
+  window is, which the modal says under it."
+  [lines h top]
+  (let [n (count lines)
+        room (max 1 (- h gate-chrome-rows))
+        fits? (<= n room)
+        room (if fits? n (max 1 (dec room)))
+        top (if fits? 0 (max 0 (min (or top 0) (- n room))))]
+    {:shown (subvec (vec lines) top (min n (+ top room))) :top top :n n :room room :fits? fits?}))
+
 (defn gate-lines
-  "The lines of a permission ask's question that fit a screen `h` rows high:
-  all of them, or as many as fit and how many more there are. A publish's
-  ask is a line a file (an MCP server's that publishes files), and spaced a row apart, or
-  past the screen, they were cut to the first few in a box gone blank."
-  [prompt h]
-  (let [room (max 2 (- h gate-chrome-rows))
-        n (count prompt)]
-    (if (<= n room)
-      prompt
-      (conj (vec (take (dec room) prompt)) (str "… " (- n (dec room)) " more lines")))))
+  "The lines of a permission ask's question that show on a screen `h` rows
+  high, from its first (`gate-window`): all of them, or as many as fit and
+  where they are among them. A publish's ask is a line a file, and an
+  agent's grant carries its whole instruction: past the screen, its last
+  lines were cut and no key showed them (byj-3thn)."
+  ([prompt h] (gate-lines prompt h 0))
+  ([prompt h top]
+   (let [{:keys [shown top n room fits?]} (gate-window prompt h top)]
+     (if fits?
+       shown
+       (conj shown (str "lines " (inc top) "–" (+ top room) " of " n " · ↑↓ PgUp PgDn"))))))
+
+(defn- gate-wrapped
+  "The question's lines as the modal draws them: each wrapped to its width."
+  [prompt w]
+  (vec (mapcat #(wrap-hanging % (max 20 (- w 8))) prompt)))
+
+(defn- gate-scroll!
+  "Move an ask's window: `how` is a key's name or a number of lines (the
+  wheel). Reading it is answering it, so a scroll moves its deadline back to
+  a whole timeout from now (byj-3thn). Truthy when an ask was up."
+  [c how]
+  (when-let [{:keys [prompt top timeout-ms]} @(:gate c)]
+    (let [{w :w h :h} @(:size c)
+          {:keys [room n]} (gate-window (gate-wrapped prompt w) h top)
+          page (max 1 (dec room))
+          to (+ (or top 0) (case how "up" -1 "down" 1 "pgup" (- page) "pgdn" page "home" (- n) "end" n how))]
+      (swap! (:gate c) (fn [g] (when g
+                                 (cond-> (assoc g :top (:top (gate-window (gate-wrapped (:prompt g) w) h to)))
+                                   (and (:deadline g) (pos? (or timeout-ms 0)))
+                                   (update :deadline max (+ (System/currentTimeMillis) timeout-ms))))))
+      true)))
 
 (defn- gate-view
   "The permission ask (RFC-012) as the modal overlay RFC-028 chose glimmer-tui
@@ -3614,13 +3650,20 @@
     ;; an empty box rather than nil when no ask is up: a component that renders
     ;; nothing renders an EMPTY TREE, and the reconciler has nothing to replace
     ;; the overlay with — the box is what takes its place (and takes no room)
-    (if-let [{:keys [prompt choices label focus deadline]} @gate]
+    (if-let [{:keys [prompt choices label focus deadline top]} @gate]
       [:overlay {:anchor :center :modal true :on-close #(answer! "n")}
        [:frame {:label (or label "permission") :border :double :padding 1}
         (into [:vbox {:spacing 1}]
               (concat
                ;; the question's lines together, a row between them and the buttons
-               [(into [:vbox {}] (for [line (gate-lines (vec (mapcat #(wrap-hanging % (max 20 (- (:w @size) 8))) prompt)) (:h @size))] [:label {:label line}]))]
+               ;; a window of them, which the arrows, PgUp/PgDn and the wheel move (byj-3thn)
+               [(into [:vbox {}] (let [lines (gate-lines (gate-wrapped prompt (:w @size)) (:h @size) top)
+                                       {:keys [fits?]} (gate-window (gate-wrapped prompt (:w @size)) (:h @size) top)]
+                                   (map-indexed (fn [i line]
+                                                  (if (and (not fits?) (= i (dec (count lines))))
+                                                    [:label {:label line :dim true}]
+                                                    [:label {:label line}]))
+                                                lines)))]
                [(into [:hbox {:spacing 2 :halign :center}]
                       (for [[i [label letter]] (map-indexed vector choices)]
                         [:button {:label label
@@ -4122,8 +4165,10 @@
         ;; a wheel notch up is a negative number of lines, and scrolling up is
         ;; a bigger offset from the bottom
         wheel-fn (fn [x y lines]
-                   ;; over a rail, the rail's window (byj-gly.449)
-                   (or (rail-wheel! c x y lines) (scroll! (- lines)))
+                   ;; an ask up: its window (byj-3thn); over a rail, the
+                   ;; rail's window (byj-gly.449)
+                   (or (when @(:gate c) (gate-scroll! c lines))
+                       (rail-wheel! c x y lines) (scroll! (- lines)))
                    true)
         ;; while the menu is up the arrows steer it; otherwise they walk the
         ;; history. A shell does the same, and for the same reason: the menu is
@@ -4173,6 +4218,10 @@
                           ;; the session list under the ask (byj-e4fx)
                           (and (k/match? e ["left" "right"]) @(:gate c))
                           (do (tui/press! (if (k/match? e "left") shift-tab tab-key)) true)
+                          ;; ↑ ↓ PgUp PgDn Home End, with an ask up, move its
+                          ;; window: a long one is read to its end (byj-3thn)
+                          (and @(:gate c) (k/match? e ["up" "down" "pgup" "pgdn" "home" "end"]))
+                          (gate-scroll! c (first (filter #(k/match? e %) ["up" "down" "pgup" "pgdn" "home" "end"])))
                           ;; the permission mode, for the next tool call on
                           ;; Tab completes, and never moves the focus off the input
                           (and (= :tab (:type e)) (= :tools (:kind @(:picker c))))
@@ -5117,16 +5166,22 @@
               (let [lines (remove str/blank? (str/split-lines (str prompt)))
                     menu (str (last lines))]
                 (attention! c)
-                (let [ms (get opts :permission-ask-timeout-ms 120000)
+                (let [ms (get opts :permission-ask-timeout-ms 300000)
                       deadline (when (and (integer? ms) (pos? ms)) (+ (System/currentTimeMillis) ms))
                       p (promise)]
                   (swap! pending assoc :gate p)
                   (reset! (:gate c)
                           {:prompt (vec (butlast lines))     ; the last line is the menu the buttons are
                            :choices (filterv #(str/includes? menu (str "[" (second %) "]")) gate-choices)
-                           :deadline deadline})
-                  (let [r (if deadline
-                            (deref p (max 0 (- deadline (System/currentTimeMillis))) ::expired)
+                           :deadline deadline :timeout-ms ms})
+                  (let [;; the deadline the ask holds now: scrolling it moves it back (byj-3thn)
+                        held #(or (when (identical? p (get @pending :gate)) (:deadline @(:gate c))) deadline)
+                        r (if deadline
+                            (loop []
+                              (let [r (deref p (max 0 (- (held) (System/currentTimeMillis))) ::expired)]
+                                (if (and (= ::expired r) (> (held) (System/currentTimeMillis)))
+                                  (recur)
+                                  r)))
                             @p)]
                     (if (= ::expired r)
                       ;; nobody answered (RFC-012): take the ask down under the lock

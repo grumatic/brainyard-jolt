@@ -3240,15 +3240,16 @@
               at (fn [needle] (first (keep-indexed #(when (str/includes? %2 needle) %1) rows)))]
           (is (= 1 (- (at "file-1.py") (at "file-0.py"))) "no row between two lines")
           (is (= 25 (- (at "file-25.py") (at "file-0.py")))))))
-    (testing "on a smaller one, as many as fit and how many more"
+    (testing "on a smaller one, as many as fit and where they are among them"
       (is (= prompt (tui/gate-lines prompt 40)))
-      ;; the modal's chrome grew a row for the ask's countdown (byj-e4fx), so a
-      ;; screen this high shows one line fewer than it did
       (let [shown (tui/gate-lines prompt 20)]
         (is (= 10 (count shown)))
         (is (= (take 9 prompt) (butlast shown)))
-        (is (= "… 18 more lines" (last shown))))
-      (is (= 2 (count (tui/gate-lines prompt 4))) "a line and the count, however small"))))
+        (is (= "lines 1–9 of 27 · ↑↓ PgUp PgDn" (last shown))))
+      (testing "from a later line, and never past the last (byj-3thn)"
+        (is (= (concat (take 9 (drop 5 prompt)) ["lines 6–14 of 27 · ↑↓ PgUp PgDn"]) (tui/gate-lines prompt 20 5)))
+        (is (= "  src/file-25.py" (last (butlast (tui/gate-lines prompt 20 100))))))
+      (is (= 2 (count (tui/gate-lines prompt 4))) "a line and where it is, however small"))))
 
 ;; a menu line that wrapped went back to column 0 and read as a line of its own (byj-mcbr)
 (deftest a-wrapped-ask-line-hangs-under-its-own-text
@@ -4368,6 +4369,45 @@
         t (Thread. (fn [] (reset! answer (permission-fn req))))]
     (.start t)
     {:answer answer :said said :thread t}))
+
+(deftest a-long-ask-is-read-to-its-end-and-reading-it-keeps-it-open
+  ;; byj-3thn: an agent's grant carries its whole instruction, and on a small
+  ;; screen its last lines — the tools and config it grants — were cut, with no
+  ;; key to show them
+  (let [req {:display "meta-agent$create" :pattern :agents/grant :every-time? true
+             :args-first [:tools :config]
+             :args {:name "rev" :instruction (str/join "\n" (for [i (range 40)] (str "Step " i " of the review.")))
+                    :tools ["bash" "read-file"] :config {:bash-allow-commands ["git diff"]}}}
+        r (mounted {:cols 80 :rows 24})
+        k (ask-in-thread r req)
+        g #(deref (:gate (:cells r)))]
+    (is (awaited #(some? (g))))
+    (is (gate-painted? r))
+    (testing "what it grants is on the first screen, the long prose after it"
+      (is (gate-painted? r "bash-allow-commands"))
+      (is (not (gate-painted? r "Step 39"))))
+    (testing "PgDn, End and the wheel move the window; the last line shows"
+      (g/press! {:type :page-down}) (g/frame!)
+      (is (pos? (or (:top (g)) 0)))
+      (g/press! {:type :end}) (g/frame!)
+      (is (gate-painted? r "Step 39"))
+      (g/press! {:type :home}) (g/frame!)
+      (is (zero? (or (:top (g)) -1)))
+      (tui/wheel! 40 12 3) (g/frame!)
+      (is (= 3 (:top (g))) "a wheel notch down, over the ask"))
+    (g/press! 10)
+    (is (awaited #(some? @(:answer k))))
+    (.join (:thread k) 2000)
+    (is (:allowed @(:answer k)) "and Enter answers it")
+    (testing "a scroll moves the deadline back to a whole timeout from now"
+      (let [r (mounted {:cols 80 :rows 24 :permission-ask-timeout-ms 3000})
+            k (ask-in-thread r req)]
+        (is (gate-painted? r))
+        (dotimes [_ 5] (Thread/sleep 1000) (g/press! {:type :down}) (g/frame!))
+        (is (nil? @(:answer k)) "still open past its first deadline")
+        (Thread/sleep 3500)
+        (is (:expired @(:answer k)))
+        (.join (:thread k) 2000)))))
 
 (deftest a-permission-ask-takes-left-and-right
   ;; byj-e4fx: left and right move the focused button as Shift+Tab and Tab do,

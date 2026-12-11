@@ -116,7 +116,7 @@
       (is (= [{:type :tool-use :action :call :tool "bash" :pattern "bash" :display "bash"
                :args {:command "echo hi"} :effects #{:process}
                :why "the tool matches :tool-approval-patterns \"bash\""
-               :timeout-ms 120000}]
+               :timeout-ms 300000}]
              @asked)
           "the ask carries how long it may wait, for a channel that keeps its own time (byj-fyuj)")))
   (testing "the modes"
@@ -1228,6 +1228,23 @@
                          ":bash-deny-commands"))
       (is (nil? (permission/command-problem {} "anything at all; really"))
           "with neither list the gate has nothing to say"))))
+
+(deftest an-ask-says-what-it-is-about-before-its-long-text
+  ;; byj-3thn: an agent's grant listed its instruction before its tools and
+  ;; config, which a screen too small for the whole ask cut off
+  (let [lines (vec (str/split-lines
+                    (permission/ask-description
+                     {:display "meta-agent$create" :effects #{:agents/grant} :why "it grants"
+                      :args-first [:tools :config]
+                      :args {:name "rev" :description "Reviews." :instruction "line one\nline two"
+                             :tools ["bash"] :config {:bash-allow-commands ["git diff"]}}})))
+        at (fn [prefix] (first (keep-indexed #(when (str/starts-with? (str/trim %2) prefix) %1) lines)))]
+    (is (< (at "why it is asked") (at "tools:") (at "config:") (at "name:") (at "description:") (at "instruction:"))
+        (str/join "\n" lines))
+    (testing "with no :args-first, one-line arguments still come before those of several"
+      (let [lines (vec (str/split-lines (permission/ask-description
+                                         {:display "write-file" :args {:content "a\nb" :path "x.txt"}})))]
+        (is (str/includes? (second lines) "path: x.txt"))))))
 
 (deftest an-allow-entry-of-several-words-names-subcommands
   ;; byj-rckf: a diff reviewer that may run only git diff, git log and git

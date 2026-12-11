@@ -112,7 +112,7 @@
                               :doc "How long the person has to allow a turn a coach injected into a shared session; no answer is a refusal (RFC-043)."}
    :share-record? {:type "boolean" :default false :family :session
                    :doc "A session started with --share link is recorded: what it shares is kept and uploaded for review when the share ends, and everyone watching is told. Never a class share (RFC-043)."}
-   :permission-ask-timeout-ms {:type "integer" :default 120000 :family :session
+   :permission-ask-timeout-ms {:type "integer" :default 300000 :family :session
                                :doc "How long a permission ask in the full-screen terminal waits for the person before it is refused and the model is told no one answered; 0 waits for ever (RFC-012)."}
    :ask-timeout-ms {:type "integer" :default 120000 :family :session
                     :doc "The longest a request over the session channel waits for its turn to end; a request that times out still runs."}

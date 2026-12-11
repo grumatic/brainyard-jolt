@@ -1645,7 +1645,7 @@
                      ;; a permission ask rings the terminal (byj-gly.328)
                      :attention (:attention-signal (:config base))
                      ;; how long a permission ask waits before it is refused (byj-e4fx)
-                     :permission-ask-timeout-ms (:permission-ask-timeout-ms (:config base) 120000)
+                     :permission-ask-timeout-ms (:permission-ask-timeout-ms (:config base) 300000)
                      :max-lines (:scrollback-max-entries (:config base) 2500)
                      :result-rows (:tool-result-rows (:config base) 10)
                      :permission-mode-box mode-box

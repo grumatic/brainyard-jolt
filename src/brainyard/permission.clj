@@ -210,7 +210,7 @@
           _ (events/emit! ctx :permission/asked {:id id :tool tool :summary (ask-summary request)})
           ;; the ask carries how long it may wait (`:permission-ask-timeout-ms`,
           ;; 0 for ever), for a channel that keeps its own time (byj-fyuj)
-          resp (try (pfn (assoc request :timeout-ms (get-in ctx [:config :permission-ask-timeout-ms] 120000)))
+          resp (try (pfn (assoc request :timeout-ms (get-in ctx [:config :permission-ask-timeout-ms] 300000)))
                     (catch Throwable e
                       {:denied true :reason (str "permission prompt error: " (ex-message e))}))]
       (events/emit! ctx :permission/decided (cond-> {:id id :tool tool :decision (if (:allowed resp) :allow :deny)}
@@ -388,6 +388,8 @@
       (refuse (said :refused-grant-deny-by-default))
       (ask-person ctx {:type :tool-use :action :call :tool tool-name :display tool-name
                        :pattern :agents/grant :args args :effects fx :every-time? true
+                       ;; what it grants, before the prose that may run past the screen
+                       :args-first [:tools :deny-tools :config :lm :loop]
                        :why (said :why-agent-grant)}
                   refuse
                   (said :refused-grant-headless)))))
@@ -1486,8 +1488,14 @@
 
   An ask the auto-mode classifier made carries its `:explain` (byj-ik7a): its
   question to the person heads the ask, then what the call does and what
-  could go wrong, in the person's language, and what runs after them."
-  [{:keys [display args effects type action why explain]}]
+  could go wrong, in the person's language, and what runs after them.
+
+  What it is about comes first, where a screen too small for the whole ask
+  still shows it (byj-3thn): why it is asked before the arguments, the
+  arguments its hold names (`:args-first`, an agent's grant) before the
+  rest, and arguments of one line before those of several, an agent's
+  instruction or a file's content."
+  [{:keys [display args effects type action why explain args-first]}]
   (let [what (str (when (and (= :file-access type) action) (str (name action) " ")) display)
         {:keys [question reason risk]} explain
         question (some-> question str str/trim not-empty)
@@ -1496,16 +1504,20 @@
                       (not (str/blank? reason)) (conj (said :ask-does {:reason (str/trim reason)}))
                       (not (str/blank? risk)) (conj (said :ask-risk {:risk (str/trim risk)}))
                       question (conj (said :ask-runs {:what what}))))
+        first? (set (map keyword args-first))
+        text-of (fn [v] (if (string? v) v (pr-str v)))
         arg-lines (cond
-                    (map? args) (vec (for [[k v] args]
+                    (map? args) (vec (for [[k v] (sort-by (fn [[k v]] [(if (first? (keyword k)) 0 1)
+                                                                      (if (str/includes? (text-of v) "\n") 1 0)])
+                                                          args)]
                                        (said :ask-arg {:name (if (keyword? k) (name k) (str k))
-                                                       :value (str/replace (if (string? v) v (pr-str v)) "\n" "\n    ")})))
+                                                       :value (str/replace (text-of v) "\n" "\n    ")})))
                     (seq args) [(said :ask-arg {:name "args" :value (pr-str args)})])]
     (vec (concat [(or question (said :ask-heading {:what what}))]
                  explained
                  (when (seq effects) [(said :ask-effects {:effects (str/join ", " (map #(if (keyword? %) (name %) (str %)) (sort effects)))})])
-                 arg-lines
-                 (when (seq why) [(said :ask-why {:why why})])))))
+                 (when (seq why) [(said :ask-why {:why why})])
+                 arg-lines))))
 
 (defn ask-description
   "What a permission request is about, as the text a person is asked over: the
@@ -1565,13 +1577,13 @@
   "How many seconds an expired ask waited, for the words that say so: what the
   channel reported in its answer, which is the value it really waited on, and
   only for a bare sentinel `:permission-ask-timeout-ms` of `config` (default
-  120000). The two can differ for a caller that gives them separately, which is
+  300000). The two can differ for a caller that gives them separately, which is
   why the answer wins (byj-jakb)."
   [raw config]
   (let [waited (when (map? raw) (:permission/expired raw))
         ms (if (and (integer? waited) (pos? waited))
              waited
-             (or (:permission-ask-timeout-ms config) 120000))]
+             (or (:permission-ask-timeout-ms config) 300000))]
     (quot ms 1000)))
 
 (defn asking-permission-fn

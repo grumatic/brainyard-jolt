@@ -612,14 +612,18 @@ question from the request as separate lines, and the last stays the menu the TUI
 makes its buttons from, so the channel's contract does not change:
 
 1. what runs — the tool, or the file access and its path, or the command segment;
-2. its arguments in full, one per line, not `pr-str`'d into the heading — a
-   renderer wraps a long one and cuts it only where the screen is too small, and
-   says how many lines it cut;
-3. why it is asked — `:why` on the request, which the gate that asks fills in
+2. why it is asked — `:why` on the request, which the gate that asks fills in
    (`:bash-ask-commands` and the glob that matched, `:tool-ask-effects` and the
    effect, a path outside `:allowed-dirs`, the profile's axis; a command asked
    about only because `:auto` classifies every command has none, its ask being
    the classifier's, below);
+3. its arguments in full, one per line, not `pr-str`'d into the heading: those
+   the hold names first (`:args-first` — an agent's grant puts its `:tools`,
+   `:deny-tools`, `:config`, `:lm` and `:loop` there), then those of one line,
+   then those of several, an instruction or a file's content. What an ask is
+   about is so on its first screen, and a renderer shows the rest in a window
+   it scrolls (RFC-028), never cut (byj-3thn,
+   `permission-test/an-ask-says-what-it-is-about-before-its-long-text`);
 4. what each offered answer does — once, for this session, written to
    `.brainyard/config.edn` (`r`, with the file it names), refused for the session.
    That is for a channel answered by typing a letter (`byj run`'s line
@@ -654,7 +658,7 @@ not make (`:ask-each-time`, a profile's hold, `:tool-ask-effects`) keep their
 words; explaining them too would cost a model call before the ask opens.
 
 **An ask nobody answers is a refusal that says so.** `:permission-ask-timeout-ms`
-(integer, family `:session`, default 120000, `0` waits for ever, as before). The TUI
+(integer, family `:session`, default 300000 — five minutes, two before byj-3thn — `0` waits for ever). The TUI
 answers its ask that expires with the sentinel `:permission/expired` — or `{:permission/expired ms}`, which also carries the ms it waited, so the words say what the channel counted and not a second copy of the config value (byj-jakb) — not a letter. `asking-permission-fn` turns it
 into `{:denied true :expired true :reason …}` where the reason is
 `:ask-expired`'s words: no one answered in N s, so the call was not run, and the
