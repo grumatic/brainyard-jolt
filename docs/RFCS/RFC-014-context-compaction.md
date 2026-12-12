@@ -260,7 +260,12 @@ cut that says only how much was lost left the model to guess (a `list-tools`
 over sixty skills, cut mid-EDN, was abandoned and asked again another way).
 The record carries `:spilled`, the trajectory keeps it (its own 4,000-character
 cut is for readability), and tier 1 eliding the result later points at that
-spill rather than overwriting the whole text with the cut one. Two calls of one
+spill rather than overwriting the whole text with the cut one. A result the
+prompt keeps whole but the trajectory cuts (past 4,000 characters, within the
+cap) is spilled too, whole and as it came, and the trajectory keeps that
+`:spilled` and the whole's length, `:full-chars`, of any result it cuts: so a
+client shown the turn again can say how much it was not shown and read the
+rest (RFC-053's `_byj/tool/output`, byj-5bgr); the prompt's text is as it was. Two calls of one
 tool in an iteration spill to separate files. **A spill is readable in
 pages** (byj-gly.190): a result the kernel printed as one line of EDN is spilled
 pretty-printed, a line an entry, so a line range reads a slice of it; and the
@@ -474,6 +479,7 @@ Config keys, all in the schema (RFC-013): `:max-context-tokens`,
 | invariant | enforced by |
 |---|---|
 | A result past `:max-output-chars` is spilled whole and cut to its head and tail around a marker naming how much and where; tier 1 eliding it points at that spill and leaves it whole. | `context-test/a-result-past-the-cap-is-spilled-whole-and-cut-at-both-ends`, `context-test/the-loop-budgets-and-says-so` |
+| A result the trajectory cuts is spilled whole, and its record keeps `:spilled` and `:full-chars`, the prompt's text unchanged. | `acp-test/a-cut-result-says-so-and-its-whole-is-read-live-and-replayed` |
 | A spilled one-line collection is pretty-printed a line an entry and reads back equal; the model is shown whole lines of it, and the marker names exactly the lines it was not shown and the `read-file` call that starts at the first of them. | `context-test/a-spilled-collection-is-a-line-an-entry` |
 | A prompt over budget comes back under it, or reports `:over-budget?` with what it tried. | `context-test/dropping-is-the-last-resort` |
 | Reasoning, tool names, tool args and small navigation results are never elided. | `context-test/tier-1-elides-old-content-results` |

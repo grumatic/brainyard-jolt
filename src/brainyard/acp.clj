@@ -49,7 +49,7 @@
 (def extensions
   "byj's extensions (RFC-053 'byj's extensions'), advertised at `initialize`
   and used only with a client that asked for them there."
-  ["tools" "hooks" "events" "predict" "live" "turns" "share" "history" "undelete" "env" "team"])
+  ["tools" "hooks" "events" "predict" "live" "turns" "share" "history" "undelete" "env" "team" "output"])
 
 (def default-hook-timeout-ms
   "How long a client's hook is waited for before its entry's failure rule
@@ -182,6 +182,45 @@
 
 (defn- clip [s n] (let [s (str s)] (if (> (count s) n) (str (subs s 0 n) "…") s)))
 
+;; --- a call's result, as a client is sent it (byj-5bgr) -------------------------------
+
+(def ^:private shown-chars
+  "How much of a call's result a client is sent: the trajectory's own cut, so a
+  call shows the same live and replayed."
+  trajectory/max-field-chars)
+
+(def ^:private kept-outputs
+  "How many cut results byj acp keeps whole, a session's latest, for
+  `_byj/tool/output`."
+  200)
+
+(defn- keep-output!
+  "Keep `v` — `{:text}`, the whole of a result cut live, or `{:path}`, the
+  record's spill of one replayed — as call `id`'s of session `sid`, its
+  latest `kept-outputs` only."
+  [st sid id v]
+  (swap! st update-in [:outputs sid]
+         (fn [{:keys [order by]}]
+           (let [order (conj (vec (remove #{id} order)) id)
+                 drop-n (max 0 (- (count order) kept-outputs))]
+             {:order (subvec order drop-n)
+              :by (apply dissoc (assoc by id v) (take drop-n order))}))))
+
+(defn- result-update
+  "A call's result as its `tool_call_update` says it: whole up to `shown-chars`;
+  past it, its head with the trajectory's marker (`…[truncated N chars]`) and
+  `_meta.brainyard.output {shownChars fullChars}`, its whole kept for
+  `_byj/tool/output` (byj-5bgr). Where a client was sent `clip`'s bare `…`,
+  saying neither how much was cut nor where the rest was."
+  [st sid id result]
+  (let [s (str result)
+        n (count s)]
+    (if (<= n shown-chars)
+      {:content [{:type "content" :content (text-block s)}]}
+      (do (keep-output! st sid id {:text s})
+          {:content [{:type "content" :content (text-block (trajectory/trunc s shown-chars))}]
+           :_meta {:brainyard {:output {:shownChars shown-chars :fullChars n}}}}))))
+
 (defn- call-title [tool-name args]
   (let [a (cond (map? args) (some (fn [k] (get args k)) [:command :path :pattern :query :url])
                 :else nil)]
@@ -207,14 +246,20 @@
   subagents it ran (`:children`, session-history's), each marked as a live
   one is — `subagent {id name}`, `parentToolCallId` this call's id — and
   theirs under them (byj-cux)."
-  [conn sid effects-of turn id {:keys [name args result error? failed? children]} brainyard-meta]
-  (update! conn sid {:sessionUpdate "tool_call" :toolCallId id
-                     :title (call-title name args)
-                     :kind (tool-kind (effects-of name) name)
-                     :status (if (or error? failed?) "failed" "completed")
-                     :rawInput (if (map? args) args {})
-                     :content [{:type "content" :content (text-block (clip result 4000))}]
-                     :_meta {:brainyard (brainyard-meta)}})
+  [conn sid effects-of turn id {:keys [name args result error? failed? children spilled full-chars]} brainyard-meta]
+  ;; the record cut its result already, with its marker (trajectory's `trunc`);
+  ;; where it kept the whole (`:spilled`, byj-5bgr) a client can read it
+  (let [cut? (and full-chars (> full-chars shown-chars))]
+    (when (and cut? spilled) (keep-output! (:state conn) sid id {:path spilled}))
+    (update! conn sid {:sessionUpdate "tool_call" :toolCallId id
+                       :title (call-title name args)
+                       :kind (tool-kind (effects-of name) name)
+                       :status (if (or error? failed?) "failed" "completed")
+                       :rawInput (if (map? args) args {})
+                       :content [{:type "content" :content (text-block (clip result (* 2 shown-chars)))}]
+                       :_meta {:brainyard (cond-> (brainyard-meta)
+                                            cut? (assoc :output (cond-> {:shownChars shown-chars :fullChars full-chars}
+                                                                  (not spilled) (assoc :kept false))))}}))
   (doseq [{:keys [agent steps]} children
           [k step] (map-indexed vector steps)
           [i t] (map-indexed vector (:tools step))]
@@ -568,9 +613,9 @@
           :agent.tree/step-end
           (when-let [{:keys [id]} (get-in @st [:step sid who])]
             (swap! st update-in [:step sid] dissoc who)
-            (live! {:sessionUpdate "tool_call_update" :toolCallId id
-                    :status (if (:error data) "failed" "completed")
-                    :content [{:type "content" :content (text-block (clip (:result data) 4000))}]}))
+            (live! (merge {:sessionUpdate "tool_call_update" :toolCallId id
+                           :status (if (:error data) "failed" "completed")}
+                          (result-update st sid id (:result data)))))
           :agent.tools/calls
           (let [_ (when-not who (flush!))
                 n (get-in (swap! st update-in [:batches sid] (fnil inc 0)) [:batches sid])
@@ -587,14 +632,15 @@
           :agent.tools/results
           (let [ids (get-in @st [:calls sid who])]
             (doseq [[[id _] r] (map vector ids (:results data))]
-              (live! (cond-> {:sessionUpdate "tool_call_update" :toolCallId id
-                                         ;; failed too when its result says so (a bash timeout, a non-zero exit), byj-odtu
-                                         :status (if (or (:tool-error? r) (:call-failed? r)) "failed" "completed")
-                                         :content [{:type "content"
-                                                    :content (text-block (clip (:tool-result r) 4000))}]}
-                                  ;; byj's own time for the call, so a client
-                                  ;; need not keep one (byj-53r)
-                                  (:started-at r) (assoc :_meta {:brainyard (call-timing {} (:started-at r) (:elapsed-ms r))})))))
+              (live! (let [{:keys [content _meta]} (result-update st sid id (:tool-result r))]
+                       (cond-> {:sessionUpdate "tool_call_update" :toolCallId id
+                                ;; failed too when its result says so (a bash timeout, a non-zero exit), byj-odtu
+                                :status (if (or (:tool-error? r) (:call-failed? r)) "failed" "completed")
+                                :content content}
+                         _meta (assoc :_meta _meta)
+                         ;; byj's own time for the call, so a client
+                         ;; need not keep one (byj-53r)
+                         (:started-at r) (update-in [:_meta :brainyard] call-timing (:started-at r) (:elapsed-ms r)))))))
           :session/resumed
           (when replay?
             (let [turns (try (session-history/turns {:project-dir project-dir :working-dir project-dir} (or (:id data) sid))
@@ -1493,6 +1539,18 @@
    "session/list" list-sessions
    "_byj/turns/list" turns-list
    "_byj/session/history" session-history
+   ;; the whole of a call's result its update cut (byj-5bgr): one sent live
+   ;; this byj acp keeps, one replayed is read from the record's spill
+   "_byj/tool/output"
+   (fn [conn {:keys [sessionId toolCallId]}]
+     (when-not (and (string? sessionId) (string? toolCallId))
+       (throw (rpc-error -32602 "sessionId and toolCallId are required")))
+     (let [{:keys [text path]} (get-in @(:state conn) [:outputs sessionId :by toolCallId])
+           whole (or text
+                     (when path (try (slurp path) (catch Throwable _ nil))))]
+       (when-not whole
+         (throw (rpc-error -32602 (str "no whole result is kept for call " toolCallId))))
+       {:text whole :fullChars (count whole)}))
    ;; a share of the session (RFC-043, byj-p2q): `/share ARGS` run between its
    ;; turns — start [--target T] [--record], stop, pause, resume, kick USER,
    ;; record on|off, or none for who watches — answered with what it said. Its

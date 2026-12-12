@@ -69,7 +69,7 @@
       (= "answer" c) (assoc :answer (trunc answer max-answer-chars))
       (= "llm-error" c) (assoc :error (str error))
       (seq tool-results)
-      (assoc :tools (mapv (fn [{:keys [tool-name tool-args tool-result tool-error? call-failed? spilled node slot started-at elapsed-ms]}]
+      (assoc :tools (mapv (fn [{:keys [tool-name tool-args tool-result tool-error? call-failed? spilled full-chars node slot started-at elapsed-ms]}]
                             (cond-> {:name (str tool-name)}
                               ;; a tree's call (`:tool/run`): the node that
                               ;; made it, and the slot it ran in (byj-8gc)
@@ -77,8 +77,13 @@
                               slot (assoc :slot slot)
                               (some? tool-args) (assoc :args tool-args)
                               (some? tool-result) (assoc :result (trunc tool-result max-field-chars))
-                              ;; where the whole of a result the prompt cut went
+                              ;; where the whole of a result the prompt cut went,
+                              ;; or the record's own cut (byj-5bgr)
                               spilled (assoc :spilled spilled)
+                              ;; how long the whole of a result cut here was, so a
+                              ;; client shown it again says how much it was not shown
+                              (> (count (str tool-result)) max-field-chars)
+                              (assoc :full-chars (or full-chars (count (str tool-result))))
                               ;; when the call began (epoch ms) and how long it
                               ;; ran, for a client that shows the turn again
                               ;; (byj-53r); a call recorded before has neither
@@ -178,6 +183,7 @@
                                      [:args {:optional true} :any]
                                      [:result {:optional true} :string]
                                      [:spilled {:optional true} :string]
+                                     [:full-chars {:optional true} :int]
                                      [:error? {:optional true} :boolean]
                                      [:failed? {:optional true} :boolean]
                                      [:node {:optional true} :keyword]

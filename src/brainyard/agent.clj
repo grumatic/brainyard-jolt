@@ -1127,8 +1127,17 @@
                                                           (:tool-result r) (:max-output-chars config))]
                                   ;; the whole length too: a later stub says how much
                                   ;; the spill holds, not how much was shown (byj-gly.233)
-                                  (cond-> (assoc r :tool-result text)
-                                    spilled (assoc :spilled spilled :full-chars (count (str (:tool-result r)))))))
+                                  (let [whole (str (:tool-result r))
+                                        ;; one the prompt keeps whole but the record cuts
+                                        ;; (trajectory's max-field-chars) is spilled too, so
+                                        ;; a client can read the rest once its turn is over
+                                        ;; (byj-5bgr); the prompt's text is as it was
+                                        kept (when (and (not spilled) (> (count whole) trajectory/max-field-chars))
+                                               (context/spill! config (:turn-number @st-memory 1) iteration-count
+                                                               (cond-> (:tool-name r) (pos? j) (str "-" j)) whole))]
+                                    (cond-> (assoc r :tool-result text)
+                                      spilled (assoc :spilled spilled :full-chars (count whole))
+                                      kept (assoc :spilled kept)))))
                               last-tool-results)))
                  (= :answer last-channel) (assoc :answer answer)
                  (= :llm-error last-channel) (assoc :error last-error))

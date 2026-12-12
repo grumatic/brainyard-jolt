@@ -188,7 +188,7 @@ print goes to standard error and the event log
 ### 4. byj's extensions
 
 Built (`byj-g5n.5`). Advertised as `agentCapabilities._meta.brainyard`
-`{protocol 1, extensions ["tools" "hooks" "events" "predict" "live" "turns" "share" "history"]}`. A client asks
+`{protocol 1, extensions ["tools" "hooks" "events" "predict" "live" "turns" "share" "history" "undelete" "env" "team" "output"]}`. A client asks
 for them by sending `_meta.brainyard` with its `initialize`; one that does not
 is sent no `_byj/event` and no `_meta` on a prompt's answer. Session options,
 client tools and hooks are the client's own requests and need no asking.
@@ -352,6 +352,20 @@ file others can read; `text` its own `.env`'s text when `reveal` asks — a
 `.secrets.env`'s never. The session need not be open: an open one takes it at
 its next turn's start, and says which names changed. The extension is `env`.
 `byj env` does the same from the command line (RFC-013).
+
+**A call's whole result** (built, `byj-5bgr`): a call's result is sent whole up
+to 4,000 characters, the trajectory's own cut (RFC-025), so a call shows the
+same live and replayed. Past it, the update's text is its head and the
+trajectory's marker (`…[truncated N chars]`), and its
+`_meta.brainyard.output` says `{shownChars fullChars}` — where a client was
+sent the head and a bare `…`, saying neither how much was cut nor where the
+rest was, while the full-screen UI folds the whole and the model is shown
+where its spill is. `_byj/tool/output {sessionId toolCallId}` answers
+`{text fullChars}`, the whole: of a call sent live, kept by this `byj acp`
+(a session's latest 200 cut); of one replayed, read from the record's spill
+(RFC-014), which the record keeps of every result it cuts. A replayed call
+whose record kept no spill (written before) says `kept false`, and is refused.
+A call it keeps nothing of is refused. The extension is `output`.
 
 **A session read, not opened** (built, `byj-cm4.9`): `_byj/session/history
 {sessionId cwd}` sends a saved session's finished turns as `session/update`s,
@@ -759,6 +773,7 @@ Planned:
 | A record written before records carried `:turn` is numbered by its question among the turn refs, else by position | `session-history-test/a-record-is-numbered-by-its-turn-or-by-the-turn-refs-question` |
 | A note for people put in over the channel is told a client with byj's extensions as it comes, marked `note` with who put it in, and replayed after the turn it came after; a client with none is told none. | `acp-test/a-note-for-people-reaches-the-client-and-its-replay` |
 | `_byj/session/env` writes a session's `.env`, answers its keys masked (its text only when asked), and its next turn runs with it. | `acp-test/a-sessions-own-env-is-written-read-and-in-force-from-its-next-turn` |
+| A call's result past 4,000 characters is sent as its head and the trajectory's marker, `_meta.brainyard.output {shownChars fullChars}` saying how much of how much, live and replayed alike; `_byj/tool/output` answers its whole, live from what `byj acp` kept, replayed from the record's spill; a call it keeps nothing of is refused. | `acp-test/a-cut-result-says-so-and-its-whole-is-read-live-and-replayed` |
 | `_byj/session/history` replays a saved session's finished turns whoever holds it, writing nothing — its files and lock as they were, no socket made — and answers its turn count and holder; `session/load` still refuses a held one; one not there is refused. | `acp-test/a-session-another-process-holds-is-read-not-opened` |
 | `session/list` gives the project's saved sessions that ran a turn, newest first, as `SessionInfo`, a page at a time; a cursor it did not give is refused; a listed session loads; one kept here that worked elsewhere says where (`workingDir`). | `acp-test/saved-sessions-are-listed-for-an-editor-to-import`; `dev/acp-interop.sh`'s official client |
 | `session/resume` opens a saved session with nothing of its history sent, and its next turn goes on from it; one already open is refused. | `acp-test/a-saved-session-is-resumed-without-its-history`; `dev/acp-interop.sh`'s official client |

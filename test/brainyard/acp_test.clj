@@ -585,6 +585,42 @@
           (is (= "completed" (:status tc)))
           (is (= {:turn 1} (get-in tc [:_meta :brainyard]))))))))
 
+(deftest a-cut-result-says-so-and-its-whole-is-read-live-and-replayed
+  ;; byj-5bgr: a client was sent a result cut at 4000 chars with a bare `…`
+  (let [dir (fresh-dir "cut-result")
+        c (client)
+        _ (call c "initialize" {:protocolVersion 1})
+        model (script! dir [{:tool-calls [{:tool-name "bash" :tool-args {:command "printf 'a%.0s' $(seq 9000)"}}]}
+                            {:answer "printed" :goal-achieved true}])
+        {:keys [sessionId]} (new-session c dir model)
+        _ (call c "session/prompt" {:sessionId sessionId :prompt [{:type "text" :text "print a lot"}]})
+        ;; its result's update, not a line it printed while it ran
+        live (first (filter #(and (= "tool_call_update" (:sessionUpdate %)) (#{"completed" "failed"} (:status %))) (updates c sessionId)))
+        text (get-in live [:content 0 :content :text])
+        {:keys [shownChars fullChars]} (get-in live [:_meta :brainyard :output])
+        whole (:result (call c "_byj/tool/output" {:sessionId sessionId :toolCallId (:toolCallId live)}))]
+    (testing "a live update says how much of how much it shows, its head and the trajectory's marker"
+      (is (= 4000 shownChars))
+      (is (< 9000 fullChars))
+      (is (re-find (re-pattern (str "…\\[truncated " (- fullChars 4000) " chars\\]$")) text)))
+    (testing "the whole of it is read, live"
+      (is (= fullChars (:fullChars whole) (count (:text whole))))
+      (is (str/includes? (:text whole) (apply str (repeat 9000 \a)))))
+    (testing "a call it keeps nothing of is refused"
+      (is (= -32602 (get-in (call c "_byj/tool/output" {:sessionId sessionId :toolCallId "call-9-9"}) [:error :code]))))
+    (acp/end! (:conn c))
+    (testing "replayed, it says the same, and its whole is read from the record's spill"
+      (let [c2 (client)
+            _ (call c2 "initialize" {:protocolVersion 1})
+            _ (call c2 "session/load" {:sessionId sessionId :cwd dir :mcpServers []
+                                       :_meta {:brainyard {:provider "mock" :model model :config {:builtin-agents? false}}}})
+            tc (first (filter #(= "tool_call" (:sessionUpdate %)) (updates c2 sessionId)))
+            again (:result (call c2 "_byj/tool/output" {:sessionId sessionId :toolCallId (:toolCallId tc)}))]
+        (acp/end! (:conn c2))
+        (is (= {:shownChars 4000 :fullChars fullChars} (get-in tc [:_meta :brainyard :output])))
+        (is (str/includes? (get-in tc [:content 0 :content :text]) "…[truncated "))
+        (is (= (:text whole) (:text again)))))))
+
 (deftest a-loaded-turn-says-what-a-rewind-of-it-goes-back-to
   (let [dir (fresh-dir "load-checkpoint")
         git #(str/trim (str (:out (apply fx/sh {:dir dir :out :string :err :string} "git" %&))))
