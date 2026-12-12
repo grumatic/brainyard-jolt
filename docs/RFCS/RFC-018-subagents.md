@@ -203,10 +203,12 @@ predictors and cases with it, and checks that whole
 with **a loop of its own** too (byj-w5sk): where the person asks for a fixed
 procedure — an inquiry routed by its kind to a procedure for each — it
 drafts the tree, its predictors and the tools of its own the tree calls,
-shows them for a yes, and writes them in three steps, since the tree names
+shows them for a yes, and writes them in four steps, since the tree names
 parts that must be there to check it: the prose (which makes the
-directory), the tools (`tool$create :agent`) and predictors, then
-`meta-agent$create` with `:loop`, the tree's text, written as `loop.edn`
+directory), the tools (`tool$create :agent`) and predictors, each tool
+tried with `tool$test :agent` on each case its rule decides — a loop's
+check sees what its tree names, never what a tool returns (byj-26vq) —
+then `meta-agent$create` with `:loop`, the tree's text, written as `loop.edn`
 beside `agent.edn` — asked of the person as a grant is, since it decides
 what the agent does and in what order. A call that leaves out the
 instruction keeps the one written (`with-kept-prose`), so the last step

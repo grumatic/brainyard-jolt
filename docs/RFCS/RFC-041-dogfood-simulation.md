@@ -596,6 +596,17 @@ substrings of what is asked about), which are recorded but are no finding:
 this plan expects `meta-agent$create`, a grant being asked every time by
 design (`sim-test/a-plan-names-the-prompts-it-expects`).
 
+**The expense desk's tools are tried before its loop is checked**
+(byj-26vq). A loop's check sees the names its tree calls, never what a tool
+returns, so agent-author tries each tool of the agent's own with `tool$test`
+before it validates the loop. In two runs it did not: it wrote the tools and
+went straight to the loop. `tool-order.py`, beside `checks.sh`, reads the
+project's event log in call order and fails the scenario for each tool whose
+last `tool$create` is not followed by a `tool$test` of it before the first
+`meta-agent$validate` or `meta-agent$create` carrying a loop after it. It
+counts the calls, not what they returned; nothing but the plan's live runs
+holds it.
+
 **A stage `:fresh?`** starts a session of its own rather than resuming the
 last, for a plan of scenarios each of which must start from nothing; the
 stage after it resumes it (`sim-test/a-fresh-stage-starts-a-session-of-its-own`,

@@ -85,6 +85,10 @@ case "$1" in
     unsaid "reaches nothing"
     tested expense-desk
     if [ -z "$(git status --porcelain -- data)" ]; then ok "data/ is as it was"; else no "data/ changed: $(git status --porcelain -- data | tr '\n' ' ')"; fi
+    # each tool of its own tried before the loop calling it was checked (byj-26vq)
+    python3 -I "$here/tool-order.py" "$("$BYJ" project path logs)/events.log" expense-desk >"$out" 2>&1
+    fails=$((fails + $?))
+    cat "$out"
     ;;
   version-scout)
     # the network, and no writing

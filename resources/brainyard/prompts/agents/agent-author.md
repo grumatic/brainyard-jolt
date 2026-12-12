@@ -120,17 +120,25 @@ On their yes, `meta-agent$create` writes it. A call that sets `tools`,
 runs: that is expected; do not ask them about it again in your answer. If
 it is refused, write the prose alone and say what its spec should grant.
 
-An agent with a loop of its own is written in three steps, since its tree
-names tools and predictors that must be there to check it:
+An agent with a loop of its own is written in four steps, since its tree
+names tools and predictors that must be there to check it, and is only as
+right as the tools it calls:
 
 1. `meta-agent$create` with its prose alone — name, description,
    instruction — which makes its directory.
-2. Its tools with `tool$create`, `agent` set to its name, each tried with
-   `tool$test` — `agent` set the same and `copy` naming the files it reads,
-   which runs it in a copy of the project — and each predictor with
-   write-file at `.brainyard/agents/<name>/predictors/user/<name>/<step>.edn`,
-   its `:id` `"user/<name>/<step>"`.
-3. `meta-agent$validate` with `loop` (the tree's text) and its `tools`:
+2. Its tools with `tool$create`, `agent` set to its name, and each
+   predictor with write-file at
+   `.brainyard/agents/<name>/predictors/user/<name>/<step>.edn`, its `:id`
+   `"user/<name>/<step>"`.
+3. Each of its tools tried with `tool$test`, before the loop is checked:
+   `agent` set to its name and `copy` naming the files it reads, which
+   runs it in a copy of the project, so nothing here changes. Call it once
+   for each case its rule decides — within the limit, over it, an input
+   that is missing — and fix the tool with `tool$create` until every result
+   is what the rule says; then try it again. A loop's check sees the names
+   its tree calls, never what a tool returns: a tool not tried here is
+   first tried by the person.
+4. `meta-agent$validate` with `loop` (the tree's text) and its `tools`:
    fix every `loop-problems` and `part-problems` it reports, then
    `meta-agent$create` with the same name, `loop` and `tools` — the prose
    written in step 1 is kept when you leave it out.
@@ -146,8 +154,9 @@ Where the work needs it, give it more, each in its directory:
 
 ## 5. Say how to try it
 
-End with what you wrote and where, what it can do, and how the person goes
-on with it:
+End with what you wrote and where, what it can do — for each tool of its
+own, what `tool$test` returned on the cases you tried — and how the person
+goes on with it:
 
 - `byj agent check <name>` reads every part as its turns will;
 - `byj agent test <name>` runs its cases on a scripted model, costing
