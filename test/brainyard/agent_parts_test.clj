@@ -133,6 +133,61 @@
       (is (re-find #"no tool nosuch in desk's turns" (:error (parts/try-tool! cfg "desk" "nosuch" {}))))
       (is (re-find #"no agent named nobody" (:error (parts/try-tool! cfg "nobody" "peek" {})))))))
 
+(defn- command [cmds nm] (:fn (first (filter #(= nm (:name %)) cmds))))
+
+(deftest the-model-tests-an-agents-own-tool-as-its-turns-run-it
+  ;; byj-2q8t: agent-author wrote expense-desk's own tool, then tool$test said
+  ;; 'no tool load-claim' — it looked in the session's registry, where an
+  ;; agent's own tools are not — and the loop was written untried
+  (let [d (project!)
+        _ (agents/new-agent! (io/file d ".brainyard" "agents") "desk" nil)
+        a ".brainyard/agents/desk/"
+        cfg (config d)
+        test! (command ((requiring-resolve 'brainyard.toolbox/authoring-tools) (atom {}) d) "tool$test")
+        ctx {:config cfg}]
+    (put d "data/x.txt" "hello")
+    (put d (str a "tools/peek.edn") (pr-str {:name "peek" :description "Read x." :input-schema [:map]}))
+    (put d (str a "tools/peek.clj") "(fn [_] {:text (:content (read-file {:path \"data/x.txt\"}))})")
+    (put d (str a "tools/scribble.edn") (pr-str {:name "scribble" :description "w." :input-schema [:map]
+                                                 :output-schema [:map [:ok :boolean]]}))
+    (put d (str a "tools/scribble.clj") "(fn [_] (write-file {:path \"data/y.txt\" :content \"y\"}) {:ok \"yes\"})")
+    (testing "with agent, by its name, in a copy holding what copy names"
+      (is (= {:text "hello"} (test! {:name "peek" :agent "desk" :copy ["data"]} ctx))))
+    (testing "by its id, which names its agent"
+      (is (= {:text "hello"} (test! {:name "user$tool$desk$peek" :copy ["data"]} ctx))))
+    (testing "what it writes stays in the copy; a result unlike its :output-schema is said"
+      (let [r (binding [schema/*record?* false] (test! {:name "scribble" :agent "desk" :copy ["data"]} ctx))]
+        (is (= {:ok "yes"} (:result r)))
+        (is (seq (:output-problems r))))
+      (is (not (.exists (io/file d "data" "y.txt")))))
+    (testing "a name not in the session says to name its agent"
+      (is (re-find #"no tool peek; a tool of an agent's own is tested with agent set"
+                   (:error (test! {:name "peek"} ctx)))))
+    (testing "an agent there is not, or a tool it has not, says so"
+      (is (re-find #"no agent named nobody" (:error (test! {:name "peek" :agent "nobody"} ctx))))
+      (is (re-find #"no tool nosuch in desk's turns" (:error (test! {:name "nosuch" :agent "desk"} ctx)))))))
+
+(deftest the-model-reads-how-a-part-is-written-without-a-shell
+  ;; byj-54gx: agent-author ran `byj agent format case` in the shell, as it
+  ;; was told, and the auto-mode classifier put it to the person
+  (let [d (project!)
+        _ (agents/new-agent! (io/file d ".brainyard" "agents") "desk" "loop")
+        cfg (config d)
+        fmt (command (agents/authoring-tools cfg nil) "meta-agent$format")]
+    (testing "each kind, as byj agent format prints it"
+      (doseq [k ["predictor" "tool" "case" "slot"]]
+        (is (= (:text (parts/format-text cfg k nil)) (:format (fmt {:kind k} {:config cfg}))) k))
+      (is (re-find #"Tool Lisp" (:format (fmt {:kind "tool"} {:config cfg})))))
+    (testing "a loop, as loop$format gives it"
+      (is (str/includes? (:format (fmt {:kind "loop"} {:config cfg}))
+                         (str/trim ((requiring-resolve 'brainyard.words/text) "prompts/loop-format.md")))))
+    (testing "a slot names the agent's loop, the ReAct loop's without one"
+      (is (re-find #"The slots of the ReAct loop" (:format (fmt {:kind "slot"} {:config cfg}))))
+      (is (re-find #"The slots of desk's loop" (:format (fmt {:kind "slot" :agent "desk"} {:config cfg})))))
+    (testing "a kind there is not, an agent there is not"
+      (is (re-find #"no part \"widget\"" (:error (parts/format-text cfg "widget" nil))))
+      (is (:error (fmt {:kind "slot" :agent "nobody"} {:config cfg}))))))
+
 (deftest an-agents-own-tools-are-matched-and-reached-by-its-check
   ;; byj-z1s3: byj agent check and meta-agent$validate saw an agent's own
   ;; tools as reaching nothing, and left what they do out of its reach

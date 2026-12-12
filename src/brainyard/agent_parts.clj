@@ -337,6 +337,62 @@
         {:kind (str kind) :id (str id)
          :files (cond-> written (= "slot" (str kind)) (conj (rel dir attach)))}))))
 
+;; --- how a part is written -----------------------------------------------------------
+
+(def part-formats
+  "The parts `byj agent format` says how to write, each its resource under
+  `resources/brainyard/agents/formats/` (byj-zk1i.3)."
+  ["predictor" "tool" "case" "slot"])
+
+(def formats
+  "What `format-text` says how to write: an agent's parts, and a loop, as
+  `byj loops format` and `loop$format` say it."
+  (conj part-formats "loop"))
+
+(defn format-text
+  "How `kind` is written, as `byj agent format` prints it and
+  `meta-agent$format` gives it to a model (byj-54gx): `{:text}`, with
+  `:problems` where a slot's loop could not be read, or `{:error}` for a kind
+  there is not or an agent `nm` there is not. A predictor, a case; a tool,
+  with the Tool Lisp its body is written in; a slot attachment, with the
+  slots of agent `nm`'s loop, the ReAct loop's without `nm`; a loop. The
+  project's words applied."
+  [config kind nm]
+  (let [kind (str kind)
+        text #(slurp (io/resource (str "brainyard/agents/formats/" % ".md")))]
+    (binding [words/*project-dir* (:project-dir config)]
+      (cond
+        (not (some #{kind} formats))
+        {:error (str "no part " (pr-str kind) " — " (str/join "|" formats))}
+
+        (= "loop" kind) {:text (str (words/text "prompts/loop-format.md") "\n")}
+
+        (= "tool" kind) {:text (str (text kind) ((requiring-resolve 'brainyard.toolbox/language)) "\n")}
+
+        (= "slot" kind)
+        (let [found (when-not (str/blank? (str nm)) (agents/spec-for config nm nil))
+              pd (:project-dir config)
+              lp (or (some-> (:agent found) agents/loop-path) agent/react-loop)
+              problems (atom [])
+              slots (when-not (:error found)
+                      (try (project-loops/slots (bt/expand (agent/resolve-tree lp pd) #(agent/resolve-tree % pd)))
+                           (catch Throwable e (swap! problems conj (ex-message e)) nil)))]
+          (if-let [e (:error found)]
+            {:error e}
+            (cond-> {:text (str (text kind)
+                                "## The slots of " (if (:agent found) (str nm "'s loop") "the ReAct loop") "\n\n"
+                                (if (empty? slots)
+                                  "None.\n"
+                                  (apply str
+                                         (for [[id {:keys [reads writes on-failure]}] (sort-by (comp str key) slots)]
+                                           (str "    " id "\n"
+                                                "      reads      " (str/join " " (map pr-str (sort (keys reads)))) "\n"
+                                                "      writes     " (str/join " " (map pr-str (sort (keys writes)))) "\n"
+                                                "      on-failure " (pr-str on-failure) "\n")))))}
+              (seq @problems) (assoc :problems @problems))))
+
+        :else {:text (text kind)}))))
+
 ;; --- trying a tool -------------------------------------------------------------------
 
 (defn- delete-tree! [^java.io.File f]

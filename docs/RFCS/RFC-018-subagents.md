@@ -398,7 +398,10 @@ format` gives a person the loop format the model reads; `byj agent format
 it holds, how it is checked — from `resources/brainyard/agents/formats/`.
 A tool's is followed by the Tool Lisp its body is written in, as the model
 reads it with the project's words; a slot's by the slots of agent NAME's
-loop (the ReAct loop's without NAME), each with its contract.
+loop (the ReAct loop's without NAME), each with its contract. The model
+reads the same text with `meta-agent$format {kind agent?}`, a loop's among
+them, rather than by a shell line its gate would ask the person about
+(byj-54gx); both are `agent-parts/format-text`.
 
 **A part is added from a template, as an agent is** (byj-zk1i.2). `byj agent
 add NAME KIND ID [SLOT]` writes a predictor, tool, skill, case or slot
@@ -416,7 +419,11 @@ tools, what it delegates, the gate with nobody to ask — in a scratch copy of
 the project (its `.brainyard/` but secrets, and what `--copy` names), so
 what it writes lands there. It says what the tool returned and where that
 differs from its `:output-schema`, or why an agent's tool does not compile;
-exit 1 for either, or a result that failed. `agent-parts/try-tool!`.
+exit 1 for either, or a result that failed. `agent-parts/try-tool!`, which
+`tool$test` runs too for an agent's own tool — named by `agent`, or by its
+id `user$tool$<agent>$<tool>` — with `copy` for `--copy`: such a tool is not
+in the session's registry, since it loads in its agent's turns, so the model
+could not try one before writing the loop that calls it (byj-2q8t).
 
 **It travels as one file** (`byj agent pack NAME [--out FILE]`, `byj agent
 install FILE [--scope user]`, byj-payl.12): an EDN pack of its whole
@@ -759,6 +766,8 @@ delegation dataset, RFC-025, byj-kjs.1),
 | `byj agent try NAME TOOL` calls the agent's tool, its own by name first, on the files `--copy` names, and what it writes lands in the copy, not the project; a result its `:output-schema` does not describe is said; a tool that does not compile says why, one not there says so. | `agent-parts-test/a-person-tries-an-agents-tool-outside-a-turn` |
 | `byj agent add NAME KIND ID` writes each kind at the path and id the agent's turns read it by, and what it writes checks clean; a second attachment to a slot goes after the first; nothing is written for a part already there, a bad id, an unknown kind or a slot the loop has not. | `agent-parts-test/each-part-is-added-from-its-template-and-checks-clean` |
 | `byj agent format KIND` says where each part's file goes and what it holds — a tool's with the Tool Lisp its body is written in, a slot's with the loop's slots and their contracts; an unknown kind exits 1. | `main-test/an-agents-part-formats-are-there-for-a-person-to-read` |
+| `meta-agent$format` gives the model what `byj agent format` prints, and the loop format `loop$format` gives, with no shell line. | `agent-parts-test/the-model-reads-how-a-part-is-written-without-a-shell` |
+| `tool$test` runs an agent's own tool, named by `agent` or by its id, as `byj agent try` does — in a scratch copy holding what `copy` names, nothing written in the project — and a name not in the session says to name its agent. | `agent-parts-test/the-model-tests-an-agents-own-tool-as-its-turns-run-it` |
 | `byj agent check NAME` checks a saved agent whole: what it says of a spec, its reach counting its own tools as its turns are given them, as `byj agent --name` counts them (byj-z1s3), `blocked-calls` (a user tool whose body calls what the agent cannot reach even by delegation), its own loop as its turns run it (`loop`, `status`; the ReAct loop for an agent with no loop of its own that attaches to its slots), and `part-problems`, each of its parts read as its turns read them — a tool that does not compile, a predictor that does not load or that no id reaches, a skill not offered or offered with no description, slot attachments that do not read or go to a slot its loop has not, words that change nothing, a case that does not read; any of them failing exits 1. | `main-test/a-saved-agent-is-checked-whole-by-name`, `agent-parts-test/every-part-of-an-agent-is-read-as-its-turns-read-it`, `agent-parts-test/an-agent-from-either-template-has-no-part-problems` |
 | An agent's reach counts what its user tools' bodies call (`toolbox/effects`, delegated tools included), and names under `writes-through` each agent it hands work to that writes, which makes it `:writes`; each agent once a report, a cycle stopped where it closes. | `main-test/an-agents-reach-counts-what-its-user-tools-and-its-agents-do` |
 | A dispatch runs a full child turn and returns only its answer, iterations and usage. | `agents-test/delegation-runs-a-child-turn` |

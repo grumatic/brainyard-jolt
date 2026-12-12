@@ -500,7 +500,7 @@ The commands — brainyard's `tool-agent$*`, renamed `tool$*`, with `tool$test` 
 | `tool$list` | — | `{:tools [{:id :description :effects}]}` |
 | `tool$read` | `name` | `{:id :name :description :input-schema :output-schema :body :calls :effects}` |
 | `tool$delete` | `name` | `{:deleted :dependents}` — tools still calling it |
-| `tool$test` | `name args` | the tool's own result |
+| `tool$test` | `name args` + `agent copy` | the tool's own result; with `agent`, or an agent's own tool's id, run as that agent's turns would in a scratch copy holding what `copy` names (`agent-parts/try-tool!`, RFC-018) |
 | `tool$run` | `body args?` | the body's value; `{:error "Invalid Tool Lisp:\n- …"}` or `{:error-message "Tool Lisp: …"}` |
 
 ### One-off composition: `tool$run`

@@ -76,16 +76,16 @@ What it grants, the person decides:
 
 For a loop of its own, draft also:
 
-- the tree, `loop` — run `byj loops format` first, and follow it: every node
-  has an `:id`; a model call is `:predictor/run` with the predictor's id,
-  `user/<name>/<step>`; a tool call is `:tool/run` with the tool's id; a
-  branch is a `:fallback` whose first child is a `:condition` on what was
-  written (`:mem/match?`, `:mem/compare`); and a turn ends with `:answer`
-  written, by a step or by a last `:fallback` that answers rather than
-  nothing;
-- each predictor — `byj agent format predictor` says how one is written —
-  with its instructions, inputs and outputs, an `:enum` where a reply must
-  be one of a few;
+- the tree, `loop` — read `meta-agent$format` with kind `loop` first, and
+  follow it: every node has an `:id`; a model call is `:predictor/run` with
+  the predictor's id, `user/<name>/<step>`; a tool call is `:tool/run` with
+  the tool's id; a branch is a `:fallback` whose first child is a
+  `:condition` on what was written (`:mem/match?`, `:mem/compare`); and a
+  turn ends with `:answer` written, by a step or by a last `:fallback` that
+  answers rather than nothing;
+- each predictor — `meta-agent$format` with kind `predictor` says how one is
+  written — with its instructions, inputs and outputs, an `:enum` where a
+  reply must be one of a few;
 - each tool of its own the tree calls, and the rule it holds;
 - its `tools`: every tool its tree calls, its own among them
   (`user$tool$<name>$<tool>`), and each tool those call. Leave it out and
@@ -125,10 +125,11 @@ names tools and predictors that must be there to check it:
 
 1. `meta-agent$create` with its prose alone — name, description,
    instruction — which makes its directory.
-2. Its tools with `tool$create`, `agent` set to its name, and each
-   predictor with write-file at
-   `.brainyard/agents/<name>/predictors/user/<name>/<step>.edn`, its `:id`
-   `"user/<name>/<step>"`.
+2. Its tools with `tool$create`, `agent` set to its name, each tried with
+   `tool$test` — `agent` set the same and `copy` naming the files it reads,
+   which runs it in a copy of the project — and each predictor with
+   write-file at `.brainyard/agents/<name>/predictors/user/<name>/<step>.edn`,
+   its `:id` `"user/<name>/<step>"`.
 3. `meta-agent$validate` with `loop` (the tree's text) and its `tools`:
    fix every `loop-problems` and `part-problems` it reports, then
    `meta-agent$create` with the same name, `loop` and `tools` — the prose
@@ -140,8 +141,8 @@ Where the work needs it, give it more, each in its directory:
   more than the order): a tool of its own, `tool$create` with `agent` set to
   its name.
 - Test cases, so a change to it can be checked without a model: one file
-  each under `tests/`. `byj agent format case` says how one is written;
-  write at least one for the work it was made for.
+  each under `tests/`. `meta-agent$format` with kind `case` says how one is
+  written; write at least one for the work it was made for.
 
 ## 5. Say how to try it
 

@@ -6,6 +6,16 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **`/agent-author` tries an agent's own tools before writing the loop
+  that calls them.** `tool$test` looked only in the session's tools, where
+  an agent's own tools are not, and said "no tool"; with `agent` (or the
+  tool's `user$tool$<agent>$<tool>` id) it now runs the tool as that agent's
+  turns would, in a scratch copy of the project holding what `copy` names,
+  as `byj agent try` does.
+- **`/agent-author` reads how a part is written without the shell.** It ran
+  `byj agent format case` and `byj loops format`, which auto mode could not
+  tell were only printing and put to the person; `meta-agent$format` gives
+  the same text.
 - **A long permission ask scrolls, and leads with what it asks.** An ask
   taller than the screen showed its first lines and "… N more lines", with no
   way to see the rest — and an agent's grant listed its instruction before

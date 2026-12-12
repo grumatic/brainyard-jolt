@@ -3077,60 +3077,27 @@
             (when-let [d (:dir r)] (println (str "the copy: " d))))))
     (if failed? 1 0)))
 
-(def ^:private part-formats
-  "The parts `byj agent format` says how to write, each its resource under
-  `resources/brainyard/agents/formats/` (byj-zk1i.3)."
-  ["predictor" "tool" "case" "slot"])
-
 (defn- agent-format
   "`byj agent format [KIND] [NAME] [-C DIR]` (byj-zk1i.3): how a part of an
   agent is written, for a person, as `byj loops format` says a loop's — a
   predictor, a tool (with the Tool Lisp its body is written in, as the model
   reads it, the project's words applied), a case, a slot attachment (with
   the slots of agent NAME's loop, the ReAct loop's without NAME, each with
-  its contract). With no KIND, the kinds. Exit 1 for one there is not."
+  its contract): `agent-parts/format-text`, which meta-agent$format gives a
+  model. With no KIND, the kinds. Exit 1 for one there is not."
   [{:keys [questions]} config]
-  (let [[_ kind nm] questions
-        text #(slurp (io/resource (str "brainyard/agents/formats/" % ".md")))]
-    (cond
-      (str/blank? (str kind))
+  (let [[_ kind nm] questions]
+    (if (str/blank? (str kind))
       (do (println "byj agent format KIND — how a part of an agent is written:")
-          (doseq [k part-formats]
+          (doseq [k agent-parts/part-formats]
             (println (str "  " k)))
           (println "  (a loop: byj loops format)")
           0)
-
-      (not (some #{(str kind)} part-formats))
-      (do (err-println (str "agent format: no part " (pr-str kind) " — " (str/join "|" part-formats)))
-          1)
-
-      (= "tool" kind)
-      (binding [words/*project-dir* (:project-dir config)]
-        (print (text kind))
-        (println (toolbox/language))
-        0)
-
-      (= "slot" kind)
-      (let [found (when-not (str/blank? (str nm)) (agents/spec-for config nm nil))
-            pd (:project-dir config)
-            lp (or (some-> (:agent found) agents/loop-path) agent/react-loop)
-            slots (when-not (:error found)
-                    (try (project-loops/slots (bt/expand (agent/resolve-tree lp pd) #(agent/resolve-tree % pd)))
-                         (catch Throwable e (err-println (str "agent format: " (ex-message e))) nil)))]
-        (if-let [e (:error found)]
-          (do (err-println (str "agent format: " e)) 1)
-          (do (print (text kind))
-              (println (str "## The slots of " (if (:agent found) (str nm "'s loop") "the ReAct loop") "\n"))
-              (if (empty? slots)
-                (println "None.")
-                (doseq [[id {:keys [reads writes on-failure]}] (sort-by (comp str key) slots)]
-                  (println (str "    " id))
-                  (println (str "      reads      " (str/join " " (map pr-str (sort (keys reads))))))
-                  (println (str "      writes     " (str/join " " (map pr-str (sort (keys writes))))))
-                  (println (str "      on-failure " (pr-str on-failure)))))
-              0)))
-
-      :else (do (print (text kind)) 0))))
+      (let [{:keys [text error problems]} (agent-parts/format-text config kind nm)]
+        (doseq [p problems] (err-println (str "agent format: " p)))
+        (if error
+          (do (err-println (str "agent format: " error)) 1)
+          (do (print text) (flush) 0))))))
 
 (defn- agent-new
   "`byj agent new NAME [TEMPLATE] [--scope user] [-C DIR] [--json]`: agent

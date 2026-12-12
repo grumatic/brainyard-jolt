@@ -517,15 +517,29 @@
      {:name "tool$test" :kind :command
       :description (tool-words/description "tool$test")
       :input-schema [:map [:name [:string {:desc (tool-words/description "tool$test :name")}]]
-                          [:args {:optional true} [:map {:desc (tool-words/description "tool$test :args")}]]]
+                          [:args {:optional true} [:map {:desc (tool-words/description "tool$test :args")}]]
+                          [:agent {:optional true} [:string {:desc (tool-words/description "tool$test :agent")}]]
+                          [:copy {:optional true} [:vector {:desc (tool-words/description "tool$test :copy")} :string]]]
       :output-schema (tool-words/description "tool$test result")
       :effects #{:dynamic}
-      :fn (fn [{:keys [name args]} ctx]
-            (if-let [t (or (get @reg (str name)) (some->> (user-tool-name name) tool-id (get @reg)))]
-              (let [r (tools/call-tool t (or args {}) ctx)]
-                ;; the author is here to find out what is wrong: a result its
-                ;; own :output-schema does not describe is said beside it (RFC-030)
-                (if-let [ps (and (not (tools/failed? r)) (schema/output-problems t r))]
-                  {:result r :output-problems ps}
-                  r))
-              {:error (str "no tool " name)}))}]))
+      :fn (fn [{:keys [name args agent copy]} ctx]
+            ;; an agent's own tool is not in this registry — it loads in that
+            ;; agent's turns — so it is run as they would run it, in a copy
+            ;; (`agent-parts/try-tool!`, byj-2q8t); its id names its agent
+            (let [own (re-matches #"user\$tool\$([a-z0-9][a-z0-9-]*)\$(.+)" (str name))
+                  nm (or (not-empty (str/trim (str agent))) (when-not (get @reg (str name)) (second own)))]
+              (if nm
+                (let [{:keys [result output-problems error]}
+                      ((requiring-resolve 'brainyard.agent-parts/try-tool!)
+                       (:config ctx) nm (if (and own (= nm (second own))) (nth own 2) name) (or args {}) {:copy copy})]
+                  (cond error {:error error}
+                        (seq output-problems) {:result result :output-problems output-problems}
+                        :else result))
+                (if-let [t (or (get @reg (str name)) (some->> (user-tool-name name) tool-id (get @reg)))]
+                  (let [r (tools/call-tool t (or args {}) ctx)]
+                    ;; the author is here to find out what is wrong: a result its
+                    ;; own :output-schema does not describe is said beside it (RFC-030)
+                    (if-let [ps (and (not (tools/failed? r)) (schema/output-problems t r))]
+                      {:result r :output-problems ps}
+                      r))
+                  {:error (tool-words/says "toolbox/no-tool" {:name (str name)})}))))}]))

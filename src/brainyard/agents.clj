@@ -1595,6 +1595,22 @@
                                                p))))
             {:error (str "no agent named " name)}))}
 
+   ;; how a part is written, as `byj agent format` prints it, read without a
+   ;; shell line the person would be asked about (byj-54gx)
+   {:name "meta-agent$format" :kind :command
+    :description (tool-words/description "meta-agent$format")
+    :input-schema [:map [:kind [:enum {:desc (tool-words/description "meta-agent$format :kind")}
+                                "loop" "predictor" "tool" "case" "slot"]]
+                   [:agent {:optional true} [:string {:desc (tool-words/description "meta-agent$format :agent")}]]]
+    :output-schema [:or [:map [:format :string]] [:map [:error :string]]]
+    :effects #{:fs/read}
+    :fn (fn [{:keys [kind agent]} ctx]
+          (let [{:keys [text error problems]} ((requiring-resolve 'brainyard.agent-parts/format-text)
+                                               (:config ctx) kind agent)]
+            (if error
+              {:error error}
+              {:format (cond-> text (seq problems) (str "\n" (str/join "\n" problems)))})))}
+
    {:name "meta-agent$delete" :kind :command
     :description (tool-words/description "meta-agent$delete")
     :input-schema [:map [:name :string]]
@@ -1637,7 +1653,7 @@
              ;; dispatch there is never an instance to ask. The authoring ones
              ;; do NOT — an empty roster is exactly when defining one matters
              :commands (concat (when (seq agents) (commands run-turn))
-                               ;; off unless asked for: the five specs and their
+                               ;; off unless asked for: the six specs and their
                                ;; guidance are the layer's expensive half, and
                                ;; the half a session is least likely to use
                                (when (authoring? config)

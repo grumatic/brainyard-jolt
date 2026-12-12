@@ -10,7 +10,7 @@
  "tool$delete"
   "Delete a user tool and its files."
  "tool$test"
-  "Run a tool (usually a user tool you just defined) on sample args and return its result."
+  "Run a tool (usually a user tool you just defined) on sample args and return its result. A tool of an agent's own is run with `agent` set to that agent's name, as its turns would run it, in a scratch copy of the project holding what `copy` names, so nothing here changes."
  ;; arguments, as "<tool> :arg", and result fields, as "<tool> result :field" (byj-2e8.9)
  "tool$read :name"
   "tool name or id"
@@ -22,6 +22,10 @@
   "tool name or id, e.g. count-lines"
  "tool$test :args"
   "the tool's args"
+ "tool$test :agent"
+  "the project agent whose own tool this is (made with tool$create agent); omit for a project tool"
+ "tool$test :copy"
+  "with agent: the project's paths the scratch copy holds, e.g. [\"data/claims\"], for a tool that reads them"
  "tool$create :name"
   "lowercase-kebab tool name, e.g. count-lines"
  "tool$create :body"
@@ -45,6 +49,8 @@
  "tool$test result"
   "the tool's own result; or, when its :output-schema is a schema the result does not match, {:result, :output-problems [string]}"
  ;; what its tools say back to the model, as "<namespace>/<definition>" (byj-2e8.9)
+ "toolbox/no-tool"
+  "no tool {name}; a tool of an agent's own is tested with agent set to that agent's name"
  "toolbox/not-a-map-schema"
   " — one [:map …] whose entries are the arguments, not a list of parameter maps"
  "toolbox/read-input-schema"
