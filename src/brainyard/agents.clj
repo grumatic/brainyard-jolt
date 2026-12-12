@@ -1524,6 +1524,7 @@
               [:blocked-calls {:optional true} [:vector :any]]
               [:loop-problems {:optional true} [:vector :string]]
               [:part-problems {:optional true} [:vector :string]]
+              [:untried-tools {:optional true} [:vector :string]]
               [:sample-answer {:optional true} [:maybe :string]]
               [:sample-note {:optional true} :string]]
     :effects #{:dynamic}
@@ -1538,6 +1539,13 @@
                             :exists (boolean existing)}
                            ;; what it could do, as byj agent check says it (byj-2jyd)
                            (when (empty? ps) (reach-of (:config ctx) spec)))
+              ;; the tools of its own its loop calls that tool$test has not
+              ;; run as they stand: its check sees names, not results (byj-i0t8)
+              (and (empty? ps) (:loop spec) (:tool-tries ctx))
+              (as-> m (if-let [u (not-empty ((requiring-resolve 'brainyard.agent-parts/untried-tools)
+                                             (:config ctx) name (:loop spec) @(:tool-tries ctx)))]
+                        (assoc m :untried-tools u)
+                        m))
               (and (empty? ps) (not (str/blank? (str sample))) (some? (:loop spec)))
               (assoc :sample-answer nil
                      :sample-note (format (tool-words/says "agents/loop-sample-note") name))

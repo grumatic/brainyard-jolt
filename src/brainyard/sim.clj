@@ -374,10 +374,15 @@
 
 (defn- failed-call?
   "A call the record marks failed (`:error?`: a gate's block, which prints as
-  `{:hook-blocked …}`, included — byj-ng7.18), or whose result reads as one."
-  [{:keys [result error?]}]
+  `{:hook-blocked …}`, included — byj-ng7.18), or whose result reads as one.
+  A `tool$test` returns what the tool it tried returned, its refusals
+  included, which is the try's outcome: only one that could not run,
+  `{:error …}`, failed (byj-i0t8)."
+  [{:keys [name result error?]}]
   (let [s (str result)]
-    (boolean (or error? (str/starts-with? s "{:error") (re-find #":exit-code [1-9]" s) (re-find #":status \"timeout\"" s)))))
+    (if (= "tool$test" (str name))
+      (boolean (re-find #"^\{:error " s))
+      (boolean (or error? (str/starts-with? s "{:error") (re-find #":exit-code [1-9]" s) (re-find #":status \"timeout\"" s))))))
 
 (defn records-since
   "Every trajectory record in project `dir` written at or after `since` (ms),

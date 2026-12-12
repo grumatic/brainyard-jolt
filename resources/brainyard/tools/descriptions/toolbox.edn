@@ -49,6 +49,8 @@
  "tool$test result"
   "the tool's own result; or, when its :output-schema is a schema the result does not match, {:result, :output-problems [string]}"
  ;; what its tools say back to the model, as "<namespace>/<definition>" (byj-2e8.9)
+ "toolbox/own-tool-not-written"
+  "{tools}: not written yet. A tool of the agent's own calls another once that one is written: tool$create it first, in a call before this one rather than beside it, then this one"
  "toolbox/no-tool"
   "no tool {name}; a tool of an agent's own is tested with agent set to that agent's name"
  "toolbox/not-a-map-schema"

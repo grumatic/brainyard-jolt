@@ -6,6 +6,16 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **`/agent-author` tries an agent's tools before it checks the loop that
+  calls them.** Writing an agent with a loop of its own now tries each of
+  its tools with `tool$test` on each case its rule decides, fixing them
+  until the results are what the rule says, before the loop is checked;
+  `meta-agent$validate` says which tools the loop calls are untried as they
+  stand (`untried-tools`), and the report says what each try returned.
+- **A tool of an agent's own may call another of its own.** One written
+  beside the tool it calls, before that one was there, was told only what
+  the agent may call, which read as though an agent's tools could not call
+  each other; it now says the other is not written yet, to write it first.
 - **`/agent-author` tries an agent's own tools before writing the loop
   that calls them.** `tool$test` looked only in the session's tools, where
   an agent's own tools are not, and said "no tool"; with `agent` (or the

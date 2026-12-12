@@ -208,7 +208,14 @@ parts that must be there to check it: the prose (which makes the
 directory), the tools (`tool$create :agent`) and predictors, each tool
 tried with `tool$test :agent` on each case its rule decides — a loop's
 check sees what its tree names, never what a tool returns (byj-26vq) —
-then `meta-agent$create` with `:loop`, the tree's text, written as `loop.edn`
+then `meta-agent$create` with `:loop`, after `meta-agent$validate` with the
+loop says as `untried-tools` each tool of the agent's own the loop calls
+that `tool$test` has not run, in this ctx, as it now stands (the ctx's
+`:tool-tries`, byj-i0t8). A tool of its own may call another once that one
+is written; one written beside it in the same batch, or one whose creation
+failed, is said to be not written yet, to write first — told only what the
+agent may call, the model took it that its own tools cannot call each other
+(byj-i0t8), the tree's text, written as `loop.edn`
 beside `agent.edn` — asked of the person as a grant is, since it decides
 what the agent does and in what order. A call that leaves out the
 instruction keeps the one written (`with-kept-prose`), so the last step
@@ -769,6 +776,8 @@ delegation dataset, RFC-025, byj-kjs.1),
 | `byj agent add NAME KIND ID` writes each kind at the path and id the agent's turns read it by, and what it writes checks clean; a second attachment to a slot goes after the first; nothing is written for a part already there, a bad id, an unknown kind or a slot the loop has not. | `agent-parts-test/each-part-is-added-from-its-template-and-checks-clean` |
 | `byj agent format KIND` says where each part's file goes and what it holds — a tool's with the Tool Lisp its body is written in, a slot's with the loop's slots and their contracts; an unknown kind exits 1. | `main-test/an-agents-part-formats-are-there-for-a-person-to-read` |
 | `meta-agent$format` gives the model what `byj agent format` prints, and the loop format `loop$format` gives, with no shell line. | `agent-parts-test/the-model-reads-how-a-part-is-written-without-a-shell` |
+| `meta-agent$validate` with a loop says as `untried-tools` the tools of the agent's own the loop calls that `tool$test` has not run in the ctx as they now stand; one changed since its try is untried again. | `agent-parts-test/validate-says-which-tools-its-loop-calls-are-untried` |
+| A tool of an agent's own whose body calls another of its own not yet written is refused saying that one is not written yet and to write it first; once it is, the call compiles; a call the agent cannot make is said to be one. | `agent-parts-test/a-tool-of-an-agents-own-calls-another-once-that-one-is-written` |
 | `tool$test` runs an agent's own tool, named by `agent` or by its id, as `byj agent try` does — in a scratch copy holding what `copy` names, nothing written in the project — and a name not in the session says to name its agent. | `agent-parts-test/the-model-tests-an-agents-own-tool-as-its-turns-run-it` |
 | `byj agent check NAME` checks a saved agent whole: what it says of a spec, its reach counting its own tools as its turns are given them, as `byj agent --name` counts them (byj-z1s3), `blocked-calls` (a user tool whose body calls what the agent cannot reach even by delegation), its own loop as its turns run it (`loop`, `status`; the ReAct loop for an agent with no loop of its own that attaches to its slots), and `part-problems`, each of its parts read as its turns read them — a tool that does not compile, a predictor that does not load or that no id reaches, a skill not offered or offered with no description, slot attachments that do not read or go to a slot its loop has not, words that change nothing, a case that does not read; any of them failing exits 1. | `main-test/a-saved-agent-is-checked-whole-by-name`, `agent-parts-test/every-part-of-an-agent-is-read-as-its-turns-read-it`, `agent-parts-test/an-agent-from-either-template-has-no-part-problems` |
 | An agent's reach counts what its user tools' bodies call (`toolbox/effects`, delegated tools included), and names under `writes-through` each agent it hands work to that writes, which makes it `:writes`; each agent once a report, a cycle stopped where it closes. | `main-test/an-agents-reach-counts-what-its-user-tools-and-its-agents-do` |

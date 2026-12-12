@@ -1912,6 +1912,10 @@
      ;; its allows and blocks, remembered for the ctx's life — a session's —
      ;; keyed by `permission/verdict-key` (byj-gly.285.2)
      :classifier-verdicts (atom {})
+     ;; the tools of an agent's own tool$test ran, `{[agent tool] text}` as
+     ;; each was tried, for the ctx's life: what meta-agent$validate says a
+     ;; loop calls untried (byj-i0t8)
+     :tool-tries (atom {})
      ;; the mode a person chose in the front end, over the config's; nil when
      ;; nobody can choose (`permission/mode`)
      :permission-mode-box permission-mode-box

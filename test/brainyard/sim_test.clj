@@ -583,6 +583,19 @@
     (is (str/includes? (:out (fx/sh {:dir dir :out :string :err :string} "git" "ls-files"))
                        "docs/decisions/0002-errors-are-json.md"))))
 
+(deftest a-tried-tools-refusal-is-the-tries-outcome-not-a-failure
+  ;; byj-i0t8: agent-author tried a tool's refusal cases, as it was told, and
+  ;; the run counted seven failed calls
+  (let [t (fn [result] {:name "tool$test" :args {:name "approve" :agent "desk"} :result result :error? true})
+        records [{:iterations [{:tools [(t "{:error-message \"over the limit\"}")
+                                        (t "{:approved true}")
+                                        (t "{:error \"no tool approve in desk's turns\"}")
+                                        {:name "read-file" :args {:path "x"} :result "{:error-message \"no such file\"}"}]}]}]
+        m (sim/stage-metrics records)]
+    (is (= 4 (:calls m)))
+    (is (= 2 (:failed-calls m)) "the try that could not run, and the read")
+    (is (= #{"tool$test" "read-file"} (set (map :tool (:failed m)))))))
+
 (deftest a-call-the-loops-tree-made-is-counted-apart-from-the-models
   ;; byj-8gc: an attachment's lint after every write was 3x a repeated-call
   ;; warn and a third of a stage's calls

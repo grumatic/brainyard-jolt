@@ -16,7 +16,7 @@
  "build an agent for this project with the person, or change one — what it is for and what it must not do, its description and instruction, the tools it may use, its config and its model on their yes — checked, written to .brainyard/agents/<name>/ with tools of its own and test cases where the work needs them, and how to try it"
 
  :usage
- "Call agent$agent-author with :question set to the request, in the person's words, and read its report. Do not write .brainyard/agents/ yourself around it. When it stopped on a question for the person, end with that question as it put it. End with its report as it said it."
+ "Call agent$agent-author with :question set to the request, in the person's words, and read its report. Do not write .brainyard/agents/ yourself around it. When it stopped on a question for the person, end with that question as it put it. End with its report whole, as it said it: what each tool's tries returned included, not shortened."
 
  :template
  "{request}

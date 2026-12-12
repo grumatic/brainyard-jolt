@@ -167,6 +167,60 @@
       (is (re-find #"no agent named nobody" (:error (test! {:name "peek" :agent "nobody"} ctx))))
       (is (re-find #"no tool nosuch in desk's turns" (:error (test! {:name "nosuch" :agent "desk"} ctx)))))))
 
+(deftest a-tool-of-an-agents-own-calls-another-once-that-one-is-written
+  ;; byj-i0t8: a tool written beside the one it calls, which failed, was told
+  ;; only what the agent may call, and the model took it that an agent's own
+  ;; tools cannot call each other
+  (let [d (project!)
+        _ (agents/new-agent! (io/file d ".brainyard" "agents") "desk" nil)
+        create! (command ((requiring-resolve 'brainyard.toolbox/authoring-tools) (atom {}) d) "tool$create")
+        ctx {:config (config d)}
+        approve {:name "approve" :agent "desk" :description "Approve." :input-schema "[:map]"
+                 :body "(fn [_] (user$tool$desk$peek {}))"}]
+    (testing "before the one it calls is written, it says so, and to write that one first"
+      (let [e (:error (create! approve ctx))]
+        (is (re-find #"user\$tool\$desk\$peek: not written yet" e) e)
+        (is (re-find #"tool\$create it first, in a call before this one" e))
+        (is (not (re-find #"may call only what" e)))))
+    (testing "once it is written, the call compiles"
+      (is (not (:error (create! {:name "peek" :agent "desk" :description "Peek." :input-schema "[:map]"
+                                 :body "(fn [_] {:ok true})"} ctx))))
+      (is (not (:error (create! approve ctx)))))
+    (testing "a call the agent cannot make is still said to be one"
+      (is (re-find #"may call only what desk's turns can call"
+                   (:error (create! (assoc approve :name "other" :body "(fn [_] (no-such-tool {}))") ctx)))))))
+
+(deftest validate-says-which-tools-its-loop-calls-are-untried
+  ;; byj-i0t8: a loop's check sees the names its tree calls, never what a
+  ;; tool returns; validate says which of its own it calls tool$test has not
+  ;; run as they now stand
+  (let [d (project!)
+        _ (agents/new-agent! (io/file d ".brainyard" "agents") "desk" "loop")
+        a ".brainyard/agents/desk/"
+        cfg (config d)
+        tries (atom {})
+        ctx {:config cfg :tool-tries tries}
+        validate! (command (agents/authoring-tools cfg nil) "meta-agent$validate")
+        test! (command ((requiring-resolve 'brainyard.toolbox/authoring-tools) (atom {}) d) "tool$test")
+        loop-text (pr-str [:sequence {:id :desk/turn}
+                           [:action {:id :desk/peek :fn :tool/run :tool "user$tool$desk$peek" :out {:answer :text}}]
+                           [:action {:id :desk/poke :fn :tool/run :tool "user$tool$desk$poke"}]])
+        untried #(:untried-tools (validate! {:name "desk" :loop loop-text} ctx))]
+    (doseq [t ["peek" "poke"]]
+      (put d (str a "tools/" t ".edn") (pr-str {:name t :description "x." :input-schema [:map]}))
+      (put d (str a "tools/" t ".clj") "(fn [_] {:text \"hi\"})"))
+    (testing "before any try, each tool of its own the loop calls"
+      (is (= ["peek" "poke"] (untried))))
+    (testing "a try of one leaves the other"
+      (test! {:name "peek" :agent "desk"} ctx)
+      (is (= ["poke"] (untried))))
+    (testing "a tool changed since its try is untried again; all tried, none is said"
+      (put d (str a "tools/peek.clj") "(fn [_] {:text \"hello\"})")
+      (test! {:name "user$tool$desk$poke"} ctx)
+      (is (= ["peek"] (untried)))
+      (test! {:name "peek" :agent "desk"} ctx)
+      (is (nil? (untried))))))
+
 (deftest the-model-reads-how-a-part-is-written-without-a-shell
   ;; byj-54gx: agent-author ran `byj agent format case` in the shell, as it
   ;; was told, and the auto-mode classifier put it to the person

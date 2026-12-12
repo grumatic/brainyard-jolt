@@ -605,7 +605,13 @@ project's event log in call order and fails the scenario for each tool whose
 last `tool$create` is not followed by a `tool$test` of it before the first
 `meta-agent$validate` or `meta-agent$create` carrying a loop after it. It
 counts the calls, not what they returned; nothing but the plan's live runs
-holds it.
+holds it. Two runs on the four-step instruction passed it, each tool tried
+two to four times. What a `tool$test` returns is what the tried tool
+returned, its refusals included, so the runner counts a `tool$test` failed
+only when it could not run (`{:error …}`): one run that tried every
+refusal case had read as seven failed calls
+(`sim-test/a-tried-tools-refusal-is-the-tries-outcome-not-a-failure`,
+byj-i0t8).
 
 **A stage `:fresh?`** starts a session of its own rather than resuming the
 last, for a plan of scenarios each of which must start from nothing; the

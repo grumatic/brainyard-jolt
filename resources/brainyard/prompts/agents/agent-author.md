@@ -129,7 +129,9 @@ right as the tools it calls:
 2. Its tools with `tool$create`, `agent` set to its name, and each
    predictor with write-file at
    `.brainyard/agents/<name>/predictors/user/<name>/<step>.edn`, its `:id`
-   `"user/<name>/<step>"`.
+   `"user/<name>/<step>"`. A tool may call another of its own once that
+   one is written: write that one first, in a call before it, not beside
+   it in the same batch.
 3. Each of its tools tried with `tool$test`, before the loop is checked:
    `agent` set to its name and `copy` naming the files it reads, which
    runs it in a copy of the project, so nothing here changes. Call it once
@@ -139,7 +141,8 @@ right as the tools it calls:
    its tree calls, never what a tool returns: a tool not tried here is
    first tried by the person.
 4. `meta-agent$validate` with `loop` (the tree's text) and its `tools`:
-   fix every `loop-problems` and `part-problems` it reports, then
+   fix every `loop-problems` and `part-problems` it reports, try each of
+   its `untried-tools` as step 3 says, then
    `meta-agent$create` with the same name, `loop` and `tools` — the prose
    written in step 1 is kept when you leave it out.
 

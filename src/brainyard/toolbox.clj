@@ -399,11 +399,23 @@
           (f (:reg t) t))))
     (f reg nil)))
 
-(defn- invalid-for [target problems]
-  (invalid (cond-> (vec problems)
-             (and target (some #(re-find #"unknown symbol|no tool named" (str %)) problems))
-             (conj (str "a tool of agent " (:agent target) " may call only what " (:agent target)
-                        "'s turns can call")))))
+(defn- invalid-for
+  "`problems` as an invalid definition's reply, saying for a tool of an
+  agent's own why a call in its body is unknown: a tool of that agent's own
+  not written yet — one in the same batch, or one whose creation failed —
+  which is written first, in a call before this one (byj-i0t8: told only
+  what the agent may call, the model wrote each of its own tools without
+  the other); else what the agent may call."
+  [target problems]
+  (let [unknown (when target (keep #(second (re-find #"unknown symbol `([^`]+)`" (str %))) problems))
+        own (filter #(str/starts-with? % (:prefix target)) unknown)]
+    (invalid (cond-> (vec problems)
+               (seq own)
+               (conj (tool-words/says "toolbox/own-tool-not-written" {:tools (str/join ", " own)}))
+               (and target (or (not= (count own) (count unknown))
+                               (some #(re-find #"no tool named" (str %)) problems)))
+               (conj (str "a tool of agent " (:agent target) " may call only what " (:agent target)
+                          "'s turns can call"))))))
 
 (defn- repaired-note
   "What a reply says of a body saved with its closers rebuilt: the words are a
@@ -529,9 +541,15 @@
             (let [own (re-matches #"user\$tool\$([a-z0-9][a-z0-9-]*)\$(.+)" (str name))
                   nm (or (not-empty (str/trim (str agent))) (when-not (get @reg (str name)) (second own)))]
               (if nm
-                (let [{:keys [result output-problems error]}
+                (let [tool (if (and own (= nm (second own))) (nth own 2) name)
+                      ;; what is tried, read before it runs: meta-agent$validate
+                      ;; says a tool its loop calls untried until this is it (byj-i0t8)
+                      text ((requiring-resolve 'brainyard.agent-parts/own-tool-text) (:config ctx) nm tool)
+                      {:keys [result output-problems error]}
                       ((requiring-resolve 'brainyard.agent-parts/try-tool!)
-                       (:config ctx) nm (if (and own (= nm (second own))) (nth own 2) name) (or args {}) {:copy copy})]
+                       (:config ctx) nm tool (or args {}) {:copy copy})]
+                  (when (and text (not error) (:tool-tries ctx))
+                    (swap! (:tool-tries ctx) assoc [(str nm) (str tool)] text))
                   (cond error {:error error}
                         (seq output-problems) {:result result :output-problems output-problems}
                         :else result))

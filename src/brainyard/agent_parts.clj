@@ -395,6 +395,31 @@
 
 ;; --- trying a tool -------------------------------------------------------------------
 
+(defn own-tool-text
+  "Tool `tool` of agent `nm`'s own as it stands — its record and its body,
+  `tools/<tool>.edn` and `.clj` — or nil when the agent has no such tool:
+  what a try is of, so a tool changed since it was tried is untried."
+  [config nm tool]
+  (when-let [d (:dir (:agent (agents/spec-for config nm nil)))]
+    (let [f #(io/file d "tools" (str tool %))]
+      (when (.isFile (f ".edn"))
+        (str (slurp (f ".edn")) "\n" (when (.isFile (f ".clj")) (slurp (f ".clj"))))))))
+
+(defn untried-tools
+  "The tools of agent `nm`'s own that `loop-text` calls and that `tries` —
+  `{[agent tool] text}`, what `tool$test` ran in this ctx (byj-i0t8) — has
+  not run as they now stand, sorted: what `meta-agent$validate` says as
+  `untried-tools`, since a loop's check sees what its tree names and never
+  what a tool returns."
+  [config nm loop-text tries]
+  (let [called (distinct (map second (re-seq (re-pattern (str "user\\$tool\\$" (java.util.regex.Pattern/quote (str nm))
+                                                               "\\$([a-z0-9][a-z0-9-]*)"))
+                                             (str loop-text))))]
+    (vec (sort (for [t called
+                     :let [text (own-tool-text config nm t)]
+                     :when (and text (not= text (get tries [(str nm) t])))]
+                 t)))))
+
 (defn- delete-tree! [^java.io.File f]
   (when (.isDirectory f) (doseq [c (.listFiles f)] (delete-tree! c)))
   (.delete f))
