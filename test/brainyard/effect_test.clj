@@ -469,11 +469,32 @@
 
 (deftest an-interrupt-flag-makes-the-next-subprocess-wait-throw
   ;; the mechanism itself, pinned — so the explanation in byj-gly.82 and
-  ;; provenance P-11 stays true rather than becoming folklore
-  (.interrupt (Thread/currentThread))
-  (is (true? (.isInterrupted (Thread/currentThread))))
-  (is (thrown? InterruptedException @(p/process {:out :string} "echo" "hi"))
-      "before the process has done anything — which is how a trivial echo failed")
+  ;; provenance P-11 stays true rather than becoming folklore.
+  ;;
+  ;; jolt's Process.waitFor reaps first and reads the flag only on a round
+  ;; that finds the child still running, as the JVM's returns without waiting
+  ;; for a child already gone: this pinned an `echo`, and failed once on CI
+  ;; where the echo had ended before the wait began (byj-v14s). Each half is
+  ;; pinned on a child whose state is certain.
+  (testing "a wait on a child still running throws, before it has done anything"
+    (let [proc (p/process {:out :string} "sleep" "30")]
+      (try
+        (.interrupt (Thread/currentThread))
+        (is (true? (.isInterrupted (Thread/currentThread))))
+        (is (thrown? InterruptedException @proc)
+            "how a trivial command failed in a suite: the flag, not the command")
+        (finally
+          (Thread/interrupted)
+          (p/destroy-tree proc)))))
+  (testing "a wait on a child already gone returns, and the flag stays for the next wait"
+    (let [proc (p/process {:out :string} "true")]
+      ;; waited to its end, its output read, so no wait in the deref is left
+      ;; that could read the flag
+      @proc
+      (.interrupt (Thread/currentThread))
+      (is (zero? (:exit @proc)))
+      (is (true? (.isInterrupted (Thread/currentThread)))
+          "unread, so whichever wait comes next is the one that throws")))
   ;; leave the runner as we found it. test-runner/run clears it between tests
   ;; and would NAME this one, but a test that poisons the thread and says
   ;; nothing is the very bug being pinned here.
