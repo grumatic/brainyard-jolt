@@ -53,6 +53,15 @@ load_one() {
 export -f load_one
 export JOLT dir
 
+# The :dev alias's git deps are fetched once, alone, before the processes
+# that all need them start: on a machine that lacks them (a fresh CI runner,
+# where the suite ran -M:test and never asked for them) every process cloned
+# the same one at once, and one lost the move into ~/.jolt/gitlibs (byj-sr5d).
+if ! out=$("$JOLT" -A:dev -e nil 2>&1); then
+  printf 'FAIL  the :dev classpath could not be resolved\n%s\n' "$(printf '%s\n' "$out" | head -5 | sed 's/^/      /')"
+  exit 1
+fi
+
 printf '%s\n' $nses | xargs -P "$jobs" -n 1 bash -c 'load_one "$1"' _
 
 fail=0
