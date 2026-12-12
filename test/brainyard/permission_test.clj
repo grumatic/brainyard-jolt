@@ -1516,7 +1516,18 @@
       (let [r (call (c :block) "bash" {:command line})]
         (is (= 1 (count @asked)))
         (is (not (str/includes? (str (:error r)) "refused")))))
-    (testing "off, or in another mode, the classifier is not asked and the person is"
+    (testing "in :auto-approve too: a person who chose the least asking mode is not asked twice about one push (byj-69hc)"
+      (let [ctx (c :allow :permission-mode :auto-approve)
+            r (call ctx "bash" {:command line})]
+        (is (not (str/includes? (str (:error r)) "refused")))
+        (is (= 1 (count @seen))) (is (empty? @asked))
+        (is (some #(str/includes? % "request asked for") (:pending-notices @(:st-memory ctx)))))
+      (call (c :ask :permission-mode :auto-approve) "bash" {:command line})
+      (is (= 1 (count @asked)) "where the request did not ask for it, the person still decides")
+      (reset! seen [])
+      (call (c :allow :permission-mode :auto-approve) "bash" {:command "git status -sb"})
+      (is (empty? @seen) "an unheld call in :auto-approve is never classified"))
+    (testing "off, or in :ask-each-time, the classifier is not asked and the person is"
       (call (c :allow :auto-mode-held-by-request? false) "bash" {:command line})
       (is (empty? @seen)) (is (= 1 (count @asked)))
       (call (c :allow :permission-mode :ask-each-time) "bash" {:command line})

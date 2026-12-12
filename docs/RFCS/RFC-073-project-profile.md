@@ -295,8 +295,8 @@ reaches the next call.
 
 - `:never` refuses, in every mode, without asking.
 - `:ask` asks the person, in every mode, `:auto-approve` included: the
-  profile says the person decides. In `:auto`, the person's own words are
-  their decision: the auto-mode classifier is asked only whether the request —
+  profile says the person decides. In `:auto` and `:auto-approve`, the
+  person's own words are their decision: the auto-mode classifier is asked only whether the request —
   this turn's or an earlier one in the session — asks for this very action,
   and the call runs unasked where it does ("push the commits to origin" lets
   the push run); where it does not, or the call does more than was asked (a
@@ -308,6 +308,10 @@ reaches the next call.
   seven held lines (`auto_mode_set.edn` `:kind :held`): all seven right — the
   three asked for (English, Korean, a commit) ran, and a push the request
   only led to, a force push, another branch and a bare "go ahead" were asked.
+  `:auto-approve` asks it too (byj-69hc: a person who chose the least asking
+  mode said "run bd dolt push" and was asked about it again); only
+  `:ask-each-time`, where every call is the person's, asks the held call
+  every time.
   It asks about the whole line, and a yes is to all of it: neither
   `:bash-ask-commands` nor the classifier asks about it again (`byj-nzfd`).
   Where nobody can be asked (headless) or the mode is `:deny-by-default`, it
@@ -467,7 +471,7 @@ steps offer `/drive` first (`init/next-steps.edn` `:drive`,
 | Every preset sets every axis, and the presets are the three decided | `profile-test/the-presets-are-data-and-name-every-axis` |
 | The AGENTS.md block is the data's rendering, or `/init check` says it is not, and `/init` writes it again | `profile-test/the-block-is-checked-against-the-data-never-read-for-it`, `init-test/init-writes-the-profiles-block-and-the-check-holds-it-to-the-data` |
 | The block names every axis once under its level, and names bd's profile, so bd's default no longer stands | `profile-test/agents-md-shows-the-profile-rendered-from-the-data`, `init-test/init-writes-the-profiles-block-and-the-check-holds-it-to-the-data` |
-| An axis at `:ask` asks the person in every mode, `:auto-approve` included — in `:auto` but where the person's own request asked for this very action, as the classifier judges, which runs it unasked and is never a refusal (byj-jnnb); refused headless and in `:deny-by-default`; `:never` refuses unasked; `:act` holds nothing; an `:ask` is about the whole line, and a yes to it is not asked again by `:bash-ask-commands` or the classifier | `permission-test/the-gate-follows-the-projects-profile`, `permission-test/a-yes-the-profile-asked-for-is-not-asked-again`, `permission-test/a-held-call-the-person-asked-for-runs-unasked-in-auto` |
+| An axis at `:ask` asks the person in every mode, `:auto-approve` included — in `:auto` and `:auto-approve` but where the person's own request asked for this very action, as the classifier judges, which runs it unasked and is never a refusal (byj-jnnb, byj-69hc); refused headless and in `:deny-by-default`; `:never` refuses unasked; `:act` holds nothing; an `:ask` is about the whole line, and a yes to it is not asked again by `:bash-ask-commands` or the classifier | `permission-test/the-gate-follows-the-projects-profile`, `permission-test/a-yes-the-profile-asked-for-is-not-asked-again`, `permission-test/a-held-call-the-person-asked-for-runs-unasked-in-auto` |
 | `:team/assistant` holds a call by the effects it carries (`:agents/define`, `:team/routine`): `:ask` asks the person in every mode, `:act` lets it through whatever `:tool-ask-effects` says, `:never` refuses; with no profile `:tool-ask-effects` decides; the persona tools are offered where it is above `:never` | `permission-test/the-profile-decides-a-projects-assistants`, `agents-test/the-profile-offers-the-authoring-tools-where-its-agent-adds-assistants` |
 | A line made only of `:act` axes' commands and their companions, with no redirection, is not put to the `:auto` classifier; anything else in it, and every other check of the gate, still applies | `permission-test/a-line-the-profile-lets-run-is-not-classified` |
 | Through byj's hook, Claude Code asks what the profile asks about, and Codex is refused it | `tool-hook-test/another-agent-is-held-to-the-projects-profile` |

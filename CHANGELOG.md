@@ -6,6 +6,12 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **A push you asked for is not asked about again in auto-approve.** Where the
+  project's profile has a push, a commit or a bead change ask you first, your
+  own words ("push", "run bd dolt push") already answered it in `:auto`, but
+  in `:auto-approve` byj asked again. It now runs there too when your request
+  asked for that very action; `:ask-each-time` still asks every time.
+
 - **`/restart` ends byj and starts it again, resuming what was open.** A
   setting read only when a run starts (the model, the prompt cache, the event
   log, the permissions) and a loop accepted with `/proposals` waited for you

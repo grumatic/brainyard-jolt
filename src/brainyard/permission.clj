@@ -157,11 +157,15 @@
   "The auto-mode classifier's verdict on `request`, or nil when it does not
   run: it runs only when the mode in force is `:auto` (outside a container,
   where `:auto` would ask), `:auto-mode-classifier?` is on and the ctx carries
-  `:auto-classify` (byj-gly.285.1). Anything but allow or block — ask, the
-  `unsure` of a project's older params, and a classifier that throws — is
-  `:ask`, the person's (byj-3325); a cancelled turn is not swallowed."
-  [ctx request]
-  (when (classifies? ctx)
+  `:auto-classify` (byj-gly.285.1) — or, with `held?`, a held call's question
+  in `:auto-approve` as well (`decided-by-request`). Anything but allow or
+  block — ask, the `unsure` of a project's older params, and a classifier that
+  throws — is `:ask`, the person's (byj-3325); a cancelled turn is not
+  swallowed."
+  [ctx request & {:keys [held?]}]
+  (when (or (classifies? ctx)
+            (and held? (= :auto-approve (mode ctx))
+                 (config ctx :auto-mode-classifier? true) (some? (:auto-classify ctx))))
     (let [f (:auto-classify ctx)]
       ;; an allow or a block is remembered for the session, so the same call
       ;; for the same request costs one model call (byj-gly.285.2); an ask is
@@ -905,24 +909,25 @@
   (into #{} (mapcat (comp :effects val)) (:gates spec)))
 
 (defn- decided-by-request
-  "In `:auto`, whether the person's own words already decided a call the
-  project's profile holds for them at `:ask` (byj-jnnb): the auto-mode
-  classifier is put the call with `:held` — what holds it — and asked only
-  that, allowing it only where the person's request, this turn's or an earlier
-  one, asks for this very action. Its verdict, or nil where it does not run:
-  another mode, the classifier or `:auto-mode-held-by-request?` off, or what the
-  person answered for the session already standing (that answer decides)."
+  "In `:auto` or `:auto-approve`, whether the person's own words already
+  decided a call the project's profile holds for them at `:ask` (byj-jnnb,
+  byj-69hc): the auto-mode classifier is put the call with `:held` — what
+  holds it — and asked only that, allowing it only where the person's request,
+  this turn's or an earlier one, asks for this very action. A person who chose
+  `:auto-approve` and then said \"push\" was asked twice about one push. Its
+  verdict, or nil where it does not run: `:ask-each-time`, where every call is
+  the person's, the classifier or `:auto-mode-held-by-request?` off, or what
+  the person answered for the session already standing (that answer decides)."
   [ctx request held]
-  (when (and (classifies? ctx)
-             (config ctx :auto-mode-held-by-request? true)
+  (when (and (config ctx :auto-mode-held-by-request? true)
              (not (remembered-answer (:permission-fn ctx) request)))
-    (classify ctx (assoc request :held held))))
+    (classify ctx (assoc request :held held) :held? true)))
 
 (defn- profile-hold
   "What the gate does where the project's profile holds a call (`rule`):
   `:never` refuses; `:ask` asks the person — in every mode, `:auto-approve`
   included — and refuses where nobody can be asked or the mode is
-  `:deny-by-default`. In `:auto`, a call the person's own words asked for is
+  `:deny-by-default`. In `:auto` and `:auto-approve`, a call the person's own words asked for is
   their decision already, and runs unasked (`decided-by-request`, byj-jnnb):
   a person who said \"push the commits\" was asked about the push. Otherwise
   the ask carries what the classifier wrote for the person. It never refuses
