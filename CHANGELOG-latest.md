@@ -1,221 +1,199 @@
-**byj v0.3.23** — a permission ask says what is asked and why, takes ←/→ and gives up after a timeout; workflow stages choose their model and effort and may name a check; effort is set within a session; replies stream from Anthropic, OpenAI-format and Bedrock models; and an agent sees images and reads the web. Full notes in `CHANGELOG.md`.
+**byj v0.3.24** — `/agent-author` builds an agent with you: its instruction and, on your yes, its tools, config, model and a fixed procedure of its own, each tool tried before the loop that calls it; a shell allow-list can name a program's subcommands; a long permission ask scrolls and waits five minutes; auto mode asks less, in your language, and not again for what you asked; the Claude Code models get room past 200K, and the context budget counts Korean and code as the model does. Full notes in `CHANGELOG.md`.
 
-- **A permission ask says what is asked and why.** The question is several
-  lines now: what runs, its arguments, why it asks, and what each answer
-  does, with the choices last. With an ask up, ←/→ move between the choices
-  as Tab and Shift+Tab do, and a long line wraps under its own text, not
-  under the menu marker.
-- **A permission ask gives up after a while.** `:permission-ask-timeout-ms`
-  (default 120000; 0 waits for ever) counts down in the full-screen
-  session, in `byj run`'s terminal line, and for an editor over ACP, whose
-  request is withdrawn; each refuses with words that say no one answered.
-- **An editor's session answers a member's permission prompt.** A workflow
-  stage or team member that an editor's session leads asks that session's
-  person, where it was refused with "this session cannot ask a person for
-  permission"; a run started in a worktree from an editor could not commit
-  under a profile that asks.
-- **Workflow roles and stages choose their model and effort.** A role's or
-  stage's `:lm` (`provider/model`) and `:effort` in `deps.edn` rule the
-  stage's own work, over its role's and over the session's; the master
-  judges on its role's. A level a model does not take is said dropped, and
-  `byj deps write` refuses a label of no known provider.
-- **A workflow stage can name a check.** `:check` in `deps.edn` is a
-  command run in the stage's work tree after each turn, held to the
-  session's command rules, its exit and last lines kept with the stage. A
-  stage whose check failed goes again whatever the judgement, with the
-  output in its brief, and one whose check was not run cannot be done.
-- **A run gone on in another session leaves its earlier leader its
-  members.** Resuming a run in session B took the stage sessions that A
-  had started; each stays with the leader its snapshot names.
-- **ACP shows a loop's steps as tool calls.** A step's start, progress and
-  end, which the full-screen session already drew, reach an editor as a
-  tool call in progress, its last 20 progress lines as its content, and a
-  delegated stage's own calls and thoughts as it works. An editor saw
-  `agent$workflow` pending with nothing in it for as long as a stage ran.
-- **ACP no longer shows "Thought: answering" after a turn's last call**,
-  and a call that timed out or exited non-zero is sent as failed, live and
-  when replayed, where it showed as succeeded.
-- **A bash call with no `:timeout` can go to the background.** Its default
-  backstop, 120000 ms, ended a slow command (a whole test suite) with every
-  process it had started before it could be handed over at 180000 ms. The
-  default is now the two thresholds together, and a `:timeout` given holds.
-- **A scrolled-back screen offers the bottom.** The rule over the input
-  counts the rows below the screen, in yellow, beside a `[ ↓ jump to
-  bottom ]` button; a click, or Down, follows the bottom again.
-- **`:tool-result-rows` sets how many rows of a tool's result show under
-  its call** (default 10, where it was 3).
-- **`/config` writes a vector back as it was.** Enter on a writable vector
-  key put `["a" "b"]` in the line, and sending it unchanged wrote
-  `["[\"a\" \"b\"]"]`; a vector written out is now read as one vector.
-- **A session lock whose process number went to another program no longer
-  holds the session.** A live process counts as the holder only when it
-  started before the lock was taken.
-- **An inline session no longer loses a line typed the moment its prompt
-  shows.** The prompt is written once the terminal can take a long line,
-  where on macOS a line past the terminal driver's limit was dropped with
-  its return, and no turn started.
-- **A sidecar that ended by itself is not still sharing.** A `/share`
-  between its end and its task settling said it was still sharing.
-- **`/init` keeps `/exam-kits/` out of the repository.** The exam kits the
-  share sidecar's exam-kit agent writes under `.brainyard/` hold hidden
-  answers and reference solutions; an existing project gets the line on its
-  next `/init`.
-- **Effort changes within a session, and the footer shows it.** `/config
-  effort high` used to wait for the next session, and a `/model` switch
-  dropped the level until then. Now an edit is in force from the next turn,
-  a switch keeps the level (where the new model takes one), and the rule
-  under the input reads `claude-code/opus · high`.
-- **`/effort` sets the effort for this session only.** `/effort high` (or
-  `low` … `max`, or `auto` for the model's own default) applies from the
-  next turn without touching `config.edn`, and a resumed session keeps it;
-  `/effort reset` goes back to the configured level, and `/effort` says
-  which level is in use and which levels the model takes.
-- **`/config` says what waits for the next session.** A setting read only
-  when a session starts — the permission keys, prompt caching, `max-turns`
-  and a few more — keeps its value when the file changes, and the editor
-  showed only that value, as if the write had not landed. Its row now reads
-  `30 → 50 next session`.
-- **A project's config snapshots are kept in your home.** `/config` and
-  `config$set` copy a project's `config.edn` aside before changing it, into
-  `.brainyard/config-snapshots/` beside it, where git saw them as the
-  repository's. They are kept in `~/.brainyard/projects/<slug>/` now with
-  the rest of what a project's runs leave (`byj project path
-  config-snapshots`), and the ones already there move the first time they
-  are asked for.
-- **Bedrock and OpenAI-format replies stream as prose.** A model that wraps
-  its reply in a ```` ```json ```` block — haiku on Bedrock did every time,
-  and small local models do — streamed its whole JSON onto the screen, and
-  a second call's text appeared under the first's. The fence is now read
-  past, and each call's text goes when the next begins.
-- **A Claude Code reply no longer streams its JSON raw.** When the model
-  wrote a line of prose, or its reply as text, before giving the reply
-  through Claude Code's structured output, the screen showed the reply's
-  JSON behind the prose, or kept the text's version, sometimes with stray
-  markup, until the answer landed; an ACP client could get the answer
-  twice. Only the structured reply streams now, once.
-- **A streamed reply no longer jumps when it lands.** While a thought or an
-  answer streamed, it sat directly under what came before; once said, it
-  sits behind a blank row, so everything above moved down a line as each
-  one settled. It now streams where it will stay.
-- **agent$claude presses Enter once for a short turn.** A line Claude Code
-  took too quickly to be seen busy was recognised only after a 2 s wait, by
-  then sometimes too late on a busy machine, and Enter was pressed again;
-  byj now sees the line in the transcript as soon as it is written.
-- **The simulation's tmux server starts with no config file**, as byj's own
-  does: your `~/.tmux.conf` plugins no longer run there, nor save its
-  sessions into your restore point.
-- **A session whose process had just ended is no longer seen as live.**
-  byj checks that a session's process is not a zombie (ended, its parent
-  not yet waiting for it) with `ps`; a zombie reaped between that and the
-  first check left `ps` saying nothing, which counted as alive, so a
-  session that had just closed could list as live and hold its lock.
-- **The delegation table tells models apart.** A delegation to Claude Code
-  or Codex now records the model that did the work and the session's
-  permission mode or sandbox, and the table a project can attach (RFC-072)
-  lists each worker by them: the same Claude Code worker solved 9 to 20 of
-  20 tasks depending on the model and mode behind it. It also shows the
-  share of runs the delegation took for done — Claude Code's and Codex's
-  supervisor's verdict, the worker's own word for the rest — beside the
-  share that merely answered.
-- **agent$claude works with Claude Code 2.1.332.** Claude Code began asking,
-  on every new session, whether a directory byj gave it with `--add-dir` was
-  trusted, and every new delegation waited at that question for 30 s and
-  failed ("Claude Code was not up"). byj no longer gives it one: long
-  guidance is written in the session's own worktree, under
-  `.brainyard/claude-guidance/`, which git ignores. A project whose
-  CLAUDE.md imports files from outside it now gets an error saying that
-  Claude Code is asking you to allow them, instead of the timeout.
-- **agent$claude on Haiku 4.5 no longer asks before every edit.** Claude
-  Code offers no auto mode on some models, and byj switches such a session
-  to accept edits; but Claude Code 2.1.332 first shows "auto mode on" and
-  only then falls back to manual, and byj believed the first. It now waits
-  until auto mode holds.
-- **agent$claude offers "don't ask again".** When a delegated session stops
-  to ask before running a command, the question you get lists the dialog's
-  answers, Claude Code's "Yes, and don't ask again for: …" among them; say
-  "always" (or 2) and Claude Code keeps the rule for the project, so later
-  delegations run the project's tests without asking. On a model with no
-  auto mode, such as Haiku 4.5, that was a question every time.
-- **agent$claude in bypass permissions mode says when it needs your
-  consent.** With `:claude-permission-mode "bypassPermissions"`, Claude
-  Code warns before starting unless you have accepted it before; byj now
-  says so at once instead of timing out after 30 s. Pushing stays blocked
-  in that mode too.
-- **Anthropic and OpenAI-compatible replies stream.** With `:stream?` (or
-  `-v`), the Anthropic API and OpenAI-format providers — OpenAI,
-  OpenRouter, Ollama, freellm — show a reply as it is written, as the claude
-  CLI already did. byj asks them through `curl`, the key passed on its
-  standard input, never on its command line; without curl the reply is
-  waited for as before.
-- **A reply that only pretends to call tools is caught.** On the Anthropic
-  API and Bedrock, a model sometimes wrote its tool calls as text, imagined
-  the results and answered from them; byj took that answer. It is now
-  treated as a malformed reply: the model is told none of the calls ran and
-  goes on to make them.
-- **Sessions and editors stream by default.** The full-screen and inline
-  sessions and ACP editors now show a reply as it is written without `-v`;
-  `byj ask` still waits unless `-v`. A `:stream?` you set in `config.edn`
-  is now obeyed — `-v` used to turn it back on.
-- **Bedrock replies stream too.** With `:stream?` (or `-v`), Anthropic,
-  Nova and every other Bedrock model show a reply as it is written. byj
-  signs the request itself and sends it with `curl`; the aws CLI still
-  finds your credentials (profile, SSO, role), and a CLI too old to hand
-  them over means the reply is waited for as before.
-- **A retried reply no longer runs on from the failed one.** When a call
-  that had started streaming failed and was tried again, the new reply was
-  shown glued to the end of the old one, garbled; the screen now drops the
-  failed attempt's text (with `-v`, it says it is trying again).
-- **A remote MCP server's sign-in link is shown.** Where mcp-remote cannot
-  open a browser — over SSH, in a container — the URL it prints used to go
-  unseen until the server timed out. byj now shows it while the server
-  starts, and `/mcp NAME` shows what a server wrote last. mcp-remote is
-  also pinned to one version (0.16.6) instead of whatever was newest.
-- **MCP servers start under `--sandbox`.** npx, uvx and mcp-remote could not
-  write their caches or tokens in the sandbox, so no npm, PyPI or hosted
-  server started; they now keep them under `~/.brainyard`. A hosted server
-  asks you to sign in once more inside the sandbox.
-- **The agent sees images.** `read-file` of a PNG, JPEG, GIF or WebP shows
-  it to the model for the rest of the turn instead of reading bytes as text,
-  and an editor or SDK application can put an image in its prompt (ACP's
-  image capability is on). Anthropic, Bedrock, OpenAI-compatible providers
-  and the claude CLI send them; Codex is sent the text and says so.
-  `:max-turn-images` (4) and `:max-image-bytes` (3.75 MB) bound them.
-- **The agent reads the web.** `fetch-url` gets a page or an API's answer as
-  text, and `web-search` searches through Tavily when `TAVILY_API_KEY` is
-  set — brainyard's two tools, with its arguments and results. explore has
-  them too. Under `--sandbox-no-network` they are refused with the rest, and
-  `--deny-effects network` turns them off.
-- **`byj acp` reports tokens and cost the standard way.** Each prompt's
-  answer now carries the turn's tokens in ACP's own `usage` field, and as
-  the turn ends a `usage_update` gives the context in use, the window and
-  the session's cost in USD. Any ACP client can read them, not only one
-  that asks for byj's extensions; Harbor, which runs byj on Terminal-Bench
-  and SWE-bench (`dev/bench.sh`), records them for each trial.
-- **An MCP tool that may change something asks first.** A tool whose server
-  does not mark it read-only is now asked about before it runs, as in
-  brainyard: in the default `:auto` mode the auto-mode classifier judges the
-  call first, and if it is unsure you are asked — or, with no one to ask
-  (`byj -p`), the call is refused. In a container, or with
-  `--permission-mode auto-approve`, it runs as before. To let one through, add `mcp$<server>$<tool>` (a glob) to
-  `:tool-allow-tools`, or name the server's read-only tools in its
-  `:read-only-tools`.
-- **Two processes no longer both take one session.** A session's lock is
-  taken by creating its file exclusively. Before, a process checked that
-  the session was free and then wrote the lock, so two processes starting
-  together could both hold it. A lock file still being written is respected,
-  and a stale one is replaced without losing a lock another process took
-  meanwhile.
-- **A session save that failed says so.** If the snapshot file could not be
-  replaced, the save used to count as done, and the session was not saved.
-  Now the session reports it ("could not save session") and says why.
-- **A rate-limited provider is waited out.** When a provider answers 429 or
-  5xx with a `retry-after` or `retry-after-ms` header, the retry waits at
-  least that long instead of hitting the limit again. A provider that asks
-  for more than two minutes fails at once and says how long it asked for.
-- **Notes left for a session from outside are no longer lost.** Two notes
-  left at once (from `byj turns rewind`, or a `/fork` that put the files
-  back) could lose one. And a notes file that could not be read was deleted
-  along with its notes; it is now kept.
-- **Moving a project's old session folders says when it fails.** The move
-  into the home is no longer recorded as done before it runs. A failed move
-  is written to the project's event log and tried again a minute later.
+- **`/agent-author` tries an agent's tools before it checks the loop that
+  calls them.** `tool$test` looked only in the session's tools, where an
+  agent's own tools are not, and said "no tool"; with `agent` (or the
+  tool's `user$tool$<agent>$<tool>` id) it now runs the tool as that agent's
+  turns would, in a scratch copy of the project holding what `copy` names,
+  as `byj agent try` does. Writing an agent with a loop of its own tries
+  each of its tools on each case its rule decides, fixing them until the
+  results are what the rule says, before the loop is checked;
+  `meta-agent$validate` says which tools the loop calls are untried as they
+  stand (`untried-tools`), and the report says what each try returned.
+- **A tool of an agent's own may call another of its own.** One written
+  beside the tool it calls, before that one was there, was told only what
+  the agent may call, which read as though an agent's tools could not call
+  each other; it now says the other is not written yet, to write it first.
+- **`/agent-author` reads how a part is written without the shell.** It ran
+  `byj agent format case` and `byj loops format`, which auto mode could not
+  tell were only printing and put to the person; `meta-agent$format` gives
+  the same text.
+- **A long permission ask scrolls, and leads with what it asks.** An ask
+  taller than the screen showed its first lines and "… N more lines", with no
+  way to see the rest — and an agent's grant listed its instruction before
+  the tools and config it asks for, so on a small terminal those were what
+  was cut. The ask now says why it is asked and what it grants first, long
+  text last, and scrolls inside the dialog with ↑↓, PgUp/PgDn, Home/End and
+  the wheel, saying which lines show. Scrolling keeps it open, and an ask
+  now waits five minutes, not two, before it is refused
+  (`:permission-ask-timeout-ms`).
+- **A shell allow-list can name a program's subcommands.** An entry of
+  several words in `:bash-allow-commands` allows that subcommand with
+  whatever arguments follow: `["git diff" "git log" "git show"]` lets an
+  agent read history and changes and run no other git command, where
+  `["git"]` and a list of refused subcommands always left some out. A
+  one-word entry is a program, as before. `/agent-author` drafts such
+  entries where the work needs only some subcommands.
+- **`byj agent check` and `byj agent show` say what a shell refuses.** The
+  `shell:` line counted only the allow-list, so explore, with 19 refused
+  curl and bd patterns, read "any command"; it now ends with how many
+  patterns are refused, and `meta-agent$validate` and `byj agent --json`
+  carry them as `shell.deny`.
+- **An agent's own permission mode can only make it more careful.** An
+  agent spec's `permission-mode` was overridden by the session that called
+  it, and where the agent was the session (`byj ask --agent`) it replaced
+  yours. It now narrows the mode in force and never widens it: an agent set
+  to `ask-each-time` still asks when you auto-approve, and one set to
+  `auto-approve` asks wherever you would.
+- **An agent you change for one project keeps what the built-in had.**
+  Asking `/agent-author` to change a built-in agent, such as making
+  `explore` answer in Korean, wrote a project agent with the built-in's
+  instruction and tools but without its other settings — the limits on its
+  shell, its tier, its step cap. It now starts from all of them and changes
+  only what you asked.
+- **`byj agent check` sees an agent's own tools.** A tool in an agent's
+  `tools/` that its `tools` list named was reported as reaching nothing, and
+  what it did was left out of what the agent could do: an agent whose tool
+  ran git or wrote files checked as only reading. Both `byj agent check` and
+  the check `/agent-author` shows you before writing now count them.
+- **`/agent-author` builds an agent with a fixed procedure of its own.**
+  Where you want one — an inquiry sorted by its kind and each kind handled
+  by its own steps — it drafts the steps, the model calls that sort and
+  draft, and the tools that hold its rules, shows them to you, and writes
+  them once you say yes; the procedure is asked of you before it is
+  written, as the agent's tools are. `meta-agent$validate` checks such a
+  draft as `byj agent check` checks a saved agent.
+- **An agent's `agent.edn` is not changed behind your back.** A model that
+  wrote an agent's tools through a file tool or a shell line (`cat >
+  agent.edn`, `sed -i`, `byj agent install`) was not asked, though
+  `meta-agent$create` would have asked. Every such write now asks you, in
+  every permission mode; the agent's other files are written as before.
+- **`/agent-author` builds an agent with you.** As the `skill-authoring`
+  skill writes a skill, the new built-in `agent-author` agent writes an
+  agent: it asks what the agent is for and must not do, drafts its
+  instruction and — on your yes — the tools, config and model it may use,
+  checks what it could reach and each tool name that reaches nothing,
+  writes it to `.brainyard/agents/<name>/` with tools of its own and test
+  cases where the work needs them, and ends with how to check, test and
+  compare it. A session that does not call it pays nothing for the
+  authoring tools.
+- **A model that writes an agent can give it its tools, config and model —
+  with your yes.** `meta-agent$create` wrote an agent's instruction and
+  nothing else, so its tools had to be set by hand. It now also takes
+  `tools`, `deny-tools`, `config` and `lm` (a provider and model, never a
+  key); a call that sets any of them asks you every time, in every
+  permission mode including auto-approve, and is refused where nobody can
+  answer. A call that sets only the instruction is asked about as before.
+- **`byj flow` is `byj loops` now.** Checking, inspecting and editing a
+  loop — `check`, `status`, `brief`, `probe`, `patch`, `format` — joined the
+  commands that measure one under `byj loops`, and the model's tools are
+  `loop$check` … `loop$patch` (were `flow$*`), so "flow" no longer reads as a
+  workflow (`byj workflow`, a project's stages). `byj flow …` still works, and
+  a config file's `:flows?` is read as `:loops?`, with a note to rename it. A
+  project that overlaid `.brainyard/words/tools/descriptions/flow.edn` moves
+  it to `loop-author.edn`, keyed `loop$…`.
+- **The permission dialog no longer lists its own buttons again.** It showed
+  a typed-answer legend (`y allow once …`, `d deny always …`) under its
+  buttons; it now says only what the buttons do not — which calls always and
+  deny always cover. The legend stays where an answer is typed.
+- **In auto mode, what you asked for is not asked again.** A push, a commit
+  or anything else your project's profile leaves to you was asked about even
+  when your own request was to do exactly that ("push the commits to
+  origin"). Your words now decide it: it runs without asking, and you are
+  asked only when your request did not name it or the command does more than
+  you asked (a force push, another branch). `:auto-mode-held-by-request?
+  false` asks every time.
+- **A transcript you scrolled back stays put for the whole turn.** It still
+  moved when a subagent or a background task started or finished, and at the
+  turn's end, since the rows they take come out of the transcript's; and
+  scrolled back a little into a running command's output, the output folding
+  into its result sent the view back to following the stream. The view is
+  now held by its top row, and only your own move to the bottom follows again.
+- **The Claude Code models get room past 200K.** `sonnet`, `opus` and `haiku`
+  name no version, so byj gave them a 200K window, though the CLI runs them on
+  Claude 5.5 models with 1M. byj now takes the window the CLI reports for the
+  model it ran, and caps the prompt at 400K tokens (`:max-prompt-tokens`):
+  a prompt near 1M is sent again every step, costs dollars a call when the
+  cache misses, and is read less well.
+- **The context budget counts Korean, and code, as the model does.** A token
+  was taken as four characters, which counted a prompt of code and EDN a third
+  short and one in Korean, Japanese or Chinese a quarter of what it is, so such
+  a prompt could pass the model's window before byj thought to shorten it.
+  Characters are now counted by script, measured against the Claude tokenizer.
+- **A compacted prompt has room to grow.** When the agent's prompt passed its
+  budget, it was shortened only until it fit, and so was over again a few
+  steps later and shortened again. It now goes to 80% of the budget
+  (`:context-budget-target-ratio`) by eliding and summarizing; dropping steps
+  still stops at the budget.
+- **A long turn keeps what it found early on.** The agent's prompt held its
+  last 10 steps, and older ones were dropped with nothing kept of them, though
+  the context was nowhere near full. It now holds the last 20 word for word
+  (`:max-history-iterations`), and what goes past them is summarized into one
+  note at the head of the history, so the agent does not redo work from a
+  turn's start; `:summarize-window? false` turns the summary off.
+- **When auto mode does ask, it asks a question you can answer at a glance,
+  in your language.** The prompt opened with the raw command and a config key,
+  and the reason came last, in English. It now opens with the question —
+  "Stop process 4821? This session did not start it." — then what the call
+  does and what could go wrong if you say yes, then the command.
+- **In auto mode, an "always" you gave holds.** The classifier was asked again
+  before your answer was looked at, so a command you had allowed for the
+  session still waited on it each time it repeated, and was refused if it
+  answered differently the second time. What you allowed or refused for the
+  session now decides first.
+- **Auto mode asks you less, and only where your yes is needed.** Its
+  classifier asked whenever it could not tell, and most of what it asked about
+  was a call within your request it could not check: stopping a dev server the
+  session had started itself, or a deletion you had agreed to a turn earlier.
+  It now sees your earlier requests in the session and the processes the
+  session's commands left running, lets through what you asked for, and asks
+  only when a call is consequential and your requests do not settle it —
+  spending money, sending something to someone, stopping a process the
+  session did not start.
+- **A command sent to the background lives as long as one that went there by
+  itself.** `task$run`'s default deadline (`:task-timeout-ms`) was 2 minutes,
+  while a command the model merely ran went to the background after 3 minutes
+  on its own and was stopped only at 10, so a long build or test run (five
+  minutes, say) died when sent to the background on purpose. A background job
+  now gets 10 minutes however it got there, so bash's own default limit is 13
+  minutes (10 for a subagent's command, which never goes to the background);
+  give `:timeout` for anything longer.
+- **A `bash` call with no `:timeout` is stopped at 600000 ms (10 min) in a
+  subagent, and at 13 min in the root agent, whose call can go to the
+  background first (above).** A subagent's call was killed at 120000 and
+  the root agent's at 300000, so a long build or test run in a workflow stage
+  timed out where the same command in the main session did not. A `:timeout`
+  the model gives still holds as given.
+- **`byj agent --json` says the codex agent hands work on.** Its `hands-off`
+  was empty, though it opens, talks to and finishes Codex sessions as the
+  claude agent does Claude Code's: only a `claude$` name was counted. Both now
+  list the six commands that drive a session (open, await, say, choose,
+  handoff, finish); claude's no longer lists `claude$sessions` and
+  `claude$worktree`, which hand nothing on.
+- **The test suite no longer reads your `~/.brainyard/config.edn`.** A byj
+  started by a test launched your own MCP servers, whose sign-in output hid the
+  prompt the session simulation waits for, so the suite hung for two minutes
+  whenever your config named servers. Tests now read the user config from the
+  run's own empty home (`brainyard.user-home`, `BY_USER_HOME`).
+- **`byj deps` in a workflow run's worktree finds projects by their `:path`.**
+  The worktree shares the committed `.brainyard/deps.edn`, whose paths are
+  written from the main checkout (`../core` beside it), so every project
+  named by `:path` alone read "Not found" there. A path that names no folder
+  from the worktree is now tried from its main checkout.
+- **Esc answers at once.** Every Esc in the full-screen session — closing a
+  search, a menu, a picker or the session list — waited a second: ncurses'
+  default wait for the rest of an arrow key's sequence. It waits 10 ms now,
+  and an `ESCDELAY` of your own, for a slow link, still wins. Esc and then
+  another key are two keys: within that second they read as alt and the key,
+  so Esc then Enter broke the line; alt+enter with Option sent as Meta does.
+- **The session list opens without waiting on the disk.** It read the saved
+  sessions, Claude Code's and Codex's, and tmux on the screen's own thread as
+  it opened and every couple of seconds while it was up — up to 2 s to open
+  beside many Claude Code sessions, and keys in it waited behind each read. It
+  reads them in the background and opens in about 30 ms, and the marked row
+  stays marked when rows arrive or a session moves to another group.
+- **No key in the session list freezes the screen.** ctrl+g ran git several
+  times before anything was drawn (up to 0.4 s beside a repository), Enter on
+  a subagent read its session's whole trajectory, and starting or resuming a
+  session asked the shell for byj's own pid twice. The list says what it is
+  reading and draws it when it lands; a session starts in about 10 ms.
