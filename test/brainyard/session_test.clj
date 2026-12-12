@@ -1153,6 +1153,50 @@
       (is (= ["a.txt"] (:files (changes/undo-turn! cfg "s-rewind" 1))))
       (is (= "before\n" (slurp f))))))
 
+(deftest restart-ends-byj-run-to-start-it-again-resuming-the-session
+  ;; byj-8uy0: /restart is the front end's, through the :restart! seam main
+  ;; hands a run: what is read only at a run's start applies once it is run
+  ;; again, the session resumed
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "restart-" (System/nanoTime))) .mkdirs))
+        cfg {:working-dir dir :project-dir dir :session-id "s-restart" :persist-session? true :max-iterations 4
+             :memory-hint? false :recap? false}
+        errors (fn [out] (map second (filter #(= :error (first %)) out)))]
+    (testing "a front end with no run to start again says so, and the session goes on"
+      (let [{:keys [out unread]} (run-session ["/restart" "/restart" "/quit"] (answer "ok") :config cfg)]
+        (is (= 2 (count (filter #(str/includes? % "this front end is not byj run") (errors out)))))
+        (is (empty? unread))))
+    (testing "inline: the seam is called with the session's id, and the session ends there"
+      (let [asked (atom [])
+            {:keys [out unread]} (run-session ["first" "/restart" "never read"] (answer "ok") :config cfg
+                                              :restart! (fn [id] (swap! asked conj id) false))]
+        (is (= ["s-restart"] @asked))
+        (is (= ["never read"] unread) "nothing after it is read")
+        (is (some #(= [:info "restarting byj — what is open comes back"] %) out))))
+    (testing "a front end that ends the session itself is left to"
+      (let [{:keys [unread]} (run-session ["/restart" "/quit"] (answer "ok") :config cfg
+                                          :restart! (constantly true))]
+        (is (empty? unread) "the session read on, until its front end stops it")))
+    (testing "not for a session that is not saved, nor with words it does not take"
+      (let [called (atom 0)
+            {:keys [out]} (run-session ["/restart" "/restart later"] (answer "ok")
+                                       :config (assoc cfg :persist-session? false)
+                                       :restart! (fn [_] (swap! called inc) false))
+            [a b] (errors out)]
+        (is (str/includes? a "not saved"))
+        (is (str/includes? b "not saved"))
+        (is (zero? @called))))
+    (testing "background work ends with a restart: refused unless now"
+      (let [reg (tasks/registry)
+            _ (swap! reg assoc "t1" {:id "t1" :name "sleep" :status :running :started-at (System/currentTimeMillis)})
+            called (atom 0)
+            {:keys [out]} (run-session ["/restart" "/restart later" "/restart now"] (answer "ok") :config cfg
+                                       :task-registry reg
+                                       :restart! (fn [_] (swap! called inc) false))
+            [a b] (errors out)]
+        (is (str/includes? a "background work would end with it (t1)"))
+        (is (= "usage: /restart [now]" b))
+        (is (= 1 @called) "now restarts")))))
+
 (deftest a-session-is-forked-before-a-turn-with-its-files
   ;; RFC-069 (byj-gly.486): /fork K — a new session whose conversation stops
   ;; before turn K, the files put back to K's start; this one untouched

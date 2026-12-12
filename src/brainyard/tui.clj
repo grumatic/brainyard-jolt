@@ -5277,6 +5277,13 @@
   []
   (tui/usable-terminal?))
 
+(defn quit-all!
+  "End the loop as ctrl-q does, from any thread: every session is stopped and
+  the terminal given back. What /restart calls, so the window's sessions end
+  together and are resumed together (byj-8uy0)."
+  []
+  (tui/quit!))
+
 (defn run!
   "Hand the terminal to `renderer` and run `session-fn` — a thunk calling
   `session/run` with the seams — on another thread. Returns what the session

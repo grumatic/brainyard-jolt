@@ -143,6 +143,7 @@
   listed, as brainyard does not list it either."
   [["/quit" "end the session (also Ctrl-D)"]
    ["/clear" "start over with empty history"]
+   ["/restart" "end byj and start it again, what is open resumed: settings read at start and a new loop apply; [now]"]
    ["/rewind" "put the files back as they were at a turn, kept first so it can be taken back; [TURN [end] | undo [N]]"]
    ["/undo-turn" "take back what one turn changed, alone, keeping what came after; TURN"]
    ["/fork" "a new session with this one's conversation before a turn, the files put back to it too; [TURN [keep-files]]"]
@@ -406,7 +407,8 @@
               ;; now is not the procedure of this session (RFC-071)
               (str (or (:said r) (str "accepted " (:id r)))
                    (if (= :next-session (:in-force r))
-                     " — in force from the next session; this one keeps the loop it started with"
+(str " — in force from the next session; this one keeps the loop it started with"
+                          (when (:restart! ctx) " (/restart brings it in now)"))
                      " — in force from the next turn")))))
 
       "reject"
@@ -587,6 +589,38 @@
                               (:session-id opened) "\nit is open beside this one"
                               :else (str "\nbyj run --resume " nid " continues it"
                                          (when (:error opened) (str " (" (:error opened) ")")))))})))))))
+
+(defn- restart-command
+  "`/restart [now]` (byj-8uy0): byj run ended and started again in the same
+  process, what it had open resumed, so what is read only when a run starts
+  (`config/next-session-keys`) and a loop accepted since are in force. The
+  front end does it, through the `:restart!` seam `main` hands a run: called
+  with this session's id, it returns true when it ends the session itself, as
+  the full-screen renderer does in ending every session in the window, and
+  false when this session is to end, as inline. The person's command alone:
+  no tool restarts a session, since what lives only in memory (background
+  tasks, live subagents, parked turns) ends with it. A schedule is on disk
+  and comes back with the session. `{:text}` or `{:error}`, or nil when it
+  went."
+  [{:keys [config task-registry restart!] :as ctx} [a]]
+  (let [busy (when task-registry (seq (filter #(= :running (:status %)) (tasks/summaries task-registry))))]
+    (cond
+      (some-> (:channel ctx) :in-flight deref)
+      {:error "not allowed: /restart came over the session channel — restarting is the person's"}
+      (nil? restart!)
+      {:error "not here: /restart starts byj run again, and this front end is not byj run"}
+      (not (:persist-session? config))
+      {:error "this session is not saved (:persist-session? false), so a restart could not bring it back"}
+      (and a (not= "now" a))
+      {:error "usage: /restart [now]"}
+      (and busy (not= "now" a))
+      {:error (str "background work would end with it (" (str/join ", " (map :id busy)) ") — /task cancel ID, or /restart now")}
+      :else
+      (do (snapshot! ctx)
+          (emit ctx :info "restarting byj — what is open comes back")
+          (when-not (restart! (str (:session-id config)))
+            (end ctx))
+          nil))))
 
 (defn- task-report
   "`/task [list | <id> | cancel <id>]` — RFC-019's registry, read from the
@@ -2500,6 +2534,8 @@
         {:keys [previous-turns usage]} @st-memory]
     (case cmd
       ("/quit" "/exit") (end ctx)
+      "/restart" (when-let [{:keys [text error]} (restart-command ctx (rest (str/split (str/trim (:input @st-memory)) #"\s+")))]
+                   (emit ctx (if error :error :info) (or error text)))
       "/clear" (do (swap! st-memory #(set-turns (dissoc % :console-activity) [] config))
                    (emit ctx :info "history cleared"))
       "/fork" (let [{:keys [text error]} (fork-command ctx (rest (str/split (str/trim (:input @st-memory)) #"\s+")))]
@@ -2851,7 +2887,9 @@
           (when (seq new-pending)
             (swap! st-memory update :config-pending-told (fnil into #{}) (map (fn [[k _ v]] [k v]) new-pending))
             (emit ctx :info (str "config changed, applies from the next session: "
-                                 (str/join ", " (for [[k a b] new-pending] (configbox/change-line k a b)))))))))))
+                                 (str/join ", " (for [[k a b] new-pending] (configbox/change-line k a b)))
+                                 ;; where the front end offers it (byj-8uy0)
+                                 (when (:restart! ctx) " — /restart brings it in now")))))))))
 
 (defn- memory-hint-templates
   "`prompts/memory-hint.edn`, as the project's overlay has it (byj-8wu)."
@@ -3788,6 +3826,8 @@
                        ;; the images of the line read-input last gave, when its
                        ;; caller has any (`sdk`, byj-6xl.3)
                        :take-images (:take-images opts)
+                       ;; byj run's own end-and-start-again, for /restart (byj-8uy0)
+                       :restart! (:restart! opts)
                        ;; what a turn's start re-reads the config through, and
                        ;; where what it finds is laid over the ctx (RFC-013)
                        :reload-config (:reload-config opts)

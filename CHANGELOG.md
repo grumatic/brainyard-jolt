@@ -6,6 +6,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **`/restart` ends byj and starts it again, resuming what was open.** A
+  setting read only when a run starts (the model, the prompt cache, the event
+  log, the permissions) and a loop accepted with `/proposals` waited for you
+  to quit and run byj again; `/restart` does that in place, every session in
+  the full-screen window coming back. It is yours alone: no tool restarts a
+  session, and with background work running it asks for `/restart now`.
+
 - **An agent `/agent-author` writes is callable in the session that asked for
   it.** It was written under the authoring subagent's tools, so the session
   had it only once restarted, and its schedules could not call it either. A

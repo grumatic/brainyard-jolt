@@ -161,6 +161,22 @@ byj run --resume-run        # reopen every session the last full-screen run had 
 byj run --no-persist        # save nothing
 ```
 
+**`/restart` ends `byj run` and runs it again in the same process**
+(byj-8uy0), so what a session cannot put in force while it runs is in force
+after: a key read only when a run starts (`config/next-session-keys`, the
+permissions family, RFC-013) and a loop accepted since (RFC-071). `-main`
+runs the same command line again, its questions and resume flags dropped
+(`main/restart-args`): `--resume-run` under the full-screen renderer, which
+ends every session in the window as ctrl-q does (`tui/quit-all!`) so the set
+comes back whole, and `-r ID` inline, where the session ends itself. The front
+end reaches `-main` through the run's `:restart!` seam, which only a run under
+`-main` has: serve, ACP and the SDK do not, and there `/restart` says so. It
+is the person's command: refused over the session channel, for a session not
+saved, and while background work runs unless `/restart now`, since tasks, live
+subagents and parked turns live only in memory. A schedule is on disk and
+comes back with its session. No tool restarts a session. The "next session"
+notices name `/restart` where it is offered.
+
 **A full-screen run is resumed as the set it was** (`byj-gly.178`). While the
 run is on, the sessions it has open, in order, and the one last in front are
 recorded in `last-run.edn` in the project's sessions folder, rewritten when either changes,
@@ -362,6 +378,8 @@ someone with three and then shows them one (`byj-gly.75`).
 |---|---|
 | A session resumed where it is kept goes on in the folder its snapshot says it worked in, when that is still there and not the project's own (a workflow stage's or team member's worktree), and is saved so; a session keeps the session leading it across saves | `acp-test/a-session-loaded-where-it-is-kept-works-where-it-worked`, `acp-test/saved-sessions-are-listed-for-an-editor-to-import` |
 | At exit, each saved session with a turn is named with the command that resumes it, and nothing is said for one without. | `main-test/the-run-says-how-to-resume-what-it-saved` |
+| `/restart` calls the front end's seam with the session's id and ends the session unless the front end ends it; it is refused with no seam, for a session not saved, and while background work runs unless `now`. | `session-test/restart-ends-byj-run-to-start-it-again-resuming-the-session` |
+| A restart runs the run's command line again, its questions and resume flags dropped, resuming what was open: `--resume-run` from the full-screen renderer, `-r ID` inline. | `main-test/restart-runs-the-same-command-line-resuming-what-was-open` |
 | A resume hands the front end what was said, the last answer included even when the session never reached `/quit`, before its resume line, with each tool iteration's thought before its calls and the last next-user-prompt; the snapshot keeps only the newest entries. | `persist-test/a-resume-says-again-what-was-said` |
 | The inline front end prints a resumed session's history on a terminal and not into a pipe, and passes every event on. | `main-test/an-inline-resume-prints-what-was-said-on-a-terminal-only` |
 | A resume line names what the session remembers whenever that differs from what it ran. | `persist-test/the-resume-line-does-not-promise-turns-that-are-gone` |

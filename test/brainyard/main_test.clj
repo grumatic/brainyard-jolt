@@ -64,6 +64,17 @@
         (is (= "@here" (ffirst (:items (main/path-completions dir "explain @")))) "before the files")
         (is (not-any? #(= "@here" (first %)) (:items (main/path-completions dir "read @src/"))))))))
 
+(deftest restart-runs-the-same-command-line-resuming-what-was-open
+  ;; byj-8uy0: its questions were asked, and what it resumed is replaced by
+  ;; what was open when it ended; every other flag holds
+  (is (= ["run" "-p" "claude-code" "-m" "haiku" "--resume-run"]
+         (main/restart-args ["run" "-p" "claude-code" "-q" "hi" "-m" "haiku" "--resume-latest"] {:resume-run true})))
+  (is (= ["-C" "/w" "run" "--inline" "-r" "s-2"]
+         (main/restart-args ["-C" "/w" "run" "--inline" "-r" "s-1" "--question" "again"] {:resume "s-2"})))
+  (is (= ["--resume-run"] (main/restart-args ["--resume-run"] {:resume-run true})))
+  (testing "a run main* makes with no -main around it offers no restart"
+    (is (nil? main/*restart*))))
+
 (deftest a-run-always-has-a-session-id-before-anything-captures-it
   ;; The defect: the id was generated inside agent/ask, which runs long after
   ;; -main has built its :on-event sinks from this config. The prediction log

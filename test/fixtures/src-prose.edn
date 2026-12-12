@@ -37,6 +37,7 @@
   ["session.clj" "mcp-command"            1 :cli]
   ["session.clj" "mcp-remove"             1 :cli]
   ["session.clj" "restore-or-start!"      1 :cli]
+  ["session.clj" "restart-command"        1 :cli]
   ["session.clj" "rewind-command"         1 :cli]
   ["session.clj" "share-command"          1 :cli]
   ["sim.clj" "-main"                      1 :cli]

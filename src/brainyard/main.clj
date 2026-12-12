@@ -370,6 +370,26 @@
 
 ;; --- tracing -------------------------------------------------------------------
 
+(def ^:dynamic *restart*
+  "Where a run's /restart asks `-main` to run byj again (byj-8uy0): an atom
+  `-main` binds around each run, which the run's front end sets to
+  `{:resume id}` or `{:resume-run true}`. Unbound — a test calling `main*` —
+  there is no `:restart!` seam, and /restart says it is not offered."
+  nil)
+
+(defn restart-args
+  "The command line /restart runs again (byj-8uy0): this one, less its
+  questions, already asked, and what it resumed, with what brings back what
+  was open: `--resume-run` for the full-screen renderer's window, `-r ID`
+  for an inline session."
+  [args {:keys [resume resume-run]}]
+  (loop [[a & more :as as] args, out []]
+    (cond
+      (empty? as) (into out (if resume-run ["--resume-run"] ["-r" resume]))
+      (#{"-q" "--question" "-r" "--resume"} a) (recur (rest more) out)
+      (#{"--resume-latest" "--resume-run"} a) (recur more out)
+      :else (recur more (conj out a)))))
+
 (def ^:dynamic *exit*
   "How the CLI ends with a code where a test would rather see it: the
   unknown-option and `programs` paths, which tests bind to throw the code
@@ -1925,7 +1945,9 @@
       ;; now; this terminal is the one a person reads (byj-gly.252)
       (doseq [n (:closing-notices result)] (println n))
       (println (session-summary result)))
-    (some-> (resume-hint (map :result results)) println)))
+    ;; not as it restarts: what was open comes straight back (byj-8uy0)
+    (when-not (some-> *restart* deref)
+      (some-> (resume-hint (map :result results)) println))))
 
 (def event-bus launch/event-bus)
 
@@ -2105,7 +2127,9 @@
                                             :channel ch :cancellers cancellers))
                         (finally (channel/close! ch))))]
       (println (session-summary final))
-      (some-> (resume-hint [final]) println))))
+      ;; not as it restarts: it comes straight back (byj-8uy0)
+      (when-not (some-> *restart* deref)
+        (some-> (resume-hint [final]) println)))))
 
 (defn- read-params-file [path]
   (let [m (edn/read-string (slurp path))]
@@ -3307,7 +3331,14 @@
   it — a test calls `main*`, or every later `future` there is refused."
   [& args]
   (try
-    (apply main* args)
+    ;; /restart (byj-8uy0): the run ended asking to be run again, resuming
+    ;; what it had open — the config, the model, the loop read afresh
+    (loop [args args]
+      (let [box (atom nil)
+            r (binding [*restart* box] (apply main* args))]
+        (if-let [how @box]
+          (recur (restart-args args how))
+          r)))
     (catch Throwable e
       (if (broken-pipe? e)
         (System/exit 141)
@@ -3676,13 +3707,23 @@
             (cond
               (:serve opts) (run-session-serve opts base)
               (and (not (:inline opts)) (tui/usable-terminal?))
-              (run-session-tui opts base)
+              (run-session-tui opts (cond-> base
+                                      ;; /restart: every session in the window
+                                      ;; ends, as ctrl-q ends them, and comes back
+                                      *restart* (assoc :restart! (let [box *restart*]
+                                                                   (fn [_]
+                                                                     (reset! box {:resume-run true})
+                                                                     (tui/quit-all!)
+                                                                     true)))))
               :else
               (do (when (:tui opts)
                     (err-println "--tui needs a terminal (no tty, TERM or terminfo entry) — running inline"))
                   (when (:resume-run opts)
                     (err-println "--resume-run reopens a full-screen run's sessions; a session run inline is one — --resume ID continues it"))
-                  (run-session opts base)))
+                  (run-session opts (cond-> base
+                                      ;; /restart: this session ends, and is resumed
+                                      *restart* (assoc :restart! (let [box *restart*]
+                                                                   (fn [id] (reset! box {:resume id}) false)))))))
             (System/exit 1))
           ;; ask runs turns: an agent's own loop is its tree whole (byj-1n6)
           (run-ask opts (with-persona base (assoc opts :turn? true))))))
