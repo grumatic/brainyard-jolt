@@ -69,6 +69,8 @@
  ;; what its tools say back to the model, as "<namespace>/<definition>" (byj-2e8.9)
  "agents/loop-not-a-tree"
   "agent :loop must be the text of its tree, one EDN vector such as [:sequence {:id :x/turn} …]"
+ "agents/create-note"
+  "callable now as {id} by this turn's caller, and in every session of the project from its next turn, where the roster lists it"
  "agents/loop-sample-note"
   "A draft with a loop of its own is not tried unsaved: write it, then byj agent test or record %s tries it."
  "agents/ask-hint"

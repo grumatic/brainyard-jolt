@@ -22,6 +22,7 @@
             [brainyard.provider-ready :as provider-ready]
             [brainyard.terminal :as terminal]
             [brainyard.tasks :as tasks]
+            [brainyard.toolbox :as toolbox]
             [brainyard.todo :as todo]))
 
 ;; --- :scope / :include ------------------------------------------------------------
@@ -731,6 +732,45 @@
                                         l))
                   :emit (fn [_ _])})
     (is (= 2 (count @fired)) "the hook fires for the turn after the edit as well")))
+
+(deftest an-agent-written-between-turns-is-callable-on-the-next
+  ;; byj-h77v: /agent-author writes an agent under its own subagent's ctx, so
+  ;; the session's registry, built when it opened, never had it; nor a user
+  ;; tool written so. A turn's start builds again when they moved on disk
+  (let [dir (.toFile (java.nio.file.Files/createTempDirectory "h77v" (make-array java.nio.file.attribute.FileAttribute 0)))
+        adir (io/file dir ".brainyard" "agents")
+        base {:working-dir (.getPath dir) :project-dir (.getPath dir) :max-iterations 4
+              :persist-session? false :agent-roots [(.getPath adir)] :builtin-agents? false}
+        lines (atom ["first" "second" "third"])
+        prompts (atom [])
+        out (atom [])]
+    (session/run {:lm {:provider :mock :format :mock
+                       :responses (fn [msgs] (swap! prompts conj (str/join "\n" (map :content msgs)))
+                                    (json/write-str {:reasoning "r" :tool-calls [] :answer "ok"}))}
+                  :config base
+                  :read-input (fn [_] (let [[l] @lines]
+                                        (swap! lines #(vec (rest %)))
+                                        (when (= "second" l)
+                                          (let [a (io/file adir "probe-agent")
+                                                t (toolbox/tools-dir (.getPath dir))]
+                                            (.mkdirs a) (.mkdirs t)
+                                            (spit (io/file a "agent.edn")
+                                                  (pr-str {:description "Answers probes." :instruction "Answer the probe."}))
+                                            (spit (io/file t "shout.edn")
+                                                  (pr-str {:name "shout" :description "Uppercase the text."
+                                                           :input-schema [:map [:text :string]]
+                                                           :body "(fn [{:keys [text]}] {:loud (clojure.string/upper-case text)})"}))))
+                                        l))
+                  :emit (fn [k s] (swap! out conj [k s]))})
+    (let [[t1 t2 t3] @prompts
+          said (keep #(when (= :info (first %)) (second %)) @out)]
+      (is (not (str/includes? t1 "agent$probe-agent")) "turn 1 has no such agent")
+      (is (str/includes? t2 "agent$probe-agent") "turn 2, after it was written, is shown it")
+      (is (str/includes? t2 "user$tool$shout") "and the user tool written beside it")
+      (is (= 1 (count (filter #(str/includes? % "agents or tools changed on disk") said)))
+          "built again once, not on every turn after")
+      (is (some #(str/includes? % "new: agent$probe-agent, user$tool$shout") said) (pr-str said))
+      (is (str/includes? t3 "agent$probe-agent") "and still there on turn 3"))))
 
 (deftest usage-tables-the-calls-the-totals-are-made-of
   (let [{:keys [out]} (run-session ["a question" "/usage" "/usage 1 --breakdown" "/usage nope"]

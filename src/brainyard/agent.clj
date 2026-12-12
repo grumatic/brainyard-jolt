@@ -1629,6 +1629,27 @@
           (not (str/blank? (str (:question outputs)))) (assoc :question (str/trim (str (:question outputs))))
           (not (str/blank? (str (:risk outputs)))) (assoc :risk (str/trim (str (:risk outputs)))))))))
 
+(defn definitions-stamp
+  "What the agents and the project's user tools a ctx is built from look like
+  on disk: each file of each agent directory under `agents/roots`, and each
+  file of the project's tools directory, as `[path modified length]`. A
+  session builds its ctx again at a turn's start when this differs from the
+  one it was built with (`session/refresh-definitions!`), as it does when the
+  MCP set moves: an agent /agent-author wrote, under its own subagent's ctx,
+  was never in the session's (byj-h77v)."
+  [config]
+  (let [files (fn [^java.io.File d]
+                (for [^java.io.File f (sort-by #(.getName ^java.io.File %) (or (.listFiles d) []))
+                      :when (.isFile f)]
+                  [(.getPath f) (.lastModified f) (.length f)]))]
+    (vec (concat (for [{:keys [dir]} (agents/roots config)
+                       ^java.io.File d (sort-by #(.getName ^java.io.File %) (or (.listFiles ^java.io.File dir) []))
+                       :when (.isDirectory d)
+                       row (cons [(.getPath d)] (files d))]
+                   row)
+                 (let [t (toolbox/tools-dir (:project-dir config))]
+                   (when (.isDirectory t) (files t)))))))
+
 (declare make-ctx*)
 
 (defn make-ctx
@@ -1877,6 +1898,9 @@
      ;; the run's live MCP set; a session builds again when its version moves
      :mcp-box mcp-box
      :mcp-version (:version box)
+     ;; the agents and user tools on disk it was built from; a session builds
+     ;; again when they move (byj-h77v)
+     :definitions-stamp (definitions-stamp config)
      ;; the servers still starting that a user tool waits for (byj-gly.300),
      ;; and those whose tools an agent's own tool list names: a built
      ;; agent's first turn went on without its GitHub tools (byj-1wv.115.46)

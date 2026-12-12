@@ -1509,7 +1509,7 @@
                 {:agent name :id (tool-id name)
                  :version (:version (edn/read-string (slurp (io/file d "agent.edn"))))
                  :persisted (.getPath d)
-                 :note (str "callable now as " (tool-id name) "; it will be listed in the roster from the next turn")}))))}
+                 :note (tool-words/says "agents/create-note" {:id (tool-id name)})}))))}
 
    {:name "meta-agent$validate" :kind :command
     :description (tool-words/description "meta-agent$validate")

@@ -6,6 +6,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **An agent `/agent-author` writes is callable in the session that asked for
+  it.** It was written under the authoring subagent's tools, so the session
+  had it only once restarted, and its schedules could not call it either. A
+  session now picks up agents and project user tools written on disk — by a
+  subagent, another session or a shell — at its next turn, and says what is
+  new. `config$reload` says they need no reload.
+
 ## v0.3.24 — 2026-12-12
 
 - **`/agent-author` tries an agent's tools before it checks the loop that

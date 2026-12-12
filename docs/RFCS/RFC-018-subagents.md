@@ -329,7 +329,17 @@ A created agent is written as the same three files a hand-written one has, is
 **callable in the same turn** — the registry entry is added live, as a user
 tool's is — and is named in the roster listing from the next turn, since the
 prompt's zones are fixed once a turn starts. Redefining a name bumps `:version`
-and keeps `:created`.
+and keeps `:created`. The live entry goes into its caller's registry, which
+under `/agent-author` is the `agent$agent-author` subagent's and ends with it;
+the session's own registry, built when it opened, learns of the agent from
+disk instead. Its ctx keeps `agent/definitions-stamp`, each file of each agent
+directory and of the project's `tools/` with its modified time and length, and
+a turn's start (or a command's) builds the ctx again when the stamp moved
+(`session/refresh-definitions!`), saying what is new — as it does when the MCP
+set moves. So an agent written by a subagent, another session or a shell is
+callable, and listed, from the session's next turn, a schedule's turn included
+(byj-h77v). `config$reload` says the same: agents and user tools are not
+config and need no reload.
 
 **What the model writes beyond prose, the person decides** (byj-yba9).
 brainyard's model writes `name`, `description`, `instruction` and
@@ -776,6 +786,7 @@ delegation dataset, RFC-025, byj-kjs.1),
 | `byj agent add NAME KIND ID` writes each kind at the path and id the agent's turns read it by, and what it writes checks clean; a second attachment to a slot goes after the first; nothing is written for a part already there, a bad id, an unknown kind or a slot the loop has not. | `agent-parts-test/each-part-is-added-from-its-template-and-checks-clean` |
 | `byj agent format KIND` says where each part's file goes and what it holds — a tool's with the Tool Lisp its body is written in, a slot's with the loop's slots and their contracts; an unknown kind exits 1. | `main-test/an-agents-part-formats-are-there-for-a-person-to-read` |
 | `meta-agent$format` gives the model what `byj agent format` prints, and the loop format `loop$format` gives, with no shell line. | `agent-parts-test/the-model-reads-how-a-part-is-written-without-a-shell` |
+| An agent or a project user tool written on disk between two turns of a session — by a subagent, another session or a shell — is listed and callable on the second, and the ctx is built again once, saying what is new. | `session-test/an-agent-written-between-turns-is-callable-on-the-next` |
 | `meta-agent$validate` with a loop says as `untried-tools` the tools of the agent's own the loop calls that `tool$test` has not run in the ctx as they now stand; one changed since its try is untried again. | `agent-parts-test/validate-says-which-tools-its-loop-calls-are-untried` |
 | A tool of an agent's own whose body calls another of its own not yet written is refused saying that one is not written yet and to write it first; once it is, the call compiles; a call the agent cannot make is said to be one. | `agent-parts-test/a-tool-of-an-agents-own-calls-another-once-that-one-is-written` |
 | `tool$test` runs an agent's own tool, named by `agent` or by its id, as `byj agent try` does — in a scratch copy holding what `copy` names, nothing written in the project — and a name not in the session says to name its agent. | `agent-parts-test/the-model-tests-an-agents-own-tool-as-its-turns-run-it` |

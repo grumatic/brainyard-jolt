@@ -61,5 +61,7 @@
   "{k} installs the permission gates; turning it off from inside a turn would disarm them for every later run. Edit the file by hand."
  "configbox/unwritable* 3"
   "{k} belongs to a single run, not to a config file — the CLI and the environment set it. Persisting it would give two answers to where this run is."
+ "configbox/reload-note-definitions"
+  "Agents and user tools are not config: one written on disk is picked up at the next turn with no reload."
  "configbox/set-key!"
   "that looks like a secret. config.edn is read into the process and a project's is committed with the repo — put it in .env and reference it by environment variable instead."}

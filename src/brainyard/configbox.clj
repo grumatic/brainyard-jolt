@@ -536,7 +536,7 @@
                     :note (str "A change is in force from the next turn; this turn keeps the tools "
                                "and prompt it started with. These wait for the next session: "
                                (str/join ", " (map name (sort (remove per-run-keys config/next-session-keys))))
-                               "."))))}
+                               ". " (tool-words/says "configbox/reload-note-definitions")))))}
 
     {:name "config$snapshots" :kind :command
      :description (tool-words/description "config$snapshots")

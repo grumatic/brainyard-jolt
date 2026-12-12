@@ -638,7 +638,7 @@
 
 (def ^:private lm-label llm/lm-label)
 
-(declare refresh-config! refresh-mcp! snapshot!)
+(declare refresh-config! refresh-mcp! refresh-definitions! snapshot!)
 
 (defn- config-now
   "The config in force now: the ctx's, under whatever the ctx-box has been
@@ -2495,6 +2495,7 @@
   ;; a command reads the config too — /config right after an edit shows it
   (refresh-config! ctx)
   (refresh-mcp! ctx)
+  (refresh-definitions! ctx)
   (let [[cmd] (str/split (:input @st-memory) #"\s+")
         {:keys [previous-turns usage]} @st-memory]
     (case cmd
@@ -2692,7 +2693,27 @@
                         ;; the caller's own zones; the stable ones are rebuilt
                         :zones (dissoc (:zones ctx) :agent-core :session-context)))]
     (swap! ctx-box merge (select-keys rebuilt [:config :tools :hooks :extra-hooks :zones :base-tools
-                                               :mcp-clients :mcp-version :mcp-waiting]))))
+                                               :mcp-clients :mcp-version :mcp-waiting :definitions-stamp]))))
+
+(defn- refresh-definitions!
+  "Build the ctx again when the agents or the project's user tools on disk moved
+  since it was built (`agent/definitions-stamp`): one written by a subagent —
+  /agent-author's — or by another session or a shell is callable from this
+  turn, not only in a session started after it (byj-h77v). Says what is new."
+  [{:keys [ctx-box] :as ctx}]
+  (when ctx-box
+    (let [now (merge ctx @ctx-box)]
+      (when (and (contains? now :definitions-stamp)
+                 (not= (agent/definitions-stamp (:config now)) (:definitions-stamp now)))
+        (let [names #(set (filter (fn [n] (re-find #"^(agent|user\$tool)\$" n)) (keys (some-> (:tools %) deref))))
+              before (names now)]
+          (rebuild-ctx! now (:config now))
+          (let [after (names (merge ctx @ctx-box))
+                added (sort (remove before after))
+                gone (sort (remove after before))]
+            (emit ctx :info (str "agents or tools changed on disk, in force from this turn"
+                                 (when (seq added) (str "; new: " (str/join ", " added)))
+                                 (when (seq gone) (str "; gone: " (str/join ", " gone)))))))))))
 
 (defn- refresh-mcp!
   "Build the ctx again when the run's MCP servers moved since it was built — a
@@ -3007,6 +3028,8 @@
   (refresh-config! ctx)
   (await-mcp! ctx)
   (refresh-mcp! ctx)
+  ;; an agent or user tool written since, by a subagent among others (byj-h77v)
+  (refresh-definitions! ctx)
   (let [n (inc (:turn-count @st-memory))]
     (swap! st-memory assoc :turn-count n :turn nil :turn-started-at (System/currentTimeMillis)
            ;; who injected this turn over the session channel, if anyone: the

@@ -130,7 +130,10 @@ the model and nothing hides (`:delegated-tools`, byj-payl.4): granting a user
 tool grants what its body calls, for that call, and each inner call still
 passes the permission gate. The tool
 listing in the system prompt is fixed when the turn starts, so a new tool is
-listed from the next turn.
+listed from the next turn. A tool written under another ctx — a subagent's,
+another session's — reaches a session's registry at its next turn, which
+builds again when the project's `tools/` moved on disk (RFC-018,
+`session/refresh-definitions!`, byj-h77v).
 
 **A model may write an agent's own tool** (byj-zk1i.5, decided by the person
 2026-12-11). An agent carries tools of its own in its `tools/`, offered in its
