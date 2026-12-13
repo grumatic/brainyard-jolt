@@ -86,6 +86,12 @@ it, so one session can play design, implement and review one after another;
 `:worktree`, it is for that runner (the workbench's runs, or `/workflow`'s,
 which act on both, RFC-076); nothing here acts on it.
 
+A role's `:builds` (byj-kyf5) is a boolean: `false` says the role builds
+nothing — a design or brief role, which decides and does not make. A runner
+may then hold its stages to it: `/workflow` (RFC-076) does not hand on a turn
+that left the work tree changed. A role that names none builds. Nothing here
+acts on it; `write` keeps it as written and refuses what is not true or false.
+
 A role's `:lm` and `:effort` (byj-1wp1) are the model, as `provider/model`,
 and the effort (`low`, `medium`, `high`, `xhigh`, `max`, config's `:effort`
 levels) its stages' turns ask; a stage's own are over its role's, and the

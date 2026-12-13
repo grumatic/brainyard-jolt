@@ -43,7 +43,7 @@
  "workflow$save :links"
   "EDN vector of {:from :to :gives}, a give one of {:kind :file :paths [\"glob\"]} {:kind :issue :id \"#42\"} {:kind :issue :tracker :beads :id \"x-1\"} {:kind :issue :tracker :beads :parent \"x\"} {:kind :branch} {:kind :note}"
  "workflow$save :roles"
-  "EDN map of role id to {:title :does :lm :effort}: roles to add or change; :lm (provider/model, e.g. claude-code/opus) and :effort (low, medium, high, xhigh, max), the model and effort its stages' turns ask, else the session's"
+  "EDN map of role id to {:title :does :builds :lm :effort}: roles to add or change; :builds false says the role builds nothing, so a turn of its stage that leaves the work tree changed is not handed on as its work; :lm (provider/model, e.g. claude-code/opus) and :effort (low, medium, high, xhigh, max), the model and effort its stages' turns ask, else the session's"
  "workflow$remove :id"
   "the workflow's id"
  "workflow$verdict :run"

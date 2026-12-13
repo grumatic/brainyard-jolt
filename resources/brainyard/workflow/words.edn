@@ -60,6 +60,10 @@
  :retry-check "Its check `{command}` failed (exit {exit}): make it pass. The last lines it printed:\n\n{tail}"
  :check-failed "its check {command} failed (exit {exit})"
  :check-not-run "its check {command} was not run: {why}"
+ ;; a stage whose role builds nothing, and whose turn changed the work tree (byj-kyf5)
+ :check-tree "It changed the work tree, though its role builds nothing: {paths}. That is not handed on as its work."
+ :tree-changed "stage {stage}'s role builds nothing, yet its turn changed the work tree: {paths}"
+ :retry-tree "Your role builds nothing, and your turn changed the work tree ({paths}): put it back as it was before your turn, and do only what your role does. If that work is needed, say so in your answer, for the stage whose role builds it."
  :expect {:act "the profile has an agent commit its own work: a finished stage leaves its work committed"
           :ask "the profile has the person decide each commit: a finished stage's turn runs git commit for its work, and byj asks the person then; its work is left uncommitted only when the person said no"
           :never "the profile has no agent commit: uncommitted work is expected"}

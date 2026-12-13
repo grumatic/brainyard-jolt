@@ -90,7 +90,7 @@
 ;; turns ask, each over the session's; a stage's own over its role's
 (def ^:private role-schema
   [:map {} [:title :string] [:does :string] [:worktree :bool] [:session [:enum :upstream :own]]
-   [:lm :string] [:effort effort-schema]])
+   [:builds :bool] [:lm :string] [:effort effort-schema]])
 
 (def ^:private give-schema
   [:map {:required #{:kind}}
@@ -1017,7 +1017,7 @@
 
 (def ^:private key-order
   [:schema-version :projects :roles :handoffs :workflows :bindings :handed
-   :name :id :kind :git :path :title :does :worktree :master :role :check :lm :effort :stages :from :to
+   :name :id :kind :git :path :title :does :worktree :builds :master :role :check :lm :effort :stages :from :to
    :command :version :paths :parent :provides :affects :seen :gives :links :session :turn :at])
 
 (defn- key-rank [k] (let [i (.indexOf ^java.util.List key-order k)] (if (neg? i) (count key-order) i)))

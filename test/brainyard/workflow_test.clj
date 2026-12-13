@@ -459,6 +459,33 @@
     (is (str/includes? (:text (workflow/check-stage cfg {:run 1})) "Its check `rm -rf build` was not run: ")
         "the check says why")))
 
+(deftest a-stage-whose-role-builds-nothing-is-not-handed-on-for-changing-the-work-tree
+  (testing "a role's :builds is a boolean, kept as written"
+    (is (= {:roles {:design {:builds false}}} (:value (deps/clean-spec {:roles {:design {:builds false}}}))))
+    (is (seq (:problems (deps/clean-spec {:roles {:design {:builds "no"}}})))))
+  (let [{:keys [dir cfg]} (run-setup "loop-builds-nothing" {:preset :collaborator :issues [{:tracker :beads}]})
+        _ (spit (deps/spec-file dir) (pr-str (assoc-in run-spec [:roles :implement :builds] false)))
+        f (io/file dir "scaffold.txt")
+        briefs (atom [])
+        r (ask-loop cfg {:intent "run" :workflow "fix" :work "t-2"}
+                    ;; the master calls every turn done: the work tree holds the stage
+                    (fn [_] {:status "done" :summary "did its part"})
+                    (fn [b]
+                      (cond
+                        ;; the second turn puts the tree back
+                        (str/includes? b "Your role builds nothing") (do (.delete f) "Put it back.")
+                        (str/includes? b "stage implement now") (do (spit f "x\n") "Built it anyway.")
+                        :else "Reviewed."))
+                    briefs)
+        kept (workflow/read-run dir 1)]
+    (is (= 3 (count @briefs)) "implement twice, its tree changed the first time; then review")
+    (is (str/includes? (second @briefs) "Stage implement of run #1 is not finished: stage implement's role builds nothing, yet its turn changed the work tree: scaffold.txt"))
+    (is (str/includes? (second @briefs) "Your role builds nothing, and your turn changed the work tree (scaffold.txt)"))
+    (is (str/includes? (:answer r) "↻ implement — stage implement's role builds nothing, yet its turn changed the work tree: scaffold.txt\n✓ implement — did its part\n✓ review — did its part"))
+    (is (= :done (:status kept)))
+    (is (= {:attempt 1 :paths []} (get-in kept [:stages 0 :tree-changed])) "kept with the stage, marked with the turn it checked")
+    (is (nil? (get-in kept [:stages 1 :tree])) "a role that builds is not checked")))
+
 (deftest a-stage-that-needs-the-person-ends-the-run-with-the-question
   (let [{:keys [dir cfg]} (run-setup "loop-ask" {:preset :collaborator :issues [{:tracker :beads}]})
         r (ask-loop cfg {:intent "run" :workflow "fix" :work "make it fast"}

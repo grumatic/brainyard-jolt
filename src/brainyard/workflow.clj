@@ -356,6 +356,35 @@
 (defn- git-lines [dir & args]
   (vec (remove str/blank? (str/split-lines (str (apply git-out dir args))))))
 
+(def ^:private tree-pathspec
+  "What a work tree's change is read from, leaving out what a run itself
+  writes: beads, brainyard's own folder and Claude Code's."
+  ["--" "." ":!.beads" ":!.brainyard" ":!.claude"])
+
+(defn- tree-dirty
+  "The work tree at `dir` as `git status --porcelain` says it: each line
+  without its leading blanks (git-out trims the first), a vec."
+  [dir]
+  (mapv #(str/replace % #"^\s+" "") (apply git-lines dir "status" "--porcelain" tree-pathspec)))
+
+(defn tree-delta
+  "The paths a work tree changed in a stage's turn (byj-kyf5): `before` and
+  `now` are `tree-dirty`'s lines at the turn's start and now; a line in one
+  and not the other names a path that changed, and `commit-paths` are those
+  the turn's commits changed. A sorted vec, empty when it is as it was. A
+  file modified before the turn and modified again in it reads as it was:
+  status says the same of both."
+  [before now commit-paths]
+  (let [path #(str/replace % #"^\S+\s+" "")
+        b (set before) n (set now)]
+    (vec (sort (distinct (concat (map path (remove b now)) (map path (remove n before)) commit-paths))))))
+
+(defn builds-nothing?
+  "Does stage `st` of `run` play a role that says it builds nothing — its
+  `:builds` false (byj-kyf5)? A role that names none builds."
+  [run st]
+  (false? (:builds (get-in run [:roles (:role st)]))))
+
 (defn- now [] (str (java.time.Instant/ofEpochMilli (System/currentTimeMillis))))
 
 (defn- num-of
@@ -606,9 +635,13 @@
   [w p dir run i]
   (let [place (place-of dir run i)
         head (or (git-out (or (:dir place) (:from place) dir) "rev-parse" "HEAD") "")
+        ;; a stage whose role builds nothing: how its work tree was at the start
+        ;; (a new worktree starts clean), to compare after its turn (byj-kyf5)
+        tree (when (builds-nothing? run (nth (:stages run) i))
+               (if (:branch place) [] (tree-dirty (or (:dir place) dir))))
         asks (into {} (remove (comp nil? val)) (stage-asks run i))
         run (update-in run [:stages i] #(merge (apply dissoc % [:lm :effort])
-                                               {:status :working :started-at (now) :place place :head head}
+                                               (cond-> {:status :working :started-at (now) :place place :head head} tree (assoc :tree tree))
                                                asks))]
     (assoc-in run [:stages i :brief] (brief-of w p run i))))
 
@@ -887,6 +920,11 @@
                         {:to to :gives (mapv #(deps/run-give-row pdir % ev opts) gives)}))
             gw (fn [g row] (str (give-words w g) " — " (if (:ready row) "ready" "not ready") " (" (:detail row) ")"))
             ;; the stage's own check (byj-ijm7), after what the turn left is read
+            ;; a stage whose role builds nothing: what its turn changed in the
+            ;; work tree, against how it was at the start (byj-kyf5)
+            moved (when (and (builds-nothing? run st) (vector? (:tree st)))
+                    (tree-delta (:tree st) (tree-dirty pdir)
+                                (when (given head) (apply git-lines pdir "diff" "--name-only" (str head "..HEAD") tree-pathspec))))
             cmd (stage-check run st)
             refusal (when cmd (check-refusal config ctx run st cmd pdir))
             ck (when cmd
@@ -898,6 +936,7 @@
                                           (vec (for [{:keys [to gives]} rows]
                                                  {:to to :ready (every? :ready gives) :gives (mapv #(select-keys % [:kind :ready :detail]) gives)})))
                           ck (assoc-in [:stages i :check] ck)
+                          (some? moved) (assoc-in [:stages i :tree-changed] {:attempt (or k 0) :paths (vec moved)})
                           (= ::asked refusal) (update :checks-allowed (fnil conj []) cmd)))
         {:text (str/join "\n"
                          (remove nil?
@@ -913,6 +952,7 @@
                                                       :gives (if (seq gives) (str/join "; " (map gw gives (:gives row))) (:no-gives w))}))
                             [(:check-last w)])
                           (when ck [(check-said w ck)])
+                          (when (seq moved) [(fill (:check-tree w) {:paths (str/join ", " moved)})])
                           [(str "Expected: " (get-in w [:expect (or (profile/level p :git/commit) :ask)]))])))})))))
 
 (defn- close-item!
@@ -977,11 +1017,16 @@
             ck (let [c (:check st)] (when (and c (= (:attempt c) (:attempts st 0))) c))
             failed? (check-failed? st)
             not-run? (boolean (:refused ck))
+            ;; paths a stage whose role builds nothing changed on this turn (byj-kyf5):
+            ;; its work is not handed on, whatever the judgement
+            tc (let [t (:tree-changed st)]
+                 (when (and t (= (:attempt t) (:attempts st 0)) (seq (:paths t))) (:paths t)))
             exit-said (if (:timeout ck) "timeout" (:exit ck))
-            status (cond (and failed? (= :done judged)) :retry
+            status (cond (and (or failed? tc) (= :done judged)) :retry
                          (and not-run? (= :done judged)) :stop
                          :else judged)
             summary (cond (and failed? (= :done judged)) (fill (:check-failed w) {:command (:command ck) :exit exit-said})
+                          (and tc (= :done judged)) (fill (:tree-changed w) {:stage sname :paths (str/join ", " tc)})
                           (and not-run? (= :done judged)) (fill (:check-not-run w) {:command (:command ck) :why (:refused ck)})
                           :else (str/trim (str (:summary args))))
             answer (clip (:answer args) answer-max-chars)
@@ -1053,7 +1098,9 @@
                 (let [why (if failed?
                             (str summary "\n\n" (fill (:retry-check w) {:command (:command ck) :exit exit-said
                                                                           :tail (or (not-empty (:tail ck)) (:no-progress w))}))
-                            summary)
+                            (if tc
+                              (str summary "\n\n" (fill (:retry-tree w) {:paths (str/join ", " tc)}))
+                              summary))
                       b (fill (:retry w) {:stage sname :n n :why why :k (inc k) :max (stage-attempts config)
                                           :progress (or (not-empty answer) (:no-progress w)) :brief (:brief st)})]
                   (write-run! dir run)
