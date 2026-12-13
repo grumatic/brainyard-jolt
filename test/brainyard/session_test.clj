@@ -1466,8 +1466,10 @@
         text (brainyard.history/format-previous-turns turns {:full-depth 3 :max-answer-chars 1000 :full-answer-chars 4000})
         answer-of (fn [q] (second (re-find (re-pattern (str "Q: " q "\\n  A: ([^\\n]*)")) text)))]
     (is (str/includes? (answer-of "which to delete\\?") "2. the old eight") "the newest goes whole, its last lines with it")
-    (is (= 4001 (count (answer-of "near"))) "another full-depth turn, at :full-answer-chars")
-    (is (= 1001 (count (answer-of "old"))) "a summarised one, at :max-answer-chars as before")
+    (is (str/starts-with? (answer-of "near") (str (apply str (repeat 4000 "n")) "… [cut at 4000 of 5017"))
+        "another full-depth turn, at :full-answer-chars")
+    (is (str/starts-with? (answer-of "old") (str (apply str (repeat 1000 "o")) "… [cut at 1000 of 5017"))
+        "a summarised one, at :max-answer-chars as before")
     (is (str/includes? text "[Turn 30 · full]") "shown by its session turn")
     (is (str/includes? text "[Turn 27 · summary]"))
     (testing "with no full-depth turn (/history), the newest is cut like the rest"

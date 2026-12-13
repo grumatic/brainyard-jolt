@@ -10,6 +10,7 @@
             [brainyard.persist]
             [brainyard.agent :as agent]
             [brainyard.memory :as memory]
+            [brainyard.history]
             [brainyard.tools :as tools]
             [jolt.process :as p]))
 
@@ -129,6 +130,41 @@
     (testing "memory$recall is the way in, and says what it found either way"
       (is (= {:memories "memory hit for: retry\n"} (call ctx "memory$recall" {:query "retry"}))))))
 
+;; byj-9lir: history cut turn 30's answer and nothing said where the rest was:
+;; memory$history in another session excluded this one, and clipped too
+(deftest a-turn-history-cut-short-is-read-whole-by-its-number
+  (let [dir (fresh-dir "history-turn")
+        long-answer (str (apply str (repeat 3000 "x")) " 1. remove five 2. the old eight")
+        f (io/file (brainyard.persist/state-dir {:project-dir dir} "sessions") "s1" "session.edn")
+        _ (.mkdirs (.getParentFile f))
+        ;; on disk: turns 29 and 30 of a session whose window let go of 1–28
+        _ (spit f (pr-str {:schema-version 1 :id "s1" :created-at 1 :updated-at 1 :turn-count 30
+                           :previous-turns [{:turn 29 :question "q29" :answer "a29"}
+                                            {:turn 30 :question "which?" :answer long-answer}]}))
+        config {:working-dir dir :project-dir dir :session-id "s1"}
+        ctx (agent/make-ctx {:config config})]
+    (testing "the history block says where the rest of a cut answer is"
+      (let [h (brainyard.history/format-previous-turns
+               [{:turn 29 :question "q29" :answer long-answer} {:turn 30 :question "which?" :answer "short"}]
+               {:full-depth 1 :max-answer-chars 1000})]
+        (is (str/includes? h "memory$history with turn 29 reads it whole"))
+        (is (str/includes? h (str "cut at 1000 of " (count long-answer))))
+        (is (not (str/includes? h "turn 30 reads")) "an answer not cut says nothing")))
+    (testing "a turn without a session number (an agent instance's) is cut as before"
+      (let [h (brainyard.history/format-previous-turns [{:question "q" :answer long-answer} {:question "q2" :answer "a"}]
+                                                       {:full-depth 1 :max-answer-chars 1000})]
+        (is (not (str/includes? h "memory$history")))))
+    (testing "memory$history with turn reads it whole, from what the session left on disk"
+      (let [r (call ctx "memory$history" {:turn 30})]
+        (is (= 30 (:turn r)))
+        (is (= long-answer (:answer r)))
+        (is (= "which?" (:question r)))))
+    (testing "and from the history the running session holds, first"
+      (let [ctx (assoc ctx :st-memory (atom {:previous-turns [{:turn 31 :question "now" :answer "held whole"}]}))]
+        (is (= "held whole" (:answer (call ctx "memory$history" {:turn 31}))))))
+    (testing "a turn it kept none of says so"
+      (is (str/includes? (:error (call ctx "memory$history" {:turn 5})) "no turn 5")))))
+
 ;; --- what this project has already been asked -----------------------------------------
 
 (deftest earlier-sessions-are-the-record-that-was-already-being-kept
@@ -166,7 +202,7 @@
 
     (testing "and it is bounded"
       (is (= 1 (:count (call ctx "memory$history" {:query "retry budget" :limit 1}))))
-      (is (= {:error "query is required"} (call ctx "memory$history" {:query "  "}))))
+      (is (str/includes? (:error (call ctx "memory$history" {:query "  "})) "give query")))
 
     (testing "nothing was captured to make this work: the snapshots are RFC-016's"
       (is (= #{"older" "newer" "current"}

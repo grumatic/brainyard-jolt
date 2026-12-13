@@ -1086,7 +1086,7 @@
               (let [{:keys [outputs]} (agent/run-node-predictor
                                        (assoc ctx :node (assoc node :predictor (:compact-predictor node)))
                                        {:history (history/format-previous-turns
-                                                  older (assoc config :full-depth (count older)))})]
+                                                  older (assoc config :full-depth (count older) :answer-cut-note? false))})]
                 (if-let [text (not-empty (str/trim (str (:summary outputs))))]
                   {:summary text}
                   {:error "the summary came back empty"}))
@@ -2544,7 +2544,8 @@
                                  (emit ctx (if error :error :info) (or error text)))
       "/history" (emit ctx :info (or (history/format-previous-turns previous-turns
                                                             (assoc config :full-depth 0
-                                                                   :max-answer-chars 200))
+                                                                   :max-answer-chars 200
+                                                                   :answer-cut-note? false))
                                      "(no turns yet)"))
       "/usage" (emit ctx :info (str (usage-report @st-memory (rest (str/split (:input @st-memory) #"\s+")))
                                     (when (claude-usage-wanted? ctx)

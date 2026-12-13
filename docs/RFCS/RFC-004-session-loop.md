@@ -92,7 +92,10 @@ kept window showed turn 30 as `[Turn 10]` (byj-koqx). An entry with no turn,
 an agent instance's own or a parent trail's, is counted from 1. The newest
 answer goes whole because the next turn mostly replies to its last lines, the
 options it closed on: cut at 1000 characters, "2번" was answered on a guess
-(divergence `the-newest-answer-reaches-the-next-turn-whole`).
+(divergence `the-newest-answer-reaches-the-next-turn-whole`). A session turn's
+answer cut short says where the rest is — `memory$history` with its turn
+reads it whole (RFC-020, byj-9lir); `/history` and `/compact`'s summarizer,
+which call no tools, are cut without it (`:answer-cut-note? false`).
 
 The inner loop renders it as the `## history-context` zone of its system
 prompt (RFC-005), between session-context and user-context — brainyard's zone

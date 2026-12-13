@@ -2,7 +2,7 @@
 ;; by tool id (brainyard.tool-words, byj-2e8.5). Read by the model, so a
 ;; resource (RFC-001).
 {"memory$history"
-  "Search what this project was ASKED and ANSWERED in earlier sessions. Use it before re-deriving something that sounds like it has been worked out before, or to find how a question was answered last time. This is a record of turns, not of decisions — memory$recall is where the decisions are."
+  "Search what this project was ASKED and ANSWERED in earlier sessions. Use it before re-deriving something that sounds like it has been worked out before, or to find how a question was answered last time. With turn instead, read one turn of THIS session whole — its question and answer — by the number history shows it as: where history cut an answer short, read it before replying to what it said. This is a record of turns, not of decisions — memory$recall is where the decisions are."
  "memory$recall"
   "Search durable memory — what was learned in earlier sessions and written down. Reach for it when a question sounds like it has been settled before, or when you are about to assume something about this project you cannot see in front of you. Nothing is recalled automatically; this is the only way memory enters a turn."
  "memory$read"
@@ -11,11 +11,21 @@
   "Write something down for a later session: a decision and why, a constraint that is not in the code, a dead end worth not repeating. Not a summary of what you just did — the transcript already has that, and a memory nobody needs is a memory in everyone's way."
  ;; arguments, as "<tool> :arg", and result fields, as "<tool> result :field" (byj-2e8.9)
  "memory$history :query"
-  "Key nouns; every word of 3+ characters must appear."
+  "Key nouns; every word of 3+ characters must appear. Omit with turn."
+ "memory$history :turn"
+  "A turn of this session, by its number in history ([Turn 30] is 30): its question and answer, whole."
  "memory$history :limit"
   "Turns to return (default 5)."
  "memory$history result"
-  "newest first; :when is how long ago, :question and :answer clipped"
+  "with query, newest first; :when is how long ago, :question and :answer clipped. With turn, that one turn whole."
+ ;; what a tool says back (byj-2e8.9)
+ ;; {turn} the session turn, {chars} where it was cut, {total} its length (byj-9lir)
+ "history/answer-cut"
+  "… [cut at {chars} of {total} characters: memory$history with turn {turn} reads it whole]"
+ "memory/no-such-turn"
+  "this session has no turn {turn} that byj kept: history shows the turns it has"
+ "memory/history-needs"
+  "give query (key nouns, earlier sessions) or turn (a number, this session)"
  "memory$recall :query"
   "What you are looking for. How it matches is the store's business, not this tool's: a single distinctive word usually finds more than a phrase, so if a query comes back empty, try one word from it."
  "memory$recall result"

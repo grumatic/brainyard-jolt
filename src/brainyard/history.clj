@@ -12,7 +12,8 @@
   formats for one idea.
 
   Recent turns keep their last tool calls; older ones keep only Q and A."
-  (:require [clojure.string :as str]))
+  (:require [clojure.string :as str]
+            [brainyard.tool-words :as tool-words]))
 
 (defn clip [s n]
   (let [s (str s)] (if (> (count s) n) (str (subs s 0 n) "…") s)))
@@ -27,6 +28,16 @@
                           {:keys [tool-name tool-args]} tool-results]
                       (str tool-name " " (pr-str tool-args))))})
 
+(defn- clip-answer
+  "`answer` cut at `n`, saying where the rest is when a tool can read it: a
+  session's turn, by its number, through memory$history (byj-9lir). Cut with
+  nothing said, a model took the cut for the whole, or guessed at the rest."
+  [answer n turn note?]
+  (let [a (str answer)]
+    (if (and note? turn (> (count a) n))
+      (str (subs a 0 n) (tool-words/says "history/answer-cut" {:turn turn :chars n :total (count a)}))
+      (clip a n))))
+
 (defn format-previous-turns
   "The history-context block, after brainyard's coact format-previous-turns.
 
@@ -40,9 +51,12 @@
 
   An entry is shown by its session turn, `:turn`, where it has one, so
   `[Turn 30]` is what the person calls turn 30; one with none (an agent
-  instance's own turns, a parent trail) by its place in the block."
-  [turns {:keys [full-depth max-question-chars max-answer-chars full-answer-chars]
-          :or {full-depth 3 max-question-chars 500 max-answer-chars 1000 full-answer-chars 4000}}]
+  instance's own turns, a parent trail) by its place in the block. A session
+  turn's answer cut short says how to read it whole (`clip-answer`), unless
+  `:answer-cut-note?` is false: for a reader that has no tools."
+  [turns {:keys [full-depth max-question-chars max-answer-chars full-answer-chars answer-cut-note?]
+          :or {full-depth 3 max-question-chars 500 max-answer-chars 1000 full-answer-chars 4000
+               answer-cut-note? true}}]
   (when (seq turns)
     (let [n (count turns)]
       (str/join
@@ -60,7 +74,7 @@
               ;; (byj-gly.232)
               (not (str/blank? answer)) (str "\n  A: " (if (or (= :compacted terminated-by) (nil? cap))
                                                          answer
-                                                         (clip answer cap)))
+                                                         (clip-answer answer cap turn answer-cut-note?)))
               (and full? (seq tool-trail))
               (str "\n  tools: " (str/join "; " (map #(clip % 200) (take-last 5 tool-trail)))))))
         turns)))))

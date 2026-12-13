@@ -11,7 +11,8 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   an answer that closed on its options past that point was answered on a
   guess. The last answer now goes whole, the two before it up to 4000
   characters (`:full-answer-chars`), and history shows turns by the numbers
-  you see, not counted from 1 in what it keeps.
+  you see, not counted from 1 in what it keeps. An answer still cut says
+  so, and `memory$history` with that turn's number reads it whole.
 
 - **A push you asked for is not asked about again in auto-approve.** Where the
   project's profile has a push, a commit or a bead change ask you first, your

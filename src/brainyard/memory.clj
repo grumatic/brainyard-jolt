@@ -33,6 +33,7 @@
             [brainyard.effect :as fx]
             [brainyard.json :as json]
             [brainyard.persist :as persist]
+            [brainyard.session-history :as session-history]
             [ebb.core :as m]))
 
 (def default-cmds
@@ -293,6 +294,22 @@
     (run-cmd config (conj c (str/trim (str content)) "--key" (str key)) (:memory-timeout-ms config 15000) 4000)
     {:error "no :memory-store-cmd — the store cannot write"}))
 
+(defn session-turn
+  "Turn `n` of the session `ctx` runs, whole, as `{:turn :question :answer}` —
+  brainyard's `trajectory$search` for what history cut short (byj-9lir): the
+  history the session holds, which keeps each answer whole, then what it left
+  on disk (`session-history/turns`: its trajectory, then its snapshot). nil
+  when it kept no such turn."
+  [ctx n]
+  (let [n (long n)
+        held (some-> (:st-memory ctx) deref :previous-turns)
+        pick (fn [t] (when (and t (not (:compacted t)))
+                       {:turn n :question (str (:question t)) :answer (str (:answer t))}))]
+    (or (pick (first (filter #(= n (:turn %)) held)))
+        (when-let [id (some-> (:config ctx) :session-id str not-empty)]
+          (pick (first (filter #(= n (:turn %))
+                               (try (session-history/turns (:config ctx) id) (catch Throwable _ [])))))))))
+
 (defn commands
   "`memory$*`. `memory$history` needs nothing but this project's own snapshots;
   the other three need the store's command to exist."
@@ -303,17 +320,25 @@
      nil?
      [{:name "memory$history" :kind :command
        :description (tool-words/description "memory$history")
-       :input-schema [:map [:query [:string {:desc (tool-words/description "memory$history :query")}]]
+       :input-schema [:map [:query {:optional true} [:string {:desc (tool-words/description "memory$history :query")}]]
+                           [:turn {:optional true} [:int {:desc (tool-words/description "memory$history :turn")}]]
                            [:limit {:optional true} [:int {:desc (tool-words/description "memory$history :limit")}]]]
        :output-schema [:or {:desc (tool-words/description "memory$history result")}
                  [:map [:turns [:vector [:map [:session :string] [:when :string]
                                          [:question :string] [:answer :string]]]]
                   [:count :int]]
+                 [:map [:turn :int] [:question :string] [:answer :string]]
                  [:map [:error :string]]]
        :effects #{:fs/read}
-       :fn (fn [{:keys [query limit]} ctx]
-             (if (str/blank? (str query))
-               {:error "query is required"}
+       :fn (fn [{:keys [query turn limit]} ctx]
+             (cond
+               (some? turn)
+               (if-let [t (session-turn ctx turn)]
+                 t
+                 {:error (tool-words/says "memory/no-such-turn" {:turn turn})})
+               (str/blank? (str query))
+               {:error (tool-words/says "memory/history-needs")}
+               :else
                (let [hits (search-history (:config ctx) query
                                           {:limit (or limit 5)
                                            :snippet (:memory-snippet-chars (:config ctx) 500)})]

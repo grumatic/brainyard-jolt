@@ -77,6 +77,16 @@ turn's question or answer, newest first, over the most recent sessions. The
 **current session is excluded**, as brainyard's L2 recall excludes it — those
 turns are already in the history context the model is looking at.
 
+Except where history cut one short. History gives older answers at
+`:max-answer-chars` (RFC-004), and a cut answer says so and where the rest is:
+`… [cut at 1000 of 2163 characters: memory$history with turn 30 reads it
+whole]`. `memory$history` with `turn` instead of `query` returns that turn of
+the **current** session whole — `{:turn :question :answer}` — from the history
+the session holds, then from what it left on disk (`session-history/turns`:
+the trajectory, then the snapshot). It is brainyard's `trajectory$search`
+for this one need, which was never ported: a turn answered "2번" on a guess at
+an option list history had cut away, and had no way to read it (byj-9lir).
+
 So capture stays automatic and costs nothing new, and the two verbs stay
 separate in a way that is worth keeping straight:
 
@@ -169,6 +179,7 @@ Config (RFC-013): `:memory?` (true), `:memory-recall-cmd`, `:memory-read-cmd`,
 | The store's command runs in the session's project, not wherever the process started — a team member runs from the checkout (byj-gly.255). | `memory-test/a-store-runs-in-the-sessions-project` |
 | `/memory` lists through the store's JSON listing, searches every word in key or content, deletes with the store's forget, and an edit is stored under the same key only when it changed and is not empty; headless, edit says how instead; `:memory? false` turns it off. | `memory-test/a-person-lists-rewrites-and-deletes-through-the-store`, `session-test/memory-lists-searches-edits-and-deletes-the-projects-memories` |
 | Earlier sessions' turns are searchable, newest first, excluding the current one; nothing extra is captured to make it work. | `memory-test/earlier-sessions-are-the-record-that-was-already-being-kept` |
+| An answer history cut says where the rest is, and `memory$history` with `turn` reads that turn of the current session whole; a turn with no session number (an agent instance's) is cut as before. | `memory-test/a-turn-history-cut-short-is-read-whole-by-its-number` |
 
 ## Known gaps
 
