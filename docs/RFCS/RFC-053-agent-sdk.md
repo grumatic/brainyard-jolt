@@ -264,9 +264,13 @@ channel's `:inject :as :turn :await? false` — its sender a person, `from`'s
 `user`, `name` and `role` (RFC-043), else the client's `clientInfo.name`,
 whom the session names on the turn; the client follows the answer by
 `_byj/live/attach`, as a program does a team's member it messages;
-`_byj/live/attach {cwd, sessionId, events?}` → `{attachId, sessionId}`, then
-a `_byj/live/event {attachId, sessionId, event, payload}` per event until
-`_byj/live/detach {attachId}` or the connection ends. A session is named by
+`_byj/live/attach {cwd, sessionId, events?}` → `{attachId, sessionId,
+running}`, then a `_byj/live/event {attachId, sessionId, event, payload}` per
+event until `_byj/live/detach {attachId}` or the connection ends; `running`,
+the channel's `:status` read after subscribing, says whether it is in a turn
+now, whose `session.turn/start` went by before the client attached
+(`byj-321x`: a `byj run --serve` begins its turn as it starts), left out when
+the channel does not say. A session is named by
 its id, a prefix or its label (`channel/find-session`). The extension is
 `live`; a client library does not require it.
 
@@ -792,7 +796,7 @@ Planned:
 | A session opened with `channel` listens on its channel and takes a turn put in there, the client told its question, who put it in, its answer and its start and end; a session not asked does not listen. `_byj/share` runs `/share` for a session that listens, its `start` the sidecar on the session's own socket, `stop` ending it; one that does not listen is refused. A viewer's turn under the owner's approval runs once the client allows it; rejected, the viewer is told so and no turn runs. A member it leads (a workflow stage, a team's member) asks its person through it, as `session/request_permission` naming the member, allowed or refused as the client answers (byj-v4hj). | `acp-test/a-session-that-listens-is-told-of-the-turns-put-in-and-shares-through-share`, `acp-test/a-turn-a-viewer-puts-in-runs-once-the-owner-allows-it`, `acp-test/a-member-asks-the-person-of-an-editors-session-that-leads-it` |
 | `_byj/predict` runs an inline signature whose fields are JSON Schema; a field this cannot read is refused. | `acp-test/predict-over-the-wire` |
 | A fork is a new session, under the id the client chose, from a saved one's history, replayed before `session/new` answers; the original is left as it was; an id not in a session id's shape is refused. | `acp-test/a-fork-is-a-new-session-from-a-saved-one`, `sdk-test/a-session-is-forked-and-the-original-left-as-it-was`; both SDKs' "a session is forked" |
-| A live session the connection did not start is listed by its label, asked a question and answered, sent a turn queued with no answer waited for, its sender the person named or else the client, watched until detached; a session nobody runs is said so. | `acp-test/a-live-session-is-listed-asked-sent-to-and-watched`; both SDKs' "a live session it did not start", against a real `byj run --serve` |
+| A live session the connection did not start is listed by its label, asked a question and answered, sent a turn queued with no answer waited for, its sender the person named or else the client, watched until detached, attached mid-turn said running and idle not; a session nobody runs is said so. | `acp-test/a-live-session-is-listed-asked-sent-to-and-watched`; both SDKs' "a live session it did not start", against a real `byj run --serve` |
 | With an `outputSchema`, the turn's answer comes back also as that schema's data, a reply that does not match asked for once more; a schema this cannot read refuses the prompt before the turn. A nullable output's `null` is null, not a field missing. | `acp-test/an-answer-is-given-back-as-the-data-asked-for`, `agent-test/a-reply-is-held-to-its-schema`; both SDKs' "an answer is given back as the data asked for" |
 
 ## Phases

@@ -1391,7 +1391,12 @@
                                     (catch clojure.lang.ExceptionInfo e (throw (rpc-error -32603 (ex-message e)))))]
        (when-not (= :ok (:status ack)) (throw (rpc-error -32603 (str (or (:error ack) "could not subscribe")))))
        (swap! (:state conn) assoc-in [:attached id] stop!)
-       {:attachId id :sessionId sid}))
+       ;; whether it is in a turn now, read after subscribing so a turn begun
+       ;; between the two is told either way (byj-321x): its start went by
+       ;; before the client attached; left out when the channel does not say
+       (let [st (try (channel/request! (:ask-socket-path s) {:op :status} 5000) (catch Throwable _ nil))]
+         (cond-> {:attachId id :sessionId sid}
+           (= :ok (:status st)) (assoc :running (= :running (:state st)))))))
    "_byj/live/detach"
    (fn [conn {:keys [attachId]}]
      (when-let [stop! (get-in @(:state conn) [:attached attachId])]

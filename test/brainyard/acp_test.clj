@@ -1546,6 +1546,13 @@
         (let [{:keys [attachId sessionId]} (:result (call c "_byj/live/attach" {:cwd dir :sessionId sid :events ["x/ev"]}))
               frames #(filter (fn [m] (= "_byj/live/event" (:method m))) @(:seen c))]
           (is (= sid sessionId))
+          (let [now (fn [] (let [r (:result (call c "_byj/live/attach" {:cwd dir :sessionId sid :events ["z/none"]}))]
+                             (call c "_byj/live/detach" {:attachId (:attachId r)})
+                             (:running r)))]
+            (is (false? (now)) "idle when attached: not running (byj-321x)")
+            (channel/turn-started! ch)
+            (is (true? (now)) "attached mid-turn: running, its start gone by (byj-321x)")
+            (reset! (:running? ch) false))
           (channel/publish! ch :x/ev {:n 1})
           (channel/publish! ch :y/other {:n 2})
           (loop [i 0] (when (and (empty? (frames)) (< i 300)) (Thread/sleep 10) (recur (inc i))))
