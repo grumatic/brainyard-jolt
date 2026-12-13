@@ -780,7 +780,11 @@
       (let [r2 (ask-loop cfg {:intent "resume" :of "#1" :note "look at the parser's edge cases"} judge answer briefs)
             kept (workflow/read-run dir 1)]
         (is (= 2 (count @briefs)))
-        (is (str/includes? (second @briefs) "The person, handing the run on to you, adds: look at the parser's edge cases\n\nRun #1 of workflow fix"))
+        (is (str/includes? (second @briefs) "adds this about your stage only — an answer to its question, or what to change in it: look at the parser's edge cases\n\n") "the note is framed as about this stage")
+        (is (str/includes? (second @briefs) "The stages after yours are worked in their own turns") "the later stages are said to be worked in their own turns")
+        (is (str/includes? (second @briefs) "what your role does not do, you do not do") "a note does not change the role")
+        (is (str/includes? (second @briefs) "Run #1 of workflow fix") "the stage's own brief follows the note")
+        (is (str/includes? (second @briefs) "Do your part, and only yours"))
         (is (= :done (:status kept)))
         (is (= [:done :done] (map :status (:stages kept))))
         (is (some #(= "▶ review — handed on: look at the parser's edge cases" %) (:log kept)))

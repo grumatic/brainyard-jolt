@@ -240,7 +240,10 @@ goes on with run N from the stage it is at, through **`workflow$resume`**:
 a run waiting to be handed on, or one stopped with a stage left — an ask
 answered, a limit, its session over, stopped from outside. In this session,
 the stage is begun again (where it works, the HEAD there, its brief), its
-turns counted afresh, the person's words put before its brief, the run's
+turns counted afresh, the person's words put before its brief (framed as
+about this stage only — an answer to its question, or what to change in it;
+the later stages are worked in their own turns, and a note never changes
+what the role does: `byj-7e7v`), the run's
 issue claimed again, and a line logged; then the run goes on as any does.
 It is refused while another live session runs it (`byj workflow stop`
 first), and for a run that is done (`/workflow again`). A waiting run's

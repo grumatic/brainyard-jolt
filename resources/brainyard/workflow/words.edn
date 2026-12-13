@@ -104,5 +104,5 @@
  :unshared "Its worktree has the .brainyard/ of the commit it starts from: {paths} not committed in this project, so not there."
  :report-paused "Kept as run {n} (byj workflow runs {n}). /workflow resume {n} hands it on to the next stage — say what to add for it, if anything."
  ;; what the person added, handing a waiting run on (byj-cm4.1)
- :resume-note "The person, handing the run on to you, adds: {note}"
+ :resume-note "The person, handing the run on to you, adds this about your stage only — an answer to its question, or what to change in it: {note}\n\nThe stages after yours are worked in their own turns, each by its own role: if the note speaks of them, it does not ask you to do their work. It does not change your role either: what your role does not do, you do not do."
  :report-tail "Kept as run {n} (byj workflow runs {n}). Say how it went — pass, changes or fail, with a note — and /workflow keeps it with the run."}

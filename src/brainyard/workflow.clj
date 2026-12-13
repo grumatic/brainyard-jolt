@@ -1500,7 +1500,9 @@
   with a stage left (an ask, a limit, its session over, stopped from
   outside) — in this session. The stage is begun again (where it works, the
   HEAD there, its brief), its turns counted afresh, `:note` — what the person
-  adds — put before its brief, and the run's issue claimed again. Refused
+  adds — put before its brief as about this stage only (`:resume-note`: the
+  later stages are worked in their own turns, and a note does not change what
+  the role does; byj-7e7v), and the run's issue claimed again. Refused
   while another live session runs it, and for a run that is done
   (`/workflow again`). `{:stop :stopped :run :brief :master :elsewhere}`, as
   `workflow$start`."
