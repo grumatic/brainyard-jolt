@@ -1447,12 +1447,39 @@
   (let [long-summary (apply str (repeat 3000 "s"))
         text (brainyard.history/format-previous-turns
               [{:question "(turns 1–9, compacted)" :answer long-summary :terminated-by :compacted}
-               {:question "q" :answer (apply str (repeat 3000 "a"))}]
-              {:full-depth 3 :max-answer-chars 1000})]
+               {:question "q" :answer (apply str (repeat 3000 "a"))}
+               {:question "q2" :answer "the newest"}]
+              {:full-depth 3 :max-answer-chars 1000 :full-answer-chars 1000})]
     (is (str/includes? text long-summary) "the summary is whole")
     (is (not (str/includes? text (apply str (repeat 2000 "a")))) "an ordinary answer is still clipped"))
   (is (:no-command? (#'session/parse-add ["own" "--"])))
   (is (nil? (:no-command? (#'session/parse-add ["own" "--" "python3" "x.py"])))))
+
+(deftest the-newest-answer-reaches-the-next-turn-whole
+  ;; byj-koqx: turn 30 closed on "1. … 2. …" past its 1000th character, turn
+  ;; 31 was "2번", and read it to "…"; and turn 30 was shown as [Turn 10]
+  (let [long-a (fn [c] (str (apply str (repeat 5000 c)) " 2. the old eight"))
+        turns [{:turn 27 :question "old" :answer (long-a "o")}
+               {:turn 28 :question "mid" :answer (long-a "m")}
+               {:turn 29 :question "near" :answer (long-a "n")}
+               {:turn 30 :question "which to delete?" :answer (long-a "x")}]
+        text (brainyard.history/format-previous-turns turns {:full-depth 3 :max-answer-chars 1000 :full-answer-chars 4000})
+        answer-of (fn [q] (second (re-find (re-pattern (str "Q: " q "\\n  A: ([^\\n]*)")) text)))]
+    (is (str/includes? (answer-of "which to delete\\?") "2. the old eight") "the newest goes whole, its last lines with it")
+    (is (= 4001 (count (answer-of "near"))) "another full-depth turn, at :full-answer-chars")
+    (is (= 1001 (count (answer-of "old"))) "a summarised one, at :max-answer-chars as before")
+    (is (str/includes? text "[Turn 30 · full]") "shown by its session turn")
+    (is (str/includes? text "[Turn 27 · summary]"))
+    (testing "with no full-depth turn (/history), the newest is cut like the rest"
+      (let [t (brainyard.history/format-previous-turns turns {:full-depth 0 :max-answer-chars 200})]
+        (is (not (str/includes? t "2. the old eight")))))
+    (testing "a parent trail numbers its turns from 1 within it, as before"
+      (let [t (brainyard.history/parent-trail (take-last 2 turns) {:full-depth 3})]
+        (is (str/includes? t "[Turn 1 · full]"))
+        (is (str/includes? t "[Turn 2 · full]"))
+        (is (not (str/includes? t "[Turn 30")))))
+    (testing "an entry without a session turn, an agent instance's own, by its place"
+      (is (str/includes? (brainyard.history/format-previous-turns [{:question "q" :answer "a"}] {}) "[Turn 1 · full]")))))
 
 (defn- init-plan-reply
   "agent$init's own plan predictor, asked to only check: write nothing."

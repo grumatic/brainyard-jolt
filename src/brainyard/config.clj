@@ -205,7 +205,9 @@
    :max-question-chars {:type "integer" :default 500 :family :session
                         :doc "Cap on a remembered turn's question."}
    :max-answer-chars {:type "integer" :default 1000 :family :session
-                      :doc "Cap on a remembered turn's answer."}
+                      :doc "Cap on a remembered turn's answer, past the newest :full-depth turns."}
+   :full-answer-chars {:type "integer" :default 4000 :family :session
+                       :doc "Cap on the answer of a turn among the newest :full-depth but the last, whose answer goes whole: the next turn mostly replies to it (byj-koqx)."}
    :parallel-tools? {:type "boolean" :default false :family :tools
                      :doc "Run an iteration's tool calls concurrently; ordered batches race (provenance P-2)."}
    :tool-lisp-output-chars {:family :tools :type "integer" :default 1000000 :doc "Cap on a tool result inside a Tool Lisp body, which no model reads: :max-output-chars is for the prompt."}

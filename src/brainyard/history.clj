@@ -28,24 +28,39 @@
                       (str tool-name " " (pr-str tool-args))))})
 
 (defn format-previous-turns
-  "The history-context block, after brainyard's coact format-previous-turns."
-  [turns {:keys [full-depth max-question-chars max-answer-chars]
-          :or {full-depth 3 max-question-chars 500 max-answer-chars 1000}}]
+  "The history-context block, after brainyard's coact format-previous-turns.
+
+  A turn's answer is cut by how far back it is: the newest, when it is a
+  full-depth one, goes whole; the other full-depth turns at
+  `:full-answer-chars`; older ones at `:max-answer-chars`. brainyard cuts every
+  answer at 1000, the newest too, and the next turn is mostly a reply to the
+  newest's last lines — the options it closed on: \"2번\" was read as a guess
+  when those lines had been cut (byj-koqx, divergence
+  `the-newest-answer-reaches-the-next-turn-whole`).
+
+  An entry is shown by its session turn, `:turn`, where it has one, so
+  `[Turn 30]` is what the person calls turn 30; one with none (an agent
+  instance's own turns, a parent trail) by its place in the block."
+  [turns {:keys [full-depth max-question-chars max-answer-chars full-answer-chars]
+          :or {full-depth 3 max-question-chars 500 max-answer-chars 1000 full-answer-chars 4000}}]
   (when (seq turns)
     (let [n (count turns)]
       (str/join
        "\n\n"
        (map-indexed
-        (fn [i {:keys [question answer tool-trail terminated-by]}]
-          (let [full? (>= i (- n full-depth))]
-            (cond-> (str "[Turn " (inc i) (if full? " · full" " · summary") "]"
+        (fn [i {:keys [question answer tool-trail terminated-by turn]}]
+          (let [full? (>= i (- n full-depth))
+                cap (cond (not full?) max-answer-chars
+                          (= i (dec n)) nil
+                          :else (max max-answer-chars full-answer-chars))]
+            (cond-> (str "[Turn " (or turn (inc i)) (if full? " · full" " · summary") "]"
                          "\n  Q: " (clip question max-question-chars))
               ;; a compacted summary is the history it replaced, written to
               ;; fit: clipping it like an answer cut it on every later prompt
               ;; (byj-gly.232)
-              (not (str/blank? answer)) (str "\n  A: " (if (= :compacted terminated-by)
+              (not (str/blank? answer)) (str "\n  A: " (if (or (= :compacted terminated-by) (nil? cap))
                                                          answer
-                                                         (clip answer max-answer-chars)))
+                                                         (clip answer cap)))
               (and full? (seq tool-trail))
               (str "\n  tools: " (str/join "; " (map #(clip % 200) (take-last 5 tool-trail)))))))
         turns)))))
@@ -63,7 +78,7 @@
   [turns config]
   (when (seq turns)
     (str "## Parent Trail (last " (count turns) " turns from caller)\n"
-         (format-previous-turns turns config))))
+         (format-previous-turns (map #(dissoc % :turn) turns) config))))
 
 (defn append
   "Add a finished turn to `turns`, keeping at most `max-previous-turns`."

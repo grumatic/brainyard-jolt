@@ -6,6 +6,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **The answer you are replying to reaches the next turn whole.** Every
+  earlier answer was cut at 1000 characters, the last one too, so "2번" after
+  an answer that closed on its options past that point was answered on a
+  guess. The last answer now goes whole, the two before it up to 4000
+  characters (`:full-answer-chars`), and history shows turns by the numbers
+  you see, not counted from 1 in what it keeps.
+
 - **A push you asked for is not asked about again in auto-approve.** Where the
   project's profile has a push, a commit or a bead change ask you first, your
   own words ("push", "run bd dolt push") already answered it in `:auto`, but

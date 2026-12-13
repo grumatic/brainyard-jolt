@@ -2163,3 +2163,13 @@ to ask a model first. byj's `programs build-dataset ID NAME [--session S]
 nothing usable is said in a line, exit 1, as `eval`'s failures are (RFC-021
 "API", `byj-pqln`). It only reads the event log and writes a dataset, so it
 is not kept from the model the way accept and reject are.
+
+<!-- divergence: the-newest-answer-reaches-the-next-turn-whole -->
+**The turn just answered reaches the next turn whole.** brainyard's coact
+`format-previous-turns` cuts every remembered answer at 1000 characters, the
+newest too. The next turn is mostly a reply to the newest answer's last lines,
+the options it closed on, and a session answered "2번" by guessing at an
+option list cut away (`byj-koqx`). byj gives the newest answer whole, the other
+newest `:full-depth` answers up to `:full-answer-chars` (4000), and the older
+ones `:max-answer-chars` (1000) as brainyard does; and it shows an entry by its
+session turn, not by its place in the kept window (RFC-004 "History").

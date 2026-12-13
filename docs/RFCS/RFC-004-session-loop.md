@@ -79,11 +79,20 @@ After each turn `end-turn` appends `turn-summary` — `{:question :answer
 `:max-previous-turns`) and re-renders `:history-context`:
 
 ```
-[Turn 1 · full]
+[Turn 30 · full]
   Q: …                (≤ :max-question-chars)
-  A: …                (≤ :max-answer-chars)
+  A: …                (whole for the newest turn; ≤ :full-answer-chars for the
+                       other newest :full-depth; ≤ :max-answer-chars past them)
   tools: read-file {:path "x"}; …   (newest :full-depth turns only, last 5 calls)
 ```
+
+An entry is shown by its session turn (`:turn`, which `end-turn` gives it),
+so `[Turn 30]` is the turn the person calls 30 — counting from 1 within the
+kept window showed turn 30 as `[Turn 10]` (byj-koqx). An entry with no turn,
+an agent instance's own or a parent trail's, is counted from 1. The newest
+answer goes whole because the next turn mostly replies to its last lines, the
+options it closed on: cut at 1000 characters, "2번" was answered on a guess
+(divergence `the-newest-answer-reaches-the-next-turn-whole`).
 
 The inner loop renders it as the `## history-context` zone of its system
 prompt (RFC-005), between session-context and user-context — brainyard's zone

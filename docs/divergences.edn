@@ -565,4 +565,7 @@
  {:id "programs-build-dataset-on-the-cli"
   :brainyard "projects/agent-tui-app/src/ai/brainyard/agent_tui_app/main.clj by programs (list|eval|compile|proposals|accept|reject); build-dataset only as the program$build-dataset tool (components/agent/.../programs.clj)"
   :test "brainyard.main-test/programs-build-dataset-builds-what-the-tool-builds"}
+ {:id "the-newest-answer-reaches-the-next-turn-whole"
+  :brainyard "components/agent/src/ai/brainyard/agent/common/coact_agent.clj format-previous-turns (a-snip: every answer cut at 1000, \"[Turn \" (inc idx))"
+  :test "brainyard.session-test/the-newest-answer-reaches-the-next-turn-whole"}
 ]

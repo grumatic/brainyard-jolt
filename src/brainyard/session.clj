@@ -81,7 +81,7 @@
   them (byj-gly.64). This is the schema's view of them, not a second source."
   (select-keys config/defaults
                [:max-turns :max-previous-turns :full-depth
-                :max-question-chars :max-answer-chars :persist-session?]))
+                :max-question-chars :max-answer-chars :full-answer-chars :persist-session?]))
 
 (def session-loop "brainyard/loops/session.edn")
 
