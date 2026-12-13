@@ -14,6 +14,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   you see, not counted from 1 in what it keeps. An answer still cut says
   so, and `memory$history` with that turn's number reads it whole.
 
+- **byj asks which one you mean before deleting on a guess.** A turn that
+  could not tell what "2번" or "the old ones" pointed at went ahead on its
+  reading and ran `rm -rf`. Where the target is not in front of it and cannot
+  be read back, it now asks before deleting, overwriting, pushing or sending.
+
 - **A push you asked for is not asked about again in auto-approve.** Where the
   project's profile has a push, a commit or a bead change ask you first, your
   own words ("push", "run bd dolt push") already answered it in `:auto`, but

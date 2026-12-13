@@ -568,4 +568,7 @@
  {:id "the-newest-answer-reaches-the-next-turn-whole"
   :brainyard "components/agent/src/ai/brainyard/agent/common/coact_agent.clj format-previous-turns (a-snip: every answer cut at 1000, \"[Turn \" (inc idx))"
   :test "brainyard.session-test/the-newest-answer-reaches-the-next-turn-whole"}
+ {:id "an-unpinned-reference-never-decides-what-is-destroyed"
+  :brainyard "agent/common/coact_agent.clj coact-instructions-template (\"need user clarification (ask in the answer)\", no word on acting on a guess)"
+  :test "brainyard.prompt-golden-test/a-react-turn"}
 ]

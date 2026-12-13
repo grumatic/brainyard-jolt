@@ -2173,3 +2173,16 @@ option list cut away (`byj-koqx`). byj gives the newest answer whole, the other
 newest `:full-depth` answers up to `:full-answer-chars` (4000), and the older
 ones `:max-answer-chars` (1000) as brainyard does; and it shows an entry by its
 session turn, not by its place in the kept window (RFC-004 "History").
+
+<!-- divergence: an-unpinned-reference-never-decides-what-is-destroyed -->
+**A reference the turn cannot pin down never decides what is destroyed.**
+brainyard's instructions say to ask in the answer when clarification is
+needed, and nothing about acting on a guess. A session answered "2번 오랜된
+8개 지워죠" — its option list cut out of history — by saying it could not
+confirm what 2 meant, guessing, and running `rm -rf` on eight folders; only a
+login guard, for another reason, stopped it (`byj-152v`). The react
+instructions (`prompts/react-instructions.md`) say that where the target of
+"2번", "that one" or "the old ones" is not in front of the turn and cannot be
+read back (`memory$history` with `turn`), nothing that cannot be undone —
+deleting, overwriting, pushing, sending — runs on its reading: it asks which
+is meant, and says what it would do.
