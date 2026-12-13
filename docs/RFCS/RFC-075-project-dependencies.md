@@ -92,6 +92,13 @@ may then hold its stages to it: `/workflow` (RFC-076) does not hand on a turn
 that left the work tree changed. A role that names none builds. Nothing here
 acts on it; `write` keeps it as written and refuses what is not true or false.
 
+A role that builds nothing may still write documents. Its `:may-change`
+(byj-mtl8) is a vector of paths it may change, as git pathspecs under the
+work tree (`["docs"]`): a change inside them is not counted as building, a
+change anywhere else is. It is for a role that says `:builds false`; without
+it `write` leaves it out and reports why. A role with none keeps what
+`:builds false` meant: any changed path counts. Nothing here acts on it.
+
 A role's `:lm` and `:effort` (byj-1wp1) are the model, as `provider/model`,
 and the effort (`low`, `medium`, `high`, `xhigh`, `max`, config's `:effort`
 levels) its stages' turns ask; a stage's own are over its role's, and the

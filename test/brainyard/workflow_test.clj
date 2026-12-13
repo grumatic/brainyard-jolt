@@ -486,6 +486,52 @@
     (is (= {:attempt 1 :paths []} (get-in kept [:stages 0 :tree-changed])) "kept with the stage, marked with the turn it checked")
     (is (nil? (get-in kept [:stages 1 :tree])) "a role that builds is not checked")))
 
+(deftest a-role-that-builds-nothing-may-change-the-paths-it-names
+  (testing "a role's :may-change is a vector of strings, and needs :builds false"
+    (is (= {:roles {:design {:builds false :may-change ["docs"]}}}
+           (:value (deps/clean-spec {:roles {:design {:builds false :may-change ["docs"]}}}))))
+    (let [{:keys [value problems]} (deps/clean-spec {:roles {:design {:may-change ["docs"]}}})]
+      (is (nil? (get-in value [:roles :design :may-change])) "left out without :builds false")
+      (is (seq problems) "and said"))
+    (is (seq (:problems (deps/clean-spec {:roles {:design {:builds false :may-change "docs"}}})))))
+  (testing "a stage that changes only an allowed path is handed on"
+    (let [{:keys [dir cfg]} (run-setup "loop-may-change" {:preset :collaborator :issues [{:tracker :beads}]})
+          _ (spit (deps/spec-file dir) (pr-str (update-in run-spec [:roles :implement] assoc :builds false :may-change ["docs"])))
+          f (io/file dir "docs" "note.md")
+          briefs (atom [])
+          r (ask-loop cfg {:intent "run" :workflow "fix" :work "t-2"}
+                      (fn [_] {:status "done" :summary "did its part"})
+                      (fn [b]
+                        (if (str/includes? b "stage implement now")
+                          (do (.mkdirs (.getParentFile f)) (spit f "x\n") "Wrote the note.")
+                          "Reviewed."))
+                      briefs)
+          kept (workflow/read-run dir 1)]
+      (is (= 2 (count @briefs)) "implement once, then review")
+      (is (= :done (:status kept)))
+      (is (= [] (get-in kept [:stages 0 :tree-changed :paths])))
+      (is (not (str/includes? (:answer r) "↻")))))
+  (testing "one that changes another path is not"
+    (let [{:keys [dir cfg]} (run-setup "loop-may-change-other" {:preset :collaborator :issues [{:tracker :beads}]})
+          _ (spit (deps/spec-file dir) (pr-str (update-in run-spec [:roles :implement] assoc :builds false :may-change ["docs"])))
+          f (io/file dir "docs" "note.md")
+          g (io/file dir "scaffold.txt")
+          briefs (atom [])
+          r (ask-loop cfg {:intent "run" :workflow "fix" :work "t-2"}
+                      (fn [_] {:status "done" :summary "did its part"})
+                      (fn [b]
+                        (cond
+                          (str/includes? b "Your role builds nothing") (do (.delete g) "Put it back.")
+                          (str/includes? b "stage implement now") (do (.mkdirs (.getParentFile f)) (spit f "x\n") (spit g "x\n") "Wrote both.")
+                          :else "Reviewed."))
+                      briefs)
+          kept (workflow/read-run dir 1)]
+      (is (= 3 (count @briefs)) "implement twice, then review")
+      (is (str/includes? (second @briefs) "your turn changed the work tree (scaffold.txt)") "the allowed path is not named")
+      (is (str/includes? (second @briefs) "You may change docs"))
+      (is (not (str/includes? (second @briefs) "note.md")))
+      (is (= :done (:status kept))))))
+
 (deftest a-stage-that-needs-the-person-ends-the-run-with-the-question
   (let [{:keys [dir cfg]} (run-setup "loop-ask" {:preset :collaborator :issues [{:tracker :beads}]})
         r (ask-loop cfg {:intent "run" :workflow "fix" :work "make it fast"}

@@ -90,7 +90,7 @@
 ;; turns ask, each over the session's; a stage's own over its role's
 (def ^:private role-schema
   [:map {} [:title :string] [:does :string] [:worktree :bool] [:session [:enum :upstream :own]]
-   [:builds :bool] [:lm :string] [:effort effort-schema]])
+   [:builds :bool] [:may-change [:vec :string]] [:lm :string] [:effort effort-schema]])
 
 (def ^:private give-schema
   [:map {:required #{:kind}}
@@ -265,6 +265,15 @@
                                                                            (and (= :files k) (empty? (:paths x))) "files need their :paths"
                                                                            :else (do (swap! seen conj pid) nil))))))))]))
                         ps)))))
+      ;; a role's :may-change (byj-mtl8) is for a role that builds nothing: without :builds false it is dropped and said
+      (update :roles
+              (fn [rs]
+                (when rs
+                  (into {} (for [[id r] rs]
+                             [id (if (and (contains? r :may-change) (not (false? (:builds r))))
+                                   (do (swap! probs conj {:key (where [:roles id :may-change]) :message "names the paths a role that builds nothing may change: it needs :builds false; left out"})
+                                       (dissoc r :may-change))
+                                   r)])))))
       (update :handoffs #(tidy-gives % [:handoffs] probs))
       (update :workflows
               (fn [ws]
@@ -1017,7 +1026,7 @@
 
 (def ^:private key-order
   [:schema-version :projects :roles :handoffs :workflows :bindings :handed
-   :name :id :kind :git :path :title :does :worktree :builds :master :role :check :lm :effort :stages :from :to
+   :name :id :kind :git :path :title :does :worktree :builds :may-change :master :role :check :lm :effort :stages :from :to
    :command :version :paths :parent :provides :affects :seen :gives :links :session :turn :at])
 
 (defn- key-rank [k] (let [i (.indexOf ^java.util.List key-order k)] (if (neg? i) (count key-order) i)))

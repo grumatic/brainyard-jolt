@@ -12,7 +12,9 @@
   :design
   {:title "Design",
    :does
-   "Work out a change before code is written. Read the affected RFC in docs/RFCS and, for a port, brainyard's source and design doc. Decide where each piece goes: mechanism in src/, behaviour in loop trees, predictor specs and prompts. Update or add the RFC with its API and invariants, name the test that enforces each invariant, and file issues in the profile's issue tracker for follow-up work."},
+   "Work out a change before code is written. Read the affected RFC in docs/RFCS and, for a port, brainyard's source and design doc. Decide where each piece goes: mechanism in src/, behaviour in loop trees, predictor specs and prompts. Update or add the RFC with its API and invariants, name the test that enforces each invariant, and file issues in the profile's issue tracker for follow-up work.",
+   :builds false,
+   :may-change ["docs"]},
   :implement
   {:title "Implement",
    :does
@@ -20,7 +22,8 @@
   :review
   {:title "Review",
    :does
-   "Check the change against the repository rules and the project's done criteria: behaviour kept out of src/, RFC and divergences updated, tests and cold-load passing, source-file licence headers present, jolt differences respected. File each finding as an issue in the profile's issue tracker rather than editing the change."}},
+   "Check the change against the repository rules and the project's done criteria: behaviour kept out of src/, RFC and divergences updated, tests and cold-load passing, source-file licence headers present, jolt differences respected. File each finding as an issue in the profile's issue tracker rather than editing the change.",
+   :builds false}},
  :workflows
  {:feature
   {:title "Feature",

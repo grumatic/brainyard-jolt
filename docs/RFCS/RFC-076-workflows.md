@@ -165,6 +165,14 @@ person's word on one — `pass`, `changes` or `fail`, and a note.
    failed check. A role that names no `:builds` builds, and is not checked.
    Which roles, and what is said, is data: the role's key, and `:check-tree`,
    `:tree-changed` and `:retry-tree` in `words.edn`.
+
+   A role that builds nothing may name the paths it may change, `:may-change`
+   (RFC-075; `byj-mtl8`): a design role writes RFCs, so `:builds false` with
+   `:may-change ["docs"]`. Those paths are left out of both reads — the work
+   tree's `git status --porcelain` and the commits since the stage's `:head` —
+   beside `.beads/`, `.brainyard/` and `.claude/`, so a change in them is not
+   counted, and a change elsewhere is. The retry brief says which paths the
+   stage may change (`:retry-tree-allowed` in `words.edn`).
 4. **`workflow/judge`**, a predictor playing the master role, says `done`,
    `retry`, `ask` or `stop`.
 5. **`workflow$settle`** acts on it:
@@ -512,6 +520,7 @@ Config:
 | A stage whose check fails goes again, whatever the judgement, the check's last lines in its brief, until it passes; the check, its exit and the turn it checked are kept with the stage; a stage with no check runs none | `workflow-test/a-stage-whose-check-fails-goes-again-until-it-passes` |
 | A stage's check is held to the session's command rules: one refused is not run, the check says why, and the stage cannot be called done | `workflow-test/a-stage-whose-check-may-not-run-is-not-done` |
 | A stage whose role builds nothing (`:builds false`) and whose turn changed the work tree is not done, whatever the judgement: it goes again, its brief naming the paths changed; a role that builds is not checked; the paths and the turn are kept with the stage | `workflow-test/a-stage-whose-role-builds-nothing-is-not-handed-on-for-changing-the-work-tree` |
+| A role that builds nothing may name the paths it may change (`:may-change`, only with `:builds false`): a stage that changes only those is handed on; one that changes another path is not, its brief naming only that path | `workflow-test/a-role-that-builds-nothing-may-change-the-paths-it-names` |
 | A stage's `:check` is a command line, kept as written | `deps-test/workflows-are-checked-written-and-reported` |
 | A stage that needs the person ends the run with the question | `workflow-test/a-stage-that-needs-the-person-ends-the-run-with-the-question` |
 | An ended run is run again: the same workflow and work, where it worked (its worktree while there), each stage told the verdict and what to change — the person's words now over the verdict's note; its issue claimed again unless closed; a run not ended is refused | `workflow-test/an-ended-run-is-run-again-where-it-worked` |

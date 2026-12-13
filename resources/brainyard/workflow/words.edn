@@ -63,6 +63,8 @@
  ;; a stage whose role builds nothing, and whose turn changed the work tree (byj-kyf5)
  :check-tree "It changed the work tree, though its role builds nothing: {paths}. That is not handed on as its work."
  :tree-changed "stage {stage}'s role builds nothing, yet its turn changed the work tree: {paths}"
+ ;; the paths a role that builds nothing may change (byj-mtl8), said after :retry-tree when it names some
+ :retry-tree-allowed "You may change {allowed}: a change there is not counted."
  :retry-tree "Your role builds nothing, and your turn changed the work tree ({paths}): put it back as it was before your turn, and do only what your role does. If that work is needed, say so in your answer, for the stage whose role builds it."
  :expect {:act "the profile has an agent commit its own work: a finished stage leaves its work committed"
           :ask "the profile has the person decide each commit: a finished stage's turn runs git commit for its work, and byj asks the person then; its work is left uncommitted only when the person said no"
