@@ -933,6 +933,7 @@
    ;; back the first time the screen's size is known (`resize!`)
    :rails-pending (atom rails-saved)
    :tick      (r/atom 0)        ; the spinner's frame
+   :typed-at  (atom 0)          ; when the input line last changed under a key: a timer's repaint waits (`typing-now?`)
    :done      (r/atom nil)      ; {:turn :elapsed-ms :ended-at}, said under the answer
    :next-id   (atom 0)          ; a transcript entry's :id, what its laid-out rows are cached by
    :layouts   (atom 0)          ; how often the transcript was laid out — plain, so reading it tracks nothing
@@ -3247,6 +3248,33 @@
   "How long a help tip stays before the next one."
   10000)
 
+(def typing-quiet-ms
+  "How long after a key changed the input line a timer's repaint waits: the
+  footer's next tip, the spinner's next frame. A terminal composes Hangul (or
+  kana, or pinyin) itself and hands over a syllable only once the next one
+  begins, and output written while it composes can break the composition: in
+  Orca's terminal (xterm.js) 안녕하세요 came out part Hangul, part the Latin
+  letters of its keys, in byj alone, idle — whose only output then was the
+  tip changing every 10 s, moving the cursor to the footer and back (byj-y3hx).
+  Nothing the person did is held, only what a clock would have drawn."
+  3000)
+
+(defn typing-now?
+  "Whether a key changed `cells`' input line within `typing-quiet-ms`."
+  ([cells] (typing-now? cells (System/currentTimeMillis)))
+  ([cells now]
+   (< (- now (or (some-> (:typed-at cells) deref) 0)) typing-quiet-ms)))
+
+(defn next-tip!
+  "The loop's tip timer: the footer's next tip, unless a key is being typed."
+  [cells]
+  (when-not (typing-now? cells) (swap! (:tip-at cells) inc)))
+
+(defn next-spinner-frame!
+  "The loop's spinner timer: its next frame, unless a key is being typed."
+  [cells]
+  (when-not (typing-now? cells) (swap! (:tick cells) inc)))
+
 (def share-every-ms
   "How often the footer reads byj-share's registry for the shares this
   process started: they start and stop by reference, from another session of
@@ -4726,6 +4754,9 @@
         ;; caught — and short, its line breaks are the field's own marks
         ;; while ctrl-f is finding, what is typed is the query
         typed! (fn [text]
+                 ;; a clock's repaint waits while this is being typed: into
+                 ;; the line, a picker's filter or ctrl-f's query (byj-y3hx)
+                 (reset! (:typed-at c) (System/currentTimeMillis))
                  (cond
                    ;; a delete asked about (byj-gly.327): the key typed is the
                    ;; answer, not the filter's — the field reaches here before
@@ -5311,11 +5342,12 @@
                ;; :enable-mouse trade — and bracketed paste either way
                (tui/after! 30 #(do (reset! loop-thread (Thread/currentThread))
                                    (try (terminal-input! mouse?) (catch Throwable _ nil))))
+               ;; a clock's repaint waits while a key is being typed (byj-y3hx)
                (tui/every! 120 (fn []
-                                 (swap! (:tick cells) inc)
+                                 (next-spinner-frame! cells)
                                  ((:settle-paste! renderer))))
                (tui/every! 200 #(measure! renderer))
-               (tui/every! tip-every-ms #(swap! (:tip-at cells) inc))
+               (tui/every! tip-every-ms #(next-tip! cells))
                (let [reading (atom false)]
                  (tui/every! share-every-ms #(refresh-shares! reading [cells])))
                (when ready-turn
@@ -6281,7 +6313,7 @@
                (tui/every! 120 (fn []
                                  (swap! tick inc)
                                  (when-let [r (some-> @fg entry-of :renderer)]
-                                   (swap! (:tick (:cells r)) inc)
+                                   (next-spinner-frame! (:cells r))
                                    ((:settle-paste! r)))))
                (tui/every! 200 (fn []
                                  (when-let [rect (:rect (tui/tree))]
@@ -6290,7 +6322,7 @@
                                        (reset! size {:w w :h h})
                                        (doseq [e @entries]
                                          (resize! (:cells (:renderer e)) {:w w :h h})))))))
-               (tui/every! tip-every-ms #(doseq [e @entries] (swap! (:tip-at (:cells (:renderer e))) inc)))
+               (tui/every! tip-every-ms #(doseq [e @entries] (next-tip! (:cells (:renderer e)))))
                ;; the shares are the process's: one read for every session
                (let [reading (atom false)]
                  (tui/every! share-every-ms #(refresh-shares! reading (map (comp :cells :renderer) @entries))))

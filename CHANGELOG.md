@@ -6,6 +6,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **Typing Hangul in the full-screen view no longer breaks into Latin
+  letters.** In some terminals (Orca's, xterm.js) 안녕하세요 came out part
+  Hangul, part the letters of its keys, even with nothing running: the
+  footer's tip changed every 10 s and its repaint landed in the middle of a
+  syllable the terminal was still composing. The tip and the spinner now
+  wait while you type.
+
 - **A file an MCP tool hands back is saved, not dropped.** A server that
   answers with a file's bytes — Slack's `slack_read_file` on a PDF, an image
   from any server — reached the model as `[resource slack-file://…]` and

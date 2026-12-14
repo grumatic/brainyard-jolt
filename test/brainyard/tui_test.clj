@@ -1426,6 +1426,29 @@
       (g/frame!)
       (is (not (str/includes? (screen-text r) "run the tests too"))))))
 
+;; byj-y3hx: in Orca's terminal (xterm.js) 안녕하세요 came out part Latin
+;; letters, in byj alone and idle, whose only output then was the tip changing
+;; under the syllable the terminal was still composing
+(deftest a-clock-does-not-repaint-while-a-key-is-being-typed
+  (let [r (mounted {:cols 90 :rows 12})
+        c (:cells r)]
+    (testing "untouched, the tip and the spinner move on"
+      (tui/next-tip! c) (tui/next-spinner-frame! c)
+      (is (= 1 @(:tip-at c)))
+      (is (= 1 @(:tick c))))
+    (testing "a key typed into the line holds both"
+      (type! "안")
+      (is (tui/typing-now? c))
+      (tui/next-tip! c) (tui/next-spinner-frame! c)
+      (is (= 1 @(:tip-at c)))
+      (is (= 1 @(:tick c))))
+    (testing "and they move on once typing has paused"
+      (is (not (tui/typing-now? c (+ (System/currentTimeMillis) tui/typing-quiet-ms))))
+      (swap! (:typed-at c) - tui/typing-quiet-ms)
+      (tui/next-tip! c) (tui/next-spinner-frame! c)
+      (is (= 2 @(:tip-at c)))
+      (is (= 2 @(:tick c))))))
+
 (deftest the-footer-turns-through-the-help-tips
   (let [r (mounted {:cols 90 :rows 12})
         c (:cells r)

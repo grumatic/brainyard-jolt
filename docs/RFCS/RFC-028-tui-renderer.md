@@ -1168,6 +1168,16 @@ Four things follow brainyard's renderer rather than the line one:
   brainyard's `static-tips`, rewritten to name only what exists here;
   `tui-test/the-footer-turns-through-the-help-tips` checks every command a tip
   names is one the session has.
+- **A clock does not repaint while a key is being typed.** The tip's turn
+  and the spinner's next frame wait while a key changed the input line, a
+  picker's filter or a find's query within `typing-quiet-ms` (3 s;
+  `next-tip!`, `next-spinner-frame!`, `typing-now?`). A terminal composes
+  Hangul, kana or pinyin itself and hands a syllable over only as the next
+  begins, and output written while it composes can break it: in Orca's
+  terminal (xterm.js) 안녕하세요 came out part Latin letters, in byj alone
+  and idle, whose only output then was the tip changing — a cursor move to
+  the footer and back (byj-y3hx). brainyard's idle tip ticker guards itself
+  to an empty idle prompt.
 - **Input history.** Up walks back through the newest `max-history` (100)
   lines sent, Down forward, and past the newest is the line you were part way
   through — kept, not lost. While walking, the rule over the input says where
@@ -1754,6 +1764,7 @@ not repeat them (`byj-gly.252`).
 | A one-line JSON or EDN map or vector result is laid out — a map as `name: value`, scalars before collections before text, text as its own lines; one cut short is broken by its punctuation; prose and a multi-line result are left as they came. | `tui-test/a-one-line-map-result-is-laid-out` |
 | A finished call says how long it took and how much it returned, dimmed; a multi-line argument is `key=↓` with its first lines and a fold under the call, in the code colour. | `tui-test/a-call-says-its-time-and-size-and-shows-its-script` |
 | The footer's rule names the session's model and the effort it asks it at (`llm/lm-status`, byj-fzrc), and a `/model` switch or an edited effort shows at once; with no model known it is a plain rule. | `tui-test/the-model-and-its-effort-are-named-on-the-footers-rule` |
+| A key typed into the line holds the tip's turn and the spinner's frame until typing pauses. | `tui-test/a-clock-does-not-repaint-while-a-key-is-being-typed` |
 | The footer turns through the help tips, and every command a tip names exists; a suggestion is offered as `↳ … (→ to use)`, its prompt cut before its suffix. | `tui-test/the-footer-turns-through-the-help-tips`, `tui-test/the-models-next-question-is-offered-in-the-input` |
 | Sessions stand where their renderers say, are named by recap then first question, and are listed needs-input first; the list is grouped, marks a row, and Enter opens it; ← on an empty line opens the list and ← with text moves the caret. | `tui-test/several-sessions-are-a-list`, `tui-test/left-on-an-empty-line-opens-the-list` |
 | Saved sessions come last under their own heading, and Enter on one resumes it. | `tui-test/the-list-offers-saved-sessions-to-resume` |
