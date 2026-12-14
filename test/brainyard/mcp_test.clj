@@ -98,6 +98,37 @@
         (is (= {:error-message "the thing went wrong"}
                ((:fn (tool-of r "boom")) {} {})))))))
 
+;; byj-d6t4: Slack's slack_read_file answered a PDF as a resource's blob, and
+;; the model read only "[resource slack-file://…]", with no way to the file
+(deftest bytes-in-a-result-are-kept-in-a-file-the-model-is-told-of
+  (with-stub
+    (fn [{:keys [clients]}]
+      (let [c (get clients "stub")
+            dir (doto (java.io.File/createTempFile "mcp-blob" "") (.delete) (.mkdirs))
+            t (mcp/->tool c {:name "file"})
+            ctx {:config {:project-dir (.getPath dir) :session-id "s-blob"}
+                 :st-memory (atom {:turn-number 4})}
+            text (:result ((:fn t) {} ctx))
+            paths (map second (re-seq #"saved to (\S+?)\]" text))
+            [pdf png] paths]
+        (testing "a resource's blob and an image's data are written out, each named by what it is"
+          (is (str/starts-with? text "File ID: F1\n"))
+          (is (str/includes? text "[resource stub-file://F1 (application/pdf, 9 bytes) saved to "))
+          (is (str/includes? text "[image (image/png, 8 bytes) saved to "))
+          (is (= 2 (count paths)))
+          (is (str/ends-with? pdf "/s-blob/turn-4/F1.pdf"))
+          (is (str/ends-with? png ".png")))
+        (testing "the file holds the bytes, decoded"
+          (is (= "%PDF-1.4\n" (slurp pdf))))
+        (testing "a second call never writes over the first"
+          (let [again (second (re-find #"stub-file://F1 \(application/pdf, 9 bytes\) saved to (\S+?)\]"
+                                       (:result ((:fn t) {} ctx))))]
+            (is (str/ends-with? again "/F1~2.pdf"))
+            (is (= "%PDF-1.4\n" (slurp pdf)))))
+        (testing "with nowhere to keep them, the marker says so rather than a bare uri"
+          (is (str/includes? (:result (mcp/call-tool c "file" {}))
+                             "[resource stub-file://F1 (application/pdf): its bytes were not kept]")))))))
+
 (deftest a-protocol-error-reaches-the-model-with-its-code
   (with-stub
     (fn [{:keys [clients]}]

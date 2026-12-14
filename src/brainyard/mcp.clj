@@ -29,6 +29,7 @@
   `npx -y mcp-remote <url>`, which is what brainyard's own HTTP seeds do
   (divergence `mcp-is-stdio-only`)."
   (:require [brainyard.tool-words :as tool-words]
+            [brainyard.context :as context]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -328,29 +329,91 @@
 
 ;; --- results -------------------------------------------------------------------
 
+(def ^:private mime-ext
+  {"application/pdf" "pdf" "application/json" "json" "application/zip" "zip"
+   "image/png" "png" "image/jpeg" "jpg" "image/gif" "gif" "image/webp" "webp"
+   "image/svg+xml" "svg" "text/plain" "txt" "text/csv" "csv" "text/html" "html"
+   "text/markdown" "md"})
+
+(defn save-blob!
+  "Write `data`, a block's base64, into `dir` under a name taken from `uri`'s
+  last segment, given the extension `mime` names when it has none, and return
+  its path and size; nil when it could not be. Never over another file: the
+  name is claimed atomically, as `context/spill!` claims its own."
+  [dir uri mime data]
+  (try
+    (let [bytes (.decode (java.util.Base64/getMimeDecoder) (str data))
+          seg (or (last (remove str/blank? (str/split (str uri) #"[/:?#]+"))) "blob")
+          seg (str/replace seg #"[^A-Za-z0-9._-]" "_")
+          ext (when-not (re-find #"\.[A-Za-z0-9]{1,8}$" seg)
+                (str "." (get mime-ext (some-> mime str (str/split #";") first str/trim) "bin")))
+          dir (io/file dir)
+          _ (.mkdirs dir)
+          f (loop [k 1]
+              (when (< k 1000)
+                (let [n (str seg (when (> k 1) (str "~" k)) ext)
+                      f (io/file dir n)]
+                  (if (.createNewFile f) f (recur (inc k))))))]
+      (when f
+        (with-open [o (io/output-stream f)] (.write o bytes))
+        {:path (.getPath f) :bytes (count bytes)}))
+    (catch Throwable _ nil)))
+
+(defn- blob-marker
+  "What the model reads of a block whose content is bytes: what it is, and
+  where `save` put them, else that they were not kept."
+  [save kind uri mime data]
+  (let [saved (when save (save uri mime data))
+        m {:kind kind :what (str/trim (str kind " " (or uri "")))
+           :mime (or mime "unknown type") :path (:path saved) :bytes (:bytes saved)}]
+    (if saved
+      (tool-words/says "mcp/blob-saved" m)
+      (tool-words/says "mcp/blob-not-kept" m))))
+
 (defn flatten-content
   "MCP answers with content BLOCKS — text, image, resource. Flatten them to
   what a model can read.
 
+  A block whose content is bytes — an image's `data`, a resource's `blob`,
+  base64 both — is written to a file by `save` (`(save uri mime data)` →
+  `{:path :bytes}`), and the model reads where: dropping it left a Slack
+  file read as `[resource slack-file://…]` and no way to the file
+  (byj-d6t4). With no `save` the marker says the bytes were not kept.
+
   brainyard hands the raw block vector to the model and never looks at
   `isError`, so a tool that failed is reported as a success with its error text
   buried in a nested map (divergence `mcp-results-are-flattened`)."
-  [result]
-  (let [blocks (:content result)
-        text (->> blocks
-                  (keep (fn [b]
-                          (case (str (:type b))
-                            "text" (:text b)
-                            "image" (str "[image " (:mimeType b) "]")
-                            "resource" (or (get-in b [:resource :text])
-                                           (str "[resource " (get-in b [:resource :uri]) "]"))
-                            (json/write-str b))))
-                  (str/join "\n"))]
-    (cond
-      ;; the server said the call failed; brainyard reports this as success
-      (:isError result) {:error-message (if (str/blank? text) "the MCP tool reported an error" text)}
-      (seq blocks) {:result text}
-      :else {:result (or result {})})))
+  ([result] (flatten-content result nil))
+  ([result {:keys [save]}]
+   (let [blocks (:content result)
+         text (->> blocks
+                   (keep (fn [b]
+                           (case (str (:type b))
+                             "text" (:text b)
+                             "image" (if (:data b)
+                                       (blob-marker save "image" nil (:mimeType b) (:data b))
+                                       (str "[image " (:mimeType b) "]"))
+                             "resource" (let [{r-text :text :keys [uri mimeType blob]} (:resource b)]
+                                          (cond r-text r-text
+                                                blob (blob-marker save "resource" uri mimeType blob)
+                                                :else (str "[resource " uri "]")))
+                             (json/write-str b))))
+                   (str/join "\n"))]
+     (cond
+       ;; the server said the call failed; brainyard reports this as success
+       (:isError result) {:error-message (if (str/blank? text) "the MCP tool reported an error" text)}
+       (seq blocks) {:result text}
+       :else {:result (or result {})}))))
+
+(defn blob-saver
+  "Where a call's bytes go: the turn's transcript directory, beside the
+  results the context spills (`context/transcript-dir`). nil without a
+  config, and a call then keeps none."
+  [ctx]
+  (when-let [config (:config ctx)]
+    (fn [uri mime data]
+      (save-blob! (context/transcript-dir config (some-> (:st-memory ctx) deref :turn-number))
+                  uri mime data))))
 
 (defn elicitation-asker
   "How an elicitation is answered in a call: the person, through
@@ -367,13 +430,13 @@
                                     :display (str "the MCP server `" server "` asks: " message)})]
               (if (:allowed r) {:action "accept" :content {}} {:action "decline"})))))
 
-(defn call-tool [client tool-name args & [{:keys [ask]}]]
+(defn call-tool [client tool-name args & [{:keys [ask save]}]]
   (let [r (request! client "tools/call" {:name tool-name :arguments (or args {})} ask)]
     (if-let [e (:error r)]
       ;; the JSON-RPC code and message reach the model; brainyard keeps them in
       ;; ex-data and surfaces only a generic string
       {:error-message (str "MCP error " (:code e) ": " (:message e))}
-      (flatten-content (:result r)))))
+      (flatten-content (:result r) {:save save}))))
 
 ;; --- tools ---------------------------------------------------------------------
 
@@ -456,7 +519,8 @@
      :fn (fn [args ctx]
            (if-not (alive? client)
              {:error-message (with-stderr client (str "the MCP server `" server "` is not running"))}
-             (call-tool client name args {:ask (elicitation-asker (:permission-fn ctx) server name)})))}))
+             (call-tool client name args {:ask (elicitation-asker (:permission-fn ctx) server name)
+                                         :save (blob-saver ctx)})))}))
 
 (defn server-tools
   "Every tool a connected server offers, as registry entries. A name that

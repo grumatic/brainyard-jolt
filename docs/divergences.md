@@ -1034,7 +1034,8 @@ with a vector of blocks — text, image, resource — and a flag saying whether 
 call failed. brainyard passes the vector to the model untouched and reads the
 flag nowhere in the repository, so a tool that reported failure arrives as a
 success with its error text nested inside a map the model has to unpick. Here
-text is joined, an image or resource becomes a short marker, and `isError`
+text is joined, a resource's text is kept, an image's or resource's bytes are
+written to a file the marker names (byj-d6t4), and `isError`
 produces `{:error-message …}` — the shape every other failing tool already
 returns.
 

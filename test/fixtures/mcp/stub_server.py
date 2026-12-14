@@ -7,8 +7,9 @@
 Deliberately awkward in the ways a real server is: it emits an unsolicited
 notification before answering tools/list, offers a tool that reports an error
 through isError, and one whose name cannot be a tool id. It also answers `env`,
-a variable of its own environment, which it does not list: the tests count the
-tools it lists (byj-xf4, #2).
+a variable of its own environment, and `file`, bytes in a resource and an
+image, which it does not list: the tests count the tools it lists (byj-xf4,
+#2, byj-d6t4).
 """
 import os, sys, json
 
@@ -61,6 +62,14 @@ for line in sys.stdin:
             v = os.environ.get(str(args.get("name")))
             send({"jsonrpc": "2.0", "id": rid,
                   "result": {"content": [{"type": "text", "text": "unset" if v is None else "=" + v}]}})
+        elif name == "file":
+            # bytes in a resource and an image, as Slack's slack_read_file
+            # answers a PDF (byj-d6t4); not listed, so the tool count holds
+            send({"jsonrpc": "2.0", "id": rid,
+                  "result": {"content": [{"type": "text", "text": "File ID: F1"},
+                                         {"type": "resource", "resource": {"uri": "stub-file://F1", "mimeType": "application/pdf",
+                                                                           "blob": "JVBERi0xLjQK"}},
+                                         {"type": "image", "mimeType": "image/png", "data": "iVBORw0KGgo="}]}})
         elif name == "write-thing":
             send({"jsonrpc": "2.0", "id": rid, "result": {"content": [{"type": "text", "text": "wrote " + str(args.get("path"))}]}})
         else:

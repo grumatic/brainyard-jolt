@@ -6,6 +6,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **A file an MCP tool hands back is saved, not dropped.** A server that
+  answers with a file's bytes — Slack's `slack_read_file` on a PDF, an image
+  from any server — reached the model as `[resource slack-file://…]` and
+  nothing more, so a turn asked to save the file had no way to it. The bytes
+  are now written to the turn's transcript folder and the model is told the
+  path, type and size, from where it can copy the file where you asked.
+
 - **The answer you are replying to reaches the next turn whole.** Every
   earlier answer was cut at 1000 characters, the last one too, so "2번" after
   an answer that closed on its options past that point was answered on a

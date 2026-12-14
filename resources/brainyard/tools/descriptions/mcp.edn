@@ -13,4 +13,9 @@
   "an MCP tool"
  ;; arguments, as "<tool> :arg", and result fields, as "<tool> result :field" (byj-2e8.9)
  "mcp$<server>$<tool> result"
-  "the content blocks flattened to text; a result with no content blocks is passed through as it came"}
+  "the content blocks flattened to text, an image's or resource's bytes written to a file it names; a result with no content blocks is passed through as it came"
+ ;; a block whose content is bytes, written to a file (mcp/flatten-content, byj-d6t4)
+ "mcp/blob-saved"
+  "[{what} ({mime}, {bytes} bytes) saved to {path}]"
+ "mcp/blob-not-kept"
+  "[{what} ({mime}): its bytes were not kept]"}

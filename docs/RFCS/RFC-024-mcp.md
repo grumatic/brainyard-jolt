@@ -107,11 +107,21 @@ flag. Both are interpreted here:
 | | |
 |---|---|
 | text blocks | joined |
-| an image block | `[image image/png]` |
-| a resource block | its text, else `[resource <uri>]` |
+| an image block | its `data` written to a file: `[image (image/png, N bytes) saved to <path>]` |
+| a resource block | its text; its `blob` written to a file: `[resource <uri> (<mime>, N bytes) saved to <path>]`; else `[resource <uri>]` |
 | `isError: true` | **`{:error-message …}`** |
 | a JSON-RPC error | **`MCP error <code>: <message>`** |
 | a server that has died | `the server stopped — stderr: <its last lines>` |
+
+**Bytes are kept, not dropped.** An image's `data` and a resource's `blob`
+are base64: `save-blob!` decodes them into the turn's transcript directory
+(`context/transcript-dir`, beside the results the context spills), named by
+the uri's last segment with the extension its mime type names, never over
+another file, and the model reads the path, type and size. Slack's
+`slack_read_file` answers a PDF as a resource blob; with only
+`[resource slack-file://…]` to read, a turn asked to save four files to
+`artifacts/` had no way to them (byj-d6t4). A call with no config to say
+where — `call-tool` without `:save` — says the bytes were not kept.
 
 A death carries **what the server said on its way out**. It is spawned with
 `:err :string`, and those last lines are the difference between *the server
@@ -344,7 +354,7 @@ ctrl-r restarts.
 ## API
 
 `brainyard.mcp`: `protocol-version`, `connect!`, `disconnect!`, `alive?`,
-`list-tools`, `call-tool`, `flatten-content`, `safe-name?`, `tool-id`,
+`list-tools`, `call-tool`, `flatten-content`, `save-blob!`, `blob-saver`, `safe-name?`, `tool-id`,
 `schema->params`, `->tool`, `server-tools`, `connect-all!`, `disconnect-all!`,
 `commands`, the live set: `box`, `box-clients`, `box-tools`,
 `start-server!`, `stop-server!`, `restart-server!`, `start-all!`, and the
@@ -398,6 +408,7 @@ person asks (`:process`, `byj-50m4`,
 | **A notification is not mistaken for a reply.** | `mcp-test/a-notification-is-not-mistaken-for-a-reply` |
 | JSON Schema becomes params, with `required` deciding `:optional`. | `mcp-test/json-schema-becomes-a-malli-map` |
 | Content blocks are flattened, and `isError` is an error. | `mcp-test/a-result-is-flattened-to-what-a-model-can-read` |
+| An image's or a resource's bytes are written to a file in the turn's transcript directory, never over another, and the model reads its path. | `mcp-test/bytes-in-a-result-are-kept-in-a-file-the-model-is-told-of` |
 | A JSON-RPC error reaches the model with its code. | `mcp-test/a-protocol-error-reaches-the-model-with-its-code` |
 | A tool that does not declare itself read-only is treated as writing. | `mcp-test/a-tool-that-does-not-say-it-is-read-only-is-treated-as-writing` |
 | A server that will not start is reported, and costs the others nothing. | `mcp-test/a-server-that-will-not-start-does-not-cost-the-others` |
