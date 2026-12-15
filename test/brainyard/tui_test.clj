@@ -1209,6 +1209,56 @@
       (is (= "[paste #1 +9 lines]" @(:draft c)))
       (is (= 9 (get-in @(:pastes c) [1 :lines]))))))
 
+(deftest an-image-pasted-goes-with-the-line-it-is-in
+  (let [img {:media-type "image/png" :data "iVBORw0KGgo=" :bytes 8}
+        reads (atom [img])
+        r (mounted {:cols 70 :rows 12 :image-reader #(or (ffirst (swap-vals! reads rest)) {:none? true})})
+        c (:cells r)]
+    (testing "ctrl+v with an image on the clipboard puts its marker in the line"
+      (type! "what is ")
+      (g/press! 22) (g/frame!)                          ; ctrl-v
+      (is (= "what is [image #1] " @(:draft c)))
+      (is (str/includes? (screen-text r) "pasted image #1 · png")))
+    (testing "the line, when read, hands the session its image, once"
+      (type! "this")
+      (enter!)
+      (is (= "what is [image #1] this" ((:read-input r) "› ")))
+      (is (= [(assoc img :source "clipboard")] ((:take-images r))))
+      (g/frame!)
+      (is (not (str/includes? (screen-text r) "pasted image")) "the footer's word on it went with it")
+      (is (nil? ((:take-images r))) "taken: the next line has none of its own"))
+    (testing "an image whose marker was deleted is not sent"
+      (reset! reads [img])
+      (g/press! 22) (g/frame!)
+      (is (= "[image #2] " @(:draft c)))
+      (reset! (:draft c) "never mind")
+      (enter!)
+      (is (= "never mind" ((:read-input r) "› ")))
+      (is (nil? ((:take-images r)))))
+    (testing "a file dragged onto the terminal pastes its path: an image's is the image"
+      (let [dir (doto (java.io.File/createTempFile "byj img" "") (.delete) (.mkdirs))
+            f (java.io.File. dir "shot 1.png")
+            bs (.decode (java.util.Base64/getDecoder) "iVBORw0KGgoAAAANSUhEUg==")]
+        (try
+          (with-open [o (clojure.java.io/output-stream f)] (.write o bs))
+          (reset! (:draft c) "")
+          (g/press! {:type :paste :text (str/replace (str f) " " "\\ ")}) (g/frame!)
+          (is (= "[image #3] " @(:draft c)) "a path with its spaces escaped, as Terminal pastes one")
+          (is (= "image/png" (get-in @(:images c) [3 :media-type])))
+          (is (= 16 (get-in @(:images c) [3 :bytes])))
+          (testing "and a path to no image is the text it is"
+            (reset! (:draft c) "")
+            (g/press! {:type :paste :text (str dir "/missing.png")}) (g/frame!)
+            (is (= (str dir "/missing.png") @(:draft c))))
+          (finally (.delete f) (.delete dir)))))
+    (testing "a clipboard holding no image: ctrl+v pastes its text, as before"
+      (reset! (:draft c) "")
+      (with-redefs [brainyard.clipboard/read-text (constantly {:text "plain words"})]
+        (g/press! 22) (g/frame!))
+      (is (= "plain words" @(:draft c))))
+    (testing "the renderer hands the session its images through the seams"
+      (is (contains? (tui/seams r) :take-images)))))
+
 (deftest a-mouse-report-clicks-and-scrolls
   (let [r (mounted {:cols 60 :rows 14})
         c (:cells r)

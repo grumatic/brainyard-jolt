@@ -792,6 +792,27 @@
 
 (def ^:private paste-marker-re #"\[paste #(\d+) \+(\d+) lines\]")
 
+(defn image-marker
+  "What the field holds for a pasted image: the model reads it as written,
+  beside the image itself, so it knows which image a question points at."
+  [id]
+  (str "[image #" id "]"))
+
+(def ^:private image-marker-re #"\[image #(\d+)\]")
+
+(defn line-images
+  "The images a line's markers stand for, in the order it names them, each
+  once: one whose marker was deleted from the field is not sent."
+  [line images]
+  (into [] (comp (map (comp parse-long second)) (distinct) (keep images))
+        (re-seq image-marker-re (str line))))
+
+(defn image-flash
+  "The footer's line for an image put in the field."
+  [id {:keys [media-type bytes]}]
+  (str "pasted image #" id " · " (last (str/split (str media-type) #"/")) " "
+       (max 1 (quot (or bytes 0) 1024)) " KB · it goes with the line it is in"))
+
 (defn expand-pastes
   "A submitted line with every marker replaced by what it stands for. The field
   holds the marker; the model reads the paste."
@@ -881,7 +902,7 @@
   (when-let [out (attention-sequence (:attention c) @(:title c) (boolean (System/getenv "TMUX")))]
     ((:signal! c) out)))
 
-(defn- new-cells [{:keys [max-lines commands editor display-box verbose copier suggestions? permission-mode-box
+(defn- new-cells [{:keys [max-lines commands editor display-box verbose copier image-reader suggestions? permission-mode-box
                           lm lm-box on-agents working-dir mouse? open-link attention signal! rails rails-saved backgrounders]
                    :or {max-lines 500}}]
   {:lines     (r/atom [])       ; [{:kind :text}], the transcript as it was said
@@ -899,6 +920,11 @@
    :pastes    (r/atom {})       ; id -> {:lines :text}, what a marker stands for
    :pasting   (atom false)      ; a paste the clock caught is arriving, and may be folded
    :paste-cut (atom false)      ; a bracketed paste stalled: what follows is its rest, not a line to send
+   :images    (atom {})         ; id -> {:media-type :data :bytes}, what an [image #n] marker stands for
+   :line-images (atom {})       ; a line sent -> the images its markers named, until read-input takes it
+   :taken-images (atom nil)     ; the images of the line read-input gave last, for :take-images
+   ;; the clipboard's image, for ctrl+v (`clipboard/read-image`)
+   :image-reader (or image-reader clipboard/read-image)
    :selection (r/atom nil)      ; {:from [x y] :to [x y]}, screen cells the mouse has dragged over
    :press     (atom nil)        ; {:x :y} where the left button went down
    :flash     (r/atom nil)      ; a line for the footer, until the next press — what a copy did
@@ -3228,6 +3254,7 @@
   The first is the one a fresh session shows."
   ["ctrl-c cancels a turn · ctrl-q quits · /help lists commands"
    "alt+enter for a new line · a long paste folds into a marker"
+   "ctrl-v pastes a copied image · a dropped image file attaches it"
    "↑↓ walk your earlier lines · ctrl-f finds in the transcript"
    "pgup/pgdn or the wheel scroll · drag to select, release to copy"
    "shift+tab cycles the permission mode"
@@ -4272,8 +4299,9 @@
                           ;; which let nothing else through (byj-gly.210)
                           (= :paste (:type e)) (do (when (:cut? e) (reset! (:paste-cut c) true))
                                                    (paste! (:text e)) true)
-                          ;; ctrl+v: the clipboard, as a paste is
-                          (k/match? e "ctrl+v") (do (some-> (:text (clipboard/read-text)) not-empty paste!) true)
+                          ;; ctrl+v: the clipboard's image, as a marker in the
+                          ;; line; else its text, as a paste is
+                          (k/match? e "ctrl+v") (do ((:paste-clipboard! handlers)) true)
                           ;; an open picker has the arrows, Esc and its own reset
                           @(:picker c)
                           (cond
@@ -4501,7 +4529,8 @@
         ;; brainyard has the same queue; without one, typing ahead is silently
         ;; swallowed, which looks exactly like a dropped keystroke.
         submit! (fn []
-                  (let [line (-> @(:draft c)
+                  (let [imgs (line-images @(:draft c) @(:images c))
+                        line (-> @(:draft c)
                                  (expand-pastes @(:pastes c))
                                  (str/replace #"\s+$" ""))]
                     (when-not (str/blank? line)
@@ -4537,6 +4566,12 @@
                         (let [viewing @(:viewing c)
                               asked (ask-line viewing line)
                               line (or asked line)]
+                          ;; the images go with the line, whenever it is read:
+                          ;; at once, or after the queue ahead of it
+                          (when (seq imgs)
+                            (swap! (:line-images c) assoc line imgs)
+                            ;; the footer's "pasted image" was about the line, now sent
+                            (reset! (:flash c) nil))
                           (when asked
                             ;; the child's own transcript says the question
                             ;; when its turn starts; the root's does not echo
@@ -4777,31 +4812,61 @@
                                     (search-registry-later! text))
                    @(:search c) (search-for! c text)
                    :else (typed-line! text)))
-        ;; a bracketed paste, as typing would put it (byj-gly.209, .210): into
-        ;; a picker's filter or ctrl-f's query when one is open — on one line —
-        ;; else into the line at the caret, folded to a marker when long. It
-        ;; goes through the field's own edit, so its :on-change sees it as it
-        ;; sees a key, and the history walk is left as typing leaves it
+        ;; into the line at the caret, through the field's own edit, so its
+        ;; :on-change sees it as it sees a key, and the history walk is left
+        ;; as typing leaves it
+        insert! (fn [ins]
+                  (if-let [wid (input-area)]
+                    (let [{:keys [state]} @wid
+                          v (area-value state)
+                          at (area-caret state)]
+                      (area-edit wid (str (subs v 0 at) ins (subs v at)) (+ at (count ins))))
+                    (typed! (str @(:draft c) ins)))
+                  (reset! (:menu c) nil))
+        ;; an image into the line, as its marker: the image goes with the
+        ;; line the marker is in when it is sent, and not if it was deleted
+        attach-image! (fn [img]
+                        (let [id (inc (count @(:images c)))]
+                          (swap! (:images c) assoc id (select-keys img [:media-type :data :bytes :source]))
+                          (insert! (str (image-marker id) " "))
+                          (reset! (:flash c) (image-flash id img))))
+        ;; text pasted (byj-gly.209, .210): into a picker's filter or ctrl-f's
+        ;; query when one is open — on one line — else into the line at the
+        ;; caret, folded to a marker when long
+        paste-text! (fn [text]
+                      (let [one-line #(str/replace (str/trim-newline %) #"\s*[\r\n]+\s*" " ")]
+                        (cond
+                          @(:search c) (typed! (str (:query @(:search c)) (one-line text)))
+                          @(:picker c) (typed! (str @(:draft c) (one-line text)))
+                          :else
+                          (let [lines (count (str/split-lines text))]
+                            (insert! (if (> lines paste-collapse-lines)
+                                       (let [id (inc (count @(:pastes c)))]
+                                         (swap! (:pastes c) assoc id {:text text :lines lines})
+                                         (paste-marker id lines))
+                                       text))))))
+        ;; ctrl+v: the clipboard's image when it holds one, else its text as
+        ;; a paste — a picker's filter or ctrl-f's query takes the text only
+        paste-clipboard! (fn []
+                           (let [img (when-not (or @(:search c) @(:picker c)) ((:image-reader c)))]
+                             (cond
+                               (:data img) (attach-image! (assoc img :source "clipboard"))
+                               (:detail img) (reset! (:flash c) (str "no image pasted: " (:detail img)))
+                               :else (some-> (:text (clipboard/read-text)) not-empty paste-text!))))
+        ;; a bracketed paste, as typing would put it: text, or the image a
+        ;; dragged file's path names
         paste! (fn [text]
                  (let [text (str text)
-                       one-line #(str/replace (str/trim-newline %) #"\s*[\r\n]+\s*" " ")]
+                       ;; a file dragged onto the terminal arrives as its path,
+                       ;; pasted: an image's is the image
+                       image (when-not (or @(:search c) @(:picker c))
+                               (some-> (clipboard/pasted-image-path text) clipboard/read-image-file))]
                    (cond
-                     @(:search c) (typed! (str (:query @(:search c)) (one-line text)))
-                     @(:picker c) (typed! (str @(:draft c) (one-line text)))
-                     :else
-                     (let [lines (count (str/split-lines text))
-                           ins (if (> lines paste-collapse-lines)
-                                 (let [id (inc (count @(:pastes c)))]
-                                   (swap! (:pastes c) assoc id {:text text :lines lines})
-                                   (paste-marker id lines))
-                                 text)]
-                       (if-let [wid (input-area)]
-                         (let [{:keys [state]} @wid
-                               v (area-value state)
-                               at (area-caret state)]
-                           (area-edit wid (str (subs v 0 at) ins (subs v at)) (+ at (count ins))))
-                         (typed! (str @(:draft c) ins)))
-                       (reset! (:menu c) nil)))))
+                     (:data image) (attach-image! (assoc image :source (str/trim text)))
+                     ;; nothing pasted: a terminal's cmd+v with only an image
+                     ;; on the clipboard, which it cannot send as text
+                     (and (= "" text) (not (or @(:search c) @(:picker c)))) (paste-clipboard!)
+                     :else (paste-text! text))))
         freeze-block! (fn []
                         (when-let [block (when-not (= :quiet @(:display c)) (block-lines @(:iter c)))]
                           (doseq [entry block] (say! c entry)))
@@ -4829,7 +4894,7 @@
      :cancel! cancel!
      :answer-gate! answer-gate!
      :waiting-for-input? (fn [] (some? (get @pending :input)))
-     :view (app-view c {:activate! activate! :typed! typed! :walk! walk! :paste! paste!
+     :view (app-view c {:activate! activate! :typed! typed! :walk! walk! :paste! paste! :paste-clipboard! paste-clipboard!
                         :newline! newline! :answer! answer-gate! :cancel! cancel!
                         :close-picker! close-picker! :reset-picked! reset-picked! :remove-picked! remove-picked!
                         :confirm-picked! confirm-picked!
@@ -4935,12 +5000,19 @@
                                 queued (do (swap! (:queue c) #(vec (rest %))) queued)
                                 @closed? nil
                                 :else ((asking (:prompt c) pending :input) (str/trim (str prompt))))]
+                     ;; the images its markers named, for :take-images
+                     (reset! (:taken-images c) (when line (get @(:line-images c) line)))
+                     (when line (swap! (:line-images c) dissoc line))
                      (cond
                        (str/blank? line) nil
                        ;; the picker's own line: said by what it does, not by itself
                        (contains? @(:unsaid c) line) (swap! (:unsaid c) disj line)
                        :else (say! c :you line))
                      line))
+
+     ;; the images of the line read-input gave last, once: the session's
+     ;; :take-images, which puts them beside the turn's question (byj-6xl.3)
+     :take-images (fn [] (let [v @(:taken-images c)] (reset! (:taken-images c) nil) v))
 
      ;; kernel -> UI, one door each (RFC-027)
      :emit (fn [kind text]
@@ -5239,7 +5311,7 @@
   built from `:ask` by the caller, so the policy deciding what an answer means
   stays in `brainyard.permission` (RFC-012)."
   [renderer]
-  (select-keys renderer [:read-input :emit :on-event :cancellers]))
+  (select-keys renderer [:read-input :take-images :emit :on-event :cancellers]))
 
 (defn parse-stty-size
   "`stty size`'s answer — `\"30 120\"`, rows then columns — as `{:w :h}`, or nil."

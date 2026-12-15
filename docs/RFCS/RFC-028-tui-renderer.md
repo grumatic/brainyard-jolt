@@ -207,6 +207,23 @@ Four things follow brainyard's renderer rather than the line one:
     as `\n`. A field whose container folds pastes into markers says
     `:pass-paste?`, and both reach the container instead: the session's
     prompt, where ctrl+v is a paste like any other. A field without it takes them itself.
+  - **An image is pasted as a marker** (byj-t75f). In the session's prompt,
+    ctrl+v first asks the clipboard for an image (`clipboard/read-image`:
+    on macOS a file copied in Finder when it is one, else the PNG, else the
+    TIFF made a PNG by `sips`; `wl-paste` or `xclip` for the types a provider
+    takes); one there goes in at the caret as `[image #n]`, the footer says
+    its type and size, and with none ctrl+v pastes text as before. A
+    bracketed paste that is one path to an image file — what a terminal
+    pastes for a file dropped on it, quoted, `\ `-escaped or a `file://`
+    URL — is that image, and an empty one (cmd+v with only an image on the
+    clipboard) asks the clipboard for one. An image over 3.75 MB, read-file's
+    `:max-image-bytes`, is scaled to 1568 px on its long side where `sips`
+    can, else refused with why. A sent line takes the images its markers
+    name, each once, in order (`line-images`); one whose marker was deleted
+    is not sent. They wait with the line in the queue, and read-input hands
+    them over once through the renderer's `:take-images`, which `session/run`
+    puts beside the turn's question (byj-6xl.3). The marker stays in the
+    text the model reads, so it knows which image a question points at.
 
   A clock-detected pasted break and a short bracketed paste are real newlines
   too; a long paste is still a marker.
@@ -1765,6 +1782,7 @@ not repeat them (`byj-gly.252`).
 | A finished call says how long it took and how much it returned, dimmed; a multi-line argument is `key=↓` with its first lines and a fold under the call, in the code colour. | `tui-test/a-call-says-its-time-and-size-and-shows-its-script` |
 | The footer's rule names the session's model and the effort it asks it at (`llm/lm-status`, byj-fzrc), and a `/model` switch or an edited effort shows at once; with no model known it is a plain rule. | `tui-test/the-model-and-its-effort-are-named-on-the-footers-rule` |
 | A key typed into the line holds the tip's turn and the spinner's frame until typing pauses. | `tui-test/a-clock-does-not-repaint-while-a-key-is-being-typed` |
+| ctrl+v with an image on the clipboard, or a pasted path to an image file, puts an `[image #n]` marker in the line; the sent line hands the session the images its markers name, once, and none whose marker was deleted; with no image ctrl+v pastes text. | `tui-test/an-image-pasted-goes-with-the-line-it-is-in` |
 | The footer turns through the help tips, and every command a tip names exists; a suggestion is offered as `↳ … (→ to use)`, its prompt cut before its suffix. | `tui-test/the-footer-turns-through-the-help-tips`, `tui-test/the-models-next-question-is-offered-in-the-input` |
 | Sessions stand where their renderers say, are named by recap then first question, and are listed needs-input first; the list is grouped, marks a row, and Enter opens it; ← on an empty line opens the list and ← with text moves the caret. | `tui-test/several-sessions-are-a-list`, `tui-test/left-on-an-empty-line-opens-the-list` |
 | Saved sessions come last under their own heading, and Enter on one resumes it. | `tui-test/the-list-offers-saved-sessions-to-resume` |

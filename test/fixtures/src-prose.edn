@@ -6,7 +6,8 @@
 ;; resources/brainyard/tools/descriptions (RFC-001): a new one goes there, not
 ;; here.
 {:why {:cli "a person reads it: the command line's usage and output, the screen, the session's commands and their errors, Emacs Lisp written for the person's editor, a protocol client's error"
-       :doc "a config key's, an event's or a metric's documentation: the person's, kept beside what it documents; the model sees a config key's as data when it lists settings"}
+       :doc "a config key's, an event's or a metric's documentation: the person's, kept beside what it documents; the model sees a config key's as data when it lists settings"
+       :script "a program handed to another program to run — AppleScript for osascript — read by neither the model nor a person"}
  :entries
  [["acp.clj" "open!"                      1 :cli]
   ["agent_parts.clj" "skill-problems"    1 :cli]
@@ -14,6 +15,7 @@
   ["auth.clj" "instructions"              1 :cli]
   ["bt.clj" "slot-problem"                1 :cli]
   ["channel.clj" "not-ported"             3 :cli]
+  ["clipboard.clj" "mac-write-clipboard"  1 :script]
   ["config.clj" "config-items"            135 :doc]
   ["emacs.clj" "install-el-text"          1 :cli]
   ["events.clj" "catalogue"               38 :doc]

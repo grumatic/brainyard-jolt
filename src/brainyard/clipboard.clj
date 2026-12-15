@@ -18,7 +18,11 @@
             over ssh is the wrong machine.
 
   `copy!` picks in that order of preference and says which one ran, so a
-  caller can say \"copied\" when that is true and \"sent\" when it is a hope."
+  caller can say \"copied\" when that is true and \"sent\" when it is a hope.
+
+  Reading goes the other way: `read-text` for ctrl+v's text, and
+  `read-image` for the image a screenshot or a copy left on the clipboard,
+  which the session's prompt pastes as a marker (RFC-028, byj-t75f)."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.effect :as fx]
@@ -102,6 +106,166 @@
               :else {:detail (str (first argv) " failed")}))
       (catch Throwable e {:detail (ex-message e)}))
     {:detail "no clipboard command here (pbpaste, wl-paste, xclip, xsel)"}))
+
+(def image-max-bytes
+  "The largest image ctrl+v attaches: read-file's own cap (`:max-image-bytes`,
+  3.75 MB), which keeps a request under the 5 MB a provider takes in one
+  image once base64 has grown it. A larger one is scaled down where the
+  platform can (`sips` on macOS), else refused."
+  3750000)
+
+(def image-long-edge
+  "The longest side a too-large image is scaled to: the size past which
+  Anthropic scales an image down itself, so nothing the model would have
+  seen is lost."
+  1568)
+
+(defn image-media-type
+  "An image's type from its first bytes — PNG, JPEG, GIF or WebP, the four
+  every provider that takes images takes — or nil."
+  [^bytes bs]
+  (let [n (alength bs)
+        b (fn [i] (when (< i n) (bit-and 0xff (aget bs i))))
+        at? (fn [i xs] (every? true? (map-indexed #(= (b (+ i %1)) %2) xs)))]
+    (cond
+      (at? 0 [0x89 0x50 0x4E 0x47]) "image/png"
+      (at? 0 [0xFF 0xD8 0xFF]) "image/jpeg"
+      (at? 0 [0x47 0x49 0x46 0x38]) "image/gif"
+      (and (at? 0 [0x52 0x49 0x46 0x46]) (at? 8 [0x57 0x45 0x42 0x50])) "image/webp"
+      :else nil)))
+
+(defn- run-cmd
+  "`argv` run to its end, bounded: `{:exit :out}`, or nil when it hung or
+  could not start."
+  [argv]
+  (try
+    (let [proc (apply fx/start {:out :string :err :string} argv)
+          r (deref proc 5000 ::timeout)]
+      (if (= ::timeout r) (do (p/destroy-tree proc) nil) r))
+    (catch Throwable _ nil)))
+
+(defn- ok-file
+  "`f` when `argv` ran cleanly and left bytes in it."
+  [argv ^java.io.File f]
+  (when (and (zero? (or (:exit (run-cmd argv)) 1)) (.isFile f) (pos? (.length f))) f))
+
+(defn- mac-write-clipboard
+  "AppleScript that writes the clipboard as `class` to the file its argv names."
+  [class]
+  ["on run argv"
+   "set f to open for access (POSIX file (item 1 of argv)) with write permission"
+   "set eof f to 0"
+   (str "write (the clipboard as " class ") to f")
+   "close access f"
+   "end run"])
+
+(defn- osascript [lines & args]
+  (into (into ["osascript"] (mapcat #(vector "-e" %) lines)) args))
+
+(defn- mac-image-file
+  "The clipboard's image on macOS, in a file under `dir`, or nil. A file
+  copied in Finder is that file when it is an image (its own icon is on the
+  clipboard too, and is not what was meant); else the clipboard's PNG; else
+  its TIFF — what some apps put there alone — made a PNG by `sips`."
+  [^java.io.File dir]
+  (let [info (str (:out (run-cmd ["osascript" "-e" "clipboard info"])))
+        furl (when (str/includes? info "furl")
+               (some-> (run-cmd ["osascript" "-e" "POSIX path of (the clipboard as «class furl»)"])
+                       :out str/trim not-empty io/file))
+        png (io/file dir "clipboard.png")
+        tiff (io/file dir "clipboard.tiff")]
+    (cond
+      furl (when (and (.isFile furl) (pos? (.length furl))) furl)
+      (str/includes? info "PNGf") (ok-file (osascript (mac-write-clipboard "«class PNGf»") (str png)) png)
+      (str/includes? info "TIFF") (when (ok-file (osascript (mac-write-clipboard "«class TIFF»") (str tiff)) tiff)
+                                    (ok-file ["sips" "-s" "format" "png" (str tiff) "--out" (str png)] png))
+      :else nil)))
+
+(def ^:private wanted-types ["image/png" "image/jpeg" "image/gif" "image/webp"])
+
+(defn- unix-image-file
+  "The clipboard's image under Wayland or X11, in a file under `dir`, or nil:
+  the first of the types a provider takes that the clipboard offers."
+  [^java.io.File dir]
+  (let [f (io/file dir "clipboard.img")
+        [types-argv read-cmd]
+        (cond
+          (and (env "WAYLAND_DISPLAY") (on-path? "wl-paste"))
+          [["wl-paste" "--list-types"] "wl-paste --no-newline --type \"$1\" > \"$2\""]
+          (and (env "DISPLAY") (on-path? "xclip"))
+          [["xclip" "-selection" "clipboard" "-t" "TARGETS" "-o"] "xclip -selection clipboard -t \"$1\" -o > \"$2\""]
+          :else nil)]
+    (when types-argv
+      (let [offered (set (str/split-lines (str (:out (run-cmd types-argv)))))]
+        (when-let [t (first (filter offered wanted-types))]
+          (ok-file ["sh" "-c" read-cmd "sh" t (str f)] f))))))
+
+(defn- scaled-down
+  "`f` scaled so its longest side is `image-long-edge`, in a file of its own
+  under `dir`, where the platform can (`sips`), or nil."
+  [^java.io.File f ^java.io.File dir]
+  (when (on-path? "sips")
+    (let [out (io/file dir "clipboard-scaled.png")]
+      (ok-file ["sips" "-s" "format" "png" "-Z" (str image-long-edge) (str f) "--out" (str out)] out))))
+
+(defn- image-of
+  "The image in file `f`, scaled down first when it is too large and the
+  platform can (`scratch`, a directory for the smaller copy): `{:media-type
+  :data :bytes}`, `{:none? true}` when it is no image a provider takes, or
+  `{:detail why}`."
+  [^java.io.File f ^java.io.File scratch]
+  (let [f (if (> (.length f) image-max-bytes) (or (scaled-down f scratch) f) f)
+        bs (java.nio.file.Files/readAllBytes (.toPath f))
+        n (alength bs)
+        t (image-media-type bs)]
+    (cond
+      (nil? t) {:none? true}
+      (> n image-max-bytes) {:detail (str "the image is " n " bytes; the most that can be attached is " image-max-bytes)}
+      :else {:media-type t :bytes n :data (.encodeToString (java.util.Base64/getEncoder) bs)})))
+
+(defn- with-scratch
+  "`(f dir)` with a temporary directory, removed after; a throw is `{:detail}`."
+  [what f]
+  (let [dir (doto (java.io.File/createTempFile "byj-clipboard-" "") (.delete) (.mkdirs))]
+    (try (f dir)
+         (catch Throwable e {:detail (str what " could not be read: " (ex-message e))})
+         (finally (doseq [^java.io.File x (reverse (file-seq dir))] (.delete x))))))
+
+(defn read-image
+  "The image on the user's clipboard, for ctrl+v: `{:media-type :data :bytes}`
+  (`:data` base64), `{:none? true}` when the clipboard holds no image — the
+  caller then reads its text — or `{:detail why}` when it holds one that
+  cannot be attached. Like `read-text`, it reads this host's clipboard."
+  []
+  (let [os (str/lower-case (or (System/getProperty "os.name") ""))]
+    (with-scratch "the clipboard's image"
+      (fn [dir]
+        (if-let [f (if (str/includes? os "mac") (mac-image-file dir) (unix-image-file dir))]
+          (image-of f dir)
+          {:none? true})))))
+
+(def ^:private image-extensions #{"png" "jpg" "jpeg" "gif" "webp"})
+
+(defn pasted-image-path
+  "The image file a paste names, or nil: what a terminal pastes for a file
+  dragged onto it — one path, absolute or under ~, maybe quoted, its spaces
+  maybe backslash-escaped, maybe a file:// URL — when it ends in an image's
+  extension and is there."
+  [text]
+  (let [t (str/trim (str text))
+        t (if-let [[_ inner] (or (re-matches #"'(.*)'" t) (re-matches #"\"(.*)\"" t))] inner t)
+        t (if (str/starts-with? t "file://")
+            (java.net.URLDecoder/decode (str/replace (subs t 7) "+" "%2B") "UTF-8")
+            (str/replace t #"\\(.)" "$1"))
+        t (if (str/starts-with? t "~/") (str (System/getProperty "user.home") (subs t 1)) t)
+        ext (some-> (re-find #"\.([A-Za-z0-9]+)$" t) second str/lower-case)]
+    (when (and (str/starts-with? t "/") (not (str/includes? t "\n")) (image-extensions ext))
+      (let [f (io/file t)] (when (.isFile f) f)))))
+
+(defn read-image-file
+  "The image in file `f`, as `read-image` gives the clipboard's."
+  [f]
+  (with-scratch (str f) #(image-of (io/file f) %)))
 
 (defn osc52
   "The OSC 52 sequence that asks the terminal to set its clipboard to `text`."

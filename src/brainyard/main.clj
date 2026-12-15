@@ -1710,6 +1710,8 @@
      :session-fn #(try
                     (session/run (assoc base
                                       :read-input read-input
+                                      ;; the images pasted into the line it gave
+                                      :take-images (:take-images r)
                                       :emit (:emit r)
                                       ;; the renderer in the tracer's place,
                                       ;; in front of the same sinks

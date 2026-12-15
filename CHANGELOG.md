@@ -6,6 +6,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **Paste an image into the line.** In the full-screen view, ctrl+v with a
+  screenshot or a copied image on the clipboard puts `[image #1]` in the
+  line, and the model sees the image with the line you send; dropping an
+  image file on the terminal does the same with that file. Delete the marker
+  and the image is not sent. With no image on the clipboard, ctrl+v pastes
+  text as before. An image over 3.75 MB is scaled down on macOS (byj-t75f).
+
 ## v0.3.25 — 2026-12-14
 
 - **Typing Hangul in the full-screen view no longer breaks into Latin
