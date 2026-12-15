@@ -999,7 +999,7 @@
   `:evidence`; a check the answer does not say is not met (byj-kh8n.2)."
   [w checks answer]
   (let [said (reduce (fn [m l]
-                       (if-let [[_ id verdict more] (re-find #"(?i)^[\s\-*•`]*\**(D\d+)\**\s*[:.)—–-]?\s*\**(not met|met)\**\b[\s:.,—–`-]*(.*)$" l)]
+                       (if-let [[_ id verdict more] (re-find #"(?i)^[\s\-*•`]*\**(D\d+)\**\s*[:.)—–-]?\s*\**(not met|met)\**\b[\s:.,—–-]*(.*)$" l)]
                          (let [id (str/upper-case id)]
                            (if (contains? m id) m (assoc m id {:met (= "met" (str/lower-case verdict)) :evidence (str/trim more)})))
                          m))
@@ -1217,6 +1217,110 @@
                       closed (update :log conj closed))))]
         (write-run! dir run)
         (cond-> {:stop true :stopped (:stopped run) :verifying false} cost (assoc :usage-cost-usd cost))))))
+
+(defn- brief-issue?
+  "Whether an issue's `description` is a run's brief /workflow prepare
+  wrote: its Done when and a stage of its own (byj-kh8n.3)."
+  [description]
+  (boolean (and (re-find #"(?m)^\s*#+\s*Done when" (str description))
+                (re-find #"(?m)^\s*#+\s*Stage: " (str description)))))
+
+(defn prepare-run
+  "`workflow$prepare`: the brief of a turn that prepares a run with the
+  person (byj-kh8n.3) — what each stage of workflow `:workflow` must know or
+  decide about work `:work`, settled from the sources or asked, filed as a
+  run's brief: an issue in the profile's tracker that every stage is told
+  whole and that the run is held to by its done checks. Work that is a
+  brief filed before (`brief-issue?`) has the person's answers put in it.
+  `{:stop :stopped :brief}`: stopped, with why, for no profile, no work, no
+  tracker or no such workflow."
+  [config args]
+  (let [dir (dir-of config args)
+        w (words)
+        p (profile/read-profile dir)
+        work (str/trim (str (:work args)))
+        tl (when p (drive/tools config args dir p))
+        item (when (and tl (given work)) (item-of tl work))
+        existing (when (brief-issue? (:description item)) item)
+        wid (some-> (or (given (str/trim (str (:workflow args))))
+                        (some->> (:description existing) (re-find #"(?m)^\s*Workflow:\s*:?([A-Za-z0-9_-]+)") second))
+                    (str/replace #"^:" "") keyword)
+        {spec :value} (deps/read-spec dir)
+        ws (:workflows spec)
+        wid (or wid (when (= 1 (count ws)) (key (first ws))))
+        tracker (:tracker (first (:issues p)))
+        stop (fn [why] {:stop true :stopped why :brief ""})]
+    (cond
+      (nil? p) (stop (get-in w [:stops :no-profile]))
+      (str/blank? work) (stop (get-in w [:stops :no-work]))
+      (nil? tracker) (stop (get-in w [:stops :no-tracker]))
+      (not (get ws wid))
+      (stop (fill (get-in w [:stops :no-workflow])
+                  {:workflow (if wid (id-name wid) "")
+                   :known (if-let [ks (seq ws)] (str "; it has " (str/join ", " (sort (map (comp id-name key) ks)))) ": /workflow adds one")}))
+      :else
+      (let [shown (:text (show-workflow config (assoc args :id (id-name wid))))
+            template (fill (:brief-template w) {:workflow (id-name wid)})
+            file (if existing
+                   (fill (:prepare-existing w) {:id (:id existing) :description (str/trim (:description existing))
+                                                :update (if (= :github tracker)
+                                                          (fill (:update-github w) {:id (:id existing)})
+                                                          (fill (:update-beads w) {:id (:id existing)}))})
+                   (fill (:prepare-new w) {:template template
+                                           :create (if (= :github tracker)
+                                                     (fill (:create-github w) {:workflow (id-name wid)})
+                                                     (fill (:create-beads w) {:workflow (id-name wid)
+                                                                              :parent (if item (str " --parent " (:id item)) "")}))}))]
+        {:stop false :stopped ""
+         :brief (fill (:prepare w) {:workflow (id-name wid) :work work :shown shown
+                                    :profile (profile-words w p) :file file})}))))
+
+(defn review-run
+  "`workflow$review`: the brief of a turn that reviews ended run `:run` for
+  the person against its brief (byj-kh8n.3): its record — stages, retries,
+  done checks, log, spend, where its work is — and what to recommend. The
+  turn changes nothing. `{:stop :stopped :brief}`: stopped for a run not
+  there or not ended."
+  [config args]
+  (let [dir (dir-of config args)
+        w (words)
+        n (num-of (:run args))
+        run (when n (read-run dir n))
+        p (profile/read-profile dir)
+        stop (fn [why] {:stop true :stopped why :brief ""})]
+    (cond
+      (nil? run) (stop (str "No run " (:run args) "."))
+      (#{:running :paused} (:status run)) (stop (fill (get-in w [:stops :review-unended]) {:n n :status (id-name (:status run))}))
+      :else
+      (let [places (distinct (keep #(get-in % [:place :dir]) (:stages run)))
+            wd (or (last places) (get-in run [:root :dir]) (str dir))
+            of-item (when-let [id (:item run)] (map :n (filter #(= id (:item %)) (runs dir))))
+            record (str/join "\n"
+                             (concat
+                              [(str "status: " (id-name (:status run)) " — " (:stopped run))
+                               (str "work: " (clip (:work run) 300))
+                               (str "brief: " (or (:item run) "none: the work was words"))
+                               (str "spent: $" (format "%.2f" (double (or (:usd run) 0))))]
+                              (for [st (:stages run)]
+                                (str "stage " (id-name (:stage st)) " (" (id-name (:role st)) "): " (id-name (:status st))
+                                     ", " (:attempts st 0) " turn(s)"
+                                     (when (given (:summary st)) (str " — " (:summary st)))
+                                     (when (given (:question st)) (str " — asked: " (:question st)))
+                                     (when-let [c (:check st)] (str " — its check `" (:command c) "` exit " (if (:timeout c) "timeout" (:exit c))))))
+                              (if (seq (:checks run))
+                                (for [c (:checks run)] (str "done check " (:id c) " (" (:text c) "): " (if (:met c) "met" "not met") " — " (:evidence c)))
+                                ["done checks: not run"])
+                              ["log:"]
+                              (map #(str "  " %) (:log run))
+                              (when (given (:verdict run)) [(str "verdict: " (id-name (:verdict run)) (when (given (:note run)) (str " — " (:note run))))])
+                              (when (next of-item) [(str "runs of this brief: " (str/join ", " (map #(str "#" %) (sort of-item))))])))]
+        {:stop false :stopped ""
+         :brief (fill (:review w) {:n n :workflow (id-name (:workflow run)) :record record
+                                   :base (or (given (:base run)) "its base") :dir wd
+                                   :item (or (:item run) "none")
+                                   :limits (let [l (:stop p)]
+                                             (or (given (str/join ", " (remove nil? [(when (:usd l) (str "$" (:usd l))) (when (:failures l) (str (:failures l) " failures in a row"))])))
+                                                 "none set"))})}))))
 
 (defn stage-timeout-ms
   "How long a stage worked in a session of its own is waited for:
@@ -1478,7 +1582,7 @@
         managing? (contains? #{true "true"} (:managing args))
         cost (let [c (some-> (:stage-usage args) :cost)] (when (and (number? c) (pos? c)) c))]
     (cond
-      managing? (cond-> {:text (str/trim (str (:answer args)))} cost (assoc :usage-cost-usd cost))
+      managing? (cond-> {:text (or (given (str/trim (str (:answer args)))) (str "/workflow: " stopped))} cost (assoc :usage-cost-usd cost))
       (not run)
       {:text (str "/workflow: " (if (str/blank? stopped) "no run was opened." stopped))}
       :else
@@ -1794,6 +1898,18 @@
                       [:usage-cost-usd {:optional true} :any] [:verifying {:optional true} :any]]
       :effects #{:fs/read :fs/write :process}
       :fn (fn [args ctx] (asks-out (dir-of config args) (num-of (:run args)) (merge {:verifying false} (settle-stage config ctx args))))}
+     {:name "workflow$prepare" :kind :command
+      :description (tool-words/description "workflow$prepare")
+      :input-schema [:map dir (opt :workflow (tool-words/description "workflow$prepare :workflow")) (opt :work (tool-words/description "workflow$prepare :work"))]
+      :output-schema [:map [:stop :any] [:stopped :any] [:brief :any]]
+      :effects #{:fs/read :process}
+      :fn (fn [args _ctx] (prepare-run config args))}
+     {:name "workflow$review" :kind :command
+      :description (tool-words/description "workflow$review")
+      :input-schema [:map dir (opt :run (tool-words/description "workflow$review :run"))]
+      :output-schema [:map [:stop :any] [:stopped :any] [:brief :any]]
+      :effects #{:fs/read :process}
+      :fn (fn [args _ctx] (review-run config args))}
      {:name "workflow$verified" :kind :command
       :description (tool-words/description "workflow$verified")
       :input-schema [:map dir (opt :run (tool-words/description "workflow$verified :run"))

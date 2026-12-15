@@ -350,7 +350,9 @@
         cs (workflow/checks-said w [{:id "D1" :text "a"} {:id "D2" :text "b"} {:id "D3" :text "c"}]
                                  "D1: met — printed 1\n- **D2**: not met — printed 2\nAgain: fix it")]
     (is (= [true false false] (map :met cs)))
-    (is (= ["printed 1" "printed 2" "the check's turn did not say"] (map :evidence cs)))))
+    (is (= ["printed 1" "printed 2" "the check's turn did not say"] (map :evidence cs)))
+    (is (= "`sh x.sh` printed 1" (:evidence (first (workflow/checks-said w [{:id "D1"}] "D1: met — `sh x.sh` printed 1"))))
+        "evidence keeps the backtick it starts with")))
 
 (deftest a-run-is-held-to-its-issues-done-checks
   ;; a stage's word that it checked is not a check: after the last stage, a
@@ -389,6 +391,54 @@
                 (fn [_] {:status "done" :summary "wrote it"}) (fn [_] "Wrote it.") briefs)
       (is (nil? (:checks (workflow/read-run dir 3))))
       (is (= :done (:status (workflow/read-run dir 3)))))))
+
+(deftest a-run-is-prepared-with-the-person-and-reviewed
+  ;; /workflow prepare keeps a run's brief as an issue, settled or asked;
+  ;; /workflow review N judges an ended run against it (byj-kh8n.3)
+  (let [{:keys [bin dir cfg]} (run-setup "prep" {:preset :collaborator :issues [{:tracker :beads}]})
+        briefs (atom [])
+        r (ask-loop cfg {:intent "prepare" :workflow "fix" :work "make the parser fast"}
+                    (fn [_] {:status "done" :summary "-"})
+                    (fn [_] "Kept as t-9. Open: 1. How fast? I recommend 2x.")
+                    briefs)]
+    (is (= 1 (count @briefs)) "one turn, no run")
+    (is (empty? (workflow/runs dir)))
+    (is (str/includes? (first @briefs) "/workflow prepare: settle with the person what a run of workflow fix must know"))
+    (is (str/includes? (first @briefs) "The work: make the parser fast"))
+    (is (str/includes? (first @briefs) "This project's goal: A parser that parses."))
+    (is (str/includes? (first @briefs) "bd create --type task --labels run-brief --title \"fix: the work in a line\" --body-file FILE,"))
+    (is (str/includes? (first @briefs) "## Work\nWorkflow: fix\n"))
+    (is (str/includes? (first @briefs) "## Stage: <stage> (<role>)"))
+    (is (= "Kept as t-9. Open: 1. How fast? I recommend 2x." (:answer r)) "the turn's answer, its questions as it put them")
+    (testing "the person's answers go into a brief kept before"
+      (spit (io/file bin "b" "t-4") "open\ntask\ndocs: the README\n## Work\\nWorkflow: docs\\nthe README\\n\\n## Done when\\n- D1: it says y\\n\\n## Stage: write (design)\\n- Decides: <?>\\n\\n## Open\\n1. Which tone?\n")
+      (reset! briefs [])
+      (ask-loop cfg {:intent "prepare" :workflow "" :work "t-4 1: plain"}
+                (fn [_] {:status "done" :summary "-"}) (fn [_] "Ready.") briefs)
+      (is (str/includes? (first @briefs) "run of workflow docs must know"))
+      (is (str/includes? (first @briefs) "The work is run brief t-4, kept before"))
+      (is (str/includes? (first @briefs) "bd update t-4 --body-file FILE"))
+      (is (str/includes? (first @briefs) "## Open\n1. Which tone?")))
+    (testing "an ended run reviewed against its brief, changing nothing"
+      (ask-loop cfg {:intent "run" :workflow "docs" :work "t-2"}
+                (fn [_] {:status "done" :summary "wrote it"}) (fn [_] "Wrote it.") (atom []))
+      (reset! briefs [])
+      (let [r (ask-loop cfg {:intent "review" :of "1"}
+                        (fn [_] {:status "done" :summary "-"}) (fn [_] "D1 met. I recommend pass.") briefs)]
+        (is (str/includes? (first @briefs) "/workflow review 1: review run #1 of workflow docs"))
+        (is (str/includes? (first @briefs) "status: done — Every stage is done."))
+        (is (str/includes? (first @briefs) "brief: t-2"))
+        (is (str/includes? (first @briefs) "done checks: not run"))
+        (is (str/includes? (first @briefs) "Change nothing: no file, no issue, no verdict."))
+        (is (= "D1 met. I recommend pass." (:answer r)))
+        (is (nil? (:verdict (workflow/read-run dir 1))))))
+    (testing "what cannot be prepared or reviewed says why, and no turn is asked"
+      (reset! briefs [])
+      (is (= "/workflow: No run 9." (:answer (ask-loop cfg {:intent "review" :of "9"} (fn [_] {}) (fn [_] "x") briefs))))
+      (let [{cfg2 :cfg} (run-setup "prep-nt" {:preset :collaborator})]
+        (is (str/includes? (:answer (ask-loop cfg2 {:intent "prepare" :workflow "fix" :work "x"} (fn [_] {}) (fn [_] "x") briefs))
+                           "the profile's :issues names no tracker")))
+      (is (empty? @briefs)))))
 
 (defn- with-models
   "`dir`'s deps.edn with role `:implement` asking model mock/coder at :high,

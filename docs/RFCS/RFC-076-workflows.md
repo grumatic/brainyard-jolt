@@ -242,6 +242,52 @@ counted once and the limit still holds.
 Stages that do not depend on each other are still worked one after another,
 in `order`.
 
+### Preparing a run, and reviewing one (`byj-kh8n.3`)
+
+A run works on what its work says; what each stage must know or decide —
+scope, how done is checked, a choice between ways, names, limits — was left
+to each stage's guess. brainyard-apps tried preparing and reviewing as a
+prompt command of its own (`/run-coach`) and found both worth having, and
+that, as a long instruction, its steps were followed loosely after the first
+turn; so they are the workflow agent's own.
+
+- **`/workflow prepare WORKFLOW WORK`** — `workflow/route`'s `prepare`.
+  `workflow$prepare` gives a turn its brief (`:prepare` in `words.edn`): the
+  workflow shown, the work, the profile's goal and scope, and to settle for
+  each stage what its role must know from the work's issue, AGENTS.md, the
+  decisions and the code, saying from where, and ask the person only what is
+  theirs — at most five numbered questions, each with the answer it
+  recommends. It keeps the result as the **run's brief**: an issue in the
+  profile's first tracker (`bd create --labels run-brief`, under the work's
+  issue when there is one; or `gh issue create --label run-brief`), in the
+  form of `:brief-template` — Work (with a `Workflow:` line), Done when
+  (`- D1: …`), a `Stage: STAGE (ROLE)` section each with what it is handed,
+  what it decides and by whom, what it must not touch, and Open (the
+  questions). It runs none of the work, and ends with the brief whole and its
+  open questions.
+- **The person's answers** come back as `/workflow prepare ID ANSWERS`: work
+  whose issue is a brief (`brief-issue?`: a Done when and a Stage heading)
+  gets `:prepare-existing` — each answer put in the stage it decides, word
+  for word, out of Open, the description written back — the workflow read
+  from its `Workflow:` line. So preparing keeps its state in the issue, and a
+  calling session needs no memory of it.
+- **The run** is `/workflow run WORKFLOW ID`: every stage is told the brief
+  whole (step 1), and the run is held to its done checks (step 6).
+- **`/workflow review N`** — `review`, of an ended run (a running or paused
+  one is refused, `:review-unended`). `workflow$review` gives a turn its
+  brief (`:review`): the run's record (each stage's status, turns, summary,
+  question and check; the done checks, or that none ran; the log; the
+  verdict; the spend; the other runs of the same brief), where its work is,
+  and to read the diff and the brief, run any done check not shown, and
+  recommend one of pass (the person keeps the verdict), again (the stage and
+  the words), a changed brief, or a changed workflow — none after a third run
+  of one brief. It changes nothing and keeps no verdict.
+
+Both turns are worked as a managing turn is, and `workflow$report` answers
+with the turn's own answer; one refused before its turn answers why.
+`/workflow`'s command tells the calling session to end with the questions as
+put, and to send the person's answers back with the brief's id.
+
 ### The master's session (`byj-cm4.5`)
 
 The master role judges each stage (`workflow/judge`). Beside the judge, a
@@ -541,6 +587,7 @@ Config:
 | An issue id the work starts with is the issue though punctuation closes it, and its description is in every stage's brief | `workflow-test/an-issue-id-closed-by-punctuation-is-the-issue` |
 | A run whose issue lists done checks is held to them after its last stage by a turn that runs them where the work is: done and the issue closed when all are met, stopped naming those not met, the issue left open and its claim released, when one is not | `workflow-test/a-run-is-held-to-its-issues-done-checks` |
 | Done checks are read from a `Done when` list of the issue's description, and a check the turn does not say is not met | `workflow-test/done-checks-are-read-from-an-issues-description` |
+| /workflow prepare is one turn that keeps a run's brief as an issue in the profile's tracker and runs nothing; answers go into a brief kept before; /workflow review N is one turn over the ended run's record that changes nothing; either refused says why without a turn | `workflow-test/a-run-is-prepared-with-the-person-and-reviewed` |
 | A stage judged unfinished goes again with what it got to, until its turns are spent; then the run stops and releases its claim | `workflow-test/a-stage-goes-again-until-its-turns-are-spent` |
 | A stage whose check fails goes again, whatever the judgement, the check's last lines in its brief, until it passes; the check, its exit and the turn it checked are kept with the stage; a stage with no check runs none | `workflow-test/a-stage-whose-check-fails-goes-again-until-it-passes` |
 | A stage's check is held to the session's command rules: one refused is not run, the check says why, and the stage cannot be called done | `workflow-test/a-stage-whose-check-may-not-run-is-not-done` |

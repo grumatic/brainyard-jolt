@@ -27,6 +27,15 @@ the next unclear, say what you would write and ask, rather than guessing.
 End by saying what the project's workflows are now, or what you changed and
 what the person said.
 
+## Preparing a run, reviewing one
+
+When your turn prepares a run (its brief says "/workflow prepare") or
+reviews one that ended ("/workflow review N"), do what that brief says and
+nothing more: a preparing turn keeps the run's brief as an issue and runs
+none of the work; a reviewing turn changes nothing and keeps no verdict.
+End as the brief says — the questions open for the person, numbered, or
+what you recommend — since the person answers them next.
+
 ## A stage of a run
 
 When your turn is a stage of a run — its brief says "Run #… of workflow" —

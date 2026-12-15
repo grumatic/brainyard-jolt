@@ -9,6 +9,9 @@
 ;;                                         written on the person's yes
 ;;   a run handed on, or gone on with   → workflow$resume (byj-cm4.1): from
 ;;                                         the stage it waits at
+;;   a run prepared, or one reviewed    → workflow$prepare or workflow$review
+;;                                         (byj-kh8n.3): a turn's brief, worked
+;;                                         as a managing turn is
 ;;   an ended run run again             → workflow$again (byj-cm4.2): where
 ;;                                         it worked, told what to change
 ;;   a run's opening                    → workflow$start (mechanism: the
@@ -76,6 +79,20 @@
              :in {:run :of :note :note}
              :out {:stop :stop :stopped :stopped :run :run :brief :brief :master :master :elsewhere :elsewhere
                    :stage-lm :lm :stage-effort :effort :master-lm :master-lm :master-effort :master-effort}}]]
+  ;; a run prepared with the person, or an ended one reviewed (byj-kh8n.3):
+  ;; one turn, as a managing turn is, asked what the command gives
+  [:sequence {:id :workflow/prepare}
+   [:condition {:id :workflow/prepare? :fn :mem/match? :key :intent :pattern "^\\s*[Pp][Rr][Ee][Pp][Aa][Rr][Ee]\\s*$"}]
+   [:action {:id :workflow/preparing :fn :tool/run :tool "workflow$prepare"
+             :in {:workflow :workflow :work :work}
+             :out {:stop :stop :stopped :stopped :brief :brief}}]
+   [:action {:id :workflow/prepare-turn :fn :mem/set :set {:managing true}}]]
+  [:sequence {:id :workflow/review}
+   [:condition {:id :workflow/review? :fn :mem/match? :key :intent :pattern "^\\s*[Rr][Ee][Vv][Ii][Ee][Ww]\\s*$"}]
+   [:action {:id :workflow/reviewing :fn :tool/run :tool "workflow$review"
+             :in {:run :of}
+             :out {:stop :stop :stopped :stopped :brief :brief}}]
+   [:action {:id :workflow/review-turn :fn :mem/set :set {:managing true}}]]
   ;; anything else: one turn over the workflow$* commands, asked what was asked
   [:sequence {:id :workflow/manage}
    [:action {:id :workflow/managing :fn :mem/set :set {:managing true}}]
