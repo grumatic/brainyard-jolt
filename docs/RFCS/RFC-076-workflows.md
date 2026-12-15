@@ -96,7 +96,9 @@ person's word on one — `pass`, `changes` or `fail`, and a note.
 ### A run
 
 1. **`workflow$start`** opens a run of the workflow on its work. The work is
-   words, or an issue's id first: its id in beads, or `#N` on GitHub.
+   words, or an issue's id first: its id in beads, or `#N` on GitHub. A
+   colon or other punctuation closing the id is not part of it (`byj-abc:
+   the rest`, as `workflow/route` writes it, names byj-abc; byj-kh8n.1).
    - It stops, with why, when there is no profile, no such workflow, an
      error naming it, or no work.
    - An issue the work names is read for its title and description,
@@ -516,6 +518,7 @@ Config:
 | A run opens only under a profile, on a workflow that can be written and on some work; its first brief says the work, the profile's goal and scope, the flow, the stage's role and what it hands on; a run left by a session that is over is stopped at the next start | `workflow-test/a-run-opens-or-says-why-not` |
 | A stage's gives are checked from what it left — files changed, commits, its answer — and kept with it | `workflow-test/the-check-says-what-a-stage-hands-on` |
 | Each stage is a turn of its own, handed what the last one said; a bead the work names is claimed, and closed when the run is done as the profile allows | `workflow-test/a-run-works-each-stage-and-hands-on` |
+| An issue id the work starts with is the issue though punctuation closes it, and its description is in every stage's brief | `workflow-test/an-issue-id-closed-by-punctuation-is-the-issue` |
 | A stage judged unfinished goes again with what it got to, until its turns are spent; then the run stops and releases its claim | `workflow-test/a-stage-goes-again-until-its-turns-are-spent` |
 | A stage whose check fails goes again, whatever the judgement, the check's last lines in its brief, until it passes; the check, its exit and the turn it checked are kept with the stage; a stage with no check runs none | `workflow-test/a-stage-whose-check-fails-goes-again-until-it-passes` |
 | A stage's check is held to the session's command rules: one refused is not run, the check says why, and the stage cannot be called done | `workflow-test/a-stage-whose-check-may-not-run-is-not-done` |

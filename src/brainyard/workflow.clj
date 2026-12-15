@@ -560,14 +560,19 @@
 
 (defn- item-of
   "The bead or GitHub issue `work` starts with, as its tracker says it —
-  `{:id :title :description :status}` — or nil when it names none."
+  `{:id :title :description :status :more}`, :more the words after it — or
+  nil when it names none. Punctuation closing the id is not part of it:
+  workflow/route writes `ID: the rest`, and `rc-qjc:` named no bead, so the
+  stages were told that line and not the bead (byj-kh8n.1)."
   [tl work]
-  (let [tok (first (str/split (str/trim (str work)) #"\s+"))]
-    (when (and (not (str/blank? tok))
-               (or (drive/github-id? tok) (re-matches #"[A-Za-z][A-Za-z0-9_]*-[A-Za-z0-9]+(?:\.\d+)*" tok))
-               (drive/reachable? tl tok))
-      (when-let [it (drive/show-item tl tok)]
-        (assoc it :id tok)))))
+  (let [work (str/trim (str work))
+        tok (first (str/split work #"\s+"))
+        id (str/replace (str tok) #"[:,.;)\]]+$" "")]
+    (when (and (not (str/blank? id))
+               (or (drive/github-id? id) (re-matches #"[A-Za-z][A-Za-z0-9_]*-[A-Za-z0-9]+(?:\.\d+)*" id))
+               (drive/reachable? tl id))
+      (when-let [it (drive/show-item tl id)]
+        (assoc it :id id :more (str/trim (subs work (count tok))))))))
 
 ;; --- where a stage works (byj-edw.3) ------------------------------------------------
 
@@ -785,7 +790,7 @@
                  :work-text (if item
                               (str (fill (:item w) {:Kind Kind :id (:id item) :title (:title item)
                                                     :description (str/trim (str (:description item)))})
-                                   (let [more (str/trim (subs work (count (:id item))))]
+                                   (let [more (:more item)]
                                      (when-not (str/blank? more) (str "\n\n" more))))
                               work)
                  :item (:id item) :claimed? claimed?

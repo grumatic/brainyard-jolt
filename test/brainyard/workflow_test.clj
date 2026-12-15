@@ -324,6 +324,19 @@
       (is (str/includes? (:text (workflow/list-workflows cfg {})) "last run #1 fix — done, pass — t-2 keep it small"))
       (is (= "A verdict is pass, changes or fail." (:text (workflow/record-verdict cfg {:run 1 :verdict "meh"})))))))
 
+(deftest an-issue-id-closed-by-punctuation-is-the-issue
+  ;; workflow/route writes the work as `ID: the rest`: `t-2:` is bead t-2,
+  ;; its description told to every stage (byj-kh8n.1)
+  (let [{:keys [bin dir cfg]} (run-setup "punct" {:preset :collaborator :issues [{:tracker :beads}]})
+        briefs (atom [])]
+    (ask-loop cfg {:intent "run" :workflow "docs" :work "t-2: the parser, as its brief says"}
+              (fn [_] {:status "done" :summary "did its part"})
+              (fn [_] "Wrote it.")
+              briefs)
+    (is (str/includes? (first @briefs) "Run #1 of workflow docs (Docs): Bead t-2: the parser\n\nwhat it asks\n\nthe parser, as its brief says"))
+    (is (= "t-2" (:item (workflow/read-run dir 1))))
+    (is (some #(= "update t-2 --claim" %) (bd-calls bin)) "the bead is claimed")))
+
 (defn- with-models
   "`dir`'s deps.edn with role `:implement` asking model mock/coder at :high,
   stage `:review` mock/reviewer, and master `:ci` mock/judge (byj-1wp1)."
