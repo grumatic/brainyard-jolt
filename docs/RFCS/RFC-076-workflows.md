@@ -181,7 +181,7 @@ person's word on one — `pass`, `changes` or `fail`, and a note.
    - `done`: hands on to the next stage in `order`, with its brief. After
      the last stage it ends the run and closes its issue as the
      profile's `:issue/close` says: on its own at `act`, on the person's yes
-     at `ask`, never at `never`.
+     at `ask`, never at `never` — unless the issue lists done checks (step 6).
    - `retry`: has the stage go again. The brief carries what was missing,
      what the turn ended saying, and the stage's own brief. A stage whose
      check failed on this turn goes again whatever the judgement, the
@@ -205,7 +205,27 @@ person's word on one — `pass`, `changes` or `fail`, and a note.
    `byj-cm4.4`) is marked so in its record; its session reads the record at
    `workflow$settle` and `workflow$delegate`, and ends the run there as it
    is, writing nothing over it.
-6. **`workflow$report`** is the answer: each line, why the run ended, and
+6. **The issue's done checks** (`byj-kh8n.2`). The master judges a stage
+   from its brief, its answer and `workflow$check`; it runs nothing the work
+   says to check, so a stage saying it checked was believed (brainyard-apps'
+   `/run-coach` runs: in 2 of 4 the last stage and the master said done
+   while the issue's done checks were not met). When the run's issue lists
+   done checks — under a `Done when` heading or line of its description, each
+   a list item starting with its id, `- D1: …` (`done-checks`) — the last
+   stage judged done does not end the run: `workflow$settle` keeps the checks
+   as the run's `:verify` and gives the `:verify` brief of `words.edn`, a turn
+   in the leader's own scope (never the last stage's session) told to run each
+   check where the run's work is (the last stage's place, else the run's
+   root), change nothing, and answer a line each, `D1: met — …` or
+   `D1: not met — …`. **`workflow$verified`** reads those lines
+   (`checks-said`; a check not said is not met), keeps them as the run's
+   `:checks` `[{:id :text :met :evidence}]` and a log line each, and adds what
+   the turn spent to the run's. All met: the run is done and its issue closed
+   as in step 5. One not met: the run stops naming them (`:stops :unmet`),
+   its claim released and its issue left open, for `/workflow again N` told
+   what to change. An issue with no done checks, or work in words, ends as
+   before. A run is verified once: a run again is a new run, verified anew.
+7. **`workflow$report`** is the answer: each line, why the run ended, and
    the commits since it began, with how to give a verdict. A run the step
    limit (`:workflow-max-steps`, 30) ended with a stage still to go is
    marked stopped. For a managing turn, the answer is that turn's own.
@@ -519,6 +539,8 @@ Config:
 | A stage's gives are checked from what it left — files changed, commits, its answer — and kept with it | `workflow-test/the-check-says-what-a-stage-hands-on` |
 | Each stage is a turn of its own, handed what the last one said; a bead the work names is claimed, and closed when the run is done as the profile allows | `workflow-test/a-run-works-each-stage-and-hands-on` |
 | An issue id the work starts with is the issue though punctuation closes it, and its description is in every stage's brief | `workflow-test/an-issue-id-closed-by-punctuation-is-the-issue` |
+| A run whose issue lists done checks is held to them after its last stage by a turn that runs them where the work is: done and the issue closed when all are met, stopped naming those not met, the issue left open and its claim released, when one is not | `workflow-test/a-run-is-held-to-its-issues-done-checks` |
+| Done checks are read from a `Done when` list of the issue's description, and a check the turn does not say is not met | `workflow-test/done-checks-are-read-from-an-issues-description` |
 | A stage judged unfinished goes again with what it got to, until its turns are spent; then the run stops and releases its claim | `workflow-test/a-stage-goes-again-until-its-turns-are-spent` |
 | A stage whose check fails goes again, whatever the judgement, the check's last lines in its brief, until it passes; the check, its exit and the turn it checked are kept with the stage; a stage with no check runs none | `workflow-test/a-stage-whose-check-fails-goes-again-until-it-passes` |
 | A stage's check is held to the session's command rules: one refused is not run, the check says why, and the stage cannot be called done | `workflow-test/a-stage-whose-check-may-not-run-is-not-done` |

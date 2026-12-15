@@ -25,6 +25,9 @@
 ;;   whether the stage is done          → a predictor (workflow/judge), as
 ;;                                         the workflow's master role
 ;;   handing on, again, or stopping     → workflow$settle, as the profile says
+;;   the issue's done checks            → after the last stage, a turn that runs
+;;                                         them where the work is, and
+;;                                         workflow$verified (byj-kh8n.2)
 ;;   the answer                         → workflow$report
 ;;   the order                          → this file
 ;;
@@ -40,7 +43,7 @@
 [:sequence {:id :workflow/turn}
  [:action {:id :workflow/init :fn :react/init}]
  [:action {:id :workflow/seed :fn :mem/set
-           :set {:workflows "" :typed "" :intent "" :workflow "" :work "" :isolate "" :from "" :by-hand "" :of "" :note "" :master "" :managing false :elsewhere false
+           :set {:workflows "" :typed "" :intent "" :workflow "" :work "" :isolate "" :from "" :by-hand "" :of "" :note "" :master "" :managing false :elsewhere false :verifying false
                  :stop false :stopped "" :run "" :stage "" :brief "" :work-answer "" :stage-usage {}
                  :check "" :status "" :ask-question "" :summary ""
                  :stage-lm "" :stage-effort "" :master-lm "" :master-effort ""}}]
@@ -101,6 +104,13 @@
      [:sequence {:id :workflow/managed}
       [:condition {:id :workflow/managing? :fn :mem/true? :key :managing}]
       [:action {:id :workflow/managed-once :fn :mem/set :set {:stop true}}]]
+     ;; the run's issue's done checks, run by the turn just ended
+     ;; (byj-kh8n.2): kept, and the run ended on what they found
+     [:sequence {:id :workflow/verified}
+      [:condition {:id :workflow/verifying? :fn :mem/true? :key :verifying}]
+      [:action {:id :workflow/verify :fn :tool/run :tool "workflow$verified"
+                :in {:run :run :answer :work-answer :stage-usage :stage-usage}
+                :out {:stop :stop :stopped :stopped :verifying :verifying}}]]
      [:sequence {:id :workflow/judged}
       [:action {:id :workflow/check :fn :tool/run :tool "workflow$check"
                 :in {:run :run :answer :work-answer}
@@ -119,7 +129,7 @@
       [:action {:id :workflow/settle :fn :tool/run :tool "workflow$settle"
                 :in {:run :run :status :status :question :ask-question :summary :summary :answer :work-answer
                      :usage :usage :stage-usage :stage-usage}
-                :out {:stop :stop :stopped :stopped :brief :brief :stage :stage :elsewhere :elsewhere
+                :out {:stop :stop :stopped :stopped :brief :brief :stage :stage :elsewhere :elsewhere :verifying :verifying
                       :stage-lm :lm :stage-effort :effort :master-lm :master-lm :master-effort :master-effort}}]]]]]]
  [:action {:id :workflow/report :fn :tool/run :tool "workflow$report"
            :in {:run :run :stopped :stopped :managing :managing :answer :work-answer :stage-usage :stage-usage}

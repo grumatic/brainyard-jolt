@@ -971,6 +971,42 @@
                           (when (seq moved) [(fill (:check-tree w) {:paths (str/join ", " moved)})])
                           [(str "Expected: " (get-in w [:expect (or (profile/level p :git/commit) :ask)]))])))})))))
 
+(defn done-checks
+  "The done checks an issue's `description` lists under its Done when — a
+  heading (`## Done when`) or a line `Done when:` — each a list item that
+  starts with its id, `- D1: …`, a line that wraps going on with the item
+  before it; the list ends at the next heading. `[{:id \"D1\" :text …}]`,
+  empty for none (byj-kh8n.2)."
+  [description]
+  (let [lines (str/split-lines (str description))
+        start (first (keep-indexed (fn [i l] (when (re-find #"(?i)^\s*(?:#+\s*)?\**done when\**\s*:?\s*$" l) i)) lines))]
+    (if-not start
+      []
+      (->> (drop (inc start) lines)
+           (take-while #(not (re-find #"^\s*#" %)))
+           (reduce (fn [acc l]
+                     (if-let [[_ id text] (re-find #"^\s*[-*•]\s*\**(D\d+)\**\s*[:.)—–-]\s*(.*)$" l)]
+                       (conj acc {:id id :text (str/trim text)})
+                       (if (and (seq acc) (not (str/blank? l)) (not (re-find #"^\s*[-*•]" l)))
+                         (update-in acc [(dec (count acc)) :text] str " " (str/trim l))
+                         acc)))
+                   [])
+           (filterv #(not (str/blank? (:text %))))))))
+
+(defn checks-said
+  "Each of `checks` as a verification turn's `answer` says it — a line
+  `D1: met — evidence` or `D1: not met — why` — with `:met` and
+  `:evidence`; a check the answer does not say is not met (byj-kh8n.2)."
+  [w checks answer]
+  (let [said (reduce (fn [m l]
+                       (if-let [[_ id verdict more] (re-find #"(?i)^[\s\-*•`]*\**(D\d+)\**\s*[:.)—–-]?\s*\**(not met|met)\**\b[\s:.,—–`-]*(.*)$" l)]
+                         (let [id (str/upper-case id)]
+                           (if (contains? m id) m (assoc m id {:met (= "met" (str/lower-case verdict)) :evidence (str/trim more)})))
+                         m))
+                     {} (str/split-lines (str answer)))]
+    (vec (for [{:keys [id] :as c} checks]
+           (merge c (get said id {:met false :evidence (:check-not-said w)}))))))
+
 (defn- close-item!
   "The run's bead or issue closed, its stages done, as the profile's
   `:issue/close` says: a log line."
@@ -1097,8 +1133,19 @@
                     (when-not (elsewhere? place) (note-begun! dir run (inc i) (:session-id config)))
                     {:stop false :stopped "" :brief (get-in run [:stages (inc i) :brief])
                      :stage (id-name (:stage (nth (:stages run) (inc i)))) :elsewhere (elsewhere? place)}))
-                (let [closed (close-item! ctx tl w p run summary)]
-                  (end (cond-> run closed (line closed)) (get-in w [:stops :finished])))))
+                ;; the run held to its issue's done checks before it ends
+                ;; (byj-kh8n.2): a turn of its own runs them where the work is
+                (if-let [checks (when-let [id (and (:item run) (not (:checks run)) (:item run))]
+                                  (some-> (when (drive/reachable? tl id) (drive/show-item tl id)) :description done-checks not-empty))]
+                  (let [wd (place-dir dir (or (get-in run [:stages i :place]) (:root run)))
+                        b (fill (:verify w) {:n n :workflow (id-name (:workflow run)) :id (:item run) :dir wd
+                                             :checks (str/join "\n" (for [c checks] (fill (:verify-check w) c)))})
+                        run (-> run (assoc :verify {:checks checks :dir wd})
+                                (line (fill (:verifying w) {:k (count checks) :id (:item run)})))]
+                    (write-run! dir run)
+                    {:stop false :stopped "" :brief b :stage "verify" :elsewhere false :verifying true})
+                  (let [closed (close-item! ctx tl w p run summary)]
+                    (end (cond-> run closed (line closed)) (get-in w [:stops :finished]))))))
             :retry
             (let [failures (inc (:failures run 0))
                   run (-> run (assoc :failures failures)
@@ -1132,6 +1179,44 @@
                  (fill (get-in w [:stops :cannot]) {:stage sname :why summary})
                  (str "✗ " sname " — " summary)))
           cost (assoc :usage-cost-usd cost))))))
+
+(defn verify-run
+  "`workflow$verified`: the run's issue's done checks as the verification
+  turn's `:answer` says them (`checks-said`), kept with run `:run` as
+  `:checks` and a log line each. Every one met, the run is done and its
+  issue closed as the profile says; one not met, or not said, ends it
+  stopped naming them, its claim released, for /workflow again told what
+  to change. What the turn spent (`:stage-usage`) is the run's, said as
+  this tool's spend. `{:stop :stopped :verifying}` (byj-kh8n.2)."
+  [config ctx args]
+  (let [dir (dir-of config args)
+        w (words)
+        n (num-of (:run args))
+        run (when n (read-run dir n))]
+    (cond
+      (not run) {:stop true :stopped (str "No run " (:run args) ".") :verifying false}
+      (not= :running (:status run)) {:stop true :stopped (str (:stopped run)) :verifying false}
+      :else
+      (let [p (profile/read-profile dir)
+            tl (drive/tools config args dir p)
+            cost (let [c (some-> (:stage-usage args) :cost)] (when (and (number? c) (pos? c)) c))
+            checks (checks-said w (get-in run [:verify :checks]) (:answer args))
+            unmet (remove :met checks)
+            run (-> run
+                    (update :usd (fnil + 0) (or cost 0))
+                    (assoc :checks checks)
+                    (dissoc :verify)
+                    (update :log (fnil into []) (for [c checks] (fill (if (:met c) (:check-met w) (:check-unmet w)) c))))
+            run (if (seq unmet)
+                  (let [run (assoc run :status :stopped :ended-at (now)
+                                   :stopped (fill (get-in w [:stops :unmet]) {:n n :items (str/join ", " (map :id unmet))}))
+                        released (release-item! tl run)]
+                    (cond-> run released (update :log conj released)))
+                  (let [closed (close-item! ctx tl w p run (str (:summary (last (:stages run)))))]
+                    (cond-> (assoc run :status :done :ended-at (now) :stopped (get-in w [:stops :finished]))
+                      closed (update :log conj closed))))]
+        (write-run! dir run)
+        (cond-> {:stop true :stopped (:stopped run) :verifying false} cost (assoc :usage-cost-usd cost))))))
 
 (defn stage-timeout-ms
   "How long a stage worked in a session of its own is waited for:
@@ -1706,9 +1791,17 @@
       :output-schema [:map [:stop :any] [:stopped :any] [:brief :any] [:stage :any] [:elsewhere {:optional true} :any]
                       [:lm {:optional true} :any] [:effort {:optional true} :any]
                       [:master-lm {:optional true} :any] [:master-effort {:optional true} :any]
-                      [:usage-cost-usd {:optional true} :any]]
+                      [:usage-cost-usd {:optional true} :any] [:verifying {:optional true} :any]]
       :effects #{:fs/read :fs/write :process}
-      :fn (fn [args ctx] (asks-out (dir-of config args) (num-of (:run args)) (settle-stage config ctx args)))}
+      :fn (fn [args ctx] (asks-out (dir-of config args) (num-of (:run args)) (merge {:verifying false} (settle-stage config ctx args))))}
+     {:name "workflow$verified" :kind :command
+      :description (tool-words/description "workflow$verified")
+      :input-schema [:map dir (opt :run (tool-words/description "workflow$verified :run"))
+                     (opt :answer (tool-words/description "workflow$verified :answer"))
+                     (opt :stage-usage (tool-words/description "workflow$verified :stage-usage"))]
+      :output-schema [:map [:stop :any] [:stopped :any] [:verifying :any] [:usage-cost-usd {:optional true} :any]]
+      :effects #{:fs/read :fs/write :process}
+      :fn (fn [args ctx] (verify-run config ctx args))}
      {:name "workflow$report" :kind :command
       :description (tool-words/description "workflow$report")
       :input-schema [:map dir (opt :run (tool-words/description "workflow$report :run")) (opt :stopped (tool-words/description "workflow$report :stopped"))

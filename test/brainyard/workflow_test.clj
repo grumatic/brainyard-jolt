@@ -186,7 +186,7 @@
 
 (defn- fake-bd
   "A bd in `bin` keeping beads as files under `bin`/b/<id> (status, type,
-  title, a line each): show, update --claim, unclaim and close, as a run
+  title, and a description as JSON escapes it, a line each): show, update --claim, unclaim and close, as a run
   calls them, every call logged to `bin`/bd.log."
   [bin]
   (let [f (io/file bin "bd")]
@@ -196,7 +196,7 @@
                  "  update) sed -i.bak '1s/.*/in_progress/' \"$d/b/$2\";;\n"
                  "  unclaim) sed -i.bak '1s/.*/open/' \"$d/b/$2\";;\n"
                  "  close) sed -i.bak '1s/.*/closed/' \"$d/b/$2\";;\n"
-                 "  show) [ -f \"$d/b/$2\" ] || exit 1; printf '[{\"id\":\"%s\",\"status\":\"%s\",\"issue_type\":\"%s\",\"title\":\"%s\",\"description\":\"what it asks\"}]\\n' \"$2\" \"$(field $2 1)\" \"$(field $2 2)\" \"$(field $2 3)\";;\n"
+                 "  show) [ -f \"$d/b/$2\" ] || exit 1; printf '[{\"id\":\"%s\",\"status\":\"%s\",\"issue_type\":\"%s\",\"title\":\"%s\",\"description\":\"%s\"}]\\n' \"$2\" \"$(field $2 1)\" \"$(field $2 2)\" \"$(field $2 3)\" \"$(d4=$(field $2 4); echo ${d4:-what it asks})\";;\n"
                  "esac\n"))
     (.setExecutable f true)
     (.mkdirs (io/file bin "b"))))
@@ -336,6 +336,59 @@
     (is (str/includes? (first @briefs) "Run #1 of workflow docs (Docs): Bead t-2: the parser\n\nwhat it asks\n\nthe parser, as its brief says"))
     (is (= "t-2" (:item (workflow/read-run dir 1))))
     (is (some #(= "update t-2 --claim" %) (bd-calls bin)) "the bead is claimed")))
+
+(def ^:private done-when
+  "A description with done checks, as JSON escapes it: a line of fake-bd's bead."
+  "what it asks\\n\\n## Done when\\n- D1: `sh x.sh` prints 1\\n- D2: the README\\n  says y\\n\\n## Open\\nNothing.")
+
+(deftest done-checks-are-read-from-an-issues-description
+  (is (= [{:id "D1" :text "`sh x.sh` prints 1"} {:id "D2" :text "the README says y"}]
+         (workflow/done-checks "what it asks\n\n## Done when\n- D1: `sh x.sh` prints 1\n- D2: the README\n  says y\n\n## Open\nNothing.")))
+  (is (= [{:id "D1" :text "one"}] (workflow/done-checks "Done when:\n* **D1** — one\n")))
+  (is (= [] (workflow/done-checks "what it asks")))
+  (let [w (workflow/words)
+        cs (workflow/checks-said w [{:id "D1" :text "a"} {:id "D2" :text "b"} {:id "D3" :text "c"}]
+                                 "D1: met — printed 1\n- **D2**: not met — printed 2\nAgain: fix it")]
+    (is (= [true false false] (map :met cs)))
+    (is (= ["printed 1" "printed 2" "the check's turn did not say"] (map :evidence cs)))))
+
+(deftest a-run-is-held-to-its-issues-done-checks
+  ;; a stage's word that it checked is not a check: after the last stage, a
+  ;; turn runs the issue's done checks where the work is (byj-kh8n.2)
+  (let [{:keys [bin dir cfg]} (run-setup "checks" {:preset :collaborator :issues [{:tracker :beads}]})
+        _ (spit (io/file bin "b" "t-3") (str "open\ntask\nthe greeting\n" done-when "\n"))
+        briefs (atom [])
+        r (ask-loop cfg {:intent "run" :workflow "docs" :work "t-3"}
+                    (fn [_] {:status "done" :summary "wrote it"})
+                    (fn [b] (if (str/includes? b "done checks") "D1: met — printed 1\nD2: not met — the README says z\nRun again: write y." "Wrote it; checked it."))
+                    briefs)
+        kept (workflow/read-run dir 1)]
+    (is (= 2 (count @briefs)) "the stage, then the checks")
+    (is (str/includes? (second @briefs) (str "in " dir ", where the run's work is")))
+    (is (str/includes? (second @briefs) "D1: `sh x.sh` prints 1\nD2: the README says y"))
+    (is (= :stopped (:status kept)))
+    (is (= "Done checks not met: D2. /workflow again 1, told what to change, runs it again." (:stopped kept)))
+    (is (= [{:id "D1" :text "`sh x.sh` prints 1" :met true :evidence "printed 1"}
+            {:id "D2" :text "the README says y" :met false :evidence "the README says z"}]
+           (:checks kept)))
+    (is (not (some #(str/starts-with? % "close t-3") (bd-calls bin))) "the bead is left open")
+    (is (some #(str/starts-with? % "unclaim t-3") (bd-calls bin)) "and its claim released")
+    (is (str/includes? (:answer r) "✓ D1 — printed 1\n✗ D2 — the README says z"))
+    (testing "every check met: the run is done and its bead closed"
+      (spit (io/file bin "b" "t-3") (str "open\ntask\nthe greeting\n" done-when "\n"))
+      (ask-loop cfg {:intent "run" :workflow "docs" :work "t-3"}
+                (fn [_] {:status "done" :summary "wrote it"})
+                (fn [b] (if (str/includes? b "done checks") "D1: met — printed 1\nD2: met — it says y" "Wrote it."))
+                (atom []))
+      (let [kept (workflow/read-run dir 2)]
+        (is (= :done (:status kept)))
+        (is (= [true true] (map :met (:checks kept))))
+        (is (some #(str/starts-with? % "close t-3") (bd-calls bin)))))
+    (testing "an issue with no done checks ends as before"
+      (ask-loop cfg {:intent "run" :workflow "docs" :work "t-2"}
+                (fn [_] {:status "done" :summary "wrote it"}) (fn [_] "Wrote it.") briefs)
+      (is (nil? (:checks (workflow/read-run dir 3))))
+      (is (= :done (:status (workflow/read-run dir 3)))))))
 
 (defn- with-models
   "`dir`'s deps.edn with role `:implement` asking model mock/coder at :high,

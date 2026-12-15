@@ -75,12 +75,21 @@
 
  :ask-close "/workflow: close {id} ({title}) — run #{n} of {workflow} is done: {summary}?"
 
+ ;; the run held to its issue's done checks after its last stage (byj-kh8n.2)
+ :verify "Run #{n} of workflow {workflow}: every stage is done. Before it ends, check its work against {id}'s done checks, as the person would: in {dir}, where the run's work is, run each check yourself (the command it names, or a look at what it names) and change nothing. A stage saying it checked is not a check.\n\n{checks}\n\nAnswer with one line for each, in order, and nothing before them: `D1: met — the command and what it printed`, or `D1: not met — what it printed, or what is missing`. Then, when one is not met, one line of what running it again should change."
+ :verify-check "{id}: {text}"
+ :verifying "… {k} done checks of {id}, run where the work is"
+ :check-met "✓ {id} — {evidence}"
+ :check-unmet "✗ {id} — {evidence}"
+ :check-not-said "the check's turn did not say"
+
  :stops {:no-profile "This project has no profile: /init drafts one when you tell it what the project is for. A run works under it."
          :no-workflow "No workflow {workflow} in .brainyard/deps.edn{known}."
          :errors "Workflow {workflow} cannot run: {errors}."
          :no-work "Say what the run is to work on: words, or an issue — its id in beads, or #N on GitHub."
          :no-ref "{ref} is no branch or commit here: a run builds on one that is."
          :finished "Every stage is done."
+         :unmet "Done checks not met: {items}. /workflow again {n}, told what to change, runs it again."
          :stage-spent "Stage {stage} was not finished in {k} turns: {why}"
          :asks "Stage {stage} needs you: {question}"
          :cannot "Stage {stage} cannot go on: {why}"
