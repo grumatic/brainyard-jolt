@@ -534,17 +534,40 @@
   (let [m (meta-of config id)]
     (when (true? (:deleted m)) (or (:deleted-at m) ""))))
 
+(def name-chars
+  "How long a session's name may be (byj-cbu5): a row of a list, not a text."
+  80)
+
+(defn clean-name
+  "`s` as a session's name (byj-cbu5): trimmed, each run of whitespace one
+  space, at most `name-chars` characters; nil when nothing is left."
+  [s]
+  (let [n (str/replace (str/trim (str s)) #"\s+" " ")]
+    (when-not (str/blank? n)
+      (subs n 0 (min name-chars (count n))))))
+
+(defn session-name
+  "Session `id`'s name (byj-cbu5), kept in its `meta.edn`: the first title its
+  recap gave it, or what a person renamed it; nil while it has none. Unlike
+  `:conversation-title`, which each recap rewrites as the conversation moves
+  on, it changes only when a person renames it."
+  [config id]
+  (clean-name (:name (meta-of config id))))
+
 (defn summaries
   "Every session under the project, newest first: what `--resume` lists. One
   deleted softly (byj-djq) is left out, but with `{:deleted? true}`, which
-  gives it too, its `:deleted-at` said."
+  gives it too, its `:deleted-at` said. Each has its `:name` (byj-cbu5) when
+  it was given one."
   ([config] (summaries config nil))
   ([config {:keys [deleted?]}]
    (->> (session-dirs config)
         (keep (fn [d]
                 (let [id (.getName d)
-                      gone (deleted-at config id)
-                      m (when (or deleted? (nil? gone)) (read-session config id))]
+                      meta (meta-of config id)
+                      gone (when (true? (:deleted meta)) (or (:deleted-at meta) ""))
+                      m (when (or deleted? (nil? gone)) (read-session config id))
+                      nm (clean-name (:name meta))]
                   (cond
                     (nil? m) nil
                     (:problem m) {:id id :problem (:problem m)}
@@ -552,6 +575,7 @@
                                                       :last-own-question :conversation-title :model :working-dir :leader])
                                       ;; a snapshot written before :last-question was kept
                                       (update :last-question #(or % (:question (peek (vec (:previous-turns m)))))))
+                            nm (assoc :name nm)
                             gone (assoc :deleted-at gone))))))
         (sort-by #(or (:updated-at %) 0) >)
         vec)))
@@ -1079,6 +1103,17 @@
     (not (resumable? (session-dir config id))) {:problem (str "no session " id)}
     (nil? (deleted-at config id)) {:problem (str "session " id " is not deleted")}
     :else (do (write-meta! config id {:deleted nil :deleted-at nil}) true)))
+
+(defn name!
+  "Session `id` named `s` (byj-cbu5), written in its `meta.edn`, which a live
+  process holding the session leaves alone. `{:name n}`, or `{:problem …}`:
+  there is no such session, or `s` is blank."
+  [config id s]
+  (let [n (clean-name s)]
+    (cond
+      (nil? n) {:problem "a session's name cannot be blank"}
+      (not (.isDirectory (session-dir config id))) {:problem (str "no session " id)}
+      :else (do (write-meta! config id {:name n}) {:name n}))))
 
 ;; --- sessions that never ran a turn (byj-y6a) ---------------------------------------
 

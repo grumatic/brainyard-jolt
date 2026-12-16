@@ -842,6 +842,40 @@
         (is (not (.exists (persist/session-dir cfg sid)))))
       (finally (acp/end! (:conn c))))))
 
+(deftest a-session-is-listed-by-its-name-and-renamed
+  ;; byj-cbu5: session/list's title is the session's name, which a recap
+  ;; does not change; the conversation's title as it stands is its topic
+  (let [dir (fresh-dir "rename")
+        c (client)
+        r (:result (call c "initialize" {:protocolVersion 1 :_meta {:brainyard {}}}))
+        model (script! dir [{:answer "one"}])
+        sid (:sessionId (new-session c dir model))
+        _ (call c "session/prompt" {:sessionId sid :prompt [{:type "text" :text "what is here?"}]})
+        cfg {:project-dir dir}
+        row (fn [] (some #(when (= sid (:sessionId %)) %) (:sessions (:result (call c "session/list" {:cwd dir})))))]
+    (try
+      (is (some #{"rename"} (get-in r [:agentCapabilities :_meta :brainyard :extensions])))
+      (testing "with no name and no title yet, its question"
+        (is (= "what is here?" (:title (row))))
+        (is (nil? (get-in (row) [:_meta :brainyard :name]))))
+      (testing "titled and named: the name is the title, the conversation's title its topic"
+        (persist/save! (assoc cfg :working-dir dir) sid
+                       (assoc (persist/restore (persist/read-session cfg sid)) :conversation-title "port-the-renderer"))
+        (persist/name! cfg sid "fix-the-drag")
+        (is (= "fix-the-drag" (:title (row))))
+        (is (= {:name "fix-the-drag" :topic "port-the-renderer"}
+               (select-keys (get-in (row) [:_meta :brainyard]) [:name :topic]))))
+      (testing "_byj/session/rename names it, open or not, as kept"
+        (is (= {:name "드래그 고치기"} (:result (call c "_byj/session/rename" {:sessionId sid :name "  드래그   고치기 "}))))
+        (is (= "드래그 고치기" (:title (row))))
+        (call c "session/close" {:sessionId sid})
+        (is (= {:name "the drag"} (:result (call c "_byj/session/rename" {:sessionId sid :cwd dir :name "the drag"}))))
+        (is (= "the drag" (persist/session-name cfg sid))))
+      (testing "a blank name, or a session id that is none, is refused"
+        (is (= -32602 (get-in (call c "_byj/session/rename" {:sessionId sid :name " "}) [:error :code])))
+        (is (= -32602 (get-in (call c "_byj/session/rename" {:sessionId "x" :name "y"}) [:error :code]))))
+      (finally (acp/end! (:conn c))))))
+
 (deftest a-sessions-own-env-is-written-read-and-in-force-from-its-next-turn
   ;; byj-tbku: _byj/session/env writes the session's own .env, says each key
   ;; its files give with its layer and its value masked, and the session's

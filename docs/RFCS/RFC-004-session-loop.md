@@ -248,6 +248,8 @@ matches by family and a name prints its arguments, result, effects, the
 permission verdict and how to call it both ways — `byj-gly.273.1`),
 `/proposals [KIND|show ID|accept ID [user]|reject ID]` (what self-improvement
 proposed — skills, user tools, predictor params — `byj-gly.249.1`), `/status`,
+`/rename [NAME]` (the session's name, which its recaps no longer change; bare,
+its name and topic — RFC-016 "A session's name", `byj-cbu5`),
 `/config [FAMILY|KEY [VALUE]|unset KEY]`, `/help`.
 
 `/<tool> args`, naming a registered tool no command shadows, is a **turn**

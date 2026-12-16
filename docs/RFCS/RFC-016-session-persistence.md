@@ -416,6 +416,7 @@ someone with three and then shows them one (`byj-gly.75`).
 | A move that fails when the project is touched is written to the event log, not tried on every path asked for, tried again a minute later, and recorded done only once it is. | `persist-test/a-failed-migration-says-so-and-is-tried-again` |
 | A gone project's sessions are kept until `:session-ttl-days`, no keep count saving them, then removed with their transcripts, never a held one; its folders go with its last, and its record too when it was never registered, a registered one listed missing; a project that is there keeps its rules. | `persist-test/a-gone-projects-sessions-are-kept-until-the-ttl-then-go` |
 | Every path to a session's folder, transcripts and tasks is built by `persist/state-dir`, no other namespace. | `persist-test/only-persist-says-where-a-session-is-kept` |
+| A session's first recap title names it; later recaps retitle the conversation and leave the name, as they leave a name a person gave; a session titled before names were kept is named by the title it had; a blank name is refused. | `session-test/the-first-title-names-the-session-and-later-recaps-leave-the-name` |
 | A session says where it is kept: the list's `dir` and `project-dir`, `byj session path`, exit 1 for none; both shapes are byj's contract. | `sdk-test/a-session-says-where-it-is-kept`, `contract-test/a-projects-sessions-are-byjs-contract` |
 
 ## Known gaps
@@ -661,6 +662,19 @@ live process holds it. Every list leaves it out — `persist/summaries` (`sessio
 — unless asked with `{:deleted? true}`, which says its `:deleted-at`; `persist/undelete!` takes the mark off; and
 `persist/delete!` removes it, as before. ACP: `session/delete` with `_meta.brainyard.soft`, `_byj/session/undelete`
 (RFC-053). A deleted session is pruned by age as any other.
+
+## A session's name (`byj-cbu5`)
+
+`:conversation-title` is what the conversation is about as its last recap saw it, and each recap rewrites it: a list
+that showed a session by it showed the same session under another name a few turns later. A session's name is kept
+apart, as `:name` in its `meta.edn`, written by `persist/name!` (merged, as soft deletion's mark is, and left alone by
+a live process holding the session, which writes only its `session.edn`): the first recap that gives a title names the
+session with it — a session titled before names were kept, by the title it had, the one a list showed, not the
+recap's new one — and later recaps leave it be; a person renames it (`/rename NAME` in the session, `byj session rename ID NAME`, ACP's
+`_byj/session/rename`, the channel's `:rename-session`), the name trimmed, each run of whitespace one space, at most
+80 characters, a blank one refused. `persist/summaries` gives each session's `:name`; `session/list`'s title is the
+name, else the conversation's title, else its question, with the title as it stands its `topic` (RFC-053); `byj
+session list`'s label the same. `/status` says the name and the topic both.
 
 ## The project's home
 

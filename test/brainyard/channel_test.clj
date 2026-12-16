@@ -714,8 +714,7 @@
   (let [dir (fresh-dir "ops")
         ch (open dir)
         remembered (atom [])
-        emitted (atom [])
-        renamed (atom nil)]
+        emitted (atom [])]
     (try
       (testing "before a session lends its hooks, the ops that need one say so"
         (is (= {:status :error :error "no session to read the config of yet"} (channel/handle ch {:op :config}))))
@@ -723,8 +722,7 @@
                                                      {:key :ask-timeout-ms :value 9000 :source :file}])
                            :emit! (fn [e d] (swap! emitted conj [e d]))
                            :mcp-rows (constantly [{:server "linear" :state :running}])
-                           :remember! (fn [slug content] (swap! remembered conj [slug content]) {:stored "ok"})
-                           :rename! #(reset! renamed %)})
+                           :remember! (fn [slug content] (swap! remembered conj [slug content]) {:stored "ok"})})
       (testing ":config — what differs from the defaults, or what a query matches"
         (is (= {:status :ok :overrides {:ask-timeout-ms {:value 9000 :source :file}} :total 2}
                (channel/request! (:path ch) {:op :config} 5000)))
@@ -740,10 +738,10 @@
         (is (= {:status :ok :injected :memory :slug "decision" :stored "ok"}
                (channel/request! (:path ch) {:op :inject :as :memory :slug "decision" :content "we chose sockets"} 5000)))
         (is (= [["decision" "we chose sockets"]] @remembered)))
-      (testing ":rename-session — both surfaces"
+      (testing ":rename-session — the label session list shows, and the session's name (byj-cbu5)"
         (is (= {:status :ok :label "reviewer"} (channel/request! (:path ch) {:op :rename-session :label "reviewer"} 5000)))
-        (is (= "reviewer" @renamed))
-        (is (= "reviewer" (:label (channel/read-meta (:config ch) (:session-id ch))))))
+        (is (= "reviewer" (:label (channel/read-meta (:config ch) (:session-id ch)))))
+        (is (= "reviewer" (persist/session-name (:config ch) (:session-id ch)))))
       (testing "an op with no counterpart here says why, not just that it is unknown"
         (is (str/starts-with? (:error (channel/request! (:path ch) {:op :fsm-status} 5000)) "not ported:"))
         (is (str/starts-with? (:error (channel/request! (:path ch) {:op :inject :as :artifact :content "x"} 5000))

@@ -49,7 +49,7 @@
 (def extensions
   "byj's extensions (RFC-053 'byj's extensions'), advertised at `initialize`
   and used only with a client that asked for them there."
-  ["tools" "hooks" "events" "predict" "live" "turns" "share" "history" "undelete" "env" "team" "output"])
+  ["tools" "hooks" "events" "predict" "live" "turns" "share" "history" "undelete" "env" "team" "output" "rename"])
 
 (def default-hook-timeout-ms
   "How long a client's hook is waited for before its entry's failure rule
@@ -1214,10 +1214,14 @@
   50)
 
 (defn- session-info
-  "A saved session as ACP's `SessionInfo`: its title the conversation's name,
-  else the last question no other session put in (a team member's report
-  is not its leader's title, byj-6psj.14), else its last question."
-  [cwd {:keys [id updated-at conversation-title last-own-question last-question turn-count created-at model working-dir leader deleted-at]}]
+  "A saved session as ACP's `SessionInfo`: its title the session's name (the
+  first title its recap gave it, or what a person renamed it: byj-cbu5), else
+  the conversation's title, else the last question no other session put in
+  (a team member's report is not its leader's title, byj-6psj.14), else its
+  last question. The conversation's title as it stands, which each recap
+  rewrites, is `_meta.brainyard.topic`, and the name `name` when it has one."
+  [cwd {:keys [id updated-at conversation-title last-own-question last-question turn-count created-at model working-dir leader deleted-at]
+        nm :name}]
   (let [held (persist/holder {:project-dir cwd} id)
         ;; where it worked, when not where it is kept: a workflow stage or a
         ;; team member in a worktree of the project (byj-cm4.6); :cwd stays
@@ -1227,7 +1231,7 @@
                     working-dir)]
     {:sessionId id
      :cwd cwd
-     :title (some-> (or conversation-title last-own-question last-question) str/trim (str/replace #"\s+" " ") (clip 80))
+     :title (some-> (or nm conversation-title last-own-question last-question) str/trim (str/replace #"\s+" " ") (clip 80))
      :updatedAt (some-> updated-at java.time.Instant/ofEpochMilli str)
      :_meta {:brainyard (cond-> {:turnCount (or turn-count 0)}
                           created-at (assoc :createdAt (str (java.time.Instant/ofEpochMilli created-at)))
@@ -1240,7 +1244,10 @@
                           ;; deleted softly, listed for a client that asked (byj-djq)
                           deleted-at (assoc :deleted true :deletedAt deleted-at)
                           ;; the session leading it, a member's (byj-cm4.13)
-                          leader (assoc :leader leader))}}))
+                          leader (assoc :leader leader)
+                          ;; its name, and what the conversation is about now (byj-cbu5)
+                          nm (assoc :name nm)
+                          (seq conversation-title) (assoc :topic conversation-title))}}))
 
 (defn- delete-one!
   "Session `id` of the project at `cwd` deleted, as `session/delete` deletes
@@ -1516,6 +1523,20 @@
            r (persist/undelete! {:project-dir cwd} sessionId)]
        (when (:problem r) (throw (rpc-error -32602 (:problem r))))
        {}))
+   ;; a session renamed (byj-cbu5): `{sessionId cwd? name}` — the name lists
+   ;; show it by from now on, its recaps no longer changing it; answered
+   ;; `{name}` as kept (trimmed, its spaces one, at most 80 characters). The
+   ;; session may be open anywhere: its name is in its meta.edn, which a live
+   ;; process holding it leaves alone
+   "_byj/session/rename"
+   (fn [conn {:keys [sessionId cwd] nm :name}]
+     (when-not (re-matches #"\d{13}-[0-9a-f]{8}" (str sessionId))
+       (throw (rpc-error -32602 (str "a session id is <millis>-<8 hex>, not " sessionId))))
+     (let [cwd (or (get-in @(:state conn) [:listed sessionId]) cwd (System/getProperty "user.dir"))
+           config (or (some-> (get-in @(:state conn) [:sessions sessionId]) :config) {:project-dir cwd})
+           r (persist/name! config sessionId nm)]
+       (when (:problem r) (throw (rpc-error -32602 (:problem r))))
+       {:name (:name r)}))
    ;; a session's environment (RFC-013, byj-tbku, byj-o2mg): `{sessionId
    ;; cwd? text? set? secret? reveal?}` — `text` writes the session's own
    ;; .env whole (empty removes it); `set` {name value-or-null} sets or

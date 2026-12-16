@@ -110,7 +110,7 @@ Kept as brainyard has it:
   | `:emit` | `{:event :payload}` | `{:status :ok :emitted :subscribers}` — on the session's own bus: its hooks, subscribers and event log see it |
   | `:mcp` | `{:action :list}` | `{:status :ok :servers […]}`, as `/mcp` shows them; changing a server is `/mcp`'s |
   | `:inject` | `{:as :memory :slug :content}` | `{:status :ok :injected :memory :slug :stored}`, through the session's memory store (RFC-020) |
-  | `:rename-session` | `{:label}` | `{:status :ok :label}` — both surfaces: the name `session list` shows and the conversation's title |
+  | `:rename-session` | `{:label}` | `{:status :ok :label}` — the label `session list` shows and finds it by, and the session's name (RFC-016, `byj-cbu5`), which its recaps leave; not the conversation's title, which the next recap would rewrite |
   | `:subscribe` | `{:events [kw…]?}` | `{:status :ok :subscribed [kw…]\|:all}`, then a frame `{:event :sid :payload}` per event until the client goes away |
 
   The errors are `empty question`, `timed out after <ms>ms`,
@@ -163,10 +163,11 @@ Kept as brainyard has it:
   is never an interruption. The reply is written on the same connection. A
   timed-out ask is not cancelled.
 - **What a session lends its channel.** `:config`, `:emit`, `:mcp`,
-  `:inject :as :memory`, `:inject :as :note`, an injected turn's approval and
-  `:rename-session` need the session itself, which the channel cannot require.
+  `:inject :as :memory`, `:inject :as :note` and an injected turn's approval
+  need the session itself, which the channel cannot require (`:rename-session`
+  does not: the session's name is in its `meta.edn`, `byj-cbu5`).
   So `session/run` lends it hooks (`attach!`): its config rows redacted, its
-  event bus, its MCP rows, its memory store, its title, its notes and — only
+  event bus, its MCP rows, its memory store, its notes and — only
   given `:approve` by a front end with a person at it — its approval. Before a session attaches, these answer that there is none yet.
 - **What is not ported**, and says so rather than `unknown op`: `:fsm-status`
   (no state machines here, a session is a tree), `:a2a` (A2A is not ported),
@@ -441,7 +442,7 @@ channel; RFC-039 "For a program" (`byj-oer`).
 | A socket path longer than `sun_path` falls back to the same `<tmpdir>/by-<16 hex>.sock` on both sides. | `channel-test/a-long-session-dir-falls-back-to-tmpdir` |
 | A real session answers over its socket: the question is one of its turns; a slash command or a `:<tool>` call is refused with why, runs nothing — `/mcp add` adds no server — and the person is told; a `/<tool> args` request is a turn. | `channel-test/a-session-answers-over-its-own-socket` |
 | Every live session is locked, a fresh one too; a session another live process holds refuses to run. | `channel-test/every-live-session-is-locked` |
-| `:config`, `:emit`, `:mcp`, `:inject :as :memory` and `:rename-session` reach the session through what it lends the channel; before it does, they say there is no session yet; an op with no counterpart says why. | `channel-test/the-other-ops-reach-the-session` |
+| `:config`, `:emit`, `:mcp` and `:inject :as :memory` reach the session through what it lends the channel, and `:rename-session` names it in its `meta.edn` (`byj-cbu5`); before it does, they say there is no session yet; an op with no counterpart says why. | `channel-test/the-other-ops-reach-the-session` |
 | A subscriber gets an ack and then only the events it asked for, anything unprintable as a string; one that stops reading loses events past 512 and never blocks the session; going away unsubscribes. | `channel-test/a-subscriber-sees-the-session-as-it-happens` |
 | A subscriber to a real session sees its turn start and end as they happen. | `channel-test/a-subscriber-watches-a-real-session` |
 | A note is acknowledged, published with its sender, recorded as a note, and is never a turn nor in any model message; a blank one or one before a session attaches is refused. | `share-test/a-note-is-for-people-only` |

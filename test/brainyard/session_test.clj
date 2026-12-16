@@ -276,6 +276,45 @@
         (is (nat-int? (:elapsed-ms end)))
         (is (re-find #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}" (str (:ended-at end))))))))
 
+;; byj-cbu5: a session's name is its first title; each recap goes on
+;; retitling the conversation, which `topic` is, and leaves the name be
+(deftest the-first-title-names-the-session-and-later-recaps-leave-the-name
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "named-" (System/nanoTime))) .mkdirs))
+        cfg {:working-dir dir :project-dir dir :max-iterations 4 :persist-session? true
+             :memory-hint? false :recap-after-ms 0}
+        titles (atom ["Fix The Drag" "Port the renderer" "Write the docs"])
+        llm (fn [messages]
+              (if (str/includes? (system-of messages) "You write the recap")
+                (let [[t] @titles]
+                  (swap! titles #(vec (rest %)))
+                  (json/write-str {:recap "r" :next-step "n" :conversation-title t}))
+                ((answer "ok") messages)))]
+    (testing "the first recap names it; the second retitles the conversation, not the session"
+      (let [{:keys [final]} (run-session ["one" "two"] llm :config (assoc cfg :session-id "s-named"))]
+        (is (= "port-the-renderer" (:conversation-title final)))
+        (is (= "fix-the-drag" (persist/session-name cfg "s-named")))
+        (is (= {:name "fix-the-drag" :conversation-title "port-the-renderer"}
+               (select-keys (first (persist/summaries cfg)) [:name :conversation-title])))))
+    (testing "renamed by a person (/rename), it keeps that name through the recaps after"
+      (let [{:keys [out]} (run-session ["/rename" "/rename   the   drag fix " "three"] llm
+                                       :config (assoc cfg :session-id "s-named" :resume "s-named"))
+            info (map second (filter #(= :info (first %)) out))]
+        (is (some #(str/starts-with? % "name: fix-the-drag\ntopic: port-the-renderer") info) "bare, what it is called")
+        (is (some #{"renamed: the drag fix"} info)))
+      (is (= "the drag fix" (persist/session-name cfg "s-named")))
+      (is (= "write-the-docs" (:conversation-title (persist/read-session cfg "s-named")))))
+    (testing "a session titled before names were kept is named by the title it showed, not the recap's new one"
+      (reset! titles ["Something Else"])
+      (persist/save! (assoc cfg :session-id "s-old") "s-old"
+                     {:turn-count 1 :previous-turns [{:question "q" :answer "a"}] :conversation-title "what-it-was"})
+      (run-session ["again"] llm :config (assoc cfg :session-id "s-old" :resume "s-old"))
+      (is (= "what-it-was" (persist/session-name cfg "s-old")))
+      (is (= "something-else" (:conversation-title (persist/read-session cfg "s-old")))))
+    (testing "a blank name is refused, and one for no session; a long one is cut"
+      (is (:problem (persist/name! cfg "s-named" "   ")))
+      (is (:problem (persist/name! cfg "no-such" "x")))
+      (is (= persist/name-chars (count (:name (persist/name! cfg "s-named" (apply str (repeat 100 "a")))))))))) 
+
 (deftest a-conversation-title-is-a-short-name
   (is (= "fix-drag-performance-and-crashes" (session/conversation-title "Fix drag performance and crashes")))
   (is (= "fix-drag-performance-and-crashes" (session/conversation-title "fix_drag--performance: and crashes, then more words")))

@@ -600,10 +600,10 @@
   to show, and is left out, as `session/list` leaves it (RFC-053)."
   [config listened]
   (let [seen (set listened)]
-    (for [{:keys [id problem turn-count conversation-title last-question]} (persist/summaries config)
+    (for [{:keys [id problem turn-count conversation-title last-question] nm :name} (persist/summaries config)
           :when (and (not problem) (pos? (or turn-count 0)) (not (seen id)))]
       (merge (select-keys (persist/location config id) [:session-id :dir :project-dir])
-             {:live? false :saved? true :label conversation-title :last-question last-question}))))
+             {:live? false :saved? true :label (or nm conversation-title) :last-question last-question}))))
 
 (defn- session-rows
   "`byj session list`'s rows: the sessions that listened, then — unless
@@ -664,6 +664,7 @@
 (defn- session-command
   "`byj session list [--live] [--project P | --projects [--kind K]] [--json]` — brainyard's `cmd-sessions-list`,
   another registered project's or every one's with `--project`/`--projects` (byj-cczg),
+  `rename ID NAME [--json]`, a session's name (byj-cbu5),
   `teams [--json]`, the project's teams (byj-6psj.4),
   and `delegates [--json]` and `attach ID [--json]`, a project's delegated
   Claude Code and Codex sessions (`brainyard.delegates`, byj-oer) —
@@ -707,6 +708,17 @@
                    :else (println (str/join " " (:attach r))))
                  (System/exit (if (:error r) 1 0)))
       "path" (System/exit (session-path (second questions) json config))
+      ;; a session named by a person (byj-cbu5): what lists show it by from
+      ;; now on, which its recaps no longer change
+      "rename" (let [[_ id & words] questions
+                     r (if (str/blank? (str id))
+                         {:problem "rename: give a session's id and its new name (byj session list names them)"}
+                         (persist/name! config id (str/join " " words)))]
+                 (cond
+                   json (println (json/write-str (if (:problem r) {:error (:problem r)} (assoc r :session-id id))))
+                   (:problem r) (err-println (str "error: " (:problem r)))
+                   :else (println (str "renamed " id ": " (:name r))))
+                 (System/exit (if (:problem r) 1 0)))
       ;; the project's teams, for a program that starts again (byj-6psj.4)
       "teams" (let [{:keys [teams] :as r} (teams/list-teams config)]
                 (if json
@@ -742,7 +754,7 @@
                     (err-println (str "watching " (:session-id s) " — " (pr-str ack) " (ctrl-c stops)"))
                     @done
                     (System/exit 0))))
-      (do (err-println (str "session: unknown subcommand " (pr-str sub) " — list | path ID | teams | migrate [--all] | watch SESSION | delegates | attach ID")) (System/exit 2)))
+      (do (err-println (str "session: unknown subcommand " (pr-str sub) " — list | path ID | rename ID NAME | teams | migrate [--all] | watch SESSION | delegates | attach ID")) (System/exit 2)))
     (if (not= "list" sub)
       nil
       ;; --project P, or --projects: another registered project's, or every one's, one kind with --kind (byj-cczg)

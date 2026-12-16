@@ -303,13 +303,13 @@
                  {:status :error :error "only :action :list — /mcp in the session changes servers"}
                  :else {:status :ok :servers (f)}))
 
-    ;; brainyard's `:rename-session`: both surfaces, the name `session list`
-    ;; shows and the conversation's own title
+    ;; brainyard's `:rename-session`: the label `session list` shows and
+    ;; finds it by, and the session's name (byj-cbu5), which its recaps leave
+    ;; be — not the conversation's title, which the next recap rewrites
     :rename-session (let [label (str/trim (str (:label msg)))]
                       (if (str/blank? label)
                         {:status :error :error ":label is required"}
-                        (do (write-meta! (:config ch) session-id {:label label})
-                            (when-let [f (:rename! @(:hooks ch))] (f label))
+                        (do (write-meta! (:config ch) session-id {:label label :name (persist/clean-name label)})
                             {:status :ok :label label})))
 
     ;; brainyard's event stream: an ack, then a frame per event until the
@@ -408,8 +408,8 @@
 (defn attach!
   "The session running on this channel lends it what only a session has:
   `:config-rows` (its config, as `config/describe` rows, redacted), `:emit!`
-  (its event bus), `:mcp-rows`, `:remember!` (its memory store), `:rename!`
-  (its conversation's title), `:note!` (a note for people, RFC-043) and —
+  (its event bus), `:mcp-rows`, `:remember!` (its memory store), `:note!`
+  (a note for people, RFC-043) and —
   when a person is there to ask — `:approve!` (an injected turn's approval)."
   [ch hooks]
   (when ch (reset! (:hooks ch) hooks))
@@ -550,7 +550,7 @@
   (->> (persist/session-dirs config)
          (keep (fn [d]
                  (let [id (.getName d)
-                       {:keys [ask-socket-path ops label]} (read-meta config id)]
+                       {:keys [ask-socket-path ops label] nm :name} (read-meta config id)]
                    (when ask-socket-path
                      (let [pid (lock-pid config id)
                            live? (boolean (and pid (persist/alive? pid) (.exists (io/file ask-socket-path))))
@@ -566,9 +566,10 @@
                         :owner-pid pid
                         :ask-socket-path ask-socket-path
                         :ops ops
-                        ;; a headless member's given name, else what the
-                        ;; conversation came to be called
-                        :label (or label (:conversation-title snap))
+                        ;; a headless member's given name, else the
+                        ;; session's (byj-cbu5), else what the conversation
+                        ;; came to be called
+                        :label (or label (persist/clean-name nm) (:conversation-title snap))
                         ;; the session leading it, a member's (byj-cm4.13)
                         :leader (:leader snap)
                         :last-question (:last-question snap)

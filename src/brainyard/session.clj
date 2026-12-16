@@ -163,6 +163,7 @@
    ["/mcp" "the MCP servers: find, add, remove, start, stop, enable, hide or show their tools; [NAME [ACTION]]"]
    ["/tools" "every tool, with its arguments, effects and how to call it; [FILTER | NAME]"]
    ["/status" "this session: its name and id, the model and its credentials, the settings in force"]
+   ["/rename" "name this session, the name lists show it by, which recaps no longer change; [NAME]"]
    ["/config" "the settings by family, with an editor; [FAMILY | KEY [VALUE] | unset KEY]"]
    ["/allow-path" "let tools reach a directory for this session, not saved; [DIR]"]
    ["/share" "who watches this shared session, and where; [start [REF…|team] | stop | pause | resume | kick USER | record on|off [REF] | allow | refuse | WORDS]"]
@@ -196,7 +197,7 @@
   [ctx event]
   (hooks/fire! ctx event {:session-id (:session-id (:config ctx)) :session (session-view ctx)}))
 
-(declare restore-or-start! snapshot! with-effort-in-force put-effort!)
+(declare restore-or-start! snapshot! with-effort-in-force put-effort! rename-command)
 
 (defn ^{:reads #{} :writes #{:ended :history-context :previous-turns :transcript :turn-count :usage
                               :skill-distill-tally :skill-distill-candidates :console-activity :resumed-from}}
@@ -1033,7 +1034,9 @@
         mcp-down (- (count mcp-clients) mcp-up)
         {:keys [input-tokens output-tokens llm-calls]} (:usage m)
         rows [["Version" (version/version-long)]
-              ["Session name" (or (:conversation-title m) "(not named yet — the first recap names it)")]
+              ["Session name" (or (when-let [id (:session-id config)] (persist/session-name config id))
+                                  "(not named yet — the first recap names it)")]
+              ["Session topic" (or (:conversation-title m) "(none yet — each recap says it)")]
               ["Session ID" (str (:session-id config))]
               ["Session kind" (str (if present "full-screen" "inline") (when (:resume config) " · resumed"))]
               ["cwd" (str (:working-dir config))]
@@ -2586,6 +2589,7 @@
       "/tools" (some->> (tools-report ctx (str/trim (subs (str/trim (:input @st-memory)) 6))) (emit ctx :info))
       "/compact" (emit ctx :info (compact! ctx (second (str/split (:input @st-memory) #"\s+"))))
       "/status" (emit ctx :info (status-report ctx))
+      "/rename" (emit ctx :info (rename-command ctx (str/trim (subs (str/trim (:input @st-memory)) (count "/rename")))))
       "/allow-path" (emit ctx :info (allow-path! ctx (str/trim (subs (str/trim (:input @st-memory)) 11))))
       "/share" (if-let [[e] (agent-command config (:input @st-memory))]
                  ;; words /share hands to commands/share.edn, not a turn here
@@ -3296,6 +3300,30 @@
                    (take 5))]
     (when (seq words) (str/join "-" words))))
 
+(defn- rename-command
+  "`/rename NAME`: the session named (byj-cbu5), the name lists show it by,
+  which its recaps no longer change; bare, its name and what it is about now."
+  [{:keys [st-memory config]} words]
+  (let [id (:session-id config)]
+    (cond
+      (not (and id (:persist-session? config))) "this session is not saved, so it keeps no name"
+      (str/blank? words) (str "name: " (or (persist/session-name config id) "(none yet — the first recap names it)")
+                              "\ntopic: " (or (:conversation-title @st-memory) "(none yet)")
+                              "\n/rename NAME renames it")
+      :else (let [r (persist/name! config id words)]
+              (or (:problem r) (str "renamed: " (:name r)))))))
+
+(defn- name-once!
+  "The session named `title` when it has no name yet (byj-cbu5): its first
+  title names it, and later recaps, which go on retitling the conversation,
+  leave the name be. A session titled before names were kept is named by the
+  title it had, the one a list showed, not the recap's new one. Best effort,
+  as the recap is."
+  [{:keys [config]} title]
+  (let [id (:session-id config)]
+    (when (and title id (:persist-session? config) (nil? (persist/session-name config id)))
+      (try (persist/name! config id title) (catch Throwable _ nil)))))
+
 (defn ^{:reads #{:history-context :turn :turn-count} :writes #{:recap :transcript :usage :usage-calls :conversation-title}}
   recap
   "Action `:session/recap` — run the node's predictor (session/recap in the
@@ -3318,8 +3346,10 @@
             recap (str/trim (str (:recap outputs)))
             next-step (str/trim (str (:next-step outputs)))
             ;; what the whole conversation is about, for a front end to name it by
-            title (conversation-title (:conversation-title outputs))]
+            title (conversation-title (:conversation-title outputs))
+            before (:conversation-title @st-memory)]
         (when title (swap! st-memory assoc :conversation-title title))
+        (name-once! ctx (or before title))
         (when-not (str/blank? (str recap next-step))
           (swap! st-memory #(-> %
                                 (assoc :recap {:recap recap :next-step next-step})
@@ -3897,7 +3927,6 @@
                                    (if-let [t (get @(:tools ctx) "memory$remember")]
                                      ((:fn t) (cond-> {:content content} (not (str/blank? (str slug))) (assoc :key slug)) ctx)
                                      {:error "this session keeps no memory store"}))
-                      :rename! (fn [label] (swap! st-memory assoc :conversation-title label))
                       ;; a note for people (RFC-043), and — only where a person
                       ;; is there to ask — an injected turn's approval
                       :note! (fn [text from] (note! ctx text from))
