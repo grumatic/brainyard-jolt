@@ -336,10 +336,10 @@
             v (:version @b)]
         (is t)
         (is (= #{:process} (:effects t)))
-        (is (re-find #"^restarted stub · 3 tool" (:result ((:fn t) {} {:server "stub"}))))
+        (is (re-find #"^restarted stub · 3 tool" (:result (tools/call-tool t {:server "stub"} {}))))
         (is (> (:version @b) v) "stopped and started: a turn built next binds its tools again")
         (is (= 3 (count (mcp/box-tools b))))
-        (is (re-find #"no enabled MCP server nope" (:result ((:fn t) {} {:server "nope"})))))
+        (is (re-find #"no enabled MCP server nope" (:result (tools/call-tool t {:server "nope"} {})))))
       (finally (mcp/disconnect-all! (mcp/box-clients b))))))
 
 ;; mcp-remote files a sign-in under the md5 of the URL and of what else it
@@ -389,20 +389,20 @@
         (is (= #{:process :fs/write} (:effects auth)))
         (testing "its sign-in is forgotten, in each bridge version's folder, and it restarts"
           (is (re-find #"^forgot bridged's sign-in \(3 file\(s\) in .* restarted · 3 tool"
-                       (:result ((:fn auth) {} {:server "bridged"}))))
+                       (:result (tools/call-tool auth {:server "bridged"} {}))))
           (is (not-any? #(.exists ^java.io.File %) mine))
           (is (every? #(.exists ^java.io.File %) kept) "another's lock, a debug log, another server's, another folder: left")
           (is (> (:version @b) v))
           (is (= 3 (count (get-in @b [:tools "bridged"])))))
         (testing "with none kept, it says so and restarts"
-          (is (re-find #"^no sign-in of bridged's was kept in .* restarted" (:result ((:fn auth) {} {:server "bridged"})))))
+          (is (re-find #"^no sign-in of bridged's was kept in .* restarted" (:result (tools/call-tool auth {:server "bridged"} {})))))
         (testing "a server not run through mcp-remote is refused, left running"
           (let [v (:version @b)]
-            (is (re-find #"stub is not run through mcp-remote" (:result ((:fn auth) {} {:server "stub"}))))
+            (is (re-find #"stub is not run through mcp-remote" (:result (tools/call-tool auth {:server "stub"} {}))))
             (is (= v (:version @b)))))
         (testing "a restart finds a server the box started that the config does not name"
-          (is (re-find #"^restarted stub · 3 tool" (:result ((:fn restart) {} {:server "stub"})))))
-        (is (re-find #"no enabled MCP server nope" (:result ((:fn auth) {} {:server "nope"})))))
+          (is (re-find #"^restarted stub · 3 tool" (:result (tools/call-tool restart {:server "stub"} {})))))
+        (is (re-find #"no enabled MCP server nope" (:result (tools/call-tool auth {:server "nope"} {})))))
       (finally (mcp/disconnect-all! (mcp/box-clients b))))))
 
 ;; A variable with a default changes how a server starts as much as one

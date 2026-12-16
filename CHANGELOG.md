@@ -20,6 +20,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   same with `mcp$auth`. Before, a server signed in to the wrong workspace
   stayed so, since a restart reused the stored sign-in (byj-5oe3).
 
+- **Asked in a conversation, the agent restarts an MCP server.** Asking the
+  agent to restart a server (`mcp$restart`) always answered that there was
+  no such server, whichever one you named; `/mcp NAME restart` was not
+  affected (byj-tr0i).
+
 - **Work handed to another byj session is waited for.** A task the agent
   hands another session with `session$send` failed on the sender's side
   after two minutes, though the other session went on with it. It now waits

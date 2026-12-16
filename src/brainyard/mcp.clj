@@ -1119,7 +1119,7 @@
         :input-schema [:map [:server :string]]
         :output-schema [:map [:server :string] [:result :string]]
         :effects #{:process}
-        :fn (fn [_ {:keys [server]}]
+        :fn (fn [{:keys [server]} _]
               (let [server (str server)
                     spec (spec-of server)]
                 (if (nil? spec)
@@ -1138,7 +1138,7 @@
         :output-schema [:map [:server :string] [:result :string]]
         ;; it deletes the person's stored sign-in, outside the project
         :effects #{:process :fs/write}
-        :fn (fn [_ {:keys [server]}]
+        :fn (fn [{:keys [server]} _]
               (let [server (str server)
                     spec (spec-of server)]
                 {:server server
