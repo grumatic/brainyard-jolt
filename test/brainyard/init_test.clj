@@ -389,6 +389,59 @@
     (testing "bd's blocks removed, and only those"
       (is (= "a\n\nc\n" (init/remove-beads-blocks "a\n\n<!-- BEGIN BEADS INTEGRATION v:1 -->\nb\n<!-- END BEADS INTEGRATION -->\n\nc\n"))))))
 
+;; byj-7k4n: brainyard-apps' onboarding lets the person keep a project's issues
+;; in GitHub, Linear or Jira; /init then added beads all the same
+(deftest no-beads-where-the-profile-keeps-its-issues-elsewhere
+  (let [bin (fresh-dir "bin-bd-elsewhere")
+        log (str bin "/bd.log")
+        project (fresh-dir "beads-elsewhere")
+        profile! #(do (.mkdirs (io/file project ".brainyard"))
+                      (spit (io/file project ".brainyard" "profile.edn") (pr-str (merge {:profile/version 1 :preset :collaborator} %))))
+        agents #(slurp (io/file project "AGENTS.md"))
+        beads-line #(some (fn [l] (when (= :beads (:id l)) l)) (init/project-checks (init/project-status project)))]
+    (tool! bin "git" "exec /usr/bin/git \"$@\"")
+    (fake-bd bin log)
+    (fx/sh {:dir project :out :string :err :string} "git" "init" "-q")
+    (profile! {:issues [{:tracker :github :github-repo "o/r"} {:tracker :linear}]})
+    (testing "bd is not run: no .beads/, and it says why"
+      (let [r (init/beads {} {:dir project :path bin :prefix "demo" :codex? false})]
+        (is (= "the profile keeps its issues in GitHub Issues, Linear" (:skipped r)))
+        (is (str/includes? (:text r) "Beads not set up: the profile keeps its issues in GitHub Issues, Linear"))
+        (is (not (.exists (io/file log))))
+        (is (not (.exists (io/file project ".beads"))))))
+    (testing "AGENTS.md, its profile block too, says nothing of beads or bd"
+      (init/scaffold {} {:dir project})
+      (is (not (re-find #"(?i)\bbeads?\b|\bbd\b" (agents))) (agents))
+      (is (str/includes? (agents) "- New here? `/help` lists the session's commands"))
+      (is (str/includes? (agents) "Issues are tracked in GitHub Issues (o/r) and Linear."))
+      (is (str/includes? (agents) "- filing issues for work inside the scope"))
+      (is (= :current (get-in (init/project-status project) [:profile :block])) "the check holds the block to the profile"))
+    (testing "the check says beads is not used, a note, not a ✗"
+      (is (= {:ok nil :text "beads: not used — the profile keeps its issues in GitHub Issues, Linear"}
+             (select-keys (beads-line) [:ok :text]))))
+    (testing "a profile naming no tracker at all keeps beads out too"
+      (profile! {:issues []})
+      (is (= "the profile names no issue tracker" (:skipped (init/beads {} {:dir project :path bin :codex? false}))))
+      (is (not (.exists (io/file log)))))
+    (testing "a draft of the profile again keeps where it says the issues are kept"
+      (profile! {:issues [{:tracker :linear}]})
+      (init/write-profile {} {:permission-fn (constantly {:allowed true})}
+                          {:dir project :path bin :goal "A web workspace." :preset "collaborator" :issues "server shell"})
+      (is (= [{:tracker :linear}] (:issues (edn/read-string (slurp (io/file project ".brainyard" "profile.edn"))))))
+      (is (not (.exists (io/file log))) "no bead filed"))
+    (testing "a profile that names beads, or none that says, keeps beads as before"
+      (profile! {:issues [{:tracker :beads} {:tracker :github}]})
+      (is (nil? (init/beads-elsewhere project)))
+      (profile! {})
+      (is (nil? (init/beads-elsewhere project)))
+      (init/scaffold {} {:dir project})
+      (is (str/includes? (agents) "New here? `bd ready` lists what to start on"))
+      (is (= ["init --non-interactive --init-if-missing"] (take 1 (str/split-lines (do (init/beads {} {:dir project :path bin :codex? false}) (slurp log))))))
+      (is (.isDirectory (io/file project ".beads"))))
+    (testing "a .beads/ already there is kept as it is, whatever the profile says"
+      (profile! {:issues [{:tracker :github}]})
+      (is (nil? (init/beads-elsewhere project))))))
+
 ;; --- agent$init: the loop, and installing (byj-gly.309.5) --------------------------------
 
 (deftest installing-asks

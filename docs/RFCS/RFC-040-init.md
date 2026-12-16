@@ -275,6 +275,18 @@ is removed, so CLAUDE.md stays the import (this repository's policy,
 AGENTS.md "Agent Instructions"). A project's own CLAUDE.md, one that does not
 import, keeps bd's block. With no bd, nothing runs and the result says so.
 
+**A profile that keeps its issues elsewhere gets no beads** (byj-7k4n). An
+app's onboarding (brainyard-apps) writes the profile first, with the
+trackers the person chose. When its `:issues` names no beads — GitHub,
+Linear or Jira, or `[]` — and there is no `.beads/`, `init$beads` runs no bd
+and says why (`init/beads-elsewhere`), so neither `.beads/` nor bd's blocks,
+skill or hooks are added; the scaffold writes AGENTS.md without its words
+about beads and bd (`index.edn`'s `:without-beads`); the check shows beads
+as a note, not a ✗; `byj init` files no starter issues; and `init$profile`
+keeps a profile's own `:issues` when it drafts it again. No profile, or one
+without `:issues`, keeps beads, and a `.beads/` already there is left as it
+is.
+
 ### The loop (`agent$init`, `byj-gly.309.5`)
 
 1. `init$check`.
@@ -732,6 +744,7 @@ All of them are planned. Nothing enforces them until their beads are built.
 | The person's text in AGENTS.md and CLAUDE.md, and bd's blocks, are never changed. Only brainyard's blocks, the import line and missing `.gitignore` lines are written, after a snapshot; the `.gitignore` lines taken out are an earlier `/init`'s. An edit inside brainyard's block is rewritten, and one outside it stays. The project's section is replaced, never added twice. | `init-test/only-the-brainyard-block-is-written` |
 | Each skill under `.agents/skills` without an entry of its name under `.claude/skills` is linked there; a real one is left; a second run links nothing. bd's skill is linked once bd has written it. | `init-test/skills-are-linked-for-claude-code`, `init-test/beads-is-set-up-by-bd` |
 | bd's files come from bd: init only without `.beads/`, a setup only where bd's check asks for it, and a second run only checks. bd's block in a CLAUDE.md that imports AGENTS.md is removed, and bd's commit is reported. With no bd, nothing runs. | `init-test/beads-is-set-up-by-bd` |
+| Where the profile's `:issues` names no beads and there is no `.beads/`, `/init` runs no bd and says why, writes AGENTS.md (its profile block too) with no word of beads or bd, shows beads in the check as a note, and keeps the profile's `:issues` when it drafts the profile again; a profile naming beads or without `:issues`, or a `.beads/` there, keeps beads. | `init-test/no-beads-where-the-profile-keeps-its-issues-elsewhere` |
 | Nothing is installed without a yes from the person, every time; headless runs and a no only give the command; only a package manager that asks nothing is run; a tool already installed, an unknown one, or one only the person can install is only described. | `init-test/installing-asks` |
 | `/init` drafts the project's section from the survey, writes the files with it, and answers with what it did and the check again; a request that only checks writes nothing and answers with the check. | `init-test/init-sets-up-a-project-and-reports-what-it-did` |
 | The loop checks clean. | `init-test/the-init-loop-is-sound` |

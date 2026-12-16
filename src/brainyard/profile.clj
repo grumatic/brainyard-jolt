@@ -183,15 +183,31 @@
                  (str (str/join ", " (pop ts)) (:and words) (peek ts)))]
     (fill (:line words) {:trackers joined})))
 
+(defn beads-elsewhere?
+  "Whether `profile` keeps its issues out of beads (byj-7k4n): its `:issues`
+  says where they are kept, and names no beads — other trackers, or none
+  (`[]`). A profile without `:issues` does not say, and keeps beads."
+  [profile]
+  (boolean (and (sequential? (:issues profile)) (not-any? #{:beads} (trackers profile)))))
+
+(defn- deep-merge [a b]
+  (if (and (map? a) (map? b)) (merge-with deep-merge a b) b))
+
 (defn render
   "The AGENTS.md block that shows `profile`, a resolved one (`read-profile`),
   from its marker line to its end marker. The same profile renders the same
-  block, so a block that differs was changed by hand (`block-state`)."
+  block, so a block that differs was changed by hand (`block-state`). A
+  profile that keeps its issues out of beads (`beads-elsewhere?`) is said
+  without beads or bd: each axis's `:covers-elsewhere`, the words' own
+  `:elsewhere`, and no line of bd's profiles."
   ([profile] (render profile (presets) (block-words)))
   ([profile spec words]
-   (let [{:keys [goal issues scope done stop preset]} profile
+   (let [elsewhere? (beads-elsewhere? profile)
+         words (cond-> words elsewhere? (deep-merge (:elsewhere words)))
+         {:keys [goal issues scope done stop preset]} profile
          issues (when (sequential? issues) (not-empty (vec (filter :tracker issues))))
-         axes (:axes spec)
+         axes (cond->> (:axes spec)
+                elsewhere? (mapv #(assoc % :covers (or (:covers-elsewhere %) (:covers %)))))
          by-level (group-by #(level profile (:id %)) axes)
          items #(str/join "; " %)
          para (fn [& lines] (str/join "\n" (remove nil? lines)))
@@ -219,8 +235,9 @@
                                                 :when n]
                                             (fill (get-in words [:stop-limits k])
                                                   {:n (if (= :usd k) (money n) n)})))}))
-          (fill (get-in words [:bd (bd-profile profile)])
-                {:push (get-in words [:push (level profile :git/push)] "")})]]
+          (when-not elsewhere?
+            (fill (get-in words [:bd (bd-profile profile)])
+                  {:push (get-in words [:push (level profile :git/push)] "")}))]]
      (str "<!-- BEGIN " block-name " -->\n"
           (str/join "\n\n" (map str/trimr (remove str/blank? sections)))
           "\n<!-- END " block-name " -->"))))

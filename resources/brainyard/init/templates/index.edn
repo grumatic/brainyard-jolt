@@ -12,7 +12,17 @@
 ;;             header. `:replaces` turns a line an earlier /init wrote into the
 ;;             line it writes now; `:removes`, lines an earlier /init wrote
 ;;             that it takes out.
-[{:path "AGENTS.md" :kind :block :template "AGENTS.md"}
+;;
+;; `:without-beads` — each [from to] made in the template for a project whose
+;; profile keeps its issues out of beads (byj-7k4n): its words about beads
+;; and bd taken out.
+[{:path "AGENTS.md" :kind :block :template "AGENTS.md"
+  :without-beads [["is written by a tool (`/init`, `bd setup`) and rewritten by it, so nothing\nhand-written belongs inside one."
+                   "is written by a tool (`/init`) and rewritten by it, so nothing hand-written\nbelongs inside one."]
+                  ["- When this project has `.beads/`, beads (`bd`) is its task tracker: see bd's\n  own section of this file.\n"
+                   ""]
+                  ["- New here? `bd ready` lists what to start on, `/help` the session's\n  commands, and `/init check` what the project and this machine lack, and\n  how to install it. `/init` rewrites this block."
+                   "- New here? `/help` lists the session's commands, and `/init check` what\n  the project and this machine lack, and how to install it. `/init`\n  rewrites this block."]]}
  {:path "CLAUDE.md" :kind :import :template "CLAUDE.md" :line "@AGENTS.md"}
  ;; .brainyard/ is the repository's since RFC-016's second revision
  ;; (byj-84c.6): what byj's runs leave is kept in the project's folder of

@@ -40,4 +40,10 @@
  :bd {:team-maintainer "bd's Agent Context Profiles: this project opts in to Team-maintainer, as far as the lists above go and no further. {push}"
       :conservative "bd's Agent Context Profiles: this project keeps the Conservative profile — agents commit and close beads only when the person asks."}
  :push {:ask "It never pushes on its own; it asks first."
-        :never "It never pushes."}}
+        :never "It never pushes."}
+
+ ;; for a profile that keeps its issues out of beads (its :issues names
+ ;; trackers, none beads, byj-7k4n): these words in place of the ones
+ ;; above, and no :bd line, bd's block being no part of the project
+ :elsewhere {:levels {:ask "It does these only with the person's yes. Where a command does it — a commit, an issue filed or closed, a decision record written, a push — it runs the command, and byj asks the person then and waits for their answer; otherwise it asks in its answer and stops:"}
+             :stop-limits {:issues-per-run "{n} issues filed in one run"}}}

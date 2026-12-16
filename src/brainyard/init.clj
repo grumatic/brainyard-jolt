@@ -245,6 +245,23 @@
              :when msg]
          msg)))
 
+(def ^:private tracker-names
+  {:beads "beads" :github "GitHub Issues" :linear "Linear" :jira "Jira"})
+
+(defn beads-elsewhere
+  "Why /init sets no beads up in project `dir` (byj-7k4n), or nil when it
+  does: its profile says where its issues are kept (`:issues`) and names no
+  beads (`profile/beads-elsewhere?`), and there is no `.beads/` yet. Then
+  neither bd's files (`.beads/`, its blocks, skill and hooks) nor brainyard's
+  words about beads are added. No profile, or one that does not say, keeps
+  beads; a `.beads/` already there is kept as it is."
+  [dir]
+  (let [p (profile/read-profile dir)]
+    (when (and p (profile/beads-elsewhere? p) (not (.isDirectory (io/file (str dir) ".beads"))))
+      (if-let [ts (seq (profile/trackers p))]
+        (str "the profile keeps its issues in " (str/join ", " (map #(tracker-names % (name %)) ts)))
+        "the profile names no issue tracker"))))
+
 (defn profile-status
   "Where project `dir`'s profile stands (RFC-073): nil without one or a
   block of one, else `{:preset :trackers :problems :block}`, `:block`
@@ -266,7 +283,9 @@
   bd's own word on its Claude Code and Codex setup, when bd and `.beads/` are
   there; `:skills` the project's own (its `.brainyard`, `.claude` and
   `.agents` skills roots); `:build-files` those of `build-files` it has;
-  `:project-section` where AGENTS.md's drafted section stands; `:git-profile`
+  `:project-section` where AGENTS.md's drafted section stands;
+  `:beads-elsewhere` why beads is not set up here, when the profile keeps
+  its issues elsewhere (`beads-elsewhere`); `:git-profile`
   whether AGENTS.md says how its agents treat git (`git-profile`); `:profile`
   the project's profile and whether AGENTS.md shows it (`profile-status`,
   RFC-073); `:deps` its dependencies' trouble, nil without a `deps.edn`
@@ -285,6 +304,7 @@
      :claude-md? (some? claude-md)
      :claude-imports? (imports-agents-md? claude-md)
      :beads? beads?
+     :beads-elsewhere (beads-elsewhere d)
      :bd-setup (when (and bd beads?)
                  (cond-> {:claude (bd-check bd d "claude")}
                    codex? (assoc :codex (bd-check bd d "codex"))))
@@ -329,10 +349,13 @@
                             :else "imports AGENTS.md")]
                 (line :claude-md ok "CLAUDE.md" d
                       (str (mark ok) " CLAUDE.md" (if (= "imports AGENTS.md" d) " " " — ") d)))
-              (let [parts (for [[k v] (sort-by key (:bd-setup p))]
-                            (str "bd setup " (name k) ": " (if (:ok? v) "ok" (str "needs attention — " (:said v)))))]
-                (line :beads (boolean (:beads? p)) "beads (.beads/)" (when (seq parts) (str/join "; " parts))
-                      (str (mark (:beads? p)) " beads (.beads/)" (str/join "" (map #(str "; " %) parts)))))
+              (if-let [why (and (not (:beads? p)) (:beads-elsewhere p))]
+                ;; a note, not a ✗: nothing is missing (byj-7k4n)
+                (line :beads nil "beads (.beads/)" (str "not used — " why) (str "beads: not used — " why))
+                (let [parts (for [[k v] (sort-by key (:bd-setup p))]
+                              (str "bd setup " (name k) ": " (if (:ok? v) "ok" (str "needs attention — " (:said v)))))]
+                  (line :beads (boolean (:beads? p)) "beads (.beads/)" (when (seq parts) (str/join "; " parts))
+                        (str (mark (:beads? p)) " beads (.beads/)" (str/join "" (map #(str "; " %) parts))))))
               (let [d (case (:gitignore p)
                         :current "git sees what the repository shares there; .brainyard/.gitignore names .env"
                         :ignored ".gitignore keeps it from git: /init takes .brainyard/* out and names .env in .brainyard/.gitignore"
@@ -551,6 +574,13 @@
             (or current template)
             (remove #(= project-block (first %)) (marked-blocks template)))))
 
+(defn- without-beads
+  "Template `text` with each `[from to]` of `pairs` (its entry's
+  `:without-beads`) made: its words about beads taken out, for a project
+  whose profile keeps its issues elsewhere (byj-7k4n)."
+  [text pairs]
+  (reduce (fn [t [from to]] (str/replace t from to)) (str text) pairs))
+
 (defn- has-line? [text line]
   (let [norm #(-> (str/trim %) (str/replace #"^/" "") (str/replace #"/$" ""))]
     (boolean (some #(= (norm line) (norm %)) (str/split-lines (str text))))))
@@ -630,9 +660,12 @@
   goes in its own block (`project-block`); the project's profile, when it
   has one, in another, rendered from `.brainyard/profile.edn` (RFC-073)."
   [dir & [{:keys [notes]}]]
-  (let [pb (some-> (profile/read-profile dir) profile/render)]
+  (let [pb (some-> (profile/read-profile dir) profile/render)
+        elsewhere? (some? (beads-elsewhere dir))]
     (into (vec (for [e @templates
-                     :let [f (io/file dir (:path e))
+                     :let [e (cond-> e
+                               (and elsewhere? (:text e)) (update :text without-beads (:without-beads e)))
+                           f (io/file dir (:path e))
                            current (slurp-if f)
                            agents? (= "AGENTS.md" (:path e))
                            after (planned e current (when agents? notes) (when agents? pb))]
@@ -740,14 +773,20 @@
   nothing of bd's is copied here. A CLAUDE.md that imports AGENTS.md is kept
   to the import: any block bd put in it is removed (RFC-040). bd commits its
   own files; the commits it made are listed. `{:ran :commits :text}`, or
-  `{:skipped}` when there is no bd."
+  `{:skipped}` when there is no bd, or when the profile keeps the issues
+  elsewhere (`beads-elsewhere`, byj-7k4n): then bd is not run at all."
   [config & [{:keys [dir prefix codex? path]}]]
   (let [dir (or (not-empty (str dir)) (:project-dir config) (:working-dir config) ".")
         path (or path (System/getenv "PATH"))
         bd (on-path "bd" path)
-        codex? (if (some? codex?) codex? (boolean (on-path "codex" path)))]
-    (if-not bd
+        codex? (if (some? codex?) codex? (boolean (on-path "codex" path)))
+        elsewhere (beads-elsewhere dir)]
+    (cond
+      elsewhere
+      {:skipped elsewhere :text (str "Beads not set up: " elsewhere " (.brainyard/profile.edn).")}
+      (not bd)
       {:skipped "bd is not installed" :text "Beads not set up: bd is not installed (init$check says how to install it)."}
+      :else
       (let [from (head dir)
             init (when-not (.isDirectory (io/file dir ".beads"))
                    (apply bd! bd dir "init" "--non-interactive" "--init-if-missing"
@@ -1006,7 +1045,9 @@
   beads — its first issues, each after the one before. The profile says
   where the issues are kept: `:issues [{:tracker :beads}]` with beads, and
   `{:tracker :github}` too with a github.com origin remote (its repository
-  is the remote's). The goal has no epic (byj-yq9). Asked every time,
+  is the remote's); a profile there that says where they are kept (its
+  `:issues`, even `[]`) keeps its word (byj-7k4n). The goal has no epic
+  (byj-yq9). Asked every time,
   in every mode, as installing is; headless nothing is written and the draft
   is shown. With `profile$edit` (`edit-profile`), the profile's only
   writer: the profile's tripwire keeps every other tool from it, and each
@@ -1015,10 +1056,15 @@
   (let [dir (or (not-empty (str dir)) (:project-dir config) (:working-dir config) ".")
         bd (on-path "bd" (or path (System/getenv "PATH")))
         beads? (and bd (.isDirectory (io/file dir ".beads")))
-        trackers (cond-> []
-                   beads? (conj {:tracker :beads})
-                   (github-origin? dir) (conj {:tracker :github}))
-        data (cond-> (draft-profile args) (seq trackers) (assoc :issues trackers))
+        ;; where a profile there says its issues are kept stays so: a draft
+        ;; again does not take beads back in, nor drop Linear (byj-7k4n)
+        had (:issues (profile/read-profile dir))
+        trackers (if (sequential? had)
+                   (vec had)
+                   (cond-> []
+                     beads? (conj {:tracker :beads})
+                     (github-origin? dir) (conj {:tracker :github})))
+        data (cond-> (draft-profile args) (or (sequential? had) (seq trackers)) (assoc :issues trackers))
         ;; each "title — what it must do": the title and the bead's description
         issues (vec (for [l (take 8 (draft-lines issues))
                           :let [[t d] (map str/trim (str/split l #"\s+[—–-]{1,2}\s+" 2))]]

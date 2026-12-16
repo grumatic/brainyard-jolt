@@ -10,13 +10,18 @@
 ;; push are always the person's to make).
 {:levels [:never :ask :act]
 
- :axes [{:id :issue/create   :covers "filing beads for work inside the scope, and for what the work turned up"}
-        {:id :issue/work     :covers "choosing a ready bead and working on it without being told which"}
-        {:id :git/commit     :covers "committing a bead's work"}
-        {:id :issue/close    :covers "closing a bead whose work is done and checked"}
+ ;; :covers-elsewhere says it for a profile that keeps its issues out of
+ ;; beads (its :issues names trackers, none beads, byj-7k4n): no bead, no bd
+ :axes [{:id :issue/create   :covers "filing beads for work inside the scope, and for what the work turned up"
+         :covers-elsewhere "filing issues for work inside the scope, and for what the work turned up"}
+        {:id :issue/work     :covers "choosing a ready bead and working on it without being told which"
+         :covers-elsewhere "choosing a ready issue and working on it without being told which"}
+        {:id :git/commit     :covers "committing a bead's work" :covers-elsewhere "committing an issue's work"}
+        {:id :issue/close    :covers "closing a bead whose work is done and checked"
+         :covers-elsewhere "closing an issue whose work is done and checked"}
         {:id :decision/local :covers "a decision that changes no scope, stack or goal, recorded in docs/decisions/"}
         {:id :decision/scope :covers "anything that changes the goal, the scope, the stack, or the done criteria"}
-        {:id :git/push       :covers "publishing: git push, bd dolt push"}
+        {:id :git/push       :covers "publishing: git push, bd dolt push" :covers-elsewhere "publishing: git push"}
         {:id :team/assistant :covers "adding an assistant, or changing one's persona or routines"}]
 
  :ceilings {:decision/scope :ask

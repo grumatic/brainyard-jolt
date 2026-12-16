@@ -195,6 +195,13 @@ data, `resources/brainyard/profile/block.edn`; what each axis covers is
 `presets.edn`'s. A block with no profile file is `:orphan`: the check says
 so, and `/init` leaves it for the person.
 
+A profile whose `:issues` says where its issues are kept and names no beads
+(other trackers, or `[]`; `profile/beads-elsewhere?`, byj-7k4n) is rendered
+without beads or bd: each axis's `:covers-elsewhere` (issues, not beads; a
+push without `bd dolt push`), `block.edn`'s `:elsewhere` words, and no line
+naming bd's profile, the project having no bd block to outweigh. A profile
+without `:issues` does not say, and is rendered as before.
+
 ### Confirmed once at /init
 
 `init/plan` chooses `profile` when the person's words to `/init` say what
@@ -471,6 +478,7 @@ steps offer `/drive` first (`init/next-steps.edn` `:drive`,
 | Every preset sets every axis, and the presets are the three decided | `profile-test/the-presets-are-data-and-name-every-axis` |
 | The AGENTS.md block is the data's rendering, or `/init check` says it is not, and `/init` writes it again | `profile-test/the-block-is-checked-against-the-data-never-read-for-it`, `init-test/init-writes-the-profiles-block-and-the-check-holds-it-to-the-data` |
 | The block names every axis once under its level, and names bd's profile, so bd's default no longer stands | `profile-test/agents-md-shows-the-profile-rendered-from-the-data`, `init-test/init-writes-the-profiles-block-and-the-check-holds-it-to-the-data` |
+| A profile that keeps its issues out of beads is rendered with no word of beads or bd | `init-test/no-beads-where-the-profile-keeps-its-issues-elsewhere` |
 | An axis at `:ask` asks the person in every mode, `:auto-approve` included — in `:auto` and `:auto-approve` but where the person's own request asked for this very action, as the classifier judges, which runs it unasked and is never a refusal (byj-jnnb, byj-69hc); refused headless and in `:deny-by-default`; `:never` refuses unasked; `:act` holds nothing; an `:ask` is about the whole line, and a yes to it is not asked again by `:bash-ask-commands` or the classifier | `permission-test/the-gate-follows-the-projects-profile`, `permission-test/a-yes-the-profile-asked-for-is-not-asked-again`, `permission-test/a-held-call-the-person-asked-for-runs-unasked-in-auto` |
 | `:team/assistant` holds a call by the effects it carries (`:agents/define`, `:team/routine`): `:ask` asks the person in every mode, `:act` lets it through whatever `:tool-ask-effects` says, `:never` refuses; with no profile `:tool-ask-effects` decides; the persona tools are offered where it is above `:never` | `permission-test/the-profile-decides-a-projects-assistants`, `agents-test/the-profile-offers-the-authoring-tools-where-its-agent-adds-assistants` |
 | A line made only of `:act` axes' commands and their companions, with no redirection, is not put to the `:auto` classifier; anything else in it, and every other check of the gate, still applies | `permission-test/a-line-the-profile-lets-run-is-not-classified` |
