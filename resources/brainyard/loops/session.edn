@@ -11,6 +11,7 @@
 ;;        inner :history-context ← outer :history-context  (previous turns)
 ;;        inner :turn-number     ← outer :turn-count
 ;;        inner :turn-images     ← outer :turn-images      (the line's images)
+;;        inner :prompt-images   ← outer :prompt-images    (those alone, for its record)
 ;;   out: outer :turn            ← the whole inner memory (:*)
 ;;
 ;; After the turn, :session/recap runs the session/recap predictor when the
@@ -108,7 +109,10 @@
                     :command-input :command-input
                     ;; the images the line came with (an ACP prompt's), shown
                     ;; beside its question; read-file adds to them (byj-6xl.3)
-                    :turn-images :turn-images}
+                    :turn-images :turn-images
+                    ;; and those alone, which the turn's record keeps to give
+                    ;; back when the session is read again (byj-vtzk)
+                    :prompt-images :prompt-images}
                :out {:turn :*}
                :cancellable :turn
                :on-cancel {:answer "*(Turn cancelled.)*"

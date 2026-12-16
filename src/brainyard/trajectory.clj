@@ -210,6 +210,9 @@
    ;; who injected the turn over the session channel (RFC-043): a person's
    ;; {:user :name :role}, a session's {:session}, with its :approval
    [:injected-by {:optional true} [:map-of :keyword :any]]
+   ;; the images the turn's question came with, kept beside the trajectory
+   ;; (keep-images!), each by its file in the session's folder (byj-vtzk)
+   [:images {:optional true} [:vector [:map [:media-type :string] [:file :string] [:bytes :int]]]]
    ;; the slash command the question was rephrased from (byj-gly.350)
    [:command {:optional true} :string]
    [:permission-mode {:optional true} :string]
@@ -235,7 +238,7 @@
   still the ordering; `:turn` is what names a turn to a person (divergence
   `trajectory-records-the-session-turn`, byj-pzb)."
   [{:keys [session agent owner delegation question asked iterations answer success terminated-by
-           model provider usage started-at ended-at injected-by command permission-mode loop-hash turn]}]
+           model provider usage started-at ended-at injected-by command permission-mode loop-hash turn images]}]
   (let [entries (with-answer-iteration (mapv project-iteration iterations) answer)
         ended (or ended-at (System/currentTimeMillis))]
     (cond-> {:v version
@@ -257,6 +260,8 @@
       ;; a turn someone else put in the session (RFC-043): an intervention,
       ;; which an evaluator counts apart from the owner's own
       (some? injected-by) (assoc :injected-by injected-by)
+      ;; the images its question came with, by their files (keep-images!)
+      (seq images) (assoc :images (vec images))
       ;; a question that came from a slash command keeps the command as typed
       (not (str/blank? (str command))) (assoc :command (str command))
       ;; a question the person accepted asked differently keeps what they
@@ -327,6 +332,47 @@
 ;; and share the parent's session directory, and two half-lines interleaved
 ;; make a record nobody can read back.
 (defonce ^:private append-lock (Object.))
+
+(def images-dir
+  "The folder beside a session's trajectory its turns' prompt images are kept
+  in (byj-vtzk)."
+  "images")
+
+(def ^:private image-ext
+  {"image/png" "png" "image/jpeg" "jpg" "image/gif" "gif" "image/webp" "webp"})
+
+(defn keep-images!
+  "The images a turn's question came with (`[{:media-type :data}]`, base64),
+  written beside trajectory file `f` as `images/TURN-I.EXT`, and what its
+  record says of them: `[{:media-type :file :bytes}]`, `:file` relative to the
+  session's folder. A client that reads the session again is given them back
+  (session-history, ACP's replay); the record itself holds no bytes, as an
+  event holds none (byj-6xl.3). A turn number used again, a rewound turn
+  asked anew, writes over the images of the one it replaces. One that cannot
+  be written is left out: losing it must not cost the turn (byj-vtzk)."
+  [f turn images]
+  (let [dir (io/file (.getParentFile (io/file f)) images-dir)
+        stamp (if (pos-int? turn) (str turn) (str (System/currentTimeMillis)))]
+    (vec (keep-indexed
+          (fn [i {:keys [media-type data]}]
+            (try
+              (let [bytes (.decode (java.util.Base64/getDecoder) (str data))
+                    name (str stamp "-" (inc i) "." (get image-ext (str media-type) "bin"))]
+                (when-not (.exists dir) (.mkdirs dir))
+                (with-open [o (io/output-stream (io/file dir name))] (.write o ^bytes bytes))
+                {:media-type (str media-type) :file (str images-dir "/" name) :bytes (alength ^bytes bytes)})
+              (catch Throwable _ nil)))
+          images))))
+
+(defn image-data
+  "Image `file` of session folder `dir` (as `keep-images!` recorded it), base64;
+  nil when it is gone."
+  [dir file]
+  (try
+    (let [f (io/file dir (str file))]
+      (when (and (.isFile f) (not (str/includes? (str file) "..")))
+        (.encodeToString (java.util.Base64/getEncoder) (java.nio.file.Files/readAllBytes (.toPath f)))))
+    (catch Throwable _ nil)))
 
 (defn append!
   "Append one record to `f`. Returns the file, or nil.

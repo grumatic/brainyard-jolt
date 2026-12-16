@@ -1252,7 +1252,12 @@
                 :loop-hash (:loop-hash ctx)
                 ;; the session's turn, as byj turns list numbers it; a
                 ;; subagent's, the one it was dispatched in (byj-pzb)
-                :turn (or (:session-turn config) (:turn-number @st-memory))})]
+                :turn (or (:session-turn config) (:turn-number @st-memory))
+                ;; the images its question came with, kept beside the
+                ;; trajectory to be given back when the session is read
+                ;; again — the session's own turn's, not a subagent's (byj-vtzk)
+                :images (when-let [imgs (and (not (:agent-owner config)) (seq (:prompt-images @st-memory)))]
+                          (trajectory/keep-images! f (or (:session-turn config) (:turn-number @st-memory)) imgs))})]
       (when (trajectory/append! f rec)
         (emit! ctx :agent.trajectory/stored {:path (.getPath f)
                                              :iterations (:total-iterations rec)})))))

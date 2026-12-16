@@ -114,6 +114,18 @@ carries `:injected-by {:user :name :role :approval}` (a session's
 them: `read-trajectories` leaves notes out, `read-notes` reads only them, and
 `read-entries` both. No `:v` bump: a reader of turns never sees a note.
 
+**A turn's prompt images are kept beside it** (`byj-vtzk`, the port's). A
+turn whose question came with images (an ACP prompt's image blocks, an image
+pasted into the full-screen view's line) has them written beside the file,
+`images/TURN-I.EXT` in the session's folder (`trajectory/keep-images!`), and
+its record names them, `:images [{:media-type :file :bytes}]`, `:file`
+relative to that folder: the record holds no bytes, as an event holds none
+(byj-6xl.3). What read-file attached to the turn later is not among them. A
+turn number used again writes over the images of the one it replaces; one
+that cannot be written is left out, at no cost to the turn. A client reading
+the session again is given them back after the question (RFC-053). A subagent's
+record names none. No `:v` bump.
+
 **A delegated turn says who did it** (`byj-kjs.1`, the port's). A subagent's
 record — `agent$explore`, `agent$claude`, `agent$codex`, a follow-up asked of
 an instance — carries `:delegation {:worker :work-tier :tier}`: the agent
@@ -274,6 +286,7 @@ hold, and neither does the default.
 | A delegation that drove a session records the model that did the work and the session's mode, from what `claude$await` and `codex$await` say. | `agent-test/the-delegation-table-is-in-the-turns-context-once-there-is-something-to-say`, `claude-agent-test/the-commands-start-a-session-in-a-worktree-and-guide-it`, `claude-agent-test/the-model-that-did-the-work-is-the-one-that-wrote-most`, `codex-usage-test/a-delegation-past-its-cap-is-over-budget` |
 | What a turn leaves on disk — `trajectory.edn` and the session's `meta.edn` — is exported as `contract/trajectory/` and held to what byj writes (RFC-070 phase 2) | `contract-test/the-session-socket-and-the-trajectory-are-byjs-contract` |
 | A turn appends exactly one record, with its question, answer, iterations, model, provider, usage and duration. | `trajectory-test/a-turn-records-what-it-did` |
+| A turn's prompt images are written beside its trajectory and named by its record, file and type, no bytes; the next turn names none of them. | `acp-test/a-prompts-images-are-given-back-when-the-session-is-read-again` |
 | A call's record says when it began and how long it ran, and the prompt that shows the call again does not | `trajectory-test/a-call-is-recorded-with-when-it-began-and-how-long-it-ran` |
 | A turn's record says which loop it ran, by the hash `loops check` gives that loop's file expanded | `trajectory-test/a-turn-records-which-loop-it-ran` |
 | Turns append; position is the ordering. | `trajectory-test/a-second-turn-appends-rather-than-replacing` |

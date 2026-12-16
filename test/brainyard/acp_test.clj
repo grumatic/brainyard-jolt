@@ -1884,6 +1884,57 @@
           (is (= "push it?" (get-in r [:result :_meta :brainyard :nextUserPrompt]))))
         (finally (acp/end! (:conn c)))))))
 
+(deftest a-prompts-images-are-given-back-when-the-session-is-read-again
+  ;; byj-vtzk: a turn's prompt images are kept beside its record, and a
+  ;; replay (session/load, _byj/session/history) gives them back after its
+  ;; question, in the order sent; one whose file is gone is left out
+  (let [dir (fresh-dir "images-back")
+        b64 #(.encodeToString (java.util.Base64/getEncoder) (byte-array %))
+        png (b64 [-119 80 78 71 1 2 3])
+        gif (b64 [71 73 70 56 4 5])
+        c (client)
+        _ (call c "initialize" {:protocolVersion 1 :_meta {:brainyard {}}})
+        model (script! dir [{:answer "a red square"} {:answer "nothing new"}])
+        sid (:sessionId (new-session c dir model))
+        _ (call c "session/prompt" {:sessionId sid :prompt [{:type "text" :text "compare [image #1] and [image #2]"}
+                                                           {:type "image" :mimeType "image/png" :data png}
+                                                           {:type "image" :mimeType "image/gif" :data gif}]})
+        _ (call c "session/prompt" {:sessionId sid :prompt [{:type "text" :text "and now?"}]})
+        _ (call c "session/close" {:sessionId sid})
+        _ (acp/end! (:conn c))
+        cfg {:project-dir dir :working-dir dir}
+        sdir (persist/session-dir cfg sid)
+        said (fn [ups] (vec (keep #(when (= "user_message_chunk" (:sessionUpdate %))
+                                     (let [{:keys [type text mimeType data]} (:content %)]
+                                       [(get-in % [:_meta :brainyard :turn]) type (or text [mimeType data])]))
+                                  ups)))
+        history (fn [] (let [c2 (client)]
+                         (try (call c2 "initialize" {:protocolVersion 1 :_meta {:brainyard {}}})
+                              (call c2 "_byj/session/history" {:sessionId sid :cwd dir})
+                              (said (updates c2 sid))
+                              (finally (acp/end! (:conn c2))))))
+        recs (mapv read-string (remove str/blank? (str/split-lines (slurp (io/file sdir "trajectory.edn")))))]
+    (testing "the record names the images by their files, no bytes; the next turn's names none"
+      (is (= [{:media-type "image/png" :file "images/1-1.png" :bytes 7} {:media-type "image/gif" :file "images/1-2.gif" :bytes 6}]
+             (:images (first recs))))
+      (is (nil? (:images (second recs))))
+      (is (.isFile (io/file sdir "images" "1-1.png"))))
+    (testing "_byj/session/history gives them back after the question"
+      (is (= [[1 "text" "compare [image #1] and [image #2]"] [1 "image" ["image/png" png]] [1 "image" ["image/gif" gif]]
+              [2 "text" "and now?"]]
+             (history))))
+    (testing "session/load does too"
+      (let [c3 (client)]
+        (try (call c3 "initialize" {:protocolVersion 1 :_meta {:brainyard {}}})
+             (call c3 "session/load" {:sessionId sid :cwd dir :mcpServers []
+                                      :_meta {:brainyard {:provider "mock" :model model :config {:builtin-agents? false}}}})
+             (is (= [[1 "image" ["image/png" png]] [1 "image" ["image/gif" gif]]]
+                    (filterv #(= "image" (second %)) (said (updates c3 sid)))))
+             (finally (acp/end! (:conn c3))))))
+    (testing "an image whose file is gone is left out"
+      (.delete (io/file sdir "images" "1-2.gif"))
+      (is (= [[1 "image" ["image/png" png]]] (filterv #(= "image" (second %)) (history)))))))
+
 (deftest a-session-another-process-holds-is-read-not-opened
   ;; byj-cm4.9: _byj/session/history replays its finished turns, read only
   (let [dir (fresh-dir "history")

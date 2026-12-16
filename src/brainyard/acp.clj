@@ -311,14 +311,18 @@
   `_meta.brainyard.checkpoint {ref before after filesChanged}`: what a
   rewind of it goes back to (byj-d8c.1); one with none can be taken back
   to no more. A turn someone put in over the channel says who on its
-  question, `_meta.brainyard.injectedBy`, as it did live (byj-6psj.16)."
-  [conn sid effects-of turns & [notes]]
+  question, `_meta.brainyard.injectedBy`, as it did live (byj-6psj.16). The
+  images its question came with follow it, each a `user_message_chunk` of an
+  `image` block, in the order they were sent, read from the session's folder
+  `dir` where the turn's record keeps them; one whose file is gone is left
+  out (byj-vtzk)."
+  [conn sid effects-of turns & [notes dir]]
   ;; a client that asked for byj's extensions is told the notes for people too,
   ;; each after the turns before it (byj-cm4.10)
   (let [notes (when (ext? conn) notes)
         say-notes! (fn [k] (doseq [r (get notes k)] (update! conn sid (note-update (:text r) (:from r)))))]
   (say-notes! 0)
-  (doseq [[k {:keys [turn question answer steps checkpoint recap injected-by]}] (map-indexed vector turns)]
+  (doseq [[k {:keys [turn question answer steps checkpoint recap injected-by images]}] (map-indexed vector turns)]
     (let [first? (atom true)
           ;; the turn's first update, whatever it is, carries its checkpoint
           meta #(cond-> %
@@ -329,6 +333,11 @@
         (update! conn sid {:sessionUpdate "user_message_chunk" :content (text-block question)
                            :_meta {:brainyard (cond-> (meta {:turn turn})
                                                 injected-by (assoc :injectedBy (json-safe injected-by)))}}))
+      (when dir
+        (doseq [{:keys [media-type file]} images
+                :let [data (trajectory/image-data dir file)]
+                :when data]
+          (up! {:sessionUpdate "user_message_chunk" :content {:type "image" :mimeType media-type :data data}})))
       (doseq [[k step] (map-indexed vector steps)]
         (when-let [t (not-empty (str (:thought step)))]
           (up! {:sessionUpdate "agent_thought_chunk" :content (text-block t)}))
@@ -647,7 +656,8 @@
                              (catch Throwable _ nil))]
               (if (seq turns)
                 (replay-turns! conn sid effects-of turns
-                               (notes-after {:project-dir project-dir :working-dir project-dir} (or (:id data) sid)))
+                               (notes-after {:project-dir project-dir :working-dir project-dir} (or (:id data) sid))
+                               (persist/session-dir {:project-dir project-dir :working-dir project-dir} (or (:id data) sid)))
                 (doseq [[kind x] (:transcript data)]
                   (case kind
                     :you (update! conn sid {:sessionUpdate "user_message_chunk" :content (text-block x)})
@@ -771,7 +781,7 @@
     (let [turns (try (session-history/turns config sessionId) (catch Throwable _ []))
           tool-effects (into {} (for [t tools/builtin-tools] [(:name t) (:effects t)]))
           held (persist/holder config sessionId)]
-      (replay-turns! conn sessionId #(get tool-effects % #{}) turns (notes-after config sessionId))
+      (replay-turns! conn sessionId #(get tool-effects % #{}) turns (notes-after config sessionId) (persist/session-dir config sessionId))
       (cond-> {:turnCount (count turns)} held (assoc :heldBy (str held))))))
 
 (defn- turns-list

@@ -290,7 +290,7 @@
                   (emit ctx :info (str "this session leads team " (:id t) " (" n " member(s), stopped with the last run)"
                                        " — ask to bring it back (team$resume) or close it (team$close)"))))))))))
 
-(defn ^{:reads #{} :writes #{:eof? :input :tool-rows-shown :turn-images}}
+(defn ^{:reads #{} :writes #{:eof? :input :tool-rows-shown :turn-images :prompt-images}}
   read-input [ctx]
   ;; waiting again: a request the session channel handed over and that never
   ;; became a turn — a slash command, an empty line — has no answer (RFC-031)
@@ -308,7 +308,11 @@
     (swap! (:st-memory ctx) assoc :input (some-> line str/trim) :eof? (nil? line)
            ;; the images the line came with — an application's prompt over
            ;; ACP — shown beside its question, and no earlier line's (byj-6xl.3)
-           :turn-images (some-> (:take-images ctx) (apply []) not-empty vec))))
+           :turn-images (some-> (:take-images ctx) (apply []) not-empty vec))
+    ;; and those alone, apart from what read-file attaches to the turn later:
+    ;; the turn's record keeps them, to give back when the session is read
+    ;; again (byj-vtzk)
+    (swap! (:st-memory ctx) #(assoc % :prompt-images (:turn-images %)))))
 
 (defn ^{:reads #{:eof?} :writes #{}}
   eof? [ctx] (:eof? (mem ctx)))
