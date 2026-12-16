@@ -978,6 +978,119 @@
       (swap! b #(-> % (update :clients dissoc n) (update :tools dissoc n) (update :specs dissoc n))))
     {:stopped (vec (keys (:clients m))) :stopping (vec (:starting m))}))
 
+;; --- signing in again (byj-5oe3) ------------------------------------------------
+
+(defn- bridged
+  "The arguments a spec gives the mcp-remote bridge, after the package
+  (`npx -y mcp-remote@0.16.6 URL …`, or `mcp-remote URL …`), or nil for a
+  server that is not run through it."
+  [{:keys [command args]}]
+  (let [bridge? #(re-find #"(^|/)mcp-remote(@[^/\s]+)?$" %)]
+    (some->> (map str (cons command args)) (drop-while (complement bridge?)) seq rest vec)))
+
+(defn- flag-values [args flag]
+  (keep (fn [[a v]] (when (= a flag) v)) (partition 2 1 args)))
+
+(defn- js-object
+  "`m` as JavaScript's `JSON.stringify(m, sortedKeys)` writes it: keys in
+  order, no spaces, `/` not escaped."
+  [m]
+  (let [s #(str/replace (json/write-str (str %)) "\\/" "/")]
+    (str "{" (str/join "," (for [k (sort (keys m))] (str (s k) ":" (s (get m k))))) "}")))
+
+(defn- md5-hex [s]
+  (apply str (map #(let [h (Integer/toHexString (bit-and (int %) 0xff))] (if (= 1 (count h)) (str "0" h) h))
+                  (.digest (java.security.MessageDigest/getInstance "MD5") (.getBytes (str s) "UTF-8")))))
+
+(defn sign-in-keys
+  "The names mcp-remote files a resolved spec's sign-in under: the md5 of its
+  URL and of what else it signs in with — `--resource`, `--authorize-param`s,
+  its headers (`--header`, and `:headers`, which `connect!` hands it as a
+  file), `--client-metadata-url`, `--token-endpoint` — joined by `|`, as its
+  `getServerUrlHash` does (0.16-0.17); and the md5 of the URL alone, which
+  is what an older bridge, or one with none of those, used. Empty for a
+  server not run through the bridge."
+  [spec]
+  (if-let [args (bridged spec)]
+    (let [url (some #(when (re-find #"^https?://" %) %) args)
+          header (fn [line] (when-let [[_ k v] (re-matches #"([A-Za-z0-9_-]+):\s*(.*)" (str/trim (str line)))] [k v]))
+          headers (merge (into {} (keep header (flag-values args "--header")))
+                         (into {} (for [[k v] (:headers spec)] [(name k) (str/trim (str v))])))
+          params (into {} (for [p (flag-values args "--authorize-param")
+                                :let [i (str/index-of p "=")] :when (and i (pos? i))]
+                            [(str/trim (subs p 0 i)) (subs p (inc i))]))
+          one #(some-> (first (flag-values args %)) str/trim)
+          parts (remove str/blank? [url (one "--resource")
+                                    (when (seq params) (js-object params))
+                                    (when (seq headers) (js-object headers))
+                                    (one "--client-metadata-url") (one "--token-endpoint")])]
+      (if url (vec (distinct [(md5-hex (str/join "|" parts)) (md5-hex url)])) []))
+    []))
+
+(defn sign-in-dir
+  "Where mcp-remote keeps sign-ins for a server started with `env-fn` and
+  resolved spec `spec`: its `MCP_REMOTE_CONFIG_DIR` as `connect!` would give
+  it — the spec's own, the sandbox's (`sandbox/launcher-env`), the
+  session's — else `~/.mcp-auth`. Each bridge version keeps its own folder
+  inside it (`mcp-remote-v1`, `mcp-remote-0.1.37`)."
+  [spec env-fn]
+  (io/file (or (get (into {} (for [[k v] (:env spec)] [(name k) (str v)])) "MCP_REMOTE_CONFIG_DIR")
+               (when (sandbox/sandboxed?) (get (sandbox/launcher-env (System/getenv "HOME")) "MCP_REMOTE_CONFIG_DIR"))
+               (let [v (env-fn "MCP_REMOTE_CONFIG_DIR")] (when-not (str/blank? (str v)) (str v)))
+               (str (or (System/getenv "HOME") (System/getProperty "user.home")) "/.mcp-auth"))))
+
+(defn forget-sign-in!
+  "Delete what mcp-remote keeps of `spec`'s sign-in — its tokens, the client it
+  registered, an unfinished sign-in's verifier — in every bridge version's
+  folder, so its next start signs in again: in a browser, or at the URL it
+  says while it starts. Another bridge's lock and debug log are left.
+  `{:dir :removed [paths]}`, or `{:not-bridged true}` for a server that signs
+  in on its own, which byj keeps nothing of."
+  [spec env-fn]
+  (let [r (resolve-spec spec env-fn)
+        ks (sign-in-keys r)]
+    (if (empty? ks)
+      {:not-bridged true}
+      (let [d (sign-in-dir r env-fn)
+            files (for [v (or (seq (.listFiles d)) [])
+                        :when (and (.isDirectory ^java.io.File v) (str/starts-with? (.getName ^java.io.File v) "mcp-remote-"))
+                        ^java.io.File f (or (seq (.listFiles ^java.io.File v)) [])
+                        :let [n (.getName f)]
+                        :when (and (some #(str/starts-with? n (str % "_")) ks)
+                                   (not (str/ends-with? n "_lock.json"))
+                                   (not (str/ends-with? n "_debug.log")))]
+                    f)]
+        {:dir (str d)
+         :removed (vec (for [^java.io.File f files :when (.delete f)] (str f)))}))))
+
+(defn reauth-server!
+  "Sign in to a server again: brainyard's `reauth-mcp-server!` — the stored
+  sign-in forgotten, then the server restarted, which signs in anew while it
+  starts (the URL it prints is said to the person, `stderr-line!`). For a
+  server run through mcp-remote; one that is not is refused, untouched.
+  `{:removed [paths] :dir … :restart <restart-server!'s>}`, or `{:error …}`."
+  [b server-name spec]
+  (let [env-fn (or (:env-fn @b) #(System/getenv %))
+        f (forget-sign-in! spec env-fn)]
+    (if (:not-bridged f)
+      {:error (str server-name " is not run through mcp-remote; it signs in on its own")}
+      (do (unhold! b server-name)
+          (assoc f :restart (restart-server! b server-name spec))))))
+
+(defn reauth-said
+  "One line of what `reauth-server!` did, for `/mcp NAME auth` and `mcp$auth`."
+  [server-name {:keys [error removed dir restart]}]
+  (if error
+    error
+    (str (if (seq removed)
+           (str "forgot " server-name "'s sign-in (" (count removed) " file(s) in " dir ")")
+           (str "no sign-in of " server-name "'s was kept in " dir))
+         " · "
+         (cond (:error restart) (str "not restarted: " (:error restart))
+               (:restarting restart) (str server-name " is still starting · restarted to sign in once it is up")
+               :else (str "restarted · " (:tools restart) " tool(s)"
+                          (when (:problem restart) (str " · " (:problem restart))))))))
+
 ;; --- commands -------------------------------------------------------------------
 
 (defn commands
@@ -987,9 +1100,18 @@
   way to do what the bindings already do (divergence `mcp-has-no-call-proxy`).
   With the session's box, `mcp$restart` too: a configured server stopped and
   started again as /mcp NAME restart does, when the person asks for it in a
-  conversation that has no /mcp (a program's, over ACP; byj-50m4)."
+  conversation that has no /mcp (a program's, over ACP; byj-50m4), and
+  `mcp$auth`: one run through mcp-remote signed in to again, as /mcp NAME
+  auth does (byj-5oe3). Either finds a server in the config's `:mcp-servers`,
+  else by the spec the box started it with — an ACP client's `mcpServers`
+  are not the config's, and the restart its agent was asked for found none."
   [config clients & [box]]
   (when (and (:mcp? config true) (seq clients))
+    (let [spec-of (fn [server]
+                    (let [s (some (fn [[k v]] (when (= (name k) server) v)) (:mcp-servers config))]
+                      (cond (some? s) (when-not (false? (:enabled s true)) s)
+                            box (or (get-in @box [:specs server]) (get-in @box [:failed server])))))
+          none #(str "no enabled MCP server " % " in this conversation")]
     (->>
     [(when box
        {:name "mcp$restart" :kind :command
@@ -999,9 +1121,9 @@
         :effects #{:process}
         :fn (fn [_ {:keys [server]}]
               (let [server (str server)
-                    spec (some (fn [[k v]] (when (= (name k) server) v)) (:mcp-servers config))]
-                (if (or (nil? spec) (false? (:enabled spec true)))
-                  {:server server :result (str "no enabled MCP server " server " in this conversation's config")}
+                    spec (spec-of server)]
+                (if (nil? spec)
+                  {:server server :result (none server)}
                   (let [_ (unhold! box server)
                         r (restart-server! box server spec)]
                     {:server server
@@ -1009,6 +1131,20 @@
                                    (:restarting r) (str server " is still starting · it is restarted as soon as it is up")
                                    :else (str "restarted " server " · " (:tools r) " tool(s), bound from the next turn"
                                               (when (:problem r) (str " · " (:problem r)))))}))))})
+     (when box
+       {:name "mcp$auth" :kind :command
+        :description (tool-words/description "mcp$auth")
+        :input-schema [:map [:server :string]]
+        :output-schema [:map [:server :string] [:result :string]]
+        ;; it deletes the person's stored sign-in, outside the project
+        :effects #{:process :fs/write}
+        :fn (fn [_ {:keys [server]}]
+              (let [server (str server)
+                    spec (spec-of server)]
+                {:server server
+                 :result (if (nil? spec)
+                           (none server)
+                           (reauth-said server (reauth-server! box server spec)))}))})
      {:name "mcp$servers" :kind :command
       :description (tool-words/description "mcp$servers")
       :input-schema [:map]
@@ -1024,4 +1160,4 @@
                               :server-info (:server-info c)
                               :tools (vec (sort (:tool-names c)))}))
              :count (count clients)})}]
-     (filterv some?))))
+     (filterv some?)))))

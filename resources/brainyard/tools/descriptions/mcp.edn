@@ -5,6 +5,8 @@
   "List the connected MCP servers and the tools each offers. Their tools are bound as `mcp$<server>$<tool>` and called directly, like any other tool."
  "mcp$restart"
   "Stop one configured MCP server and start it again, as `/mcp NAME restart` does: when the person asks for it, or a server's tools stopped answering. Its tools are bound again from the next turn."
+ "mcp$auth"
+  "Sign in to one MCP server again, as `/mcp NAME auth` does: when the person asks to sign in again, or to another account or workspace. For a server reached through mcp-remote: its stored sign-in is forgotten and the server restarted, so it opens a browser to sign in, or its sign-in URL is said to the person. Its tools are bound again from the next turn, once they have signed in."
  "mcp$<server>$<tool>"
   "{description}  (from the MCP server `{server}`)"
  "mcp$<server>$<tool> read-only"

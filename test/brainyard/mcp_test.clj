@@ -9,7 +9,8 @@
   The stub is a subprocess speaking the real protocol, not a mock of the
   client — the transport is the part most likely to be wrong, so it is the part
   under test."
-  (:require [clojure.string :as str]
+  (:require [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [brainyard.agent :as agent]
             [brainyard.schema :as schema]
@@ -341,6 +342,69 @@
         (is (re-find #"no enabled MCP server nope" (:result ((:fn t) {} {:server "nope"})))))
       (finally (mcp/disconnect-all! (mcp/box-clients b))))))
 
+;; mcp-remote files a sign-in under the md5 of the URL and of what else it
+;; signs in with; these are the names its own getServerUrlHash gives — the
+;; first is the file it keeps for Linear in ~/.mcp-auth/mcp-remote-v1, the
+;; second node's crypto over its "url|{headers}" (byj-5oe3)
+(deftest a-sign-in-is-found-where-mcp-remote-files-it
+  (is (= ["fcc436b0d1e0a1ed9a2b15bbd638eb13"]
+         (mcp/sign-in-keys {:command "npx" :args ["-y" "mcp-remote@0.16.6" "https://mcp.linear.app/mcp"]})))
+  (is (= ["a20392138ae517bfae79eee200a33968" "5e8b8975c201163265e4de09783da8ba"]
+         (mcp/sign-in-keys {:command "npx" :args ["-y" "mcp-remote@0.16.6" "https://x.test/mcp"]
+                            :headers {"Authorization" "Bearer a/b"}}))
+      "a header given as a file is signed in with, as one given as an argument is")
+  (is (= (mcp/sign-in-keys {:command "npx" :args ["-y" "mcp-remote" "https://x.test/mcp" "--header" "Authorization: Bearer a/b"]})
+         (mcp/sign-in-keys {:command "npx" :args ["-y" "mcp-remote@0.16.6" "https://x.test/mcp"]
+                            :headers {"Authorization" "Bearer a/b"}})))
+  (is (= [] (mcp/sign-in-keys (get-in stub [:mcp-servers "stub"]))) "a server not run through the bridge has none"))
+
+;; A server signed in to the wrong account stayed so: a restart reuses the
+;; tokens mcp-remote kept. Signing in again forgets them, in every bridge
+;; version's folder, and restarts it; the agent does it when asked, finding a
+;; server the box started that the config does not name — an ACP client's
+;; (byj-5oe3)
+(deftest signing-in-again-forgets-the-sign-in-and-restarts
+  (let [dir (java.io.File. (str "target/mcp-test/auth-" (System/nanoTime)))
+        url "https://x.test/mcp"
+        spec {:command "sh" :args ["-c" "exec python3 test/fixtures/mcp/stub_server.py" "mcp-remote" url]
+              :env {"MCP_REMOTE_CONFIG_DIR" (str dir)}}
+        k (first (mcp/sign-in-keys spec))
+        put! (fn [& path] (let [f (apply io/file dir path)] (.mkdirs (.getParentFile f)) (spit f "{}") f))
+        mine [(put! "mcp-remote-v1" (str k "_tokens.json"))
+              (put! "mcp-remote-v1" (str k "_client_info.json"))
+              (put! "mcp-remote-0.1.37" (str k "_tokens.json"))]
+        kept [(put! "mcp-remote-v1" (str k "_lock.json"))
+              (put! "mcp-remote-v1" (str k "_debug.log"))
+              (put! "mcp-remote-v1" "0123456789abcdef0123456789abcdef_tokens.json")
+              (put! "elsewhere" (str k "_tokens.json"))]
+        b (mcp/box)]
+    (try
+      (mcp/start-server! b "bridged" spec)
+      (mcp/start-server! b "stub" (get-in stub [:mcp-servers "stub"]))
+      ;; the config names neither, as an ACP session's servers are not in it
+      (let [cmds (mcp/commands {:mcp-servers {}} (mcp/box-clients b) b)
+            auth (first (filter #(= "mcp$auth" (:name %)) cmds))
+            restart (first (filter #(= "mcp$restart" (:name %)) cmds))
+            v (:version @b)]
+        (is (= #{:process :fs/write} (:effects auth)))
+        (testing "its sign-in is forgotten, in each bridge version's folder, and it restarts"
+          (is (re-find #"^forgot bridged's sign-in \(3 file\(s\) in .* restarted · 3 tool"
+                       (:result ((:fn auth) {} {:server "bridged"}))))
+          (is (not-any? #(.exists ^java.io.File %) mine))
+          (is (every? #(.exists ^java.io.File %) kept) "another's lock, a debug log, another server's, another folder: left")
+          (is (> (:version @b) v))
+          (is (= 3 (count (get-in @b [:tools "bridged"])))))
+        (testing "with none kept, it says so and restarts"
+          (is (re-find #"^no sign-in of bridged's was kept in .* restarted" (:result ((:fn auth) {} {:server "bridged"})))))
+        (testing "a server not run through mcp-remote is refused, left running"
+          (let [v (:version @b)]
+            (is (re-find #"stub is not run through mcp-remote" (:result ((:fn auth) {} {:server "stub"}))))
+            (is (= v (:version @b)))))
+        (testing "a restart finds a server the box started that the config does not name"
+          (is (re-find #"^restarted stub · 3 tool" (:result ((:fn restart) {} {:server "stub"})))))
+        (is (re-find #"no enabled MCP server nope" (:result ((:fn auth) {} {:server "nope"})))))
+      (finally (mcp/disconnect-all! (mcp/box-clients b))))))
+
 ;; A variable with a default changes how a server starts as much as one
 ;; without: setting it restarts the server at the next turn (byj-50m4)
 (deftest a-defaulted-variable-is-watched-too
@@ -387,7 +451,7 @@
         prompts (atom [])
         out (atom [])
         lines (atom ["/mcp" "/mcp stub" "/mcp stub tools" "/mcp stub hide echo" "/mcp stub tools"
-                     "/mcp stub stop" "/mcp" "hello" "/mcp stub start" "/mcp stub disable" "/mcp stub"
+                     "/mcp stub stop" "/mcp" "hello" "/mcp stub start" "/mcp stub auth" "/mcp stub disable" "/mcp stub"
                      "/mcp stub show" "/mcp nope"])
         session-run (requiring-resolve 'brainyard.session/run)]
     (try
@@ -415,6 +479,7 @@
           (is (not (str/includes? (last @prompts) "mcp$stub$add"))))
         (testing "started again, then disabled in the project file, which stops it"
           (is (seq (find "started stub · 3 tool(s)")))
+          (is (seq (find "stub is not run through mcp-remote")) "auth: only a bridged server signs in again")
           (is (seq (find "stub disabled in the project config · disabled now")) "the edit applies: it stopped")
           (is (some #(and (str/starts-with? % "MCP server stub") (str/includes? % "state:     disabled")) said))
           (is (false? (get-in (file) [:agent :config :mcp-servers "stub" :enabled]))))

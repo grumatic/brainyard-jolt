@@ -216,6 +216,7 @@ started with.
 | `/mcp` | every configured server and its state — running, died, failed, disabled, stopped — with its tool count and command |
 | `/mcp NAME` | one in full: command, env keys (values masked), server info, tools, problem, the actions that apply |
 | `/mcp NAME start\|stop\|restart` | for this run; `restart` is how a server that died comes back |
+| `/mcp NAME auth` | sign in to a server reached through mcp-remote again: its stored sign-in forgotten and the server restarted (below) |
 | `/mcp NAME enable\|disable` | `:enabled` written into the project's `:mcp-servers`, and applied: it starts or stops |
 | `/mcp NAME tools` | its tools, hidden ones marked |
 | `/mcp NAME hide\|show [TOOL]` | one tool, or every one of the server's (`mcp$NAME$*`), through `:hidden-tools` in the project config — hidden is gone from the registry, not just the listing |
@@ -232,6 +233,28 @@ holding a URL that a server still starting writes is said to the person
 through the box's `:say` (`set-say!`): a session's `:info` line, or a
 one-shot run's stderr, and one written before anyone listened is said when
 someone does.
+
+### Signing in again (byj-5oe3)
+
+mcp-remote keeps a server's sign-in — its tokens, the OAuth client it
+registered — in `MCP_REMOTE_CONFIG_DIR` (else `~/.mcp-auth`), in a folder of
+each bridge version (`mcp-remote-v1`, `mcp-remote-0.1.37`), as files named by
+the md5 of the server's URL and of what else it signs in with (`--resource`,
+`--authorize-param`s, its headers — `:headers` too, handed to it as a file —
+`--client-metadata-url`, `--token-endpoint`; its `getServerUrlHash`). A
+restart reuses them, so a server signed in to the wrong account or workspace
+stayed so, and byj had nothing to forget them with: asked in a conversation,
+its agent sent the person to another client's `/mcp`.
+
+`/mcp NAME auth` — brainyard's `reauth-mcp-server!`: logout, then reconnect —
+deletes the files of that server's sign-in in every bridge version's folder
+(`mcp/forget-sign-in!`: tokens, client, an unfinished sign-in's verifier; a
+lock and a debug log are left) and restarts it (`mcp/reauth-server!`), so it
+signs in while it starts: a browser on this machine, or the URL it prints,
+said to the person (above). It names the folder and how many files went. A
+server not run through mcp-remote signs in on its own; it is refused and left
+running. The folder is the one `connect!` gives the bridge: the spec's
+`MCP_REMOTE_CONFIG_DIR`, the sandbox's, the session's, else `~/.mcp-auth`.
 
 Under `--sandbox` a server keeps npx's and uvx's caches and mcp-remote's
 tokens under `~/.brainyard`, which the profile writes (RFC-012
@@ -363,6 +386,9 @@ catalogue: `catalog`, `catalog-resource`, `entry->spec`, `expand`, `vars-of`,
 `search`, `parse`, `->entry`, `short-name`. Config: `:mcp-registry?`,
 `:mcp-registry-url`.
 
+`sign-in-keys`, `sign-in-dir`, `forget-sign-in!`, `reauth-server!`,
+`reauth-said`.
+
 `brainyard.session`: `mcp-command`, `mcp-rows`, `mcp-catalog-rows`,
 `server-state`.
 
@@ -375,7 +401,11 @@ the session's box, `mcp$restart SERVER` — a configured server stopped and
 started again as `/mcp NAME restart` does, its tools bound from the next turn:
 a conversation over ACP has no `/mcp`, so its agent restarts one when the
 person asks (`:process`, `byj-50m4`,
-`mcp-test/the-agent-restarts-a-server-the-person-asks-it-to`).
+`mcp-test/the-agent-restarts-a-server-the-person-asks-it-to`); and
+`mcp$auth SERVER`, signed in to again as `/mcp NAME auth` does (`:process`,
+`:fs/write`, byj-5oe3). Both find a server in the config's `:mcp-servers`,
+else by the spec the box started it with: an ACP client's `mcpServers` are
+not the config's, and the restart its agent was asked for found none.
 
 ## Invariants
 
@@ -402,6 +432,7 @@ person asks (`:process`, `byj-50m4`,
 | The picker offers the catalogue: Enter adds, ctrl-x removes a server and nothing else. | `tui-test/the-mcp-picker-offers-the-catalogue` |
 | A server starts, stops and restarts in the run's box, moving its version; a ctx built now binds its tools and keeps them out of `:base-tools`; one that will not start is kept as its problem. | `mcp-test/a-server-starts-and-stops-while-the-run-goes-on` |
 | A ctx's MCP tools, version and servers waited for are of one reading of the box: a server that finishes starting while a ctx is built leaves the ctx's version behind the box's, and one starting when the box is read is waited for. | `mcp-test/a-server-that-finishes-starting-while-a-context-is-built-is-not-lost` |
+| Signing in again forgets a bridged server's sign-in, in every bridge version's folder and under the name mcp-remote gives it, leaving others' files, and restarts it; a server not run through mcp-remote is refused and left running; `mcp$auth` and `mcp$restart` find a server the box started that the config does not name (byj-5oe3). | `mcp-test/signing-in-again-forgets-the-sign-in-and-restarts`, `mcp-test/a-sign-in-is-found-where-mcp-remote-files-it` |
 | `/mcp` lists, details, starts, stops and restarts; a stopped server's tools leave the next turn's prompt; hide/show and enable/disable write the project config, and a disabled server stops. | `mcp-test/slash-mcp-manages-the-servers-and-their-tools` |
 | The picker folds a server's tools under it (→ opens, ← closes, a filter looks inside), each behind an indented bullet, and sends the row's `/mcp` line; ctrl-r restarts. | `tui-test/mcp-opens-a-picker-of-servers-and-their-tools` |
 | A server's tools become `mcp$<server>$<tool>`, and a name that cannot be an id is reported rather than dropped. | `mcp-test/a-server-becomes-tools` |
@@ -457,8 +488,10 @@ now pins the behaviour, which is the useful part of the mistake.
 - **No automatic reconnect.** A server that dies stays dead until a person
   restarts it (`/mcp NAME restart`); its tools stay bound and say so when
   called, with its stderr, and `/mcp` lists it as `died`. brainyard is the same.
-- **No `auth`.** brainyard's `/mcp NAME auth` is its HTTP transport's OAuth;
-  this port is stdio only (divergence `mcp-is-stdio-only`).
+- **`auth` forgets mcp-remote's sign-in.** brainyard's `/mcp NAME auth` is
+  its HTTP transport's OAuth, logged out and run again; this port is stdio
+  only, so its `auth` forgets the bridge's stored sign-in and restarts the
+  server (divergence `mcp-auth-forgets-the-bridges-sign-in`).
 - ~~Subagents do not inherit MCP tools.~~ **They do** — see below.
 - **`${VAR}` reads the environment and `.env`**, not system properties as
   brainyard's also does.

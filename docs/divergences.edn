@@ -289,6 +289,10 @@
   :brainyard "agent/mcp/client.clj HttpMCPClient + clj-oauth (Streamable HTTP, RFC 9728 discovery, device/loopback OAuth, session ids)"
   :test "brainyard.mcp-test/a-server-becomes-tools"}
 
+ {:id "mcp-auth-forgets-the-bridges-sign-in"
+  :brainyard "agent/mcp/integration.clj reauth-mcp-server! (clj-oauth logout!, then reconnect-mcp-server!), agent_tui/commands.clj /mcp NAME auth"
+  :test "brainyard.mcp-test/signing-in-again-forgets-the-sign-in-and-restarts"}
+
  {:id "mcp-has-no-call-proxy"
   :brainyard "agent/mcp/commands.clj mcp$tools :op :call (a batch proxy beside the mcp$<server>$<tool> bindings)"
   :test "brainyard.mcp-test/mcp-tools-are-tools-like-any-other"}

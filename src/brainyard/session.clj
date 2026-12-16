@@ -1486,7 +1486,7 @@
         "no MCP servers configured — add one under :mcp-servers in .brainyard/config.edn"
         (str "MCP servers\n" (str/join "\n" (map line (keys specs)))
              "\n  " (count (filter #(= :running (state %)) (keys specs))) "/" (count specs) " running"
-             " · /mcp NAME [start|stop|restart|enable|disable|tools|hide|show]"))
+             " · /mcp NAME [start|stop|restart|auth|enable|disable|tools|hide|show]"))
 
       (nil? spec) (str "no MCP server " server-name
                        (when (seq specs) (str " — configured: " (str/join ", " (keys specs)))))
@@ -1512,6 +1512,7 @@
                              (str "  stderr:    " (str/join "\n             " ls)))
                            (str "  actions:   /mcp " server-name " "
                                 (case st :running "stop|restart" :died "restart" "start")
+                                (when (seq (mcp/sign-in-keys spec)) "|auth")
                                 (if (false? (:enabled spec true)) "|enable" "|disable") "|tools|hide|show")])))
 
       (= "start" action)
@@ -1540,6 +1541,13 @@
             (if (:restarting r)
               (str server-name " is still starting · it is restarted as soon as it is up")
               (str "restarted " server-name " · " (:tools r) " tool(s)"))))
+
+      ;; signed in to again: brainyard's /mcp NAME auth, for a server
+      ;; reached through mcp-remote (byj-5oe3)
+      (= "auth" action)
+      (let [r (mcp/reauth-server! mcp-box server-name spec)]
+        (refresh-mcp! ctx)
+        (mcp/reauth-said server-name r))
 
       (#{"enable" "disable"} action)
       (let [on? (= "enable" action)]
@@ -1576,7 +1584,7 @@
             (str (if hide? "hidden: " "shown: ") (if tool id (str "every tool of " server-name))
                  " · :hidden-tools in the project config")))
 
-      :else (str "usage: /mcp [NAME [start|stop|restart|enable|disable|tools|hide|show [TOOL]]]"))))
+      :else (str "usage: /mcp [NAME [start|stop|restart|auth|enable|disable|tools|hide|show [TOOL]]]"))))
 
 (def ^:private default-usage-window
   "How many calls `/usage` tables without being asked. brainyard's default."

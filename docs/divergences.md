@@ -1074,6 +1074,18 @@ is smaller than it looks: a remote server is reachable by spawning
 `google-workspace` seeds already do. What is genuinely lost is a server that
 must be reached over HTTP without that shim.
 
+<!-- divergence: mcp-auth-forgets-the-bridges-sign-in -->
+**`/mcp NAME auth` forgets mcp-remote's sign-in.** brainyard's signs in to a
+server of its own HTTP transport again: its OAuth token logged out of
+clj-oauth's store, then the server reconnected, which runs the device or
+loopback sign-in; a server without `:auth {:type :oauth}` is refused. This
+port has no such transport (`mcp-is-stdio-only`): a hosted server is reached
+through `mcp-remote`, which keeps its own sign-in in `~/.mcp-auth`. So `auth`
+here deletes that server's files there — found by the name mcp-remote gives
+them — and restarts it, and the bridge signs in while it starts; a server
+not run through mcp-remote is refused. It is also a command the agent has
+(`mcp$auth`), for a conversation with no `/mcp`.
+
 <!-- divergence: mcp-has-no-call-proxy -->
 **There is one way to call an MCP tool.** brainyard binds each tool as
 `mcp$<server>$<tool>` *and* offers `mcp$tools :op :call` to invoke them by name

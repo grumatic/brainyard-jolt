@@ -13,6 +13,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   and the image is not sent. With no image on the clipboard, ctrl+v pastes
   text as before. An image over 3.75 MB is scaled down on macOS (byj-t75f).
 
+- **Sign in to an MCP server again.** `/mcp NAME auth` makes a server
+  reached through `mcp-remote` (Linear, Notion, and the other hosted ones)
+  forget its sign-in and start again, so you sign in anew — to another
+  account or workspace, too. Asked in a conversation, the agent does the
+  same with `mcp$auth`. Before, a server signed in to the wrong workspace
+  stayed so, since a restart reused the stored sign-in (byj-5oe3).
+
 ## v0.3.25 — 2026-12-14
 
 - **Typing Hangul in the full-screen view no longer breaks into Latin
