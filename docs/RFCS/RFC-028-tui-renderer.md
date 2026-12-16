@@ -1617,6 +1617,13 @@ cannot help it. The same measurement is why the tests and the verification
 harness pause before pressing return: a driver types faster than any terminal
 pastes, so an Enter with no pause before it IS a pasted one.
 
+The clock is `make`'s `:clock` (a fn of no args giving ms;
+`System/currentTimeMillis` unless given). The tests' renderers read one that
+moves only when a test pauses (`tui-test`'s `pause!`): on the wall clock a
+frame that stalled 68 ms between two keys of one burst made its Enter a
+press, and the suite failed now and then (byj-u2b7, provenance P-69;
+`tui-test/the-rest-of-a-cut-paste-is-not-sent` stalls on purpose).
+
 ### What the widget set does not do
 
 | measured | result |

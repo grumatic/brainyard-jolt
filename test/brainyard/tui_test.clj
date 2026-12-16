@@ -29,13 +29,26 @@
             [glimmer.core :as ui]
             [glimmer.ratom]))
 
+(def ^:private clock
+  "The time a mounted renderer reads to tell a paste from a press: it moves
+  only when a test pauses. Keys a test presses are microseconds apart on the
+  wall clock, but a frame that stalls (a collection, 68 ms once) put a burst's
+  Enter past `tui/paste-gap-ms`, and it was taken as pressed (provenance P-69)."
+  (atom 1000000))
+
+(defn- pause!
+  "A pause longer than `tui/paste-gap-ms`, on the mounted renderers' clock: the
+  next key is pressed, not pasted, and a paste that was arriving has settled."
+  []
+  (swap! clock + (inc tui/paste-gap-ms)))
+
 (defn- mounted
   "A renderer on a `cols` x `rows` grid, framed once. Returns the renderer with
-  the screen, ready to be typed into."
+  the screen, ready to be typed into. Its paste clock is `clock`."
   [{:keys [cols rows] :or {cols 44 rows 12} :as opts}]
   ;; the tests' folds are written for 3 rows; the shipped default is
   ;; :tool-result-rows 10, which `the-result-rows-come-from-the-config` holds
-  (let [r (tui/make (merge {:result-rows 3} opts))
+  (let [r (tui/make (merge {:result-rows 3 :clock #(deref clock)} opts))
         root (w/node :window {})
         screen (scr/buffer-screen cols rows)]
     (g/attach! root screen)
@@ -66,10 +79,11 @@
 
 (defn- enter!
   "Press return the way a person does: after a pause. Keystrokes in a test are
-  microseconds apart, which is what a PASTE looks like (`tui/paste-gap-ms`), so
-  an Enter with no pause before it is a pasted line break by definition."
+  at one instant of `clock`, which is what a PASTE looks like
+  (`tui/paste-gap-ms`), so an Enter with no pause before it is a pasted line
+  break by definition."
   []
-  (Thread/sleep (inc tui/paste-gap-ms))
+  (pause!)
   (g/press! 10)
   (g/frame!))
 
@@ -1376,7 +1390,7 @@
     (is (= 1 (count @(:pastes c))) "and no new paste was made of it")
     (testing "and a message typed over five lines is the person's, never folded"
       (reset! (:draft c) (str/join "\n" (map #(str "line " %) (range 7))))
-      (Thread/sleep (inc tui/paste-gap-ms))
+      (pause!)
       ((:settle-paste! r))
       (is (str/starts-with? @(:draft c) "line 0\nline 1")))))
 
@@ -1837,7 +1851,7 @@
     (type! "list all tools")
     (g/press! 10)
     (is (= :unset @got) "while the burst may still be arriving, nothing is sent")
-    (Thread/sleep (inc tui/paste-gap-ms))
+    (pause!)
     ((:settle-paste! r))
     (is (awaited #(not= :unset @got)))
     (is (= "list all tools" @got) "once it has stopped, the line is sent without the break")
@@ -1899,7 +1913,7 @@
         (g/press! 10))
       (is (str/includes? (draft) "six\n") "still raw while it is still arriving")
       ;; the loop's tick is what notices a paste has ended; a test is the loop
-      (Thread/sleep (inc tui/paste-gap-ms))
+      (pause!)
       ((:settle-paste! r))
       (is (re-matches #"\[paste #1 \+\d+ lines\]" (draft)) (str "field held " (pr-str (draft))))
       (is (str/includes? (draft) "+6 lines"))
@@ -3587,8 +3601,12 @@
     (is (awaited #((:waiting-for-input? r))))
     (g/press! {:type :paste :text "first half " :cut? true})
     (type! "second half")
+    ;; a frame that stalls between two keys of one burst — a collection took
+    ;; 68 ms here once — is no pause: the burst's Enter is still its own
+    ;; (provenance P-69)
+    (Thread/sleep (* 2 tui/paste-gap-ms))
     (g/press! 10)
-    (Thread/sleep (inc tui/paste-gap-ms))
+    (pause!)
     ((:settle-paste! r))
     (Thread/sleep 50)
     (is (= :unset @got) "nothing was sent")
@@ -3606,10 +3624,10 @@
     (.start kernel)
     (is (awaited #((:waiting-for-input? r))))
     (reset! (:draft (:cells r)) "first line\nsecond") (g/frame!)
-    (Thread/sleep (inc tui/paste-gap-ms))
+    (pause!)
     (type! " and more")
     (g/press! 10)
-    (Thread/sleep (inc tui/paste-gap-ms))
+    (pause!)
     ((:settle-paste! r))
     (is (awaited #(not= :unset @got)))
     (is (= "first line\nsecond and more" @got))
@@ -3948,7 +3966,7 @@
       (g/press! 258) (g/frame!)
       (type! "x")
       (is (= "" @(:draft c)) "a rail with the keys swallows a letter")
-      (Thread/sleep (inc tui/paste-gap-ms)) (g/press! 10) (g/frame!)
+      (pause!) (g/press! 10) (g/frame!)
       (is (= "review" @acted)))
     (testing "Esc gives the keys back; the rail stays open"
       (g/press! 27) (g/frame!)
@@ -4162,7 +4180,7 @@
     (g/frame!)
     (is (= "› this one" (:label (marked))) "and still on it once Project has read")
     (is (some #(and (str/includes? % "this one")) (scr/lines (:screen r))))
-    (Thread/sleep (inc tui/paste-gap-ms)) (g/press! 10) (g/frame!)
+    (pause!) (g/press! 10) (g/frame!)
     (is (= "s2" @acted) "Enter acts on the session the mark is drawn on")
     (testing "once a key has moved it, it follows the session no more"
       (g/press! 259) (g/frame!)                       ; ↑
@@ -4191,7 +4209,7 @@
     (g/press! 12) (g/frame!)                          ; ctrl+l
     (is (= ["▾ Project" "AGENTS.md" "CLAUDE.md" "▾ Sessions" "this one"] (subvec (rail) 2 7)) "every section open")
     (is (= 0 (get-in @(:rails (:cells r)) [:left :at])) "the mark on the Project heading")
-    (Thread/sleep (inc tui/paste-gap-ms)) (g/press! 10) (g/frame!)
+    (pause!) (g/press! 10) (g/frame!)
     (is (= ["▸ Project" "▾ Sessions" "this one"] (subvec (rail) 2 5)) "Enter on a heading folds it, and the rail repaints")
     (is (nil? @acted) "and acts on no row")
     (click! 2 2)                                      ; the header, the rule, then Project
@@ -4337,10 +4355,10 @@
         (is (str/starts-with? ((lines) 3) "› ○ fix the drag"))
         (is (= 1 (get-in @(:rails (:cells r)) [:left :at])) "the mark starts on the session whose rail it is"))
       (testing "Enter on another switches to it; on this one, nothing"
-        (Thread/sleep (inc tui/paste-gap-ms)) (g/press! 10) (g/frame!)
+        (pause!) (g/press! 10) (g/frame!)
         (is (nil? @switched))
         (g/press! 259) (g/frame!)
-        (Thread/sleep (inc tui/paste-gap-ms)) (g/press! 10) (g/frame!)
+        (pause!) (g/press! 10) (g/frame!)
         (is (= 2 @switched)))
       (testing "the session switched to opens its own rail, its mark on itself"
         (let [cb (:cells b)

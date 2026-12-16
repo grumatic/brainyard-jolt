@@ -4453,8 +4453,10 @@
 
   `:verbose` shows the turn narrating itself (RFC-026's `:trace` level);
   `:max-lines` is how much transcript is kept; `:cancellers` is the atom
-  `session/cancel-turn!` reads."
-  [{:keys [verbose cancellers completions] :as opts}]
+  `session/cancel-turn!` reads; `:clock`, a fn of no args giving ms, is
+  what tells a paste from a press (`paste-gap-ms`), `System/currentTimeMillis`
+  unless a test gives one it moves itself (provenance P-69)."
+  [{:keys [verbose cancellers completions clock] :as opts}]
   (let [c (new-cells opts)
         _ (reset! result-rows (max 1 (or (:result-rows opts) default-result-rows)))
         ;; one cache of laid-out rows, read by the view and by search alike
@@ -4497,6 +4499,7 @@
         ;; every character, and the paste being folded is named by the marker in
         ;; the field — nothing renders either of them
         last-key (atom 0)
+        now (or clock #(System/currentTimeMillis))
         ;; the draft as it was when the current burst of keys began: what a
         ;; burst added is what settle-paste! looks at (byj-gly.213)
         burst-base (atom "")
@@ -4602,7 +4605,7 @@
                         ;; and is left as it is — a recalled paste folded again
                         ;; into a new marker, one number higher each visit
                         (when (and @(:pasting c)
-                                   (> (- (System/currentTimeMillis) @last-key) paste-gap-ms))
+                                   (> (- (now) @last-key) paste-gap-ms))
                           (reset! (:pasting c) false)
                           (let [draft @(:draft c)
                                 cut? @(:paste-cut c)
@@ -4768,15 +4771,15 @@
                       ;; not a line for the session
                       @(:search c) (search-step! c 1)
                       ;; a newline inside a paste is a line break, never a choice
-                      (< (- (System/currentTimeMillis) @last-key) paste-gap-ms) (break!)
+                      (< (- (now) @last-key) paste-gap-ms) (break!)
                       (seq (:items @(:menu c))) (take-completion!)
                       :else (submit!)))
         newline! (fn [] (swap! (:draft c) str "\n") true)
         typed-line! (fn [text]
                  ;; a key after a pause starts a burst: remember what was there
-                 (when (> (- (System/currentTimeMillis) @last-key) paste-gap-ms)
+                 (when (> (- (now) @last-key) paste-gap-ms)
                    (reset! burst-base @(:draft c)))
-                 (reset! last-key (System/currentTimeMillis))
+                 (reset! last-key (now))
                  ;; typing leaves the walk: what is in the field is now yours,
                  ;; and Up from here starts again from the end
                  (reset! (:walk c) nil)
