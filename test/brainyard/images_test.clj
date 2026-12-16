@@ -13,6 +13,7 @@
             [clojure.test :refer [deftest is testing]]
             [brainyard.acp :as acp]
             [brainyard.agent :as agent]
+            [brainyard.base64 :as base64]
             [brainyard.json :as json]
             [brainyard.llm :as llm]
             [brainyard.main]
@@ -145,6 +146,26 @@
         s (pr-str (llm/without-image-data [body (llm/openai-body {:model "m"} msgs) (llm/bedrock-body {:model "meta.x"} msgs)]))]
     (is (not (str/includes? s png-b64)))
     (is (str/includes? s "base64 chars>"))))
+
+(deftest a-large-image-is-decoded-in-time-linear-in-its-size
+  ;; jolt's own Base64 decoder is quadratic: a screenshot's 1 MB of base64 took
+  ;; it 90 s, and a turn's record waited on it (byj-p2dy)
+  (let [enc #(.encodeToString (java.util.Base64/getEncoder) ^bytes %)
+        bytes-of (fn [n] (byte-array (map #(unchecked-byte (* 31 %)) (range n))))]
+    (testing "the bytes, on either side of a piece's edge and with MIME's line breaks"
+      (doseq [n [0 1 2 3 383 384 385 1000 4099]]
+        (let [b (bytes-of n)
+              s (enc b)]
+          (is (= (vec b) (vec (base64/decode s))) (str n " bytes"))
+          (is (= (vec b) (vec (base64/decode (str/join "\r\n" (map #(apply str %) (partition-all 76 s))))))
+              (str n " bytes, MIME lines")))))
+    (testing "500 KB of base64 in well under the seconds the JDK's decoder takes jolt"
+      (let [b (bytes-of 375000)
+            s (enc b)
+            t0 (System/currentTimeMillis)
+            out (base64/decode s)]
+        (is (< (- (System/currentTimeMillis) t0) 5000))
+        (is (java.util.Arrays/equals ^bytes b ^bytes out))))))
 
 ;; --- ACP --------------------------------------------------------------------------
 

@@ -124,7 +124,9 @@ relative to that folder: the record holds no bytes, as an event holds none
 turn number used again writes over the images of the one it replaces; one
 that cannot be written is left out, at no cost to the turn. A client reading
 the session again is given them back after the question (RFC-053). A subagent's
-record names none. No `:v` bump.
+record names none. No `:v` bump. An image is decoded a few hundred
+characters at a time (`base64/decode`, `byj-p2dy`): jolt's own Base64 decoder
+takes time quadratic in its input, and a screenshot's record waited 90 s on it.
 
 **A delegated turn says who did it** (`byj-kjs.1`, the port's). A subagent's
 record — `agent$explore`, `agent$claude`, `agent$codex`, a follow-up asked of
@@ -287,6 +289,7 @@ hold, and neither does the default.
 | What a turn leaves on disk — `trajectory.edn` and the session's `meta.edn` — is exported as `contract/trajectory/` and held to what byj writes (RFC-070 phase 2) | `contract-test/the-session-socket-and-the-trajectory-are-byjs-contract` |
 | A turn appends exactly one record, with its question, answer, iterations, model, provider, usage and duration. | `trajectory-test/a-turn-records-what-it-did` |
 | A turn's prompt images are written beside its trajectory and named by its record, file and type, no bytes; the next turn names none of them. | `acp-test/a-prompts-images-are-given-back-when-the-session-is-read-again` |
+| An image's base64 is decoded in time linear in its length, its bytes the same, MIME line breaks or none. | `images-test/a-large-image-is-decoded-in-time-linear-in-its-size` |
 | A call's record says when it began and how long it ran, and the prompt that shows the call again does not | `trajectory-test/a-call-is-recorded-with-when-it-began-and-how-long-it-ran` |
 | A turn's record says which loop it ran, by the hash `loops check` gives that loop's file expanded | `trajectory-test/a-turn-records-which-loop-it-ran` |
 | Turns append; position is the ordering. | `trajectory-test/a-second-turn-appends-rather-than-replacing` |

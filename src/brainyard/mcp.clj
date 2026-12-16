@@ -29,6 +29,7 @@
   `npx -y mcp-remote <url>`, which is what brainyard's own HTTP seeds do
   (divergence `mcp-is-stdio-only`)."
   (:require [brainyard.tool-words :as tool-words]
+            [brainyard.base64 :as base64]
             [brainyard.context :as context]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
@@ -342,7 +343,7 @@
   name is claimed atomically, as `context/spill!` claims its own."
   [dir uri mime data]
   (try
-    (let [bytes (.decode (java.util.Base64/getMimeDecoder) (str data))
+    (let [bytes (base64/decode data)
           seg (or (last (remove str/blank? (str/split (str uri) #"[/:?#]+"))) "blob")
           seg (str/replace seg #"[^A-Za-z0-9._-]" "_")
           ext (when-not (re-find #"\.[A-Za-z0-9]{1,8}$" seg)

@@ -28,6 +28,7 @@
   here is a v3 record there, and `record-answer` keeps brainyard's v2 fallback
   so a file written by either is readable by both."
   (:require [clojure.edn :as edn]
+            [brainyard.base64 :as base64]
             [brainyard.config :as config]
             [brainyard.cost :as cost]
             [brainyard.persist :as persist]
@@ -356,7 +357,9 @@
     (vec (keep-indexed
           (fn [i {:keys [media-type data]}]
             (try
-              (let [bytes (.decode (java.util.Base64/getDecoder) (str data))
+              ;; base64/decode: the JDK's decoder takes jolt minutes on a
+              ;; screenshot (byj-p2dy)
+              (let [bytes (base64/decode data)
                     name (str stamp "-" (inc i) "." (get image-ext (str media-type) "bin"))]
                 (when-not (.exists dir) (.mkdirs dir))
                 (with-open [o (io/output-stream (io/file dir name))] (.write o ^bytes bytes))
