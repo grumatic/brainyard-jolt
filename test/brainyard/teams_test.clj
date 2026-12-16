@@ -80,9 +80,9 @@
 
 (deftest an-assignment-waits-the-teams-timeout-not-the-channels
   ;; byj-tsd3: team$assign's ask waits :team-assign-timeout-ms, marked an
-  ;; assignment so the member waits it too, not :ask-timeout-ms (two minutes)
+  ;; assignment so the member waits it too, not :ask-timeout-ms (five minutes)
   (let [sent (atom nil)
-        cfg {:ask-timeout-ms 120000 :team-assign-timeout-ms 3600000}
+        cfg {:ask-timeout-ms 300000 :team-assign-timeout-ms 3600000}
         ctx {:config cfg :task-registry (tasks/registry)}]
     (try
       (with-redefs-fn {#'channel/target-of (fn [_ s] {:byj {:session-id s}})

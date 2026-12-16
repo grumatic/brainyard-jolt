@@ -20,6 +20,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   same with `mcp$auth`. Before, a server signed in to the wrong workspace
   stayed so, since a restart reused the stored sign-in (byj-5oe3).
 
+- **Work handed to another byj session is waited for.** A task the agent
+  hands another session with `session$send` failed on the sender's side
+  after two minutes, though the other session went on with it. It now waits
+  up to 30 minutes, `:send-timeout-ms` (byj-ell5). A question asked of
+  another session (`session$ask`, `byj ask --attach`) now waits five minutes
+  rather than two, `:ask-timeout-ms`.
+
 ## v0.3.25 — 2026-12-14
 
 - **Typing Hangul in the full-screen view no longer breaks into Latin

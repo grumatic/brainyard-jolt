@@ -17,6 +17,7 @@
             [brainyard.persist :as persist]
             [brainyard.projects]
             [brainyard.tasks]
+            [brainyard.config]
             [brainyard.session :as session]
             [brainyard.unix-socket :as us]
             [jolt.process :as p]))
@@ -200,6 +201,35 @@
       (is (= {:status :error :error "timed out after 400ms"}
              (channel/request! (:path ch) {:op :ask :question "q" :timeout-ms 400 :assignment true} 5000)))
       (finally (channel/close! ch)))))
+
+(deftest a-task-handed-over-waits-its-own-timeout-over-the-cap
+  ;; byj-ell5: session$send hands a byj session work that takes minutes, past
+  ;; that session's cap; it waits :send-timeout-ms, marked a handover
+  ;; so the receiver waits it too. The cap itself, :ask-timeout-ms, is five
+  ;; minutes (divergence ask-timeout-is-five-minutes)
+  (let [dir (fresh-dir "handover-wait")
+        ch (channel/open! {:project-dir dir :working-dir dir :ask-timeout-ms 100}
+                          (str "s-" (System/currentTimeMillis)) {:cancel! (constantly true)})]
+    (try
+      (is (= {:status :error :error "timed out after 400ms"}
+             (channel/request! (:path ch) {:op :ask :question "q" :timeout-ms 400 :handover true} 5000)))
+      (finally (channel/close! ch))))
+  (let [sent (atom nil)
+        cfg {:ask-timeout-ms 300000 :send-timeout-ms 1800000}
+        reg (brainyard.tasks/registry)
+        send (some #(when (= "session$send" (:name %)) %) (channel/commands cfg))]
+    (try
+      (with-redefs-fn {#'channel/target-of (fn [_ s] {:byj {:session-id s}})
+                       #'channel/ask-over (fn [_ _ msg wait] (reset! sent [msg wait]) {:status :ok :answer "done"})}
+        (fn []
+          (let [{:keys [task-id]} ((:fn send) {:session "1790000000100-peer0001" :question "run the suite"}
+                                   {:config cfg :task-registry reg})]
+            (loop [n 0] (when (and (= :running (:status (brainyard.tasks/snapshot reg task-id))) (< n 500))
+                          (Thread/sleep 10) (recur (inc n))))
+            (is (= [{:op :ask :question "run the suite" :timeout-ms 1800000 :handover true} 1805000] @sent)))))
+      (is (= 1800000 (get-in brainyard.config/config-items [:send-timeout-ms :default])) "half an hour by default")
+      (is (= 300000 (get-in brainyard.config/config-items [:ask-timeout-ms :default])) "five minutes, not brainyard's two")
+      (finally (brainyard.tasks/cancel-all! reg)))))
 
 (deftest withdraw-takes-back-what-its-sender-queued
   ;; byj-ohyx: a workflow run that ends takes back what it asked of a stage

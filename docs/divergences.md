@@ -733,6 +733,14 @@ merely run lived ten minutes while the same one sent to the background with
 ten minutes both ways, and bash's default is 780000 for the root agent, 600000
 for a subagent (RFC-019).
 
+<!-- divergence: ask-timeout-is-five-minutes -->
+**A request over the session channel waits five minutes, not two.**
+brainyard's `:ask-timeout-ms` is 120000. Here it is 300000: a question
+asked of another session (`session$ask`, `byj ask --attach`) is a turn of
+that session, with its tools, and two minutes cut off a turn of ordinary
+length while it went on running. A task handed off with `session$send`
+waits `:send-timeout-ms` (30 minutes) instead, the port's (byj-ell5).
+
 <!-- divergence: task-output-is-not-streamed -->
 **A task's output is streamed to its record, but written to disk once.**
 brainyard keeps a 500-line ring in memory, appends every line to `output.log` as

@@ -31,6 +31,8 @@
                                          session's :ask-timeout-ms
              {… :assignment true}      — the port's (byj-tsd3): a team's assignment, asked
                                          by its leader, waits its own :timeout-ms so too
+             {… :handover true}        — the port's (byj-ell5): a task session$send handed
+                                         over, waits its own :timeout-ms so too
     :withdraw {}                       → {:status :ok :withdrawn :cancelled} — the port's
                                          (byj-ohyx): the sender's queued requests taken back,
                                          its running one cancelled
@@ -154,12 +156,15 @@
   (if (str/blank? (str text))
     {:status :error :error "empty question"}
     (let [reply (promise)
-          cap (:ask-timeout-ms config 120000)
+          cap (:ask-timeout-ms config 300000)
           ;; a workflow's stage waits as long as its run says (byj-it5v): the
           ;; session may be held by a process that never raised its cap to the
           ;; stage's, as an ACP server holds a stage session the person opened;
-          ;; so does a team's assignment, as long as its leader says (byj-tsd3)
-          timeout (if (and (or (:stage entry) (:assignment entry)) timeout-ms) timeout-ms (min cap (or timeout-ms cap)))]
+          ;; so does a team's assignment, as long as its leader says (byj-tsd3),
+          ;; and a task session$send handed over, as long as its sender says (byj-ell5)
+          timeout (if (and (or (:stage entry) (:assignment entry) (:handover entry)) timeout-ms)
+                    timeout-ms
+                    (min cap (or timeout-ms cap)))]
       (or (enqueue! ch (merge {:op :ask} entry {:text (str text) :from from :reply reply}))
           (wait-reply reply timeout)))))
 
@@ -210,7 +215,7 @@
   awaited `:inject`, until the turn it became has ended or the timeout."
   [{:keys [queue running? session-id describe cancel!] :as ch} {:keys [op] :as msg}]
   (case op
-    :ask (ask! ch (:question msg) (:timeout-ms msg) (:from msg) (select-keys msg [:lm :effort :stage :assignment]))
+    :ask (ask! ch (:question msg) (:timeout-ms msg) (:from msg) (select-keys msg [:lm :effort :stage :assignment :handover]))
 
     :inject
     (case (:as msg)
@@ -784,7 +789,7 @@
   Code or Codex session answers on its own. `:stage` (byj-it5v), a workflow's
   stage: a byj session waits `timeout-ms` whatever its own cap."
   [config ctx {:keys [session question timeout-ms] :as args}]
-  (let [timeout (:ask-timeout-ms config 120000)
+  (let [timeout (:ask-timeout-ms config 300000)
         t (target-of config session)]
     (cond
       (:error t) (assoc t :status :error)
@@ -802,7 +807,8 @@
   "`question` asked of byj session `session-id` over its channel as a
   background task of `ctx`'s, waited for up to `timeout-ms`, what it spent
   counted as `ctx`'s session's: `{:task-id :session-id :note}`. `extra` goes
-  with the ask (`:assignment`, a team's, byj-tsd3)."
+  with the ask (`:assignment`, a team's, byj-tsd3; `:handover`,
+  `session$send`'s, byj-ell5)."
   [config ctx session-id question timeout-ms & [extra]]
   (let [id (tasks/start!
             ctx {:name (str "ask " session-id ": " (subs (str question) 0 (min 60 (count (str question)))))
@@ -857,7 +863,7 @@
   headless session has none, and then there is no such tool."
   ([config] (commands config nil))
   ([config {:keys [start-session]}]
-  (let [timeout (:ask-timeout-ms config 120000)]
+  (let [timeout (:ask-timeout-ms config 300000)]
     (into
     [{:name "session$list" :kind :command
       :description (tool-words/description "session$list")
@@ -940,7 +946,11 @@
                   {:task-id id :session-id (:session-id s)
                    :note (str (if (= :tmux (:via s)) "typed into that Codex session's terminal" "queued to that Codex session")
                               "; its answer is this task's result: task$wakeup to be resumed when it lands")})
-                :else (ask-task! config ctx (:session-id s) question timeout))))}
+                ;; a byj session's turn: a task handed off takes minutes, past
+                ;; the channel's :ask-timeout-ms, so it waits
+                ;; :send-timeout-ms, marked so the receiver waits it too (byj-ell5)
+                :else (ask-task! config ctx (:session-id s) question
+                                 (:send-timeout-ms config 1800000) {:handover true}))))}
      {:name "session$cancel" :kind :command
       :description (tool-words/description "session$cancel")
       :input-schema [:map (session-param)]

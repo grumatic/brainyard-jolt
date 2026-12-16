@@ -270,7 +270,7 @@
   :example {:flags "--example JSON" :doc "agent build: one example written — {id, question, contains-any, contains-all, not-contains, rubric} — as the builder agent writes them"}
   :name {:flags "--name NAME" :doc "agent: the one agent to show in full"}
   :attach {:flags "-A, --attach SESSION" :doc "ask a live session instead of starting one: its id, a prefix of it, or its label (RFC-031)"}
-  :timeout {:flags "-t, --timeout SECS" :doc "with --attach: the longest to wait for each answer (default 120)"}
+  :timeout {:flags "-t, --timeout SECS" :doc "with --attach: the longest to wait for each answer (default :ask-timeout-ms, 300)"}
   :print-config {:flags "--print-config" :doc "print the effective config, each key with its source, and exit"}
   :resume {:flags "-r, --resume ID" :doc "continue a saved session (RFC-016)"}
   :resume-latest {:flags "--resume-latest" :doc "continue the most recent saved session"}

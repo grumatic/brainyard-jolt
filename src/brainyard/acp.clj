@@ -1365,9 +1365,10 @@
    (fn [_ {:keys [cwd sessionId question timeoutMs]}]
      (when (str/blank? (str question)) (throw (rpc-error -32602 "empty question")))
      (let [[_ s] (live-session cwd sessionId)
-           r (channel/request! (:ask-socket-path s) {:op :ask :question question
-                                                     :timeout-ms (or timeoutMs 120000)}
-                               (+ 5000 (or timeoutMs 120000)))]
+           ;; unset, the channel's own cap, :ask-timeout-ms (byj-ell5)
+           wait (or timeoutMs (:ask-timeout-ms (project-config cwd) 300000))
+           r (channel/request! (:ask-socket-path s) {:op :ask :question question :timeout-ms wait}
+                               (+ 5000 wait))]
        (if (= :ok (:status r))
          {:sessionId (:session-id s) :answer (:answer r) :usage (json-safe (:usage r))
           :provider (some-> (:provider r) name) :model (some-> (:model r) str)}

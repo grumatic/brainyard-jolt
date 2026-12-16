@@ -70,7 +70,7 @@ and to RFC-019 as background tasks of the leader's. An assignment is RFC-031's
   that member, recorded on the roster, so `task$wakeup` resumes the leader as
   its answer lands. `:question`, the `session$*` word, is taken as `:task`.
   It waits `:team-assign-timeout-ms` (an hour), not the channel's
-  `:ask-timeout-ms` (two minutes), which a member's work of a few minutes
+  `:ask-timeout-ms` (five minutes), which a member's work of a few minutes
   outlasted, failing the leader's task while the member went on; the ask is
   marked `:assignment`, so the member's channel waits it so long too, as it
   does a workflow stage's (RFC-031; byj-tsd3).

@@ -554,6 +554,9 @@
  {:id "a-background-job-lives-as-long-however-it-got-there"
   :brainyard "components/agent core/config.clj :task-timeout-ms (default 120000)"
   :test "brainyard.tasks-test/a-background-job-lives-as-long-however-it-got-there"}
+ {:id "ask-timeout-is-five-minutes"
+  :brainyard "components/agent core/config.clj :ask-timeout-ms (default 120000)"
+  :test "brainyard.channel-test/a-task-handed-over-waits-its-own-timeout-over-the-cap"}
  {:id "context-window-per-model"
   :brainyard "agent/core/config.clj :max-context-tokens (default 128000, one value for every model); context_budget.clj model->budget"
   :test "brainyard.context-test/the-window-is-the-models-own-unless-set"}

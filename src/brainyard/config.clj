@@ -114,8 +114,10 @@
                    :doc "A session started with --share link is recorded: what it shares is kept and uploaded for review when the share ends, and everyone watching is told. Never a class share (RFC-043)."}
    :permission-ask-timeout-ms {:type "integer" :default 300000 :family :session
                                :doc "How long a permission ask in the full-screen terminal waits for the person before it is refused and the model is told no one answered; 0 waits for ever (RFC-012)."}
-   :ask-timeout-ms {:type "integer" :default 120000 :family :session
-                    :doc "The longest a request over the session channel waits for its turn to end; a request that times out still runs."}
+   :ask-timeout-ms {:type "integer" :default 300000 :family :session
+                    :doc "The longest a request over the session channel waits for its turn to end; a request that times out still runs. Five minutes, where brainyard's is two (divergence ask-timeout-is-five-minutes)."}
+   :send-timeout-ms {:type "integer" :default 1800000 :family :session
+                             :doc "How long session$send waits for a byj session to take a task handed to it and answer, over that session's :ask-timeout-ms; past it the sender's task fails and the turn still runs (byj-ell5). session$ask waits :ask-timeout-ms."}
    :command-rephrase? {:type "boolean" :default true :family :session
                        :doc "A slash command a file defines (/init, /share WORDS, .brainyard/commands/) becomes a turn whose request is rephrased for this session's agent in the light of the turns so far (the session/rephrase-command predictor); off, its fixed template is used. With no turns yet the template is used either way."}
    :terminal-tools? {:type "boolean" :default true :family :session

@@ -1247,7 +1247,8 @@
   (when (or provider model)
     (err-println "warning: -p/-m are ignored with --attach: the session answers with its own model"))
   (let [s (channel/find-session (dissoc config :session-id) attach " — `session list --live` names the live ones")
-        timeout-ms (* 1000 (or timeout-secs 120))]
+        ;; unset, the channel's own cap, :ask-timeout-ms (byj-ell5)
+        timeout-ms (if timeout-secs (* 1000 timeout-secs) (:ask-timeout-ms config 300000))]
     (if (:error s)
       (do (if json
             (println (json/write-str {:success false :session-id attach :error (:error s)}))

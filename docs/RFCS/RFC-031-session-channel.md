@@ -204,10 +204,11 @@ Kept as brainyard has it:
   `⇠ refused over the session channel` line, and nothing runs. A `/<tool> args`
   request is still a turn that asks the model to call the tool, whose calls
   are gated as any turn's (divergence `channel-requests-are-questions`).
-- **Config:** `:ask-channel-enabled?` (true) and `:ask-timeout-ms` (120000,
-  the cap on any request's wait but a workflow stage's and a team's
-  assignment: an `:ask` naming its `:stage` (byj-it5v) or marked
-  `:assignment` (byj-tsd3, RFC-032), the port's, waits its own `:timeout-ms`), brainyard's keys; `:share-inject-approval-ms`
+- **Config:** `:ask-channel-enabled?` (true) and `:ask-timeout-ms` (300000, brainyard's 120000: divergence `ask-timeout-is-five-minutes`;
+  the cap on any request's wait but a workflow stage's, a team's
+  assignment and a task handed over: an `:ask` naming its `:stage`
+  (byj-it5v) or marked `:assignment` (byj-tsd3, RFC-032) or `:handover`
+  (byj-ell5), the port's, waits its own `:timeout-ms`), brainyard's keys; `:share-inject-approval-ms`
   (120000), the port's (RFC-043).
 - **Trust** is the socket's `0600` and the `.brainyard` directory. It is a
   local channel, not a network API.
@@ -233,7 +234,9 @@ Port-only, each with its own divergence entry when built:
   - `/handover` (RFC-004) is what uses it.
   `session$send` does not wait: the pending reply becomes a background task in
   the sender's registry (RFC-019), so `task$wakeup` wakes the sender when it
-  lands. A request carries the sender's id as `:from`. A session never asks
+  lands. To a byj session it waits `:send-timeout-ms` (30 min), not
+  `:ask-timeout-ms`, since work handed off takes minutes; the request is
+  marked `:handover`, so the receiver waits it too (byj-ell5). A request carries the sender's id as `:from`. A session never asks
   itself. The tools are the root session's: a subagent reports to its caller,
   not to a peer. `:session-tools?` (true) turns them off, and their
   `:session/send` effect is what `--ask-effects` can gate.
@@ -432,6 +435,8 @@ channel; RFC-039 "For a program" (`byj-oer`).
 | A request that times out stays queued; the queue holds ten; `:status` reports idle/running and what waits; `:cancel` reaches the running turn; a blank question, an unknown op and an unsupported `:inject` are refused; a request handed over that never became a turn is `no answer`. | `channel-test/the-queue-is-bounded-and-a-timeout-does-not-withdraw` |
 | `:withdraw` takes back only what its sender queued, tells each of its askers, and cancels the running turn only when it is the sender's request. | `channel-test/withdraw-takes-back-what-its-sender-queued` |
 | A workflow stage's `:ask` (`:stage`) waits its own `:timeout-ms` over the session's `:ask-timeout-ms`, so a stage session another process took over (an ACP server, when the person opened it) is not cut at that process's cap. | `channel-test/a-workflow-stage-waits-its-own-timeout-over-the-cap` |
+| `session$send` to a byj session waits `:send-timeout-ms` and marks its `:ask` `:handover`, which the receiver waits its own `:timeout-ms` for over its `:ask-timeout-ms`, so a task handed off is not cut at two minutes. | `channel-test/a-task-handed-over-waits-its-own-timeout-over-the-cap` |
+| `:ask-timeout-ms` is 300000 by default, not brainyard's 120000. | `channel-test/a-task-handed-over-waits-its-own-timeout-over-the-cap` |
 | Closing answers everyone waiting with `target session closed` and removes the socket; a second owner of one session gets a channel with a `:problem`. | `channel-test/closing-answers-everyone-still-waiting` |
 | A socket path longer than `sun_path` falls back to the same `<tmpdir>/by-<16 hex>.sock` on both sides. | `channel-test/a-long-session-dir-falls-back-to-tmpdir` |
 | A real session answers over its socket: the question is one of its turns; a slash command or a `:<tool>` call is refused with why, runs nothing — `/mcp add` adds no server — and the person is told; a `/<tool> args` request is a turn. | `channel-test/a-session-answers-over-its-own-socket` |
