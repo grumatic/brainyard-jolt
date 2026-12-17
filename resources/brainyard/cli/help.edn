@@ -271,7 +271,7 @@
   :procedures {:flags "--procedures NAME,…" :doc "agent build: the procedures ticked — skills of the project's own — written as the agent's :tools (\"\" for none)"}
   :example {:flags "--example JSON" :doc "agent build: one example written — {id, question, contains-any, contains-all, not-contains, rubric} — as the builder agent writes them"}
   :name {:flags "--name NAME" :doc "agent: the one agent to show in full"}
-  :attach {:flags "-A, --attach SESSION" :doc "ask a live session instead of starting one: its id, a prefix of it, or its label (RFC-031)"}
+  :attach {:flags "-A, --attach SESSION" :doc "ask a live session instead of starting one: its id, a prefix of it, its label or its name (RFC-031)"}
   :timeout {:flags "-t, --timeout SECS" :doc "with --attach: the longest to wait for each answer (default :ask-timeout-ms, 300)"}
   :print-config {:flags "--print-config" :doc "print the effective config, each key with its source, and exit"}
   :resume {:flags "-r, --resume ID" :doc "continue a saved session (RFC-016)"}
@@ -282,7 +282,7 @@
   :serve {:flags "--serve" :doc "a headless session with no terminal, whose only input is its session channel: asked with ask --attach or session$ask, ended by SIGINT or a :close-session request (RFC-031)"}
   :agent {:flags "--agent NAME" :doc "take this agent spec's persona: its instruction, tools, model and loop (RFC-018)"}
   :agent-spec {:flags "--agent-spec FILE" :doc "take the persona of an agent spec written nowhere: JSON as byj agent check reads it, - for stdin"}
-  :label {:flags "--label TEXT" :doc "with --serve: the name `session list` shows it by"}
+  :label {:flags "--label TEXT" :doc "with --serve: the label `session list` shows it by and it is found by, which renaming it leaves"}
   :leader {:flags "--leader SESSION" :doc "with --serve: ask this session's person for permission"}
   :permission-mode {:flags "--permission-mode M" :doc "auto | auto-approve | ask-each-time | deny-by-default (RFC-012)"}
   :ask {:flags "--ask GLOBS" :doc "comma-separated tool globs needing permission, e.g. 'bash,write-*'"}

@@ -672,7 +672,8 @@ a live process holding the session, which writes only its `session.edn`): the fi
 session with it — a session titled before names were kept, by the title it had, the one a list showed, not the
 recap's new one — and later recaps leave it be; a person renames it (`/rename NAME` in the session, `byj session rename ID NAME`, ACP's
 `_byj/session/rename`, the channel's `:rename-session`), the name trimmed, each run of whitespace one space, at most
-80 characters, a blank one refused. `persist/summaries` gives each session's `:name`; `session/list`'s title is the
+80 characters, a blank one refused. None of them changes the `:label` a program opened the session with, and a live
+session is found by either (`byj-7yhe`, RFC-031). `persist/summaries` gives each session's `:name`; `session/list`'s title is the
 name, else the conversation's title, else its question, with the title as it stands its `topic` (RFC-053); `byj
 session list`'s label the same, its `--json` rows and `session$list`'s giving `name` and `topic` beside it (`byj-d7jd`,
 RFC-031). `/status` says the name and the topic both.

@@ -439,6 +439,45 @@
         (is (= {:label nil :name nil :topic nil} (row "1790000000503-fresh003"))))
       (finally (doseq [c [labelled titled fresh]] ((:stop! c)))))))
 
+;; byj-7yhe: a given label, then a name, then a label that is only the topic
+(deftest a-session-is-found-by-its-name-and-a-rename-leaves-its-label
+  (let [dir (fresh-dir "found-by-name")
+        config {:project-dir dir :working-dir dir}
+        asker (assoc config :session-id "1790000000609-asker009" :ask-timeout-ms 5000)
+        answer (fn [q] {:answer (str "done: " q) :terminated-by :answer-channel})
+        member (live-channel dir "1790000000601-named001" (atom []) answer "crew/helper")
+        plain (live-channel dir "1790000000602-named002" (atom []) answer)
+        titled (live-channel dir "1790000000603-named003" (atom []) answer)
+        tools (into {} (map (juxt :name identity)) (channel/commands asker))
+        call (fn [n args & [ctx]] ((:fn (tools n)) args (or ctx {})))
+        found #(:session-id (channel/find-session asker %))]
+    (try
+      (persist/save! config "1790000000603-named003" {:turn-count 1 :question "q" :conversation-title "fix the drag"
+                                                      :previous-turns [{:question "q" :answer "a"}]})
+      (testing "one listed only by its topic is found by it"
+        (is (= "1790000000603-named003" (found "fix the drag"))))
+      (testing "renamed over its channel, a session is found by the name, and still by its label"
+        (is (= {:status :ok :name "fix the drag"}
+               (channel/request! (:path member) {:op :rename-session :name "fix the drag"} 5000)))
+        (is (= "1790000000601-named001" (found "crew/helper")))
+        (is (= "1790000000601-named001" (found "fix the drag")) "a name is before another's topic")
+        (is (= "1790000000601-named001" (found " fix   the drag ")) "spaced as a name is kept"))
+      (testing "session$ask and session$send take it"
+        (is (= "done: one" (:answer (call "session$ask" {:session "fix the drag" :question "one"}))))
+        (is (= "1790000000601-named001"
+               (:session-id (call "session$send" {:session "fix the drag" :question "two"}
+                                  {:task-registry (brainyard.tasks/registry) :config asker})))))
+      (testing "a name two live sessions have is refused with their ids, one labelled or not"
+        (persist/name! config "1790000000602-named002" "fix the drag")
+        (let [e (:error (channel/find-session asker "fix the drag"))]
+          (is (str/includes? e "names 2 live sessions"))
+          (is (str/includes? e "1790000000601-named001"))
+          (is (str/includes? e "1790000000602-named002"))))
+      (testing "a session named as another's label does not take its address"
+        (persist/name! config "1790000000602-named002" "crew/helper")
+        (is (= "1790000000601-named001" (found "crew/helper"))))
+      (finally (doseq [c [member plain titled]] ((:stop! c)))))))
+
 (deftest a-session-finds-and-asks-its-peers
   (let [dir (fresh-dir "peers")
         seen (atom [])
@@ -766,10 +805,14 @@
         (is (= {:status :ok :injected :memory :slug "decision" :stored "ok"}
                (channel/request! (:path ch) {:op :inject :as :memory :slug "decision" :content "we chose sockets"} 5000)))
         (is (= [["decision" "we chose sockets"]] @remembered)))
-      (testing ":rename-session — the label session list shows, and the session's name (byj-cbu5)"
-        (is (= {:status :ok :label "reviewer"} (channel/request! (:path ch) {:op :rename-session :label "reviewer"} 5000)))
-        (is (= "reviewer" (:label (channel/read-meta (:config ch) (:session-id ch)))))
-        (is (= "reviewer" (persist/session-name (:config ch) (:session-id ch)))))
+      (testing ":rename-session — the session's name alone, as /rename, said to its front end (byj-cbu5, byj-7yhe)"
+        (is (= {:status :ok :name "reviewer"} (channel/request! (:path ch) {:op :rename-session :name " reviewer "} 5000)))
+        (is (= "reviewer" (persist/session-name (:config ch) (:session-id ch))))
+        (is (nil? (:label (channel/read-meta (:config ch) (:session-id ch)))))
+        (is (= [:session/renamed {:name "reviewer"}] (last @emitted)))
+        (is (= {:status :ok :name "the critic"} (channel/request! (:path ch) {:op :rename-session :label "the critic"} 5000))
+            "brainyard's word for it is taken too")
+        (is (= :error (:status (channel/request! (:path ch) {:op :rename-session :name " "} 5000)))))
       (testing "an op with no counterpart here says why, not just that it is unknown"
         (is (str/starts-with? (:error (channel/request! (:path ch) {:op :fsm-status} 5000)) "not ported:"))
         (is (str/starts-with? (:error (channel/request! (:path ch) {:op :inject :as :artifact :content "x"} 5000))

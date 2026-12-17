@@ -271,7 +271,7 @@ the channel's `:status` read after subscribing, says whether it is in a turn
 now, whose `session.turn/start` went by before the client attached
 (`byj-321x`: a `byj run --serve` begins its turn as it starts), left out when
 the channel does not say. A session is named by
-its id, a prefix or its label (`channel/find-session`). The extension is
+its id, a prefix, its label or its name (`channel/find-session`). The extension is
 `live`; a client library does not require it.
 
 **A leader's team, driven by its client** (built, `byj-6psj.1`): a client's

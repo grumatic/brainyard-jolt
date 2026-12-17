@@ -110,7 +110,7 @@ Kept as brainyard has it:
   | `:emit` | `{:event :payload}` | `{:status :ok :emitted :subscribers}` — on the session's own bus: its hooks, subscribers and event log see it |
   | `:mcp` | `{:action :list}` | `{:status :ok :servers […]}`, as `/mcp` shows them; changing a server is `/mcp`'s |
   | `:inject` | `{:as :memory :slug :content}` | `{:status :ok :injected :memory :slug :stored}`, through the session's memory store (RFC-020) |
-  | `:rename-session` | `{:label}` | `{:status :ok :label}` — the label `session list` shows and finds it by, and the session's name (RFC-016, `byj-cbu5`), which its recaps leave; not the conversation's title, which the next recap would rewrite |
+  | `:rename-session` | `{:name}`, or brainyard's `{:label}` | `{:status :ok :name}` — the session's name alone (RFC-016, `byj-cbu5`), as `/rename` changes it, `:session/renamed` said to its front end; its label, the address a program finds it by, stays (divergence `a-rename-leaves-the-label`, `byj-7yhe`) |
   | `:subscribe` | `{:events [kw…]?}` | `{:status :ok :subscribed [kw…]\|:all}`, then a frame `{:event :sid :payload}` per event until the client goes away |
 
   The errors are `empty question`, `timed out after <ms>ms`,
@@ -165,7 +165,8 @@ Kept as brainyard has it:
 - **What a session lends its channel.** `:config`, `:emit`, `:mcp`,
   `:inject :as :memory`, `:inject :as :note` and an injected turn's approval
   need the session itself, which the channel cannot require (`:rename-session`
-  does not: the session's name is in its `meta.edn`, `byj-cbu5`).
+  does not: the session's name is in its `meta.edn`, `byj-cbu5`; its event
+  bus, when lent, is told, `byj-7yhe`).
   So `session/run` lends it hooks (`attach!`): its config rows redacted, its
   event bus, its MCP rows, its memory store, its notes and — only
   given `:approve` by a front end with a person at it — its approval. Before a session attaches, these answer that there is none yet.
@@ -255,8 +256,14 @@ Port-only, each with its own divergence entry when built:
   (`by ask --attach`). Each question goes in turn, stopping at the first that
   fails, and the exit code is 0 only when all were answered. The JSON is
   `{success session-id provider model answer turns error?}`. `-p`/`-m` are
-  ignored with a warning. A session may be named by its id, a prefix of it, or
-  its label (divergence `sessions-ask-each-other`); brainyard takes the id.
+  ignored with a warning. A session may be named by its id, a prefix of it,
+  its label or its name (divergence `sessions-ask-each-other`); brainyard
+  takes the id. `find-session` tries them in one order, the first that any
+  live session answers to: the id, the label it was given, its name, its
+  topic while that is all it is listed by, a prefix of its id (`byj-7yhe`).
+  A given label is first because a program finds its session by it
+  (`TEAM/NAME`), which a person naming another session the same must not
+  take. Several of one name are refused with their ids.
   byj.el's commands are this sender, run from the person's Emacs (RFC-067
   §6); a session tells the Emacs it reaches its id as its channel opens.
 - **The headless host** is brainyard's `by run --serve`:
@@ -318,8 +325,8 @@ Port-only, each with its own divergence entry when built:
 `find-session` looks in this project, then in the repository's other checkouts (byj-9f8), and then — so `/handover`
 reaches a chat's or another project's session — in the person's other registered projects (RFC-074; a chat's home
 is one, kind chats, byj-vpaj): by a full session id, unique across projects, in the one project whose folder of the
-home keeps it; or as `PROJECT/label`, PROJECT its slug, name or directory and label a label, an id or a prefix of one
-there. A bare label or prefix names a session of this project's only, so a name never reaches across by chance. A row
+home keeps it; or as `PROJECT/label`, PROJECT its slug, name or directory and label a label, a name, an id or a prefix
+of one there. A bare label, name or prefix names a session of this project's only, so a name never reaches across by chance. A row
 found so says its `:project` (slug, name, kind, path) and `:elsewhere`.
 
 - `session$list :project P` lists P's byj sessions instead of this one's, `"*"` every registered project's, each row
@@ -448,7 +455,7 @@ channel; RFC-039 "For a program" (`byj-oer`).
 | A socket path longer than `sun_path` falls back to the same `<tmpdir>/by-<16 hex>.sock` on both sides. | `channel-test/a-long-session-dir-falls-back-to-tmpdir` |
 | A real session answers over its socket: the question is one of its turns; a slash command or a `:<tool>` call is refused with why, runs nothing — `/mcp add` adds no server — and the person is told; a `/<tool> args` request is a turn. | `channel-test/a-session-answers-over-its-own-socket` |
 | Every live session is locked, a fresh one too; a session another live process holds refuses to run. | `channel-test/every-live-session-is-locked` |
-| `:config`, `:emit`, `:mcp` and `:inject :as :memory` reach the session through what it lends the channel, and `:rename-session` names it in its `meta.edn` (`byj-cbu5`); before it does, they say there is no session yet; an op with no counterpart says why. | `channel-test/the-other-ops-reach-the-session` |
+| `:config`, `:emit`, `:mcp` and `:inject :as :memory` reach the session through what it lends the channel, and `:rename-session` names it in its `meta.edn`, its label left as it is, and says `:session/renamed` (`byj-cbu5`, `byj-7yhe`); before it does, they say there is no session yet; an op with no counterpart says why. | `channel-test/the-other-ops-reach-the-session` |
 | A subscriber gets an ack and then only the events it asked for, anything unprintable as a string; one that stops reading loses events past 512 and never blocks the session; going away unsubscribes. | `channel-test/a-subscriber-sees-the-session-as-it-happens` |
 | A subscriber to a real session sees its turn start and end as they happen. | `channel-test/a-subscriber-watches-a-real-session` |
 | A note is acknowledged, published with its sender, recorded as a note, and is never a turn nor in any model message; a blank one or one before a session attaches is refused. | `share-test/a-note-is-for-people-only` |
@@ -461,6 +468,7 @@ channel; RFC-039 "For a program" (`byj-oer`).
 | `--agent` gives a headless session — and `run` and `ask` alike — a spec's instruction and tool globs, and an unknown agent none. | `channel-test/a-headless-session-takes-an-agents-persona` |
 | …and the spec's model (a model change keeps the caller's provider) and its loop as each turn's tree — under `byj ask` the tree itself, so `drive`, `init` and `workflow` run there — with its predictors first; `-p`/`-m` and `--loop` win. | `channel-test/a-headless-session-takes-an-agents-model-and-loop` |
 | `session$start` is offered only with a front end's `:start-session`; its question is the new session's first turn and its id comes back; a blank question starts nothing; a failure is said, not thrown. | `channel-test/a-session-can-start-another-where-its-front-end-can` |
+| A live session is found by its given label, then its name, then a topic it is listed by; a rename over the channel leaves its label finding it; a name two have is refused with their ids, and a session named as another's label does not take its address. | `channel-test/a-session-is-found-by-its-name-and-a-rename-leaves-its-label` |
 | Live sessions are listed newest first and named by id or prefix; an ambiguous name and asking oneself are refused; `session$ask` returns the peer's answer, and the peer sees who asked; `session$send` returns at once and its answer lands as a completed background task; a closed session is listed as not live; the CLI asks by prefix, prints brainyard's JSON, and lists. | `channel-test/a-session-finds-and-asks-its-peers` |
 | A live Claude Code session is listed as `claude:<id>`, reachable when it runs in any tmux — by the pane its record names — and not when it runs outside, with why; it is found by id, prefix or label; a short task is typed into its pane and a long one is a file the typed line points at, and the turn's answer comes back; one outside tmux is refused with what to do instead. | `claude-reach-test/a-claude-code-session-in-any-tmux-is-reached-and-one-outside-is-not` |
 | `session$list` names Claude Code sessions with byj's; `session$status` reads one; `session$send` hands one a task as a background task whose result is its answer, and refuses one outside tmux at once; `session$cancel` refuses. | `claude-reach-test/the-session-tools-hand-a-claude-code-session-work` |

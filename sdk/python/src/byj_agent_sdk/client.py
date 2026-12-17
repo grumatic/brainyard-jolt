@@ -344,7 +344,7 @@ class ByjClient:
 
     async def ask_live(self, cwd: str, session: str, question: str,
                        timeout_ms: Optional[int] = None) -> dict[str, Any]:
-        """Ask a live session (its id, a prefix or its label): a turn of its, answered."""
+        """Ask a live session (its id, a prefix, its label or its name): a turn of its, answered."""
         return await self.conn.request("_byj/live/ask", {"cwd": cwd, "sessionId": session, "question": question,
                                                          **({"timeoutMs": timeout_ms} if timeout_ms else {})})
 

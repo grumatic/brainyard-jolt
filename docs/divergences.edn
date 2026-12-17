@@ -479,6 +479,9 @@
  {:id "a-headless-session-has-a-persona-and-a-name"
   :brainyard "docs/session-channel.md 'by run --serve -s <id>' (a headless host resumes or starts a session of the default agent; it is named by its session id and :rename-session)"
   :test "brainyard.channel-test/a-headless-session-takes-an-agents-persona"}
+ {:id "a-rename-leaves-the-label"
+  :brainyard "bases/agent-tui core.clj handle-rename-session-op, sessions.clj rename-session! (the persisted label and the live tab; a session has no name apart from its label)"
+  :test "brainyard.channel-test/a-session-is-found-by-its-name-and-a-rename-leaves-its-label"}
  {:id "agent-teams"
   :brainyard "none — brainyard has no leader/member teams: one host process may hold several sessions (:new-session and friends), and A2A peers are the only agent-to-agent calls"
   :test "brainyard.teams-test/a-leader-runs-a-team-of-live-sessions"}

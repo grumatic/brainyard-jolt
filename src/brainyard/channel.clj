@@ -303,14 +303,15 @@
                  {:status :error :error "only :action :list — /mcp in the session changes servers"}
                  :else {:status :ok :servers (f)}))
 
-    ;; brainyard's `:rename-session`: the label `session list` shows and
-    ;; finds it by, and the session's name (byj-cbu5), which its recaps leave
-    ;; be — not the conversation's title, which the next recap rewrites
-    :rename-session (let [label (str/trim (str (:label msg)))]
-                      (if (str/blank? label)
-                        {:status :error :error ":label is required"}
-                        (do (write-meta! (:config ch) session-id {:label label :name (persist/clean-name label)})
-                            {:status :ok :label label})))
+    ;; brainyard's `:rename-session`: the session's name (byj-cbu5), changed as
+    ;; /rename changes it and said to its front end the same. Its label stays:
+    ;; that is the address a program finds it by, a team's TEAM/NAME (byj-7yhe).
+    ;; `:label` is brainyard's word for the new name
+    :rename-session (let [r (persist/name! (:config ch) session-id (or (:name msg) (:label msg)))]
+                      (if (:problem r)
+                        {:status :error :error (:problem r)}
+                        (do (when-let [f (:emit! @(:hooks ch))] (f :session/renamed {:name (:name r)}))
+                            {:status :ok :name (:name r)})))
 
     ;; brainyard's event stream: an ack, then a frame per event until the
     ;; subscriber goes away or the session closes
@@ -658,8 +659,10 @@
       (mapcat #(project-sessions config % {:live-only? true}) (projects-named p)))))
 
 (defn find-session
-  "The live session `target` names — its id, a prefix of one id, or its label
-  — or `{:error}` saying why there is none: among the project's, else among
+  "The live session `target` names — its id, the label it was given, its name
+  (byj-7yhe), its topic while that is all it is listed by, or a prefix of its
+  id, the first of these that any answers to — or `{:error}` saying why there
+  is none, or which several there are: among the project's, else among
   the repository's other checkouts' (`checkout-sessions`, byj-9f8), else in
   another registered project (byj-cczg) by its full id, or as `PROJECT/label`
   (`elsewhere-sessions`), its row then `:elsewhere`. The session asking is
@@ -669,10 +672,17 @@
   (let [target (str/trim (str target))
         mine (:session-id config)
         pick (fn [ss t]
-               (let [live (remove #(= mine (:session-id %)) (filter :live? ss))]
-                 (or (seq (filter #(= t (:session-id %)) live))
-                     (seq (filter #(= t (:label %)) live))
-                     (seq (filter #(str/starts-with? (:session-id %) t) live)))))
+               (let [live (remove #(= mine (:session-id %)) (filter :live? ss))
+                     nm (persist/clean-name t)
+                     those (fn [p] (seq (filter p live)))]
+                 (or (those #(= t (:session-id %)))
+                     ;; a label it was GIVEN, not the name or topic a row's
+                     ;; :label stands in with: a program's address for it,
+                     ;; which no one's naming of another session takes over
+                     (those #(and (= t (:label %)) (not= t (or (:name %) (:topic %)))))
+                     (those #(and nm (= nm (:name %))))
+                     (those #(= t (:label %)))
+                     (those #(str/starts-with? (:session-id %) t)))))
         qualified (second (str/split target #"/" 2))
         hits (or (pick (sessions config) target)
                  (when-not (str/blank? target) (pick (checkout-sessions config) target))

@@ -1789,8 +1789,8 @@ by its CLI and by scripts. Here the model also has `session$list`,
 leader has to hand work to its team members without a person typing
 `by ask --attach` for it. `session$send` does not wait: its reply is a
 background task of the sender's (RFC-019). The CLI names a session by its id, a
-prefix of it or its label, where brainyard takes the id alone, since a prefix
-is what a person reads off `session list`. A request carries `:from`, the
+prefix of it, its label or its name, where brainyard takes the id alone, since
+a prefix or a name is what a person reads off `session list`. A request carries `:from`, the
 asking session's id.
 
 <!-- divergence: a-headless-session-has-a-persona-and-a-name -->
@@ -1804,6 +1804,16 @@ each (`byj-gly.253.5`), and a role is exactly an agent spec. `--agent` gives
 `byj run` and `byj ask` the persona too, and the SDK's sessions take one by
 name (`session/with-persona`, `byj-g5n.2`): brainyard's `by` has no such flag
 outside `--serve`.
+
+<!-- divergence: a-rename-leaves-the-label -->
+**Renaming a session over its channel leaves its label.** brainyard's
+`:rename-session` writes the session's one label, kept in `meta.edn`, and its
+live tab. byj keeps two words for a session: the label a program opened it
+with, which is how the program finds it (a team's `TEAM/NAME`), and the name a
+person knows it by (RFC-016, `byj-cbu5`). Here the op changes the name alone,
+as `/rename`, `byj session rename` and `_byj/session/rename` do, so renaming a
+team's member does not lose it to its leader. It takes `:name`, or brainyard's
+`:label`, and answers `{:status :ok :name}` (`byj-7yhe`).
 
 <!-- divergence: agent-teams -->
 **A session can lead a team.** brainyard has no teams: one process may host

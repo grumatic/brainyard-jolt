@@ -6,6 +6,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **A live session is found by its name.** `session$ask`, `session$send`,
+  `/handover` and `byj ask --attach` take the name you gave a session with
+  `/rename`, as well as its id or label; a name two live sessions have is
+  refused with their ids. For a program on the session channel:
+  `:rename-session` now changes the name alone and answers `:name`, where it
+  changed the label too and answered `:label` (byj-7yhe).
+
 - **Paste an image into the line.** In the full-screen view, ctrl+v with a
   screenshot or a copied image on the clipboard puts `[image #1]` in the
   line, and the model sees the image with the line you send; dropping an

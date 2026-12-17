@@ -170,7 +170,7 @@ await w.detach();
 ```
 
 A person's `byj run` or a headless `byj run --serve`, named by its id, a
-prefix or its label, reached over its session channel: a question is a turn
+prefix, its label or its name, reached over its session channel: a question is a turn
 of that session's, under its own gate.
 
 ## Options

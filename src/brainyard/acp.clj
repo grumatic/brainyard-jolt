@@ -1351,7 +1351,7 @@
   (:config (config/load-config {:working-dir cwd :overrides {:project-dir cwd :working-dir cwd}})))
 
 (defn- live-session
-  "The live session `target` names in the project — id, prefix or label — or
+  "The live session `target` names in the project — id, prefix, label or name — or
   an error saying why there is none (`channel/find-session`)."
   [cwd target]
   (let [config (project-config cwd)
