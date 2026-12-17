@@ -415,6 +415,30 @@
                           (recur)))))
     (assoc ch :stop! #(do (reset! stop? true) (channel/close! ch) (persist/unlock! config id)))))
 
+;; byj-d7jd: :label is one of three things, and a row says which two of them it has
+(deftest session-list-says-a-sessions-name-and-topic-apart-from-its-label
+  (let [dir (fresh-dir "named-peers")
+        config {:project-dir dir :working-dir dir}
+        answer (constantly {:answer "ok" :terminated-by :answer-channel})
+        labelled (live-channel dir "1790000000501-label001" (atom []) answer "helper")
+        titled (live-channel dir "1790000000502-title002" (atom []) answer)
+        fresh (live-channel dir "1790000000503-fresh003" (atom []) answer)
+        tools (into {} (map (juxt :name identity)) (channel/commands (assoc config :session-id "1790000000509-asker009")))
+        row (fn [id] (some #(when (= id (:session-id %)) (select-keys % [:label :name :topic]))
+                           (:sessions ((:fn (tools "session$list")) {} {}))))]
+    (try
+      (doseq [id ["1790000000501-label001" "1790000000502-title002"]]
+        (persist/save! config id {:turn-count 1 :question "q" :conversation-title "port-the-renderer"
+                                  :previous-turns [{:question "q" :answer "a"}]}))
+      (persist/name! config "1790000000501-label001" "fix the drag")
+      (testing "a given label hides neither the name nor the topic"
+        (is (= {:label "helper" :name "fix the drag" :topic "port-the-renderer"} (row "1790000000501-label001"))))
+      (testing "a label that is only the topic is told from a name"
+        (is (= {:label "port-the-renderer" :name nil :topic "port-the-renderer"} (row "1790000000502-title002"))))
+      (testing "one with neither yet says nil for each"
+        (is (= {:label nil :name nil :topic nil} (row "1790000000503-fresh003"))))
+      (finally (doseq [c [labelled titled fresh]] ((:stop! c)))))))
+
 (deftest a-session-finds-and-asks-its-peers
   (let [dir (fresh-dir "peers")
         seen (atom [])
@@ -591,6 +615,10 @@
         (is (= #{"1790000000401-local001" "1790000000402-other002"}
                (set (map :session-id (:sessions (call "session$list" {:project "*"}))))))
         (is (= "chats" (get-in (first (:sessions (call "session$list" {:project "elsewhere-chat"}))) [:project :kind])))
+        (persist/name! {:project-dir there :working-dir there} "1790000000402-other002" "the chat")
+        (is (= {:label "helper" :name "the chat" :topic nil}
+               (select-keys (first (:sessions (call "session$list" {:project "elsewhere-chat"}))) [:label :name :topic]))
+            "its name and topic apart from its label there too (byj-d7jd)")
         (is (str/includes? (:error (call "session$list" {:project "nope"})) "no registered project")))
       (testing "byj session list --project P and --projects [--kind K]: each row led by its project"
         (let [cli (fn [opts] (with-out-str (#'brainyard.main/session-command (merge {:questions ["list"] :live true} opts)

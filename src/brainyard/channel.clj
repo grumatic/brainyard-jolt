@@ -540,8 +540,10 @@
   "Every session under the project that has ever listened, newest first:
   brainyard's `enriched-summaries` row — `:session-id :live? :owner-pid
   :ask-socket-path :ops` — with where it is kept (`:dir :project-dir`,
-  `persist/location`), and the `:label` (the conversation's title) and
-  `:last-question` a person picks one by. Live means its lock names a running
+  `persist/location`), and what a person picks one by: the `:label` (its
+  given label, else its name, else its topic), the `:name` and the `:topic`
+  (the conversation's title) each on its own, nil while it has none, and the
+  `:last-question`. Live means its lock names a running
   process and its socket is there to answer. `{:live-only? true}` leaves the
   others out before reading what they were (byj-cczg): every project's
   sessions are many, its live ones few."
@@ -570,6 +572,11 @@
                         ;; session's (byj-cbu5), else what the conversation
                         ;; came to be called
                         :label (or label (persist/clean-name nm) (:conversation-title snap))
+                        ;; the two it may stand for, each on its own: the
+                        ;; name, which stays, and what the last recap says
+                        ;; the conversation is about
+                        :name (persist/clean-name nm)
+                        :topic (:conversation-title snap)
                         ;; the session leading it, a member's (byj-cm4.13)
                         :leader (:leader snap)
                         :last-question (:last-question snap)
@@ -880,14 +887,14 @@
                             (mapcat #(project-sessions config % (when-not all {:live-only? true})))
                             (remove #(= (:session-id config) (:session-id %)))
                             (filter #(or all (:live? %)))
-                            (mapv #(select-keys % [:session-id :live? :label :last-question :project])))]
+                            (mapv #(select-keys % [:session-id :live? :label :name :topic :last-question :project])))]
                 (if (empty? rs)
                   {:sessions [] :count 0 :error (str "no registered project " (pr-str project) ": its slug, its name or its directory, or \"*\" every one")}
                   {:sessions ss :count (count ss)}))
             (let [ss (into (->> (sessions config)
                                 (remove #(= (:session-id config) (:session-id %)))
                                 (filter #(or all (:live? %)))
-                                (mapv #(select-keys % [:session-id :live? :label :last-question])))
+                                (mapv #(select-keys % [:session-id :live? :label :name :topic :last-question])))
                            (concat (claude-reach/sessions config (claude-opts config))
                                    (codex-reach/sessions config (codex-opts config))))]
               {:sessions ss :count (count ss)})))}

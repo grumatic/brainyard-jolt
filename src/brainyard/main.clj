@@ -603,7 +603,8 @@
     (for [{:keys [id problem turn-count conversation-title last-question] nm :name} (persist/summaries config)
           :when (and (not problem) (pos? (or turn-count 0)) (not (seen id)))]
       (merge (select-keys (persist/location config id) [:session-id :dir :project-dir])
-             {:live? false :saved? true :label (or nm conversation-title) :last-question last-question}))))
+             {:live? false :saved? true :label (or nm conversation-title) :name nm :topic conversation-title
+              :last-question last-question}))))
 
 (defn- session-rows
   "`byj session list`'s rows: the sessions that listened, then — unless

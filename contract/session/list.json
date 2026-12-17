@@ -1,1 +1,1 @@
-[{"session-id":"<sid>","dir":"<sessions>\/<sid>","project-dir":"<dir>","live?":false,"saved?":true,"label":"what-is-here","last-question":"what is here?","ops":[]}]
+[{"session-id":"<sid>","dir":"<sessions>\/<sid>","last-question":"what is here?","saved?":true,"name":null,"topic":"what-is-here","ops":[],"label":"what-is-here","project-dir":"<dir>","live?":false}]

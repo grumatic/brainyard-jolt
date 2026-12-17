@@ -674,7 +674,8 @@ recap's new one — and later recaps leave it be; a person renames it (`/rename 
 `_byj/session/rename`, the channel's `:rename-session`), the name trimmed, each run of whitespace one space, at most
 80 characters, a blank one refused. `persist/summaries` gives each session's `:name`; `session/list`'s title is the
 name, else the conversation's title, else its question, with the title as it stands its `topic` (RFC-053); `byj
-session list`'s label the same. `/status` says the name and the topic both.
+session list`'s label the same, its `--json` rows and `session$list`'s giving `name` and `topic` beside it (`byj-d7jd`,
+RFC-031). `/status` says the name and the topic both.
 
 ## The project's home
 
