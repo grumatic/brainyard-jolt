@@ -974,11 +974,14 @@ Four things follow brainyard's renderer rather than the line one:
   more than `paste-collapse-lines` breaks folds to `[paste #N +M lines]`, which
   is expanded back at submit. A hundred-line trace becomes one row saying what
   arrived, and the model still reads the trace.
-- **The conversation is named on the input's rule.** The name the last recap
-  gave the conversation (`:conversation-title`, RFC-004) sits right-aligned on
-  the rule over the input: `──── fix-drag-performance-and-crashes ──`. A
-  resumed session is named from its snapshot. The history's place keeps the
-  left, and a name is cut only where it would crowd that out.
+- **The session is named on the input's rule.** The session's name (RFC-016
+  "A session's name") and, dim beside it, what the conversation is about now,
+  the title the last recap gave it (`:conversation-title`, RFC-004), sit
+  right-aligned on the rule over the input: `──── fix-the-drag
+  (port-the-renderer) ──`; with no name yet, the title alone (`byj-fq01`). The
+  recap's event and a resume's carry both, and `/rename` says the new name
+  (`:session/renamed`). The history's place keeps the left, and they are cut
+  only where they would crowd that out, the topic first (`name-and-topic`).
 - **Scrolled back, the rule over the input says so.** While the transcript is
   scrolled back (an offset above 0), the centre of the rule over the input
   says how many rows are below the screen, in yellow, beside a
@@ -1123,8 +1126,15 @@ Four things follow brainyard's renderer rather than the line one:
   the list (the footer says `· ← for agents`): a header with how many sessions
   await input, work, wait and have ended, then the sessions grouped by
   `session-state` — `:needs-input` (a permission ask is up), `:working` (a turn
-  runs), `:idle`, `:ended` — each row its name (the recap's title, else its
-  first question), the last thing it said and how long ago. ↑↓ select, Enter
+  runs), `:idle`, `:ended` — each row its name (the one it was given, RFC-016
+  "A session's name", else the recap's title, else its first question) and,
+  dim beside a name, its topic (the recap's title: `fix-the-drag
+  (port-the-renderer)`, `byj-fq01`), the last thing it said and how long ago.
+  The name column is as wide as the widest name and topic, at least 12 and at
+  most 36 — on a wide screen up to 56 and 45% of it, the last thing said kept
+  20 — and what does not fit gives way in one order (`name-and-topic`): the
+  topic is cut, then dropped, then the name is cut. The left rail's Sessions
+  list and the attention signal's words name a session by its name alone. ↑↓ select, Enter
   opens, Esc returns to the session you left, ctrl+x ends a session (or takes
   an ended one off the list), and a task typed into the list's own input line
   starts a new session in the background with that task as its first question.
@@ -1784,7 +1794,8 @@ not repeat them (`byj-gly.252`).
 | An exception from a key handler or a timer thunk is an :error line in the session, said once per distinct fault, and the loop goes on; with no renderer running it is thrown as before. | `tui-test/a-fault-in-a-handler-is-a-line-not-the-end` |
 | A view that throws while it renders is the same: an :error line, once, and the loop goes on — and a re-render queued behind the broken one still runs. A paint that throws marks its frame painted, so it is retried on the next change rather than every tick. | `tui-test/a-view-that-throws-is-a-line-not-the-end`; on a real terminal, `dev/brainyard/dev/render_fault_probe.clj` |
 | A finished turn's next-user-prompt is the empty input's placeholder, → takes it, and the next turn clears it. | `tui-test/the-models-next-question-is-offered-in-the-input` |
-| The conversation's name from the last recap, or the snapshot, is right-aligned on the input's rule beside the history's place. | `tui-test/the-conversation-is-named-on-the-inputs-rule`, `session-test/a-conversation-title-is-a-short-name` |
+| The conversation's name from the last recap, or the snapshot, is right-aligned on the input's rule beside the history's place; a session with a name shows it, then its topic, the topic giving way first where there is no room, and a rename shows at once. | `tui-test/the-conversation-is-named-on-the-inputs-rule`, `session-test/a-conversation-title-is-a-short-name`, `session-test/the-first-title-names-the-session-and-later-recaps-leave-the-name` |
+| A session shows as its name and its topic cut to the columns there are: the topic cut, then dropped, then the name cut; the list's name column grows on a wide screen for the topic, the last thing said beside it. | `tui-test/a-session-shows-as-its-name-and-topic-cut-to-the-columns`, `tui-test/the-list-shows-each-session-as-its-name-and-topic` |
 | A one-line JSON or EDN map or vector result is laid out — a map as `name: value`, scalars before collections before text, text as its own lines; one cut short is broken by its punctuation; prose and a multi-line result are left as they came. | `tui-test/a-one-line-map-result-is-laid-out` |
 | A finished call says how long it took and how much it returned, dimmed; a multi-line argument is `key=↓` with its first lines and a fold under the call, in the code colour. | `tui-test/a-call-says-its-time-and-size-and-shows-its-script` |
 | The footer's rule names the session's model and the effort it asks it at (`llm/lm-status`, byj-fzrc), and a `/model` switch or an edited effort shows at once; with no model known it is a plain rule. | `tui-test/the-model-and-its-effort-are-named-on-the-footers-rule` |

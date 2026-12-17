@@ -899,7 +899,7 @@
   permission ask has opened (byj-gly.328). The ask is one state, so one ask is
   one signal; the next ask, after this one is answered, is a change again."
   [c]
-  (when-let [out (attention-sequence (:attention c) @(:title c) (boolean (System/getenv "TMUX")))]
+  (when-let [out (attention-sequence (:attention c) (or @(:session-name c) @(:title c)) (boolean (System/getenv "TMUX")))]
     ((:signal! c) out)))
 
 (defn- new-cells [{:keys [max-lines commands editor display-box verbose copier image-reader suggestions? permission-mode-box
@@ -934,7 +934,8 @@
    ;; ← on an empty line opens it
    :on-agents on-agents
    :last-active (atom (System/currentTimeMillis)) ; when this session last said anything
-   :title     (r/atom nil)      ; the conversation's name, from the last recap — shown on the input's rule
+   :title     (r/atom nil)      ; the conversation's title, from the last recap: its topic, shown on the input's rule
+   :session-name (r/atom nil)   ; the session's name (byj-cbu5): its first title, or a person's — shown before the topic
    :picker    (r/atom nil)      ; {:kind :title :items :query :at :top :draft} while /config or /model picks
    :unsaid    (atom #{})        ; lines the picker sent, which the transcript does not echo
    ;; the permission mode: the run's box, which the gates read, and a cell of
@@ -3508,6 +3509,30 @@
           (<= (+ 1 (text/width label) chrome) w) [" " label]
           :else [" " "↓"])))
 
+(def ^:private topic-least
+  "The fewest cells of a topic worth showing cut: fewer say nothing of it."
+  6)
+
+(defn name-and-topic
+  "A session as it fits in `width` columns (byj-fq01): `[name topic]`, its name
+  and, when it has a topic other than its name, the topic as ` (topic)` —
+  each already cut, topic nil when it gave way. What does not fit gives way
+  in this order: the topic is cut, then dropped, then the name is cut; a cut
+  ends in …. A row of the session list and the rule over the input show it
+  so, the topic dim: the name is what the session is called, the topic what
+  the conversation is about now, which each recap rewrites."
+  [nm topic width]
+  (let [nm (str nm)
+        topic (when (and (seq topic) (not= (str topic) nm)) (str topic))
+        nw (text/width nm)
+        whole (when topic (str " (" topic ")"))]
+    (cond
+      (and whole (<= (+ nw (text/width whole)) width)) [nm whole]
+      ;; " (" before and "…)" after
+      (and topic (>= (- width nw 4) topic-least)) [nm (str " (" (text/truncate topic (- width nw 4)) "…)")]
+      (<= nw width) [nm nil]
+      :else [(str (text/truncate nm (max 0 (dec width))) "…") nil])))
+
 (defn- scrolled-rule
   "The rule over the input while the transcript is scrolled back `offset`
   rows: centred on it, in yellow, how many rows are below the screen and a
@@ -3543,22 +3568,23 @@
   "The rule over the input. While Up and Down are walking what was sent
   before, it says where in the history you are — `── History 53/55 ───` — so a
   recalled line is never mistaken for one being written. And at its right, the
-  conversation's name, as the last recap gave it (`── fix-drag-performance ──`).
-  Scrolled back, its centre says so, with a button to the bottom
-  (`scrolled-rule`)."
-  [{:keys [walk history size title offset selection]}]
+  session's name and, dim, what the conversation is about now, as the last
+  recap gave it (`── fix-the-drag (port-the-renderer) ──`, byj-fq01): the
+  topic gives way first where there is no room (`name-and-topic`); with no
+  name yet, the topic alone. Scrolled back, its centre says so, with a button
+  to the bottom (`scrolled-rule`)."
+  [{:keys [walk history size title session-name offset selection]}]
   (fn []
     (let [w (:w @size)
           {:keys [at]} @walk
           n (count @history)
           left (when (and at (< at n)) (str " History " (inc at) "/" n " "))
-          right (some->> @title (str " ") (#(str % " ")))
+          nm (or @session-name @title)
           ;; a name is cut only where it would crowd out the history's place
           ;; (`── History 100/100 ` and a little rule), so the rule stays a rule
           room (max 8 (- w 24))
-          right (when right (if (> (text/width right) room)
-                              (str (text/truncate right (- room 2)) "… ")
-                              right))
+          [shown topic] (when nm (name-and-topic nm (when @session-name @title) (- room 2)))
+          right (when nm (str " " shown (or topic "") " "))
           fill #(apply str (repeat (max 0 %) "─"))]
       (cond
         (pos? (or (some-> offset deref) 0))
@@ -3574,7 +3600,8 @@
                (when left [[:label {:label left :dim true :bold true}]])
                [[:label {:hexpand true :dim true
                          :label (fill (- w 2 (text/width (str left)) (text/width (str right)) (if right 2 0)))}]]
-               (when right [[:label {:label right :color :cyan :dim true}]
+               (when right [[:label {:label (str " " shown) :color :cyan :dim true}]
+                            [:label {:label (str topic " ") :dim true}]
                             [:label {:label "──" :dim true}]])))))))
 
 (def ^:private suggestion-suffix "  (→ to use)")
@@ -5110,6 +5137,7 @@
          :session/resumed
          (do
           (when (seq (:conversation-title data)) (reset! (:title c) (:conversation-title data)))
+          (when (seq (:session-name data)) (reset! (:session-name c) (:session-name data)))
           ;; the counts carry on from where the session was, not from zero
           (let [{:keys [turn-count usage]} data]
             (swap! (:status c) assoc
@@ -5134,14 +5162,19 @@
           (when (:suggestions? c)
             (reset! (:suggestion c) (not-empty (str/trim (str (:next-user-prompt data)))))))
 
+         ;; renamed with /rename (byj-fq01)
+         :session/renamed
+         (when (seq (:name data)) (reset! (:session-name c) (:name data)))
+
          ;; a suggestion from a call the person made between turns (/init)
          :session/suggestion
          (when (:suggestions? c)
            (reset! (:suggestion c) (not-empty (str/trim (str (:next-user-prompt data))))))
 
          :session.turn/recap
-         (let [{:keys [recap next-step cost conversation-title]} data]
+         (let [{:keys [recap next-step cost conversation-title session-name]} data]
            (when (seq conversation-title) (reset! (:title c) conversation-title))
+           (when (seq session-name) (reset! (:session-name c) session-name))
            (when (pos? (or cost 0)) (swap! (:status c) update :cost (fnil + 0) cost))
            (say! c :answer "")
            (say! c {:kind :recap
@@ -5528,8 +5561,10 @@
     (cond (< s 60) (str s "s") (< s 3600) (str (quot s 60) "m") :else (str (quot s 3600) "h"))))
 
 (defn session-row
-  "One session as the list shows it: its state, its name — the recap's, else
-  its first question — the last thing it said, and how long ago."
+  "One session as the list shows it: its state, its name — the one it was
+  given (byj-cbu5), else the recap's title, else its first question — its
+  topic beside a name (the recap's title), the last thing it said, and how
+  long ago."
   [{:keys [id renderer] :as entry} now]
   (let [c (:cells renderer)
         lines @(:lines c)
@@ -5545,7 +5580,10 @@
                  (some #(when (said? %) (first-line (:text %))) (rseq lines)))]
     {:id id
      :state (session-state entry)
-     :title (or @(:title c) asked "new session")
+     ;; its name, else what the conversation is about, else its question; the
+     ;; topic beside a name (byj-fq01)
+     :title (or @(:session-name c) @(:title c) asked "new session")
+     :topic (when @(:session-name c) @(:title c))
      :last (or said "")
      :age (age-label (- now @(:last-active c)))}))
 
@@ -5965,7 +6003,15 @@
           mark! (fn [i] (let [i (max 0 (min (dec (count rows)) i))]
                           (swap! listing assoc :at i :at-id (:id (nth rows i nil)))))
           w (:w @size)
-          col (min 36 (reduce max 12 (map #(width-of (:title %)) rows)))
+          ;; the name column: as wide as the widest name and topic, at least
+          ;; 12, at most 36 — wider on a wide screen, up to 56 and 45% of it,
+          ;; leaving the last thing said 20 (byj-fq01); a topic cut first
+          cap (min 56 (max 36 (min (quot (* 45 w) 100) (- w 36))))
+          col (min cap (reduce max 12 (map #(+ (width-of (:title %))
+                                               (if (and (seq (:topic %)) (not= (:topic %) (:title %)))
+                                                 (+ 3 (width-of (:topic %)))
+                                                 0))
+                                           rows)))
           counts (session-counts rows)
           selected (nth rows at nil)
           ;; the groups as lines — a blank and a heading before each, then its
@@ -6070,10 +6116,14 @@
                                       :yellow
                                       (case state :needs-input :yellow :working :cyan :idle :green
                                             (:claude-live :codex-live) (if attachable? :cyan :default) :default))}]
-                    [:copy-line {:selection selection :label (str (truncated title col) (spaces (- col (width-of (truncated title col)))) "  ")
-                             :bold on? :color (if on? :cyan :default)
-                             :dim (or (and (#{:claude-live :codex-live} state) (not attachable?))
-                                      (and (= :child state) (not on?)))}]
+                    (let [[shown topic] (name-and-topic title (:topic x) col)]
+                      [:hbox {}
+                       [:copy-line {:selection selection :label shown
+                                    :bold on? :color (if on? :cyan :default)
+                                    :dim (or (and (#{:claude-live :codex-live} state) (not attachable?))
+                                             (and (= :child state) (not on?)))}]
+                       [:copy-line {:selection selection :dim true
+                                    :label (str topic (spaces (- col (width-of shown) (width-of (str topic)))) "  ")}]])
                     [:copy-line {:selection selection :hexpand true :dim true
                              :label (let [last (if (and shared? (shared? x))
                                                  (str "shared · " last)
@@ -6335,10 +6385,10 @@
         saved-rows (when saved
                      (fn [now]
                        (let [open (set (keep #(when-not (:ended? %) (:session-id %)) @entries))]
-                         (vec (for [{:keys [session-id title last updated-at]} (saved)
+                         (vec (for [{:keys [session-id title topic last updated-at]} (saved)
                                     :when (not (open session-id))]
                                 {:id [:saved session-id] :session-id session-id :state :saved
-                                 :title (or title session-id) :last (or last "")
+                                 :title (or title session-id) :topic topic :last (or last "")
                                  :age (age-label (- now (or updated-at now)))})))))
         children-of (fn [row]
                       (let [e (when-not (:session-id row) (entry-of (:id row)))

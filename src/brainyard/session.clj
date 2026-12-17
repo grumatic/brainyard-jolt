@@ -259,9 +259,11 @@
             ;; every note about this resume, so they land under the history it
             ;; resumes rather than alone on an empty screen first (byj-gly.286)
             (events/emit! ctx :session/resumed
-                          (assoc (select-keys @st-memory [:transcript :turn-count :usage :conversation-title]) :id id
-                                 ;; offered again in the empty input line (byj-gly.280.4)
-                                 :next-user-prompt (:next-user-prompt snap)))
+                          (cond-> (assoc (select-keys @st-memory [:transcript :turn-count :usage :conversation-title]) :id id
+                                         ;; offered again in the empty input line (byj-gly.280.4)
+                                         :next-user-prompt (:next-user-prompt snap))
+                            ;; its name, which a front end shows beside the title (byj-fq01)
+                            (persist/session-name config id) (assoc :session-name (persist/session-name config id))))
             ;; the notes are about THIS resume, so they are said and not
             ;; recorded: recorded, each resume's came back with the next one,
             ;; and the lines piled up — two "↻ resumed" a run (byj-gly.286)
@@ -3303,7 +3305,7 @@
 (defn- rename-command
   "`/rename NAME`: the session named (byj-cbu5), the name lists show it by,
   which its recaps no longer change; bare, its name and what it is about now."
-  [{:keys [st-memory config]} words]
+  [{:keys [st-memory config] :as ctx} words]
   (let [id (:session-id config)]
     (cond
       (not (and id (:persist-session? config))) "this session is not saved, so it keeps no name"
@@ -3311,6 +3313,8 @@
                               "\ntopic: " (or (:conversation-title @st-memory) "(none yet)")
                               "\n/rename NAME renames it")
       :else (let [r (persist/name! config id words)]
+              ;; a front end showing the name shows the new one (byj-fq01)
+              (when-not (:problem r) (events/emit! ctx :session/renamed {:name (:name r)}))
               (or (:problem r) (str "renamed: " (:name r)))))))
 
 (defn- name-once!
@@ -3364,6 +3368,10 @@
           (events/emit! ctx :session.turn/recap
                         {:turn turn-count :recap recap :next-step next-step
                          :conversation-title (:conversation-title @st-memory)
+                         ;; the name the first title gave it, or a person (byj-fq01)
+                         :session-name (let [config (:config ctx)]
+                                         (when (:persist-session? config)
+                                           (some->> (:session-id config) (persist/session-name config))))
                          :cost (- (get-in @st-memory [:usage :cost] 0.0) spent-before)})))
       (catch Throwable e
         (when (fx/cancelled? e) (throw e))

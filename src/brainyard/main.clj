@@ -1805,12 +1805,14 @@
   [config]
   (let [saved (tui/kept-fresh
                (fn []
-                 (vec (take 12 (for [{:keys [id problem updated-at turn-count last-question conversation-title]}
+                 (vec (take 12 (for [{:keys [id problem updated-at turn-count last-question conversation-title] nm :name}
                                      (persist/summaries config)
                                      :when (and (not problem) (pos? (or turn-count 0))
                                                 (nil? (persist/holder config id)))]
                                  {:session-id id :updated-at updated-at
-                                  :title (or conversation-title
+                                  ;; its name, its topic beside it (byj-fq01)
+                                  :topic (when nm conversation-title)
+                                  :title (or nm conversation-title
                                              (let [q (str/replace (str last-question) #"\s+" " ")]
                                                (if (> (count q) 60) (str (subs q 0 59) "…") (not-empty q))))
                                   :last (str turn-count " turn(s)")}))))

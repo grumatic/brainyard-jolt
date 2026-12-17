@@ -1556,7 +1556,21 @@
       ((:on-event r) :session/resumed {:id "s" :transcript [] :conversation-title "port-the-renderer"})
       (g/press! {:type :down})
       (g/frame!)
-      (is (str/includes? (rule) "port-the-renderer")))))
+      (is (str/includes? (rule) "port-the-renderer")))
+    (testing "a session with a name: the name, then its topic (byj-fq01)"
+      ((:on-event r) :session.turn/recap {:recap "r" :next-step "n" :conversation-title "port-the-renderer"
+                                          :session-name "fix-the-drag"})
+      (g/frame!)
+      (is (str/ends-with? (str/trimr (rule)) "fix-the-drag (port-the-renderer) ──")))
+    (testing "renamed, the new name"
+      ((:on-event r) :session/renamed {:name "the drag"})
+      (g/frame!)
+      (is (str/ends-with? (str/trimr (rule)) "the drag (port-the-renderer) ──")))
+    (testing "where there is no room, the topic gives way first"
+      ((:on-event r) :session/renamed {:name "drag-performance-and-crashes"})
+      (g/frame!)
+      ;; 60 columns: 36 for the name and topic, less the spaces round them
+      (is (str/ends-with? (str/trimr (rule)) "drag-performance-and-crashes ──")))))
 
 (deftest scrolled-back-the-view-holds-still-while-rows-stream-in
   ;; a turn in flight with the transcript scrolled back and no input: the offset
@@ -3792,6 +3806,55 @@
     (testing "enter on one resumes it"
       (g/press! 10) (g/frame!)
       (is (= "s-old" @resumed)))))
+
+;; byj-fq01: a session is its name, then its topic dim, cut to the columns
+;; there are — the topic first, then the name
+(deftest a-session-shows-as-its-name-and-topic-cut-to-the-columns
+  (testing "whole where it fits; no topic beside a name it equals, or none"
+    (is (= ["fix-the-drag" " (port-the-renderer)"] (tui/name-and-topic "fix-the-drag" "port-the-renderer" 40)))
+    (is (= ["fix-the-drag" nil] (tui/name-and-topic "fix-the-drag" "fix-the-drag" 40)))
+    (is (= ["fix-the-drag" nil] (tui/name-and-topic "fix-the-drag" nil 40))))
+  (testing "the topic is cut first, then dropped when too little of it would show, then the name is cut"
+    (is (= ["fix-the-drag" " (port-the-ren…)"] (tui/name-and-topic "fix-the-drag" "port-the-renderer" 28)))
+    (is (= ["fix-the-drag" nil] (tui/name-and-topic "fix-the-drag" "port-the-renderer" 20)))
+    (is (= ["fix-the-d…" nil] (tui/name-and-topic "fix-the-drag" "port-the-renderer" 10))))
+  (testing "in cells: a wide letter is two"
+    (let [[n t] (tui/name-and-topic "드래그 고치기" "port-the-renderer" 24)]
+      (is (= "드래그 고치기" n))
+      (is (= 24 (+ (text/width n) (text/width t))))
+      (is (str/ends-with? t "…)")))))
+
+(deftest the-list-shows-each-session-as-its-name-and-topic
+  (let [a (tui/make {})
+        _ ((:say! a) :you "fix the drag")
+        _ (reset! (:session-name (:cells a)) "fix-the-drag")
+        _ (reset! (:title (:cells a)) "port-the-renderer-to-glimmer-now")
+        host (fn [w] {:entries (atom [{:id 1 :renderer a :session-id "s-open"}])
+                      :listing (atom {:at 0 :draft ""}) :tick (atom 0)
+                      :size (atom {:w w :h 20}) :header {:title "brainyard" :detail "mock/mock · /tmp"}
+                      :saved-rows (fn [_] [{:id [:saved "s-old"] :session-id "s-old" :state :saved
+                                             :title "write-the-notes" :topic "release-notes" :last "12 turn(s)" :age "3h"}])})
+        drawn (fn [w]
+                (let [view (#'tui/sessions-view (host w) {:open! identity :start! identity :resume! identity
+                                                          :end! identity :back! identity})
+                      root (w/node :window {})
+                      screen (scr/buffer-screen w 20)]
+                  (g/attach! root screen)
+                  (ui/mount root :window [view])
+                  (g/frame!)
+                  (str/join "\n" (scr/lines screen))))]
+    (testing "an open session's row: its name, its topic beside it, the topic its recap gave"
+      (is (= {:title "fix-the-drag" :topic "port-the-renderer-to-glimmer-now"}
+             (select-keys (tui/session-row {:id 1 :renderer a} 0) [:title :topic]))))
+    (testing "wide, the name column grows for the whole topic, the last thing said still beside it"
+      (let [t (drawn 120)]
+        (is (str/includes? t "fix-the-drag (port-the-renderer-to-glimmer-now)"))
+        (is (str/includes? t "write-the-notes (release-notes)"))
+        (is (str/includes? t "12 turn(s)"))))
+    (testing "at 80 columns the column stays 36, and the topic is cut"
+      (let [t (drawn 80)]
+        (is (str/includes? t "fix-the-drag (port-the-renderer-to…)"))
+        (is (str/includes? t "12 turn(s)"))))))
 
 (deftest the-agent-pages-mouse-marks-and-opens-a-row-and-copies-a-drag
   ;; as on the eval page (pointer-mouse): a click on a row marks it, a click

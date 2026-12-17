@@ -159,9 +159,10 @@
    :session/rewind {:level :quiet :doc "The person put files back between turns (RFC-069): {:kind :rewind|:undo-turn|:undo-rewind|:fork :turn :end? :files :conflicts :saved}, :saved the ref that keeps what was replaced; a :fork's :session is the new session, whose conversation was cut before :turn. An :undo-turn a conflict kept back entirely has :files [] and :conflicts, :saved nil: nothing was written. The command's own line says it."}
    :session/suggestion {:level :trace :doc "What the person might type next, from a call they made themselves (a typed :agent$…), outside a turn; {:next-user-prompt}. /init's comes with its turn's end instead (byj-gly.350)."}
    :session/migration-failed {:level :problem :doc "Moving a project's legacy session, transcript and task folders into its folder in the home failed; {:project :error}. Written to the event log by persist, which has no bus; tried again a minute later (byj-ku1.4)."}
-   :session/resumed {:level :trace :doc "A session was resumed from its snapshot; {:id :transcript [[kind text] …] :turn-count :usage}, what was said before and what it cost, for a front end to show again."}
+   :session/resumed {:level :trace :doc "A session was resumed from its snapshot; {:id :transcript [[kind text] …] :turn-count :usage :conversation-title :session-name}, what was said before and what it cost, for a front end to show again."}
+   :session/renamed {:level :trace :doc "A person renamed the session with /rename (byj-cbu5); {:name}, for a front end showing its name (byj-fq01)."}
    :config/applied {:level :trace :doc "A turn's start found the config files changed and put the new values in force; {:keys}."}
-   :session.turn/recap {:level :trace :doc "A long turn's recap (session/recap); {:turn :recap :next-step :conversation-title :cost}."}
+   :session.turn/recap {:level :trace :doc "A long turn's recap (session/recap); {:turn :recap :next-step :conversation-title :session-name :cost}."}
    :session.tool/judged {:level :trace :doc "A tool-distillation judge ran (RFC-010, byj-gly.249); {:outcome :staged|:not-reusable|:below-threshold|:invalid-name|:empty-body|:prose-output-schema|:unreadable-draft|:no-score|:invalid|:mismatch|:no-replay|:error :proof :verified|:unproved|… :name :score :trigger :repeated-body|:multi-tool-body :turns :runs :cost}."}
    :permission/asked {:level :trace :label "permission asked"
                       :doc "A gate handed a request to the person's prompt (RFC-043, read only on :subscribe); {:id :tool :summary}."}

@@ -290,15 +290,25 @@
                   (json/write-str {:recap "r" :next-step "n" :conversation-title t}))
                 ((answer "ok") messages)))]
     (testing "the first recap names it; the second retitles the conversation, not the session"
-      (let [{:keys [final]} (run-session ["one" "two"] llm :config (assoc cfg :session-id "s-named"))]
+      (let [events (atom [])
+            {:keys [final]} (run-session ["one" "two"] llm :config (assoc cfg :session-id "s-named")
+                                         :on-event (fn [e d] (swap! events conj [e d])))]
+        (testing "each recap says the name to a front end, beside the title (byj-fq01)"
+          (is (= [["fix-the-drag" "fix-the-drag"] ["fix-the-drag" "port-the-renderer"]]
+                 (for [[e d] @events :when (= :session.turn/recap e)] [(:session-name d) (:conversation-title d)]))))
         (is (= "port-the-renderer" (:conversation-title final)))
         (is (= "fix-the-drag" (persist/session-name cfg "s-named")))
         (is (= {:name "fix-the-drag" :conversation-title "port-the-renderer"}
                (select-keys (first (persist/summaries cfg)) [:name :conversation-title])))))
     (testing "renamed by a person (/rename), it keeps that name through the recaps after"
-      (let [{:keys [out]} (run-session ["/rename" "/rename   the   drag fix " "three"] llm
-                                       :config (assoc cfg :session-id "s-named" :resume "s-named"))
+      (let [events (atom [])
+            {:keys [out]} (run-session ["/rename" "/rename   the   drag fix " "three"] llm
+                                       :config (assoc cfg :session-id "s-named" :resume "s-named")
+                                       :on-event (fn [e d] (swap! events conj [e d])))
             info (map second (filter #(= :info (first %)) out))]
+        (testing "resumed, and renamed, a front end is told the name (byj-fq01)"
+          (is (= "fix-the-drag" (:session-name (some (fn [[e d]] (when (= :session/resumed e) d)) @events))))
+          (is (= [{:name "the drag fix"}] (for [[e d] @events :when (= :session/renamed e)] d))))
         (is (some #(str/starts-with? % "name: fix-the-drag\ntopic: port-the-renderer") info) "bare, what it is called")
         (is (some #{"renamed: the drag fix"} info)))
       (is (= "the drag fix" (persist/session-name cfg "s-named")))
