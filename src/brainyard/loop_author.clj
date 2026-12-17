@@ -542,8 +542,9 @@
 
 (defn- insert-into
   "Put `new-node` among `parent`'s children, at `after` — a sibling id,
-  `:first`, or `:last` (the default)."
-  [[kind opts & children] after new-node]
+  `:first`, or `:last` (the default). A sibling that is not there is refused:
+  the order of children is what a loop does."
+  [[kind opts & children :as parent] after new-node]
   (let [children (vec children)
         idx (cond
               (= :first after) 0
@@ -551,7 +552,9 @@
               :else (if-let [i (first (keep-indexed
                                        #(when (= after (bt/node-id %2)) %1) children))]
                       (inc i)
-                      (count children)))]
+                      (throw (ex-info (str "no node " after " among the children of "
+                                           (bt/node-id parent) " to put it after")
+                                      {:after after}))))]
     (into [kind opts] (concat (subvec children 0 idx) [new-node] (subvec children idx)))))
 
 (defn apply-op
@@ -563,16 +566,20 @@
     (case op
       :add-node (do (must-exist! parent)
                     (when-not (vector? (:node o))
-                      (throw (ex-info "add-node needs a :node vector" {:op o})))
+                      (throw (ex-info "add-node needs a :node vector, [kind opts & children]" {:op o})))
                     (edit-node tree parent #(insert-into % after (:node o))))
       :remove-node (do (must-exist! node) (edit-node tree node (constantly nil)))
       :set-opt (do (must-exist! node)
+                   (when-not (keyword? key)
+                     (throw (ex-info (str "set-opt needs a :key that names an opt, not " (pr-str key)) {:op o})))
                    (edit-node tree node (fn [[k opts & cs]]
                                           (into [k (if (nil? value)
                                                      (dissoc opts key)
                                                      (assoc opts key value))]
                                                 cs))))
       :rename-node (do (must-exist! node)
+                       (when-not (keyword? to)
+                         (throw (ex-info (str "rename-node needs a :to that is a node id, not " (pr-str to)) {:op o})))
                        (edit-node tree node (fn [[k opts & cs]] (into [k (assoc opts :id to)] cs))))
       (throw (ex-info (str "unknown op " op " — add-node, remove-node, set-opt, rename-node")
                       {:op o})))))
@@ -622,6 +629,73 @@
                    :problems (vec problems)}
                   (do (spit f (with-out-str (pp/pprint patched)))
                       {:hash (tree-hash patched) :applied (count ops)}))))))))))
+
+;; --- ops written in JSON -------------------------------------------------------------
+;;
+;; A model's tool call is JSON, which has no keywords, and a tree is full of them
+;; (byj-iiut). What an op's string means is decided here, at the command's edge:
+;; `patch` and `apply-op` take EDN, as `byj loops patch` gives it to them.
+
+(defn- ->kw
+  "A name written as text, with or without its colon, as a keyword. Anything
+  that could not be read back as one is returned as it is, for `apply-op` to
+  refuse: written to the file, it would leave a tree that does not load."
+  [x]
+  (if (and (string? x) (re-matches #":?[A-Za-z0-9*+!_?<>=$&%./#'-]+" x))
+    (keyword (str/replace x #"^:" ""))
+    x))
+
+(defn- json-key
+  "A map's key as the JSON reader made it, `\":id\"` meaning `:id` too."
+  [k]
+  (if (and (keyword? k) (str/starts-with? (str k) "::")) (->kw (subs (str k) 1)) k))
+
+(defn- json-value
+  "An opt's value: a string that starts with a colon is a keyword, at any
+  depth; every other string is text."
+  [v]
+  (cond (string? v) (if (str/starts-with? v ":") (->kw v) v)
+        (map? v) (into {} (map (fn [[k x]] [(json-key k) (json-value x)])) v)
+        (vector? v) (mapv json-value v)
+        :else v))
+
+(def ^:private keyword-opts
+  "Opts that are only ever a keyword, so their colon may be left out."
+  #{:id :fn :until :event :key})
+
+(defn- json-opt
+  "The value of opt `k`. What `:in` and `:out` map to is a blackboard key or a
+  field, never text: left a string it would pass `check` and read nothing."
+  [k v]
+  (cond (contains? keyword-opts k) (->kw v)
+        (and (contains? #{:in :out} k) (map? v))
+        (into {} (map (fn [[a b]] [(json-key a) (->kw b)])) v)
+        :else (json-value v)))
+
+(defn- json-node [[kind opts & children]]
+  (into [(->kw kind)
+         (if (map? opts)
+           (into {} (map (fn [[k v]] (let [k (json-key k)] [k (json-opt k v)]))) opts)
+           opts)]
+        (map #(if (vector? %) (json-node %) %))
+        children))
+
+(defn- ->node
+  "add-node's `:node`: EDN text, as `loop$format` teaches a node, or the same
+  vector as a JSON array. One that is a tree already is left alone."
+  [x]
+  (cond (string? x) (try (edn/read-string x) (catch Throwable _ x))
+        (and (vector? x) (string? (first x))) (json-node x)
+        :else x))
+
+(defn- json-op
+  "One op of a `loop$patch` call, as `apply-op` takes it."
+  [op]
+  (let [op (reduce (fn [o k] (if (contains? o k) (update o k ->kw) o))
+                   op [:op :parent :after :key :to])]
+    (cond-> op
+      (contains? op :node) (update :node (if (= :add-node (:op op)) ->node ->kw))
+      (contains? op :value) (update :value #(json-opt (:key op) %)))))
 
 ;; --- commands ---------------------------------------------------------------------
 
@@ -760,5 +834,5 @@
             (if-not (sequential? ops)
               {:error "ops must be a list"}
               (patch path (when-not (str/blank? (str expect-hash)) expect-hash)
-                     (mapv #(update % :op (fn [o] (keyword (str/replace (str o) #"^:" "")))) ops)
+                     (mapv json-op ops)
                      (ctx-opts ctx))))}]))

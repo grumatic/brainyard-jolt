@@ -6,6 +6,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **The agent can patch a loop.** `loop$patch` found no node when the agent
+  named one, since its calls carry ids as text and the loop holds keywords;
+  every such edit was refused. Ids and keys now work with or without the
+  colon, and a new node is given as EDN text. Adding a node after one that is
+  not there is now refused, in `byj loops patch` too, where it was put last
+  without a word (byj-iiut).
+
 - **A live session is found by its name.** `session$ask`, `session$send`,
   `/handover` and `byj ask --attach` take the name you gave a session with
   `/rename`, as well as its id or label; a name two live sessions have is

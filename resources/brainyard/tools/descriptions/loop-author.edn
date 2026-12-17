@@ -35,6 +35,6 @@
  "loop$patch :expect-hash"
   "The hash you read; omit to skip the guard."
  "loop$patch :ops"
-  "Ops to apply in order."
+  "Ops to apply in order, e.g. {\"op\": \"set-opt\", \"node\": \"my/iterate\", \"key\": \"max-n\", \"value\": \":config/max-iterations\"}. An id or a key is written with or without its colon. :after is the id of one of :parent's children, or first, or last (the default). add-node's :node is the new node as EDN text: \"[:action {:id :my/inc :fn :react/inc-iter}]\". In a :value, a string that starts with a colon is a keyword; any other string is text."
  "loop$patch result"
   "nothing is written on an error; a hash mismatch reports the tree's current :hash"}

@@ -630,6 +630,100 @@
                          "hash mismatch")))
     (is (str/includes? (str (:error-message (call "loop$patch" {:path path :ops "nope"}))) "`ops.0` should be an object"))))
 
+(deftest a-patch-is-written-in-json
+  ;; a model's call is JSON, so every id, key and fn in it is a string, and a
+  ;; patch given them found no node (byj-iiut)
+  (let [dir (fresh-dir "patch-json")
+        ctx (agent/make-ctx {:config {:working-dir dir :project-dir dir}})
+        patch! (fn [path & ops]
+                 ;; through JSON and back, as a model's call arrives
+                 (tools/call-tool (get @(:tools ctx) "loop$patch")
+                                  (brainyard.json/read-str (brainyard.json/write-str {"path" path "ops" ops}))
+                                  ctx))
+        on-disk #(read-string (slurp %))
+        fresh (fn [] (tree-file! dir patchable))
+        [_ turn-opts init stamp] patchable
+        mid [:action {:id :p/mid :fn :react/inc-iter}]]
+
+    (testing "each op finds its node by a string id, with or without the colon"
+      (doseq [c ["" ":"]
+              :let [id #(str c %)]]
+        (let [path (fresh)]
+          (is (= 1 (:applied (patch! path {"op" (id "add-node") "parent" (id "p/turn") "after" (id "p/init")
+                                           "node" "[:action {:id :p/mid :fn :react/inc-iter}]"}))))
+          (is (= [:sequence turn-opts init mid stamp] (on-disk path))))
+        (let [path (fresh)]
+          (is (= 1 (:applied (patch! path {"op" (id "remove-node") "node" (id "p/stamp")}))))
+          (is (= [:sequence turn-opts init] (on-disk path))))
+        (let [path (fresh)]
+          (is (= 1 (:applied (patch! path {"op" (id "set-opt") "node" (id "p/turn") "key" (id "note") "value" "x"}))))
+          (is (= [:sequence {:id :p/turn :note "x"} init stamp] (on-disk path)))
+          (is (= 1 (:applied (patch! path {"op" (id "set-opt") "node" (id "p/turn") "key" (id "note") "value" nil}))))
+          (is (= patchable (on-disk path)) "null removes it"))
+        (let [path (fresh)]
+          (is (= 1 (:applied (patch! path {"op" (id "rename-node") "node" (id "p/stamp") "to" (id "p/final")}))))
+          (is (= [:sequence turn-opts init [:action {:id :p/final :fn :react/stamp-answer}]] (on-disk path))))))
+
+    (testing "first is a place, not a sibling's id"
+      (let [path (fresh)
+            pre [:action {:id :p/pre :fn :hooks/fire :event :agent.ask/pre}]]
+        (is (= 1 (:applied (patch! path {"op" "add-node" "parent" "p/turn" "after" "first" "node" (pr-str pre)}))))
+        (is (= [:sequence turn-opts pre init stamp] (on-disk path)))))
+
+    (testing "a node may be a JSON array, its children too"
+      (let [path (fresh)]
+        (is (= 1 (:applied (patch! path {"op" "add-node" "parent" "p/turn" "after" "p/init"
+                                         "node" ["sequence" {"id" "p/more"}
+                                                 ["action" {"id" "p/mid" "fn" "react/inc-iter"}]
+                                                 [":action" {":id" ":p/pre" "fn" ":hooks/fire" "event" "agent.ask/pre"
+                                                             "payload" {"input" ":question"}}]]}))))
+        (is (= [:sequence turn-opts init
+                [:sequence {:id :p/more}
+                 mid
+                 [:action {:id :p/pre :fn :hooks/fire :event :agent.ask/pre :payload {:input :question}}]]
+                stamp]
+               (on-disk path)))))
+
+    (testing "what :in and :out map to is a key, its colon left out or not"
+      ;; a string there passes the check and reads nothing when the loop runs
+      (let [path (fresh)
+            join [:action {:id :p/join :fn :mem/join :in {:a :question} :out {:note :joined}}]]
+        (is (= 1 (:applied (patch! path {"op" "add-node" "parent" "p/turn" "after" "p/init"
+                                         "node" ["action" {"id" "p/join" "fn" "mem/join"
+                                                           "in" {"a" "question"} "out" {"note" ":joined"}}]}))))
+        (is (= [:sequence turn-opts init join stamp] (on-disk path)))
+        (is (= 1 (:applied (patch! path {"op" "set-opt" "node" "p/join" "key" "in" "value" {"b" "question"}}))))
+        (is (= {:b :question} (:in (second (nth (on-disk path) 3)))))))
+
+    (testing "a value's string is a keyword when it starts with a colon, and text when not"
+      (doseq [[written meant] {":config/max-iterations" :config/max-iterations
+                               "config/max-iterations" "config/max-iterations"
+                               ": not a name" ": not a name"
+                               {"text" ":question" "say" ["hi" ":there"]} {:text :question :say ["hi" :there]}
+                               5 5}]
+        (let [path (fresh)]
+          (is (= 1 (:applied (patch! path {"op" "set-opt" "node" "p/turn" "key" "note" "value" written}))))
+          (is (= meant (:note (second (on-disk path)))))))
+      (let [path (fresh)]
+        (is (= 1 (:applied (patch! path {"op" "set-opt" "node" "p/stamp" "key" "fn" "value" "react/ensure-answer"}))))
+        (is (= :react/ensure-answer (:fn (second (last (on-disk path))))) "a :fn is only ever a keyword")))
+
+    (testing "what names nothing, or could not be read back, is refused and writes nothing"
+      (doseq [[op says] {{"op" "remove-node" "node" "p/ghost"} "no node :p/ghost"
+                         {"op" "set-opt" "node" "p/ghost" "key" "note" "value" "x"} "no node :p/ghost"
+                         {"op" "rename-node" "node" "p/ghost" "to" "p/x"} "no node :p/ghost"
+                         {"op" "add-node" "parent" "p/ghost" "node" (pr-str mid)} "no node :p/ghost"
+                         {"op" "add-node" "parent" "p/turn" "after" "p/ghost" "node" (pr-str mid)} "no node :p/ghost"
+                         {"op" "add-node" "parent" "p/turn" "node" "[:action {"} "needs a :node vector"
+                         {"op" "set-opt" "node" "p/turn" "value" "x"} "needs a :key"
+                         {"op" "set-opt" "node" "p/turn" "key" "a note" "value" "x"} "needs a :key"
+                         {"op" "rename-node" "node" "p/turn" "to" "my turn"} "needs a :to"
+                         {"op" "rename-node" "node" "p/turn"} "needs a :to"}]
+        (let [path (fresh)
+              before (slurp path)]
+          (is (str/includes? (str (:error (patch! path op))) says) (pr-str op))
+          (is (= before (slurp path))))))))
+
 ;; --- an agent that names its own loop -------------------------------------------------
 
 (deftest an-agent-can-bring-its-own-loop-and-predictors

@@ -329,7 +329,21 @@ agent editing a tree it cannot see all of:
 
 Ops: `:add-node` (`:parent`, `:after` — a sibling id, `:first` or `:last`,
 `:node`), `:remove-node`, `:set-opt` (a nil `:value` removes the opt),
-`:rename-node`.
+`:rename-node`. An `:after` that is not one of `:parent`'s children is refused,
+not appended, and so is a `:key` or a `:to` that is not a keyword.
+
+**A model writes its ops in JSON, which has no keywords** (`byj-iiut`), so the
+`loop$patch` command, and not `patch`, says what a string means:
+
+- `:op`, an id, `:after`, `:key` and `:to` are names, with or without the colon.
+- `:node` of `add-node` is EDN text, as `loop$format` teaches a node, or the same
+  vector as a JSON array.
+- In a `:value`, and in the opts of such an array, a string that starts with a
+  colon is a keyword and any other is text: `":config/max-iterations"`, but
+  `"user$tool$classify"`. `:id`, `:fn`, `:until`, `:event`, `:key` and
+  what `:in` and `:out` map to are only ever keywords, so theirs may be left out.
+
+`byj loops patch` takes its ops as EDN and reads them as written.
 
 ### 7. Run, and probe one node
 
@@ -513,6 +527,7 @@ agent working one node at a time*, which is the point.
 | A patch names the tree it was written against and is refused on a stale hash. | `loop-author-test/a-patch-names-the-tree-it-was-written-against` |
 | A patch that would make the tree invalid is refused with the problems it would have caused, and writes nothing. | `loop-author-test/a-patch-that-would-break-the-tree-is-refused` |
 | Each op does what it says, and an op naming a node that is not there writes nothing. | `loop-author-test/the-ops` |
+| `loop$patch` takes its ops as JSON gives them: ids, keys and fns as strings, a node as EDN text or an array; one that names nothing, an `:after` included, or that could not be read back writes nothing. | `loop-author-test/a-patch-is-written-in-json` |
 | **A patch edits the source, so an `:include` stays an include**, and the hash `check` reports is the one `patch` accepts. | `loop-author-test/patching-edits-the-source-not-its-expansion`, `loop-author-test/the-hash-check-reports-is-the-one-a-patch-guards` |
 | An agent runs its own loop, its own config and its own predictors. | `loop-author-test/an-agent-can-bring-its-own-loop-and-predictors` |
 | An agent's case runs on a model scripted per predictor, in a scratch copy holding the project's `.brainyard/` but its secrets and what the case names, and is held to its `:expect`; a predictor it scripts nothing for fails saying so; the project is untouched; a case recorded from a model's replies replays to the same end. | `agent-cases-test/an-agents-cases-run-on-a-scripted-model-in-a-scratch-copy` |
