@@ -36,6 +36,8 @@
              :doc "--project P lists another registered project's instead — P its slug, its name or its directory (byj project list), a chat's home too — and --projects every registered project's, each row led by its project's name; --kind keeps one kind of project. A session elsewhere is reached by its full id, or as PROJECT/label, from session$send, session$ask and /handover, which ask the person first (:session/other-project)."}
             {:name "path" :args "[ID] [--json]"
              :summary "where a session is kept, for a program to read it there (exit 1 when there is none); with no ID, the folder of this project's sessions"}
+            {:name "rename" :args "ID NAME [--json]"
+             :summary "a session named: the name lists show it by from now on, which its recaps no longer change (RFC-016); exit 1 for no such session or a blank name"}
             {:name "teams" :args "[--json]"
              :summary "this project's teams, newest first: each roster's leader, its members with their sessions, live or not, and its board — for a program that brings a team back"}
             {:name "migrate" :args "[--all] [--json]"
