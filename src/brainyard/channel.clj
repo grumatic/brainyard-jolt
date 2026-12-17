@@ -537,6 +537,17 @@
     (when (.isFile f)
       (some-> (try (edn/read-string (slurp f)) (catch Throwable _ nil)) :pid str))))
 
+(defn- called
+  "What a session goes by, from its `meta.edn`'s `label` and name `nm` and its
+  snapshot `snap`: the `:label` a person picks it by (a headless member's given
+  one, else its name, byj-cbu5, else its topic), and the two that may stand for
+  it each on its own — the `:name`, which stays, and the `:topic`, what the last
+  recap says the conversation is about — nil while it has none (byj-d7jd)."
+  [label nm snap]
+  (let [n (persist/clean-name nm)
+        topic (:conversation-title snap)]
+    {:label (or label n topic) :name n :topic topic}))
+
 (defn sessions
   "Every session under the project that has ever listened, newest first:
   brainyard's `enriched-summaries` row — `:session-id :live? :owner-pid
@@ -559,7 +570,8 @@
                            live? (boolean (and pid (persist/alive? pid) (.exists (io/file ask-socket-path))))
                            snap (when (or live? (not live-only?))
                                   (let [f (io/file d "session.edn")]
-                                    (when (.isFile f) (persist/read-session config id))))]
+                                    (when (.isFile f) (persist/read-session config id))))
+                           who (called label nm snap)]
                       (when (or live? (not live-only?))
                        {:session-id id
                         ;; where it is kept, as byj's protocol (byj-7sp.1)
@@ -569,21 +581,24 @@
                         :owner-pid pid
                         :ask-socket-path ask-socket-path
                         :ops ops
-                        ;; a headless member's given name, else the
-                        ;; session's (byj-cbu5), else what the conversation
-                        ;; came to be called
-                        :label (or label (persist/clean-name nm) (:conversation-title snap))
-                        ;; the two it may stand for, each on its own: the
-                        ;; name, which stays, and what the last recap says
-                        ;; the conversation is about
-                        :name (persist/clean-name nm)
-                        :topic (:conversation-title snap)
+                        :label (:label who)
+                        :name (:name who)
+                        :topic (:topic who)
                         ;; the session leading it, a member's (byj-cm4.13)
                         :leader (:leader snap)
                         :last-question (:last-question snap)
                         :updated-at (or (:updated-at snap) (.lastModified (io/file d "meta.edn")))}))))))
          (sort-by #(- (or (:updated-at %) 0)))
          vec)))
+
+(defn- self-of
+  "`{:self {:session-id :label :name :topic}}`, the session `config` is of as
+  `session$list` says it beside the others (byj-9s33): never one of its rows,
+  since a session cannot ask itself. nil when `config` is of no session."
+  [config]
+  (when-let [id (:session-id config)]
+    (let [{:keys [label] nm :name} (read-meta config id)]
+      {:self (into {:session-id id} (called label nm (persist/read-session config id)))})))
 
 (defn- other-checkouts
   "The other checkouts of the repository `config`'s project is in — a main
@@ -887,7 +902,7 @@
       :description (tool-words/description "session$list")
       :input-schema [:map [:all {:optional true} [:boolean {:desc (tool-words/description "session$list :all")}]]
                      [:project {:optional true} [:string {:desc (tool-words/description "session$list :project")}]]]
-      :output-schema [:map [:sessions [:vector :any]] [:count :int]]
+      :output-schema [:map [:self {:optional true} :any] [:sessions [:vector :any]] [:count :int]]
       :effects #{:fs/read}
       :fn (fn [{:keys [all project]} _]
             (if-not (str/blank? (str project))
@@ -900,14 +915,14 @@
                             (mapv #(select-keys % [:session-id :live? :label :name :topic :last-question :project])))]
                 (if (empty? rs)
                   {:sessions [] :count 0 :error (str "no registered project " (pr-str project) ": its slug, its name or its directory, or \"*\" every one")}
-                  {:sessions ss :count (count ss)}))
+                  (merge (self-of config) {:sessions ss :count (count ss)})))
             (let [ss (into (->> (sessions config)
                                 (remove #(= (:session-id config) (:session-id %)))
                                 (filter #(or all (:live? %)))
                                 (mapv #(select-keys % [:session-id :live? :label :name :topic :last-question])))
                            (concat (claude-reach/sessions config (claude-opts config))
                                    (codex-reach/sessions config (codex-opts config))))]
-              {:sessions ss :count (count ss)})))}
+              (merge (self-of config) {:sessions ss :count (count ss)}))))}
      {:name "session$status" :kind :command
       :description (tool-words/description "session$status")
       :input-schema [:map (session-param)]

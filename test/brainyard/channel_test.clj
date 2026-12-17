@@ -439,6 +439,32 @@
         (is (= {:label nil :name nil :topic nil} (row "1790000000503-fresh003"))))
       (finally (doseq [c [labelled titled fresh]] ((:stop! c)))))))
 
+;; byj-9s33: the asker is left out of the list, and nothing said so
+(deftest session-list-says-which-session-is-asking-apart-from-the-others
+  (let [dir (fresh-dir "asking-self")
+        config {:project-dir dir :working-dir dir}
+        answer (constantly {:answer "ok" :terminated-by :answer-channel})
+        mine "1790000000701-asking01"
+        self (live-channel dir mine (atom []) answer "helper")
+        other (live-channel dir "1790000000702-other002" (atom []) answer)
+        listed (fn [cfg args] ((:fn (some #(when (= "session$list" (:name %)) %) (channel/commands cfg))) args {}))]
+    (try
+      (persist/save! config mine {:turn-count 1 :question "q" :conversation-title "port-the-renderer"
+                                  :previous-turns [{:question "q" :answer "a"}]})
+      (persist/name! config mine "fix the drag")
+      (testing "the asker is :self, and neither a row nor counted, :all or not"
+        (doseq [args [{} {:all true}]
+                :let [r (listed (assoc config :session-id mine) args)]]
+          (is (= {:session-id mine :label "helper" :name "fix the drag" :topic "port-the-renderer"} (:self r)))
+          (is (= ["1790000000702-other002"] (map :session-id (:sessions r))))
+          (is (= 1 (:count r)))))
+      (testing "one that has kept nothing yet says its id, and nil for the rest"
+        (is (= {:session-id "1790000000709-fresh009" :label nil :name nil :topic nil}
+               (:self (listed (assoc config :session-id "1790000000709-fresh009") {})))))
+      (testing "asked from no session, there is no :self"
+        (is (not (contains? (listed config {}) :self))))
+      (finally (doseq [c [self other]] ((:stop! c)))))))
+
 ;; byj-7yhe: a given label, then a name, then a label that is only the topic
 (deftest a-session-is-found-by-its-name-and-a-rename-leaves-its-label
   (let [dir (fresh-dir "found-by-name")
@@ -658,6 +684,8 @@
         (is (= {:label "helper" :name "the chat" :topic nil}
                (select-keys (first (:sessions (call "session$list" {:project "elsewhere-chat"}))) [:label :name :topic]))
             "its name and topic apart from its label there too (byj-d7jd)")
+        (is (= "1790000000409-asker009" (get-in (call "session$list" {:project "elsewhere-chat"}) [:self :session-id]))
+            "and which session is asking (byj-9s33)")
         (is (str/includes? (:error (call "session$list" {:project "nope"})) "no registered project")))
       (testing "byj session list --project P and --projects [--kind K]: each row led by its project"
         (let [cli (fn [opts] (with-out-str (#'brainyard.main/session-command (merge {:questions ["list"] :live true} opts)

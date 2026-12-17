@@ -230,6 +230,10 @@ Port-only, each with its own divergence entry when built:
   name that stays is told from a topic each recap rewrites (`byj-d7jd`).
   `byj session list --json` gives the same two. A Claude Code or Codex row
   has its `:label` alone.
+  The asker, left out of `:sessions` and `:count`, is said beside them as
+  `:self` — its `:session-id`, `:label`, `:name` and `:topic`, in the
+  `:project` listing too — so a reader does not take another's row for its
+  own (`byj-9s33`). `byj session list` is asked from no session and has none.
   `session$start` (byj-gly.386) starts a new session beside this one with a
   first question.
   - It is offered only where the front end can start one, given as the
@@ -475,6 +479,7 @@ channel; RFC-039 "For a program" (`byj-oer`).
 | A Claude Code session with an inbox is reachable through it outside tmux; it is handed the whole brief under a line naming the byj session, the token then the message a JSON line each, and the turn's answer comes back; the transcript reads the peer's turn as the turn, its prompt the message alone; no handover file is written. A message taken into a running turn is refused; one with no inbox, or not idle, is refused before anything is sent. | `claude-reach-test/a-claude-code-session-with-an-inbox-is-handed-the-whole-brief-through-it`, `claude-reach-test/a-message-taken-into-a-running-turn-is-refused` |
 | A live Codex session is listed as `codex:<thread>`, found by thread, prefix or label; one in this run's tmux is typed into and one anywhere else is queued to, each answered from its rollout; a long brief is a file the line points at; the session tools route `codex:` names to it. | `codex-reach-test/a-codex-session-in-byjs-tmux-is-typed-into-and-answers`, `a-codex-session-anywhere-else-is-queued-to` |
 | A byj session's row in `session$list` says its `:name` and `:topic` apart from its `:label`, nil while it has none, in another project's list too. | `channel-test/session-list-says-a-sessions-name-and-topic-apart-from-its-label`, `channel-test/a-session-reaches-another-projects-session-and-is-asked-first` |
+| `session$list` says the session asking as `:self`, by id, label, name and topic, in another project's list too, and never among `:sessions` or in `:count`; asked from no session it has no `:self`. | `channel-test/session-list-says-which-session-is-asking-apart-from-the-others`, `channel-test/a-session-reaches-another-projects-session-and-is-asked-first` |
 | The session tools refuse this session's own id, naming `session$analytics :session-id` for its turns and cost. | `channel-test/a-session-finds-and-asks-its-peers` |
 | Another registered project's live session is found by its full id or as `PROJECT/label`, never by a bare label or prefix; `session$list :project` and `byj session list --project/--projects --kind` list it with its project; a call to it carries `:session/other-project`, which the permission gate asks about, and one to this project's does not | `channel-test/a-session-reaches-another-projects-session-and-is-asked-first` |
 | The mailbox alternative delivers 200 concurrent requests exactly once, and the socket stops in ~100 ms. | `dev/brainyard/dev/handoff_spike.clj` (a spike, not a test) |
