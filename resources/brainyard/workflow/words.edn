@@ -29,6 +29,8 @@
  :again "This run is run #{of} again{verdict}. What to change: {note}"
  :again-verdict ", which the person judged {verdict}"
  :no-note "the person said nothing more; see how run #{of} went with workflow$runs."
+ ;; run again from a named stage (byj-1eou): the stages before it kept
+ :again-from "It begins again at stage {stage}: {kept}, done in run #{of}, are kept as they were, with what they handed on, and are not worked again."
  ;; a run whose worktree starts from a branch, not HEAD (byj-cm4.3)
  :builds "It builds on {from}, which the project's main line may not have yet: its worktree starts there. From the main checkout, git log HEAD..{from} and git diff HEAD...{from} show what that adds."
  :profile "This project's goal: {goal}\n{scope}\n"
@@ -92,7 +94,7 @@
  :update-beads "bd update {id} --body-file FILE"
  :update-github "gh issue edit {id} --body-file FILE"
  :brief-template "## Work\nWorkflow: {workflow}\n<the work as the person said it; its issue's id, if any>\n\n## Done when\n- D1: <a result anyone can check, and how: a command and what it prints, a file and what it holds>\n- D2: <…>\n\n## Stage: <stage> (<role>)\n- Handed: <what it gets from the stage before; the first, this brief>\n- Decides: <the decision> — by the person | by the agent, from <source>\n- Must not: <what it must leave alone>\n\n## Open\n<numbered questions for the person, each with the answer recommended and why; or Nothing.>"
- :review "/workflow review {n}: review run #{n} of workflow {workflow} for the person against its brief, and say what to do next. Change nothing: no file, no issue, no verdict.\n\nThe run as its record keeps it:\n{record}\n\nRead what it changed: git log and git diff {base}..HEAD in {dir}. Read its brief: {item} (bd show, or gh issue view). Where its done checks were not run, run each yourself in {dir}; where they were, run again any whose evidence does not show it. Say, in this order: each done check met or not, with the evidence (the command and what it printed, a commit, a stage's answer); each stage's retries and failures and their cause, and where a stage said it was done but a check is not met; the spend against the profile's limits ({limits}). Then recommend one: pass (the person keeps it: byj workflow verdict {n} pass NOTE); again (which stage, and the words to tell it: /workflow again {n} WHAT TO CHANGE); brief (a decision of the brief wrong, missing or not plain enough for a stage to follow: the change, made with /workflow prepare {item} and the change, then a new run); workflow (a stage, role or link wrong for this work: the change, through /workflow). After a third run of one brief, recommend none further and say what a person should look at instead."
+ :review "/workflow review {n}: review run #{n} of workflow {workflow} for the person against its brief, and say what to do next. Change nothing: no file, no issue, no verdict.\n\nThe run as its record keeps it:\n{record}\n\nRead what it changed: git log and git diff {base}..HEAD in {dir}. Read its brief: {item} (bd show, or gh issue view). Where its done checks were not run, run each yourself in {dir}; where they were, run again any whose evidence does not show it. Say, in this order: each done check met or not, with the evidence (the command and what it printed, a commit, a stage's answer); each stage's retries and failures and their cause, and where a stage said it was done but a check is not met; the spend against the profile's limits ({limits}). Then recommend one: pass (the person keeps it: byj workflow verdict {n} pass NOTE); again (which stage, and the words to tell it: /workflow again {n} from STAGE WHAT TO CHANGE, the stages before STAGE kept as this run did them, or from the start without from); brief (a decision of the brief wrong, missing or not plain enough for a stage to follow: the change, made with /workflow prepare {item} and the change, then a new run); workflow (a stage, role or link wrong for this work: the change, through /workflow). After a third run of one brief, recommend none further and say what a person should look at instead."
 
  :stops {:no-profile "This project has no profile: /init drafts one when you tell it what the project is for. A run works under it."
          :no-workflow "No workflow {workflow} in .brainyard/deps.edn{known}."
@@ -119,7 +121,11 @@
          :running-elsewhere "Run #{n} is running in session {session}: stop it there, or with byj workflow stop {n}, first."
          :done-already "Run #{n} is done: /workflow again {n} runs it again."
          :not-ended "Run #{n} has not ended: /workflow resume {n} goes on with it, or byj workflow stop {n} ends it."
-         :not-running "Run #{n} is not running: it is {status}."}
+         :not-running "Run #{n} is not running: it is {status}."
+         ;; again from a named stage (byj-1eou)
+         :no-stage "Workflow {workflow} has no stage {stage}: its stages are {stages}."
+         :not-reached "Run #{n} did not get to stage {stage}: {undone} was not done there. /workflow again {n} runs it again from the start."
+         :not-kept "Run #{n}'s work for stage {stage} is no longer where it was ({dir}): /workflow again {n} runs it again from the start."}
 
  ;; the session playing the master role, told how a run goes (byj-cm4.5):
  ;; each a turn of its own, not waited for

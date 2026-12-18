@@ -356,6 +356,23 @@ opens with the run it is again of, its verdict and what to change. Its issue
 is claimed again unless it was closed; a run handed on by hand is again. A
 run still running or waiting is refused (`/workflow resume`).
 
+`/workflow again N from STAGE` (the route's `from`, `workflow$again`'s
+`:stage`; `byj-1eou`) begins it again at that stage, not the first: a gate
+that failed sends the run back to the stage that builds, and the stages
+before it, done and committed, are not worked again. Those stages, in the
+workflow's order as it is now, are taken from the earlier run as they were —
+their answers, what they handed on, where they worked — each marked
+`:kept N`, the run it was done in, and the run keeps the stage as
+`:again-stage` and logs `↩ again of #N from STAGE: … kept as done there`. The
+stage named and the ones after it are worked as in any run, its brief adding
+to the run-again lines which stages are kept, and what they handed it. It is
+refused for a stage the workflow does not have; for one the earlier run did
+not get to, a stage before it not done there; and when the kept stages' work
+is no longer where it was — a place of theirs, or the run's worktree, gone —
+since the stage would begin without it. Naming the first stage is a run again
+from the start. The run does not go back by itself: a stage that fails still
+stops it, and the person says where to begin again.
+
 ### The model and effort a stage asks (`byj-1wp1`)
 
 A role, and a workflow's stage, may name the model its turns ask, `:lm`
@@ -489,7 +506,7 @@ or remove, and lists the commits in each.
 - `resume-run [config ctx args]` → as `start-run` (`byj-cm4.1`): args
   `:run`, `:note`.
 - `again-run [config ctx args]` → as `start-run` (`byj-cm4.2`): args
-  `:run`, `:note`.
+  `:run`, `:note`, `:stage` (`byj-1eou`).
 - `check-stage [config args]` → `{:text}`.
 - `settle-stage [config ctx args]` → `{:stop :stopped :brief :stage
   :usage-cost-usd?}`.
@@ -515,6 +532,7 @@ A run's record:
 {:n 3 :workflow :fix :status :running        ; :running | :paused | :done | :stopped
  :by-hand true                               ; only when it waits after each stage (byj-cm4.1)
  :again 2 :again-verdict :changes :again-note "…"  ; only for a run run again (byj-cm4.2)
+ :again-stage :domain                       ; only when run again from a stage not its first (byj-1eou)
  :work "byj-abc keep it small" :work-text "…" :item "byj-abc" :claimed? true
  :session "<session id>" :pid 123 :started-at "…" :ended-at "…"
  :base "<HEAD when it opened, or :from's commit>" :branch "main"
@@ -529,7 +547,8 @@ A run's record:
            :place {:key :here}               ; where it works
            :lm "claude-code/opus" :effort :xhigh  ; only what it asked (byj-1wp1)
            :progress {:steps 4 :last "bash {…}" :thought "…" :usd 0.12 :at "…"}  ; worked elsewhere (byj-cm4.7)
-           :question "…" :gives [{:to :review :ready true :gives [{:kind :note :ready true :detail "…"}]}]}]
+           :question "…" :gives [{:to :review :ready true :gives [{:kind :note :ready true :detail "…"}]}]
+           :kept 2}]                         ; only a stage kept from run 2, not worked again (byj-1eou)
  :log ["✓ implement — …"] :stopped "Every stage is done."
  :verdict :pass :note "…" :verdict-at "…"}
 ```
@@ -596,6 +615,7 @@ Config:
 | A stage's `:check` is a command line, kept as written | `deps-test/workflows-are-checked-written-and-reported` |
 | A stage that needs the person ends the run with the question | `workflow-test/a-stage-that-needs-the-person-ends-the-run-with-the-question` |
 | An ended run is run again: the same workflow and work, where it worked (its worktree while there), each stage told the verdict and what to change — the person's words now over the verdict's note; its issue claimed again unless closed; a run not ended is refused | `workflow-test/an-ended-run-is-run-again-where-it-worked` |
+| Run again from a named stage, the stages before it are kept as the earlier run did them, marked `:kept N`, and not worked again; that stage is told what to change and what they handed it; a stage not in the workflow, one the run did not get to, and kept work no longer where it was are refused; the first stage named is a run again from the start | `workflow-test/an-ended-run-is-run-again-from-a-named-stage` |
 | The session bound to the master role is told the start, each handoff and the end, each queued as its own turn and not waited for, and logged; with none bound and live, no one is | `workflow-test/the-masters-session-is-told-how-the-run-goes` |
 | By default the master's session is told the start and the handoffs in notes, never a turn, and the end as a turn; `:note` makes every one a note | `workflow-test/the-masters-session-is-told-in-notes-but-the-end` |
 | A stage worked in a session of its own keeps what it does, watched there, as its `:progress`: its spend as each model call comes, its turn's own at the end; each of its calls is said as the `workflow$delegate` step's progress while it works (byj-hzfq) | `workflow-test/a-stage-in-a-session-of-its-own-is-asked-there`, `workflow-test/a-stage-worked-elsewhere-says-what-it-spent-as-it-works` |

@@ -1028,6 +1028,60 @@
       (let [{:keys [run]} (workflow/start-run (assoc cfg :session-id "s-live") {} {:workflow "fix" :work "x"})]
         (is (str/includes? (:stopped (workflow/again-run cfg {} {:run run})) "has not ended"))))))
 
+(deftest an-ended-run-is-run-again-from-a-named-stage
+  ;; byj-1eou: the stages before it kept as done, not worked again; that stage
+  ;; told what to change and what the kept ones handed it
+  (let [{:keys [dir cfg]} (run-setup "again-from" {:preset :collaborator :issues [{:tracker :beads}]})
+        briefs (atom [])
+        n (atom 0)
+        ;; run 1: design and implement done, review needs the person
+        judge (fn [_] (if (< (swap! n inc) 3) {:status "done" :summary "did its part"} {:status "ask" :question "Is the API right?" :summary "unsure"}))
+        answer (fn [b] (cond (str/includes? b "stage design now") "Decided: one parser, no plugins."
+                             (str/includes? b "stage implement now") "Built the parser."
+                             :else "Reviewed it."))
+        _ (ask-loop cfg {:intent "run" :workflow "feature" :work "t-2 a parser"} judge answer briefs)
+        one (workflow/read-run dir 1)
+        _ (is (= [:done :done :working] (map :status (:stages one))))
+        _ (reset! briefs [])
+        r (ask-loop cfg {:intent "again" :of "1" :from "implement" :note "keep the old API"}
+                    (fn [_] {:status "done" :summary "did its part"}) answer briefs)
+        two (workflow/read-run dir 2)]
+    (is (= :done (:status two)))
+    (is (= :implement (:again-stage two)))
+    (is (= 2 (count @briefs)) "design is not worked again: implement and review are")
+    (is (str/includes? (first @briefs) "stage implement now"))
+    (is (str/includes? (first @briefs) "This run is run #1 again. What to change: keep the old API It begins again at stage implement: design, done in run #1, are kept as they were"))
+    (is (str/includes? (first @briefs) "Handed to you from stage design (design)") "what the kept stage handed on")
+    (is (str/includes? (first @briefs) "Decided: one parser, no plugins."))
+    (let [d (first (:stages two))]
+      (is (= [:design :done 1] [(:stage d) (:status d) (:kept d)]))
+      (is (= (dissoc (first (:stages one)) :kept) (dissoc d :kept)) "kept as run 1 did it"))
+    (is (some #{"↩ again of #1 from implement: design kept as done there"} (:log two)))
+    (is (str/includes? (:answer r) "/workflow run #2"))
+    (testing "a stage the workflow does not have"
+      (is (= "Workflow feature has no stage nowhere: its stages are design, implement, review."
+             (:stopped (workflow/again-run cfg {} {:run 1 :stage "nowhere"})))))
+    (testing "a stage the run did not get to"
+      (let [{:keys [run]} (workflow/start-run cfg {} {:workflow "feature" :work "w"})]
+        (workflow/stop-run cfg {:run run})
+        (is (= (str "Run #" run " did not get to stage review: design was not done there. /workflow again " run " runs it again from the start.")
+               (:stopped (workflow/again-run cfg {} {:run run :stage ":review"}))))))
+    (testing "the kept stages' work no longer where it was"
+      (let [{:keys [run]} (workflow/start-run cfg {} {:workflow "feature" :work "w" :worktree "yes"})
+            rec (workflow/read-run dir run)]
+        (spit (workflow/run-file dir run)
+              (pr-str (-> rec
+                          (assoc :status :stopped)
+                          (assoc-in [:stages 0 :status] :done)
+                          (assoc-in [:stages 1 :status] :working)
+                          (assoc-in [:root :dir] "/nowhere/gone"))))
+        (is (str/includes? (:stopped (workflow/again-run cfg {} {:run run :stage "implement"}))
+                           "work for stage implement is no longer where it was (/nowhere/gone)"))))
+    (testing "the first stage named is a run again from the start"
+      (let [{:keys [run brief]} (workflow/again-run cfg {} {:run 1 :stage "design"})]
+        (is (nil? (:again-stage (workflow/read-run dir run))))
+        (is (not (str/includes? brief "It begins again")))))))
+
 (deftest the-masters-session-is-told-how-the-run-goes
   ;; byj-cm4.5: beside the judge, the session bound to the master role is
   ;; told the start, each handoff and the end, each a turn not waited for

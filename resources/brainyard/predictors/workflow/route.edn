@@ -11,7 +11,7 @@
 - prepare: to prepare or plan a run with them before it runs — settle what it must know, its done checks, the questions only they can answer — or to answer such a run brief's questions. workflow: as for run. work: what the run is to work on, in their words, an issue's id first when they name one; when they answer a brief's questions, the brief's id, then their answers word for word.
 - review: to review, look over or judge an ended run, or ask what to do next with it. of: the run's number.
 - resume: to go on with, continue, resume or hand on a run that waits for them or stopped with a stage left. of: the run's number (#N or N). note: what they add for the stage it goes on to, in their words; empty when they add nothing.
-- again: to run an ended run again, over, once more — after a verdict, with what to change. of: the run's number. note: what to change, in their words; empty when they say nothing of it.
+- again: to run an ended run again, over, once more — after a verdict, with what to change. of: the run's number. note: what to change, in their words; empty when they say nothing of it. from: the stage to run it again from, when they name one (from the domain stage, back to domain, --from domain), its id as the workflow lists it; else empty.
 - manage: anything else — listing the workflows, showing one, adding, changing or removing one, listing runs, saying how a run went — and a question about how to run one.
 
 When the typed line is given, it is what the person typed, word for word: it wins over the request, which another agent put in its own words."
@@ -24,7 +24,7 @@ When the typed line is given, it is what the person typed, word for word: it win
   [:workflow {:desc "For run and prepare: the workflow's id; else empty"} :string]
   [:work {:desc "For run and prepare: what the run works on; else empty"} :string]
   [:isolate {:desc "For run: yes to work in a worktree of its own, else no"} :string]
-  [:from {:desc "For run: the branch or commit it builds on, when named; else empty"} :string]
+  [:from {:desc "For run: the branch or commit it builds on, when named; for again: the stage to run it again from, when named; else empty"} :string]
   [:by-hand {:desc "For run: yes to wait after each stage for the person to hand it on, else no"} :string]
   [:of {:desc "For review, resume and again: the run's number; else empty"} :string]
   [:note {:desc "For resume: what the person adds for the next stage; for again: what to change; else empty"} :string]]}

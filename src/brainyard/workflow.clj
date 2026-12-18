@@ -543,6 +543,11 @@
                           (str (fill (:again w) {:of of
                                                  :verdict (if-let [v (:again-verdict run)] (fill (:again-verdict w) {:verdict (id-name v)}) "")
                                                  :note (or (given (:again-note run)) (fill (:no-note w) {:of of}))})
+                               ;; again from a named stage (byj-1eou): the stages kept
+                               (when-let [from (:again-stage run)]
+                                 (str " " (fill (:again-from w)
+                                                {:of of :stage (id-name from)
+                                                 :kept (str/join ", " (for [st stages :when (:kept st)] (id-name (:stage st))))})))
                                "\n\n"))
                         (when-let [f (given (:from run))] (str (fill (:builds w) {:from f}) "\n\n")))
            :flow (str/join " → " (map (comp id-name :stage) stages))
@@ -754,6 +759,10 @@
         ;; of, and that run
         given-root (::root args)
         again (::again args)
+        ;; workflow$again's from a named stage (byj-1eou): the earlier run's
+        ;; records of the stages before it, kept as done
+        kept (vec (::kept args))
+        k (count kept)
         yes? (fn [v] (contains? #{true "true" "yes"} (cond-> v (string? v) (-> str/trim str/lower-case))))
         by-hand? (yes? (:by-hand args))
         ;; a branch to build on asks for a worktree of its own (byj-cm4.3)
@@ -797,19 +806,26 @@
                  :session (str (:session-id config)) :pid (persist/own-pid)
                  :started-at (now) :base head
                  :branch (git-out dir "rev-parse" "--abbrev-ref" "HEAD")
-                 :def wf :roles roles :at 0 :failures 0 :usd 0 :log []
+                 :def wf :roles roles :at k :failures 0 :usd 0 :log []
                  :root (cond given-root given-root
                              (:dir wt) {:key :root :dir (:dir wt) :branch (:branch wt)}
                              :else {:key :here})
-                 :stages (vec (for [s stages] {:stage s :role (role-of s) :status :pending :attempts 0}))}]
+                 :stages (vec (map-indexed (fn [i s]
+                                             (if (< i k)
+                                               (update (nth kept i) :kept #(or % (:again again)))
+                                               {:stage s :role (role-of s) :status :pending :attempts 0}))
+                                           stages))}]
         (if (:error wt)
           (stop (:error wt))
           (let [run (begin-stage w p dir (cond-> run
                                            from (assoc :from from)
                                            by-hand? (assoc :by-hand true)
-                                           again (merge again))
-                                 0)
-                place (get-in run [:stages 0 :place])
+                                           again (merge again)
+                                           (pos? k) (update :log conj (str "↩ again of #" (:again again) " from " (id-name (nth stages k))
+                                                                           ": " (str/join ", " (map id-name (take k stages)))
+                                                                           " kept as done there")))
+                                 k)
+                place (get-in run [:stages k :place])
                 ;; the session supervising it told it has started (byj-cm4.5)
                 told (tell-master! config dir run (fill (:tell-start w) {:n n :workflow (id-name wid)
                                                                          :title (if (given (:title wf)) (str " (" (:title wf) ")") "")
@@ -822,8 +838,8 @@
                       ;; worktree, whose sessions read their branch's (byj-9f8)
                       (:unshared wt) (update :log conj (fill (:unshared w) {:paths (unshared-words (:unshared wt))})))]
             (write-run! dir run)
-            (when-not (elsewhere? place) (note-begun! dir run 0 (:session-id config)))
-            {:stop false :stopped "" :run n :brief (get-in run [:stages 0 :brief]) :master (master-words w run)
+            (when-not (elsewhere? place) (note-begun! dir run k (:session-id config)))
+            {:stop false :stopped "" :run n :brief (get-in run [:stages k :brief]) :master (master-words w run)
              :elsewhere (elsewhere? place)}))))))
 
 (defn check-timeout-ms
@@ -1670,12 +1686,19 @@
   the run it is again of, its verdict, and what to change — `:note`, else
   the verdict's note. Its issue is claimed again unless it was closed; a run
   handed on by hand is again. Refused for a run still running or waiting (`/workflow resume`).
-  As `workflow$start`."
+  `:stage` names the stage to begin again at (byj-1eou): the stages before it
+  in the workflow's order, each done in that run, are kept as they were —
+  their answers, what they handed on, where they worked — marked `:kept N`,
+  and are not worked again; that stage and the ones after it are. Refused for
+  a stage the workflow does not have, one the run did not get to (a stage
+  before it not done), and when the work of those stages is no longer where
+  it was (its worktree gone). As `workflow$start`."
   [config ctx args]
   (let [dir (dir-of config args)
         w (words)
         n (num-of (:run args))
         old (when n (read-run dir n))
+        stage (some-> (given (some-> (:stage args) str str/trim)) (str/replace #"^:" "") keyword)
         stop (fn [why] {:stop true :stopped why :run "" :brief "" :master "" :elsewhere false})]
     (cond
       (nil? old) (stop (str "No run " (:run args) "."))
@@ -1683,16 +1706,38 @@
       :else
       (let [root (:root old)
             kept? (and (:dir root) (.isDirectory (io/file (str (:dir root)))))
-            apart? (= :root (:key root))]
-        (start-run config ctx
-                   (cond-> {:dir (:dir args) :workflow (id-name (:workflow old)) :work (:work old)
-                            ::again (cond-> {:again n}
-                                      (:verdict old) (assoc :again-verdict (:verdict old))
-                                      (or (given (some-> (:note args) str str/trim)) (given (:note old)))
-                                      (assoc :again-note (or (given (some-> (:note args) str str/trim)) (given (:note old)))))}
-                     (:by-hand old) (assoc :by-hand "yes")
-                     kept? (assoc ::root root :worktree "yes")
-                     (and apart? (not kept?)) (assoc :worktree "yes" :from (:from old))))))))
+            apart? (= :root (:key root))
+            ;; the workflow as it is now, which the run again works (as workflow$start reads it)
+            wf (when stage (get-in (:value (deps/read-spec dir)) [:workflows (:workflow old)]))
+            ids (when wf (order wf))
+            i (when wf (first (keep-indexed #(when (= stage %2) %1) ids)))
+            by-id (into {} (map (juxt :stage identity)) (:stages old))
+            before (when i (take i ids))
+            undone (first (remove #(= :done (:status (by-id %))) before))
+            gone (when i (first (keep #(let [d (get-in (by-id %) [:place :dir])]
+                                         (when (and d (not (.isDirectory (io/file (str d))))) d))
+                                      before)))
+            again {:again n}]
+        (cond
+          (and wf (nil? i))
+          (stop (fill (get-in w [:stops :no-stage]) {:workflow (id-name (:workflow old)) :stage (id-name stage)
+                                                      :stages (str/join ", " (map id-name ids))}))
+          (and i (or undone (= :pending (:status (by-id stage) :pending))))
+          (stop (fill (get-in w [:stops :not-reached]) {:n n :stage (id-name stage) :undone (id-name (or undone stage))}))
+          (and (pos? (or i 0)) (or gone (and apart? (not kept?))))
+          (stop (fill (get-in w [:stops :not-kept]) {:n n :stage (id-name stage) :dir (str (or gone (:dir root)))}))
+          :else
+          (start-run config ctx
+                     (cond-> {:dir (:dir args) :workflow (id-name (:workflow old)) :work (:work old)
+                              ::again (cond-> again
+                                        (pos? (or i 0)) (assoc :again-stage stage)
+                                        (:verdict old) (assoc :again-verdict (:verdict old))
+                                        (or (given (some-> (:note args) str str/trim)) (given (:note old)))
+                                        (assoc :again-note (or (given (some-> (:note args) str str/trim)) (given (:note old)))))}
+                       (pos? (or i 0)) (assoc ::kept (mapv by-id before))
+                       (:by-hand old) (assoc :by-hand "yes")
+                       kept? (assoc ::root root :worktree "yes")
+                       (and apart? (not kept?)) (assoc :worktree "yes" :from (:from old)))))))))
 
 (defn stop-run
   "`byj workflow stop N` (byj-cm4.4): end run `:run`, running or paused,
@@ -1865,7 +1910,8 @@
       :fn (fn [args ctx] (let [out (start-run config ctx args)] (asks-out (dir-of config args) (num-of (:run out)) out)))}
      {:name "workflow$again" :kind :command
       :description (tool-words/description "workflow$again")
-      :input-schema [:map dir (opt :run (tool-words/description "workflow$again :run")) (opt :note (tool-words/description "workflow$again :note"))]
+      :input-schema [:map dir (opt :run (tool-words/description "workflow$again :run")) (opt :note (tool-words/description "workflow$again :note"))
+                     (opt :stage (tool-words/description "workflow$again :stage"))]
       :output-schema [:map [:stop :any] [:stopped :any] [:run :any] [:brief :any] [:master :any] [:elsewhere {:optional true} :any]
                       [:lm {:optional true} :any] [:effort {:optional true} :any]
                       [:master-lm {:optional true} :any] [:master-effort {:optional true} :any]]

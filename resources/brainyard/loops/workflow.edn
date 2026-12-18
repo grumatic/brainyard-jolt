@@ -13,7 +13,8 @@
 ;;                                         (byj-kh8n.3): a turn's brief, worked
 ;;                                         as a managing turn is
 ;;   an ended run run again             → workflow$again (byj-cm4.2): where
-;;                                         it worked, told what to change
+;;                                         it worked, told what to change,
+;;                                         from a stage named (byj-1eou)
 ;;   a run's opening                    → workflow$start (mechanism: the
 ;;                                         profile, the workflow, its work —
 ;;                                         an issue claimed — kept
@@ -76,7 +77,7 @@
   [:sequence {:id :workflow/again}
    [:condition {:id :workflow/again? :fn :mem/match? :key :intent :pattern "^\\s*[Aa][Gg][Aa][Ii][Nn]\\s*$"}]
    [:action {:id :workflow/again-start :fn :tool/run :tool "workflow$again"
-             :in {:run :of :note :note}
+             :in {:run :of :note :note :stage :from}
              :out {:stop :stop :stopped :stopped :run :run :brief :brief :master :master :elsewhere :elsewhere
                    :stage-lm :lm :stage-effort :effort :master-lm :master-lm :master-effort :master-effort}}]]
   ;; a run prepared with the person, or an ended one reviewed (byj-kh8n.3):
