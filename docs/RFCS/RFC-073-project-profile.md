@@ -146,8 +146,12 @@ data (RFC-001). A profile names one and overrides what it wants.
 the same one. `/init`'s `.gitignore` ignores what is in `.brainyard/` but
 for it and the dependencies' spec (`.brainyard/*`, `!.brainyard/profile.edn`,
 `!.brainyard/deps.edn`; RFC-040, `byj-9ng`, RFC-075), and
-`/init` adds it to git, with `-f` for a `.gitignore` an earlier `/init`
-wrote, which ignored the directory whole.
+`/init` adds it to git as a person's own `git add` would, never with
+`-f`: an ignore the person chose — `.git/info/exclude`, to keep the
+profile on this machine — keeps it out, and the result says so; a
+`.gitignore` an earlier `/init` wrote, which ignored the directory whole,
+`/init check` names and `/init` rewrites (`byj-b0uj`,
+`init-test/a-profile-git-ignores-is-not-added-to-git`).
 **No tool writes it on its own**, in any mode, and neither do Claude Code
 nor Codex through byj's hook: the path gate refuses a write to it, first of
 all and in every mode, as for a project's loop (RFC-071, RFC-072;
@@ -224,7 +228,7 @@ headless, it writes nothing and shows the draft. On a yes it files the
 issues with bd, each after the one before and under no epic — the draft
 already says where the issues are kept, `:issues [{:tracker :beads}]` with
 beads and `{:tracker :github}` too with a github.com origin remote, and the
-block shown says so — writes `profile.edn`, adds it to git with `-f`, and
+block shown says so — writes `profile.edn`, adds it to git unless git ignores it, and
 writes AGENTS.md's block. On a no it writes nothing and shows the draft; to change
 it, the person runs `/init` again saying what should differ. `init$profile`
 and `profile$edit` ("Changed as the person asks") are the profile's only

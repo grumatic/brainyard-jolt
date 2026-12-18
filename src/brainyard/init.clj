@@ -990,24 +990,49 @@
   (let [f (io/file (str dir) ".git" "config")]
     (boolean (and (.isFile f) (re-find #"url\s*=\s*\S*github\.com[:/]" (slurp f))))))
 
+(defn- stage-profile!
+  "Add project `dir`'s `.brainyard/profile.edn` to git as a person's own
+  `git add` would, never with `-f`: an ignore the person chose — a
+  `.git/info/exclude` that keeps the profile on this machine — is kept
+  (byj-b0uj). A .gitignore an earlier /init wrote, ignoring `.brainyard/`
+  whole, `/init check` names and /init rewrites (byj-9ng). `:staged`,
+  `:ignored` when git keeps it out, nil outside a repository or when git
+  fails."
+  [dir]
+  (when (.exists (io/file (str dir) ".git"))
+    (let [git (fn [& args]
+                (try (:exit (apply fx/sh {:dir (str dir) :out :string :err :string} "git" args))
+                     (catch Throwable _ nil)))]
+      (cond
+        (= 0 (git "check-ignore" "-q" "--" ".brainyard/profile.edn")) :ignored
+        (= 0 (git "add" "--" ".brainyard/profile.edn")) :staged))))
+
+(defn- staged-words
+  "What `stage-profile!`'s answer `state` says to the person; `then`, after
+  a staging, what is left to do with it."
+  [state then]
+  (case state
+    :staged (str "; added to git, " then)
+    :ignored "; git ignores it here, so it is not added to git"
+    ""))
+
 (defn put-profile!
   "Write profile `data` into project `dir` as the person confirmed it:
-  `.brainyard/profile.edn` pretty-printed (added to git with `-f` in a
-  repository, for a .gitignore that ignores `.brainyard/` whole) and, when
+  `.brainyard/profile.edn` pretty-printed (added to git in a
+  repository unless git ignores it there: `stage-profile!`) and, when
   AGENTS.md is there, its profile block. Asks nothing: the callers are the
   ones that asked (`write-profile`, and `byj profile write`, which the
-  person runs or the gate asks them about). Returns the file's path."
+  person runs or the gate asks them about). Returns `{:file :git}`: its path, and
+  `stage-profile!`'s answer."
   [dir data]
   (let [f (profile/profile-file dir)
         agents (io/file (str dir) "AGENTS.md")]
     (io/make-parents f)
     (spit f (with-out-str (pp/pprint data)))
-    (when (.exists (io/file (str dir) ".git"))
-      (fx/sh {:dir (str dir) :out :string :err :string} "git" "add" "-f" "--" ".brainyard/profile.edn"))
     (when (.isFile agents)
       (spit agents (set-block (slurp agents) profile/block-name (profile/render (profile/read-profile dir))
                               (begin-marker "BRAINYARD"))))
-    (.getPath f)))
+    {:file (.getPath f) :git (stage-profile! dir)}))
 
 (defn- keyword-of [v] (when (and (some? v) (not (str/blank? (name v)))) (keyword (name v))))
 
@@ -1035,12 +1060,11 @@
         problems (:problems (profile/resolve-profile data))]
     (if (seq problems)
       {:error (str "the profile is not one byj takes: " (str/join "; " problems)) :problems (vec problems) :stage :schema}
-      {:ok true :file (put-profile! dir data)})))
+      {:ok true :file (:file (put-profile! dir data))})))
 
 (defn write-profile
   "Show the drafted profile to the person and write it on their yes
-  (`init$profile`): `.brainyard/profile.edn` (added to git with `-f`, for a
-  .gitignore an earlier /init wrote, which ignores `.brainyard/` whole),
+  (`init$profile`): `.brainyard/profile.edn` (added to git unless git ignores it: `stage-profile!`),
   AGENTS.md's profile block, and — with
   beads — its first issues, each after the one before. The profile says
   where the issues are kept: `:issues [{:tracker :beads}]` with beads, and
@@ -1094,12 +1118,12 @@
                                   (conj acc id))
                               acc))
                           [] issues))
-            agents (io/file dir "AGENTS.md")]
-        (put-profile! dir data)
+            agents (io/file dir "AGENTS.md")
+            {:keys [git]} (put-profile! dir data)]
         {:written? true
          :text (str (tool-words/says "init/write-profile") (name (:preset resolved)) ")"
                     (when (.isFile agents) ", shown in AGENTS.md")
-                    "; added to git, to commit with /init's other files."
+                    (staged-words git "to commit with /init's other files") "."
                     (when (seq ids)
                       (str "\nIts first issues, filed in beads:"
                            (str/join "" (map (fn [id i] (str "\n  " id " " (:title i))) ids issues))))
@@ -1271,15 +1295,13 @@
                :text (str "The profile was not changed (" why "). What the person was asked:\n\n" shown)}
               (let [agents (io/file dir "AGENTS.md")]
                 (spit f (with-out-str (pp/pprint data)))
-                (when (.exists (io/file dir ".git"))
-                  (fx/sh {:dir (str dir) :out :string :err :string} "git" "add" "-f" "--" ".brainyard/profile.edn"))
                 (when (.isFile agents)
                   (spit agents (set-block (slurp agents) profile/block-name (profile/render (profile/read-profile dir))
                                           (begin-marker "BRAINYARD"))))
                 {:written? true
                  :text (str "The person said yes, and the profile is changed: .brainyard/profile.edn"
                             (when (.isFile agents) ", and AGENTS.md's block with it")
-                            (when (.exists (io/file dir ".git")) "; added to git, not committed")
+                            (staged-words (stage-profile! dir) "not committed")
                             ".\n\n" shown)}))))))))
 
 (defn profile-commands

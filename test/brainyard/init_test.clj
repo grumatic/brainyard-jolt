@@ -893,7 +893,7 @@
         (is (str/includes? (:text r) "Its first issues, filed in beads:\n  t-1 server shell\n  t-2 terminal"))
         (is (str/includes? (:out (fx/sh {:dir project :out :string :err :string} "git" "status" "--porcelain"))
                            "A  .brainyard/profile.edn")
-            "added to git though .gitignore ignores .brainyard/")
+            "added to git: the .gitignore /init writes excepts it")
         (is (contains? (init/next-facts p) :profile))))
     (testing "with a profile, the starter issues do not ask what the project is for"
       (spit (io/file bin "issues") "")
@@ -1064,3 +1064,31 @@
   (testing "the template's brainyard block tells a newcomer where to start"
     (is (str/includes? (:text (first (filter #(= "AGENTS.md" (:path %)) @init/templates)))
                        "New here? `bd ready` lists what to start on"))))
+
+;; byj-b0uj: the profile is staged as a person's `git add` would, never
+;; with -f, so a profile kept on this machine stays out of the index
+(deftest a-profile-git-ignores-is-not-added-to-git
+  (let [project (fresh-dir "profile-excluded")
+        f (io/file project ".brainyard" "profile.edn")
+        staged? #(str/includes? (:out (fx/sh {:dir project :out :string :err :string} "git" "ls-files" "--" ".brainyard/profile.edn"))
+                                ".brainyard/profile.edn")]
+    (fx/sh {:dir project :out :string :err :string} "git" "init" "-q")
+    (init/scaffold {} {:dir project})
+    (spit (doto (io/file project ".git" "info" "exclude") io/make-parents) "/.brainyard/profile.edn\n")
+    (io/make-parents f)
+    (spit f (pr-str {:profile/version 1 :preset :collaborator :goal "A web workspace."
+                     :scope {:in ["a workspace"]} :done ["it runs"]}))
+    (testing "profile$edit on a yes: written, not added to git, and said so"
+      (let [r (init/edit-profile {} {:permission-fn (constantly {:allowed true})} {:dir project :goal "Another workspace."})]
+        (is (:written? r))
+        (is (= "Another workspace." (:goal (edn/read-string (slurp f)))))
+        (is (str/includes? (:text r) "git ignores it here, so it is not added to git"))
+        (is (not (str/includes? (:text r) "added to git, not committed"))))
+      (is (not (staged?))))
+    (testing "byj profile write's writer too"
+      (is (= :ignored (:git (init/put-profile! project {:profile/version 1 :preset :collaborator}))))
+      (is (not (staged?))))
+    (testing "where git does not ignore it, it is added as before"
+      (spit (io/file project ".git" "info" "exclude") "")
+      (is (= :staged (:git (init/put-profile! project {:profile/version 1 :preset :collaborator}))))
+      (is (staged?)))))
