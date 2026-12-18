@@ -95,6 +95,18 @@
   ([path project-dir]
    (words/text (subs path (count "brainyard/")) project-dir)))
 
+(defn working-here
+  "brainyard's guidance for a project it set up -- once the
+  `<!-- BEGIN BRAINYARD -->` block /init wrote into AGENTS.md, now byj's own
+  words (byj-2x32): nil outside a project with `.brainyard/`, and while its
+  AGENTS.md still holds that block, which says it already."
+  [config]
+  (let [dir (or (:project-dir config) (:working-dir config))
+        agents (when dir (clojure.java.io/file (str dir) "AGENTS.md"))]
+    (when (and dir (.isDirectory (clojure.java.io/file (str dir) ".brainyard"))
+               (not (and (.isFile agents) (str/includes? (slurp agents) "<!-- BEGIN BRAINYARD -->"))))
+      (str (str/trim (load-resource "brainyard/prompts/working-here.md" dir)) "\n"))))
+
 (defn react-instruction
   "brainyard's react-agent `react-instruction`, its tool-only overlay: the
   `## Instructions` of a turn whose config names no `:agent-instruction` (a
@@ -1545,6 +1557,8 @@
        ;; BRAINYARD.md: after the instruction, session-stable; then the
        ;; person's own (RFC-040)
        (some->> (instructions/section config) (str "\n"))
+       ;; what AGENTS.md's brainyard block said, for a project without it (byj-2x32)
+       (some->> (working-here config) (str "\n"))
        "\n## Answer Format\n" (load-resource "brainyard/prompts/answer-format.md" (:project-dir config))))
 
 (def classifier-arg-chars

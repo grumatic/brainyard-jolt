@@ -3,7 +3,8 @@
 **Status:** proposed 2026-11-15; its three open choices decided the same
 day as recommended ("Decided", `byj-71w.1`). Built: the profile as data,
 its presets, and the tripwire that keeps every tool from writing it
-(`byj-71w.2`); AGENTS.md's block rendered from it, written by `/init` and
+(`byj-71w.2`); AGENTS.md's block rendered from it, written by `/init` (on
+`:agents-md-profile?` since `byj-2x32`) and
 held to it by `/init check` and `/doctor` (`byj-71w.3`); the permission
 gate holding commits, pushes, beads filed and closed, and decision records
 to it (`byj-71w.5`); `/init` drafting it from the person's words and writing
@@ -173,7 +174,9 @@ person asks for a change ("Changed as the person asks").
 
 ### Where agents read it
 
-`/init` renders the profile into AGENTS.md as a marked block:
+With config `:agents-md-profile?` (false, `byj-2x32`), or where AGENTS.md
+has the block already, `/init` renders the profile into AGENTS.md as a
+marked block:
 
 ```markdown
 <!-- BEGIN BRAINYARD:profile -->
@@ -207,7 +210,16 @@ line — in every turn's prompt as `## This project's profile`, after
 AGENTS.md's block out of the quoted file (`profile/without-block`), so a
 stale block is never what byj reads and the profile is said once. Config
 `:profile-in-prompt?` (true) turns it off, leaving the block the only
-place. Writing the block becomes opt-in under `byj-2x32`; Claude Code and
+place. Writing the block is opt-in (`byj-2x32`): `:agents-md-profile?`
+(false) has `/init`, `init$profile`, `profile$edit` and `byj profile write`
+write it, and brainyard's "Working here with brainyard" block with it; off,
+they add neither to an AGENTS.md without them and keep current what one
+has, and byj's prompt carries both: the section, and
+`prompts/working-here.md`, left out where AGENTS.md has that block. A
+shared AGENTS.md then holds only what every agent there should read,
+those of people who do not use brainyard included. Whether agents keep to
+the section as they kept to the block is measured under `byj-51pg`.
+Besides, Claude Code and
 Codex sessions byj starts (`agent$claude`, `agent$codex`, and what
 starts them: `/drive`, workflow stages) are given the same section
 (`claude-agent/profile-prompt`, `byj-vnmq`): Claude Code as
@@ -245,7 +257,8 @@ issues with bd, each after the one before and under no epic — the draft
 already says where the issues are kept, `:issues [{:tracker :beads}]` with
 beads and `{:tracker :github}` too with a github.com origin remote, and the
 block shown says so — writes `profile.edn`, adds it to git unless git ignores it, and
-writes AGENTS.md's block. On a no it writes nothing and shows the draft; to change
+writes AGENTS.md's block where `:agents-md-profile?` is on or AGENTS.md
+has one. On a no it writes nothing and shows the draft; to change
 it, the person runs `/init` again saying what should differ. `init$profile`
 and `profile$edit` ("Changed as the person asks") are the profile's only
 writers, and each writes only what the person said yes to; no model turn of
@@ -275,7 +288,8 @@ asked. Otherwise the person is shown each field that changes, old then
 new, and, where the preset or an axis changed, each axis whose level moves
 once the presets are merged, and which way: `git/commit: ask -> act (more
 on its own)`. On their yes it writes the file, adds it to git as `/init`
-does, and rewrites AGENTS.md's block; on a no, or with no one to ask, it
+does, and rewrites AGENTS.md's block where it has one or
+`:agents-md-profile?` is on; on a no, or with no one to ask, it
 writes nothing. A project with no profile is told that `/init` drafts one.
 
 The yes is asked every time, in every mode, and never remembered (RFC-012
@@ -456,6 +470,7 @@ steps offer `/drive` first (`init/next-steps.edn` `:drive`,
 | `profile/profile-schema` | the malli form a profile is checked against, closed (built) |
 | `profile/render` | the AGENTS.md block for a resolved profile, marker to marker, in `block.edn`'s words; the same profile renders the same block (built) |
 | `profile/section`, `profile/without-block`; config `:profile-in-prompt?` (true) | the profile as a section of byj's prompt, the block's words without markers; AGENTS.md's text with the block taken out, as the prompt quotes it (built, byj-hui6) |
+| config `:agents-md-profile?` (false) | whether `/init`, `init$profile`, `profile$edit` and `byj profile write` add brainyard's blocks to an AGENTS.md without them (`byj-2x32`) |
 | `profile/block-state` | `:current`, `:stale`, `:missing` or `:orphan`: AGENTS.md's block against the data's rendering, never read for what it says (built) |
 | `profile/bd-profile` | the bd profile a profile amounts to: `:team-maintainer` when `:git/commit` is `:act`, else `:conservative` (built) |
 | `profile/shown-block`, `profile/block-words`, `profile/block-name` | the block AGENTS.md holds; `block.edn`; `BRAINYARD:profile` (built) |
@@ -493,11 +508,12 @@ steps offer `/drive` first (`init/next-steps.edn` `:drive`,
 | A draft with no preset or first issues is drafted once more, and what it still lacks is said in the question before the person's yes | `init-test/a-draft-missing-its-preset-or-issues-is-drafted-again-and-said` |
 | `:issues` is a vector of trackers, each one of the four with only its own keys and no epic; a deprecated `:goal-epic` still loads and nothing reads it, `/drive` included; AGENTS.md's block says every tracker and its place in one line | `profile-test/the-profile-says-its-issue-trackers`, `drive-test/the-next-bead-or-why-the-run-stops` |
 | `profile$edit` replaces the issue trackers whole and drops a deprecated `:goal-epic`, and refuses an unknown tracker, a tracker not named, or issues that are not a vector | `init-test/the-profile-changes-as-the-person-asks-only-on-their-yes` |
-| `byj profile write` takes the whole profile as JSON, refuses it whole when anything is wrong (writing nothing), and writes the file and AGENTS.md's block from it; a shell line running it is one that may change the profile | `init-test/byj-profile-write-holds-the-json-to-the-schema-and-writes-the-file-and-the-block`, `permission-test/a-projects-profile-is-written-by-no-tool` |
+| `byj profile write` takes the whole profile as JSON, refuses it whole when anything is wrong (writing nothing), and writes the file, and AGENTS.md's block from it where it has one or `:agents-md-profile?` is on; a shell line running it is one that may change the profile | `init-test/byj-profile-write-holds-the-json-to-the-schema-and-writes-the-file-and-the-block`, `permission-test/a-projects-profile-is-written-by-no-tool` |
 | `:decision/scope` and `:git/push` are never `:act` | `profile-test/no-profile-raises-an-axis-above-its-ceiling` |
 | A profile that does not match grants only the default preset | `profile-test/a-profile-that-does-not-match-grants-only-the-default` |
 | Every preset sets every axis, and the presets are the three decided | `profile-test/the-presets-are-data-and-name-every-axis` |
 | The AGENTS.md block is the data's rendering, or `/init check` says it is not, and `/init` writes it again | `profile-test/the-block-is-checked-against-the-data-never-read-for-it`, `init-test/init-writes-the-profiles-block-and-the-check-holds-it-to-the-data` |
+| brainyard's blocks go in AGENTS.md only with `:agents-md-profile?`, or where it has them already, which are kept current; a new AGENTS.md gets the project's section alone, and `/init check` takes a profile with no block as shown, byj's prompt showing it | `init-test/agents-md-gets-no-brainyard-block-by-default` |
 | The block names every axis once under its level, and names bd's profile, so bd's default no longer stands | `profile-test/agents-md-shows-the-profile-rendered-from-the-data`, `init-test/init-writes-the-profiles-block-and-the-check-holds-it-to-the-data` |
 | byj's prompt carries the profile rendered from the data, once, after the project's instructions; AGENTS.md's block is not quoted beside it | `agent-test/the-projects-profile-is-a-section-of-the-prompt`, `profile-test/the-prompt-s-section-is-the-block-without-its-markers` |
 | A Claude Code or Codex session byj starts is given the profile rendered from the data, unless AGENTS.md shows it as it is | `claude-agent-test/a-delegated-session-is-given-the-projects-profile`, `claude-host-test/a-session-is-given-the-profile-as-an-appended-system-prompt`, `codex-host-test/a-session-is-given-the-profile-as-developer-instructions` |

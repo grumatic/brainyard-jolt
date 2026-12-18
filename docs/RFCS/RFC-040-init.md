@@ -182,6 +182,13 @@ nothing.
   - When it is absent, it is written from the template. The template carries
     the "canonical instruction file" header and generic rules such as
     non-interactive shell flags.
+  - brainyard's blocks, `BRAINYARD` ("Working here with brainyard") and
+    `BRAINYARD:profile`, are written only with config `:agents-md-profile?`
+    (false, `byj-2x32`) or where AGENTS.md has them already, which are kept
+    current. Off, a new AGENTS.md is the template without them, and byj's
+    own prompt says what they say (`prompts/working-here.md`,
+    `profile/section`): a shared AGENTS.md holds only what every agent
+    there should read. `init-test/agents-md-gets-no-brainyard-block-by-default`.
   - When it exists, only a block between `<!-- BEGIN BRAINYARD -->` and
     `<!-- END BRAINYARD -->` is added or replaced. The person's text and bd's
     blocks are left as they are.
@@ -231,7 +238,8 @@ nothing.
   replaces it and never adds a second one.
 - **The project's profile** (RFC-073, `byj-71w.3`), when
   `.brainyard/profile.edn` exists, goes in a block of its own,
-  `BRAINYARD:profile`, after the project's section and before brainyard's,
+  `BRAINYARD:profile`, after the project's section and before brainyard's
+  (with `:agents-md-profile?`, or where AGENTS.md has it already),
   rendered from the file on every run (`profile/render`). The check says
   whether AGENTS.md shows it (`profile-status`): a block that differs is
   written again, never read back. It says too, as a problem, a tracker the
@@ -743,6 +751,7 @@ All of them are planned. Nothing enforces them until their beads are built.
 | A dry run writes nothing; a new project gets every file; a second run writes nothing and takes no snapshot. | `init-test/a-second-run-changes-nothing` |
 | The person's text in AGENTS.md and CLAUDE.md, and bd's blocks, are never changed. Only brainyard's blocks, the import line and missing `.gitignore` lines are written, after a snapshot; the `.gitignore` lines taken out are an earlier `/init`'s. An edit inside brainyard's block is rewritten, and one outside it stays. The project's section is replaced, never added twice. | `init-test/only-the-brainyard-block-is-written` |
 | Each skill under `.agents/skills` without an entry of its name under `.claude/skills` is linked there; a real one is left; a second run links nothing. bd's skill is linked once bd has written it. | `init-test/skills-are-linked-for-claude-code`, `init-test/beads-is-set-up-by-bd` |
+| brainyard's blocks go in AGENTS.md only with `:agents-md-profile?` or where it has them already; a new AGENTS.md gets the project's section alone (`byj-2x32`) | `init-test/agents-md-gets-no-brainyard-block-by-default` |
 | bd's files come from bd: init only without `.beads/`, a setup only where bd's check asks for it, and a second run only checks. bd's block in a CLAUDE.md that imports AGENTS.md is removed, and bd's commit is reported. With no bd, nothing runs. | `init-test/beads-is-set-up-by-bd` |
 | Where the profile's `:issues` names no beads and there is no `.beads/`, `/init` runs no bd and says why, writes AGENTS.md (its profile block too) with no word of beads or bd, shows beads in the check as a note, and keeps the profile's `:issues` when it drafts the profile again; a profile naming beads or without `:issues`, or a `.beads/` there, keeps beads. | `init-test/no-beads-where-the-profile-keeps-its-issues-elsewhere` |
 | Nothing is installed without a yes from the person, every time; headless runs and a no only give the command; only a package manager that asks nothing is run; a tool already installed, an unknown one, or one only the person can install is only described. | `init-test/installing-asks` |
@@ -758,7 +767,7 @@ All of them are planned. Nothing enforces them until their beads are built.
 | On the setup that brings beads in, /init files the starter epic and its issues from `init/onboarding.edn`, each labelled, children of the epic, the draft issue after the first task in a project with no code, one issue per missing optional tool; a project with any issue of the label gets none, nor one without `.beads/`. The next steps then point at them and suggest `bd ready`. The tree runs `init$onboard` when the plan says `onboard`, and says what it did first. | `init-test/starter-issues-are-filed-once`, `init-test/the-loop-files-starter-issues-when-the-plan-says` |
 | A person's call of an agent (a typed `:agent$…`) hands its suggestion to the session, which offers it in the input line; a model's call of an agent is never given one in its tool result — in a turn a command became (`/init`), the subagent's suggestion is offered at the turn's end instead. | `session-test/init-is-a-turn-that-drives-agent-init`, `agents-test/delegation-runs-a-child-turn`, `tui-test/the-models-next-question-is-offered-in-the-input` |
 | bd's git default is the person's to state: `git-profile` says `:unstated` only when bd's block holds its conservative default and nothing outside bd's blocks names a profile; the next steps then say so with prompts that write either answer and suggest nothing, and the starter issues ask the person once; named outside the blocks, neither appears. | `init-test/the-git-default-bds-block-sets-is-the-persons-to-state` |
-| `byj init` ends with the next steps, `--check` too; the AGENTS.md template's brainyard block says where a newcomer starts. | `init-test/byj-init-says-what-to-do-next` |
+| `byj init` ends with the next steps, `--check` too; "Working here with brainyard" (AGENTS.md's brainyard block with `:agents-md-profile?`, else byj's prompt) says where a newcomer starts. | `init-test/byj-init-says-what-to-do-next` |
 | `byj doctor --json` gives the report as data: the tools, the project's lines as `{id, ok, label, detail}` with ✓ and ✗ as true and false and a note as null, what is installed (byj's copies, then byj-share's), the account, the windows or null with why, Codex's sign-in and windows, and each model provider ready or what it lacks and how to set it up; its `text` is what `byj doctor` prints, the providers after the checks. It exits 0 whatever the checks say and 1 only when no report could be made. | `session-test/doctor-gives-its-report-as-data-for-a-clients-panel`, `session-test/the-doctor-report-says-each-part-in-order`, `main-test/byj-doctor-json-gives-the-report-as-data`, `update-test/the-other-copies-on-path-are-said-and-left`; its shape is byj's contract, `contract/doctor/doctor.json` (`contract-test/the-doctor-report-is-byjs-contract`) |
 | `byj init` has a help page. | nothing enforces it: `cli-help-test/every-dispatched-subcommand-has-help` covers only subcommands with subcommands of their own |
 

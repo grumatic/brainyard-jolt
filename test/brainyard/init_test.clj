@@ -46,6 +46,12 @@
   [exe argv]
   (init/version-of exe argv {:timeout-ms 60000}))
 
+(def ^:private agents-md-on
+  "The config that has /init, profile$edit and byj profile write put
+  brainyard's blocks in AGENTS.md, as they did before :agents-md-profile?
+  (byj-2x32)."
+  {:agents-md-profile? true})
+
 (deftest a-tool-is-found-with-its-version-or-said-how-to-install
   (let [bin (fresh-dir "bin")]
     (tool! bin "tmux" "[ \"$1\" = -V ] && echo 'tmux 3.6a' || exit 1")
@@ -213,12 +219,12 @@
 (deftest a-second-run-changes-nothing
   (let [project (fresh-dir "fresh")]
     (testing "a dry run says what it would write, and writes nothing"
-      (let [r (init/scaffold {} {:dir project :dry-run true})]
+      (let [r (init/scaffold agents-md-on {:dir project :dry-run true})]
         (is (= [:create :create :create :create] (map :action (:writes r))) "a .gitignore made to name .env (byj-o2mg)")
         (is (str/includes? (:text r) "AGENTS.md: would be created"))
         (is (empty? (listing project)))))
     (testing "a new project gets every file, from the templates"
-      (let [r (init/scaffold {} {:dir project})]
+      (let [r (init/scaffold agents-md-on {:dir project})]
         (is (= [["AGENTS.md" :create] ["CLAUDE.md" :create] [".brainyard/.gitignore" :create] [".gitignore" :create]]
                (map (juxt :path :action) (:writes r))))
         (is (nil? (:snapshot r)) "nothing was there to keep"))
@@ -228,7 +234,7 @@
           "the project's section a placeholder until a draft replaces it"))
     (testing "run again, it writes nothing"
       (let [before (listing project)
-            r (init/scaffold {} {:dir project})]
+            r (init/scaffold agents-md-on {:dir project})]
         (is (every? #{:unchanged} (map :action (:writes r))))
         (is (nil? (:snapshot r)))
         (is (= before (listing project)))))))
@@ -255,7 +261,7 @@
     (spit (io/file project "AGENTS.md") mine)
     (spit (io/file project "CLAUDE.md") "Read the docs.\n")
     (spit (io/file project ".gitignore") "target/\n")
-    (let [r (init/scaffold {} {:dir project})]
+    (let [r (init/scaffold agents-md-on {:dir project})]
       (testing "the person's text and bd's block are kept as they were; brainyard's block is added"
         (is (str/starts-with? (agents) (str/trimr mine)))
         (is (= ["BRAINYARD"] (map first (init/marked-blocks (agents))))))
@@ -272,19 +278,19 @@
       (spit (io/file project "AGENTS.md")
             (-> (agents) (str/replace "Never deploy on Fridays." "Never deploy on Mondays.")
                 (str/replace "## Working here with brainyard" "## Edited by hand")))
-      (init/scaffold {} {:dir project})
+      (init/scaffold agents-md-on {:dir project})
       (is (str/includes? (agents) "Never deploy on Mondays."))
       (is (str/includes? (agents) "## Working here with brainyard"))
       (is (not (str/includes? (agents) "## Edited by hand"))))
     (testing "the project's own section, agent$init's draft, in a block of its own before brainyard's"
-      (init/scaffold {} {:dir project :notes "## This project\n\nBuild with make."})
+      (init/scaffold agents-md-on {:dir project :notes "## This project\n\nBuild with make."})
       (is (= ["BRAINYARD:project" "BRAINYARD"] (map first (init/marked-blocks (agents)))))
-      (init/scaffold {} {:dir project :notes "## This project\n\nBuild with just."})
+      (init/scaffold agents-md-on {:dir project :notes "## This project\n\nBuild with just."})
       (is (str/includes? (agents) "Build with just."))
       (is (not (str/includes? (agents) "Build with make.")) "replaced, not added again")
       (is (str/includes? (agents) "bd's own"))
       (testing "and a run with no draft leaves the draft, never the placeholder over it"
-        (init/scaffold {} {:dir project})
+        (init/scaffold agents-md-on {:dir project})
         (is (str/includes? (agents) "Build with just."))
         (is (not (str/includes? (agents) "drafts this block from the repository")))))))
 
@@ -296,31 +302,31 @@
         older-words #(str/replace % "is the repository's, shared and committed" "holds brainyard's state")]
     (testing "a block is written naming the byj that wrote it"
       (binding [init/*byj-version* "v0.3.22"]
-        (init/scaffold {} {:dir project}))
+        (init/scaffold agents-md-on {:dir project}))
       (is (= "v0.3.22" (init/block-writer (second (second (init/marked-blocks (agents)))))))
       (is (nil? (init/block-writer (second (first (init/marked-blocks (agents)))))) "the project's block is the draft's"))
     (testing "a later byj with the same words leaves the block, its line too"
       (binding [init/*byj-version* "v0.3.23-4-gabc1234"]
-        (is (every? #{:unchanged} (map :action (:writes (init/scaffold {} {:dir project}))))))
+        (is (every? #{:unchanged} (map :action (:writes (init/scaffold agents-md-on {:dir project}))))))
       (is (= "v0.3.22" (init/block-writer (agents)))))
     (testing "a block with other words, by a newer byj, is left, and the run says so"
       (spit (io/file project "AGENTS.md") (str/replace (older-words (agents)) "v0.3.22" "v0.3.25"))
       (let [before (agents)
-            r (binding [init/*byj-version* "v0.3.24-9-gf79010e"] (init/scaffold {} {:dir project}))]
+            r (binding [init/*byj-version* "v0.3.24-9-gf79010e"] (init/scaffold agents-md-on {:dir project}))]
         (is (= before (agents)))
         (is (= [{:block "BRAINYARD" :by "v0.3.25"}] (:kept (first (:writes r)))))
         (is (str/includes? (:text r) "its BRAINYARD block left as byj v0.3.25 wrote it: this byj (v0.3.24-9-gf79010e) is older"))))
     (testing "by an older byj, or with no line (a byj before this one, a person), it is written again, naming this byj"
       (doseq [[was v] [["<!-- byj v0.3.25 wrote" "<!-- byj v0.3.21 wrote"] [#"<!-- byj v0.3.25 wrote[^\n]*\n" ""]]]
         (spit (io/file project "AGENTS.md") (str/replace (agents) was v))
-        (binding [init/*byj-version* "v0.3.24"] (init/scaffold {} {:dir project}))
+        (binding [init/*byj-version* "v0.3.24"] (init/scaffold agents-md-on {:dir project}))
         (is (str/includes? (agents) "is the repository's, shared and committed"))
         (is (= "v0.3.24" (init/block-writer (agents))))
         (spit (io/file project "AGENTS.md") (str/replace (older-words (agents)) "v0.3.24" "v0.3.25"))))
     (testing "a byj that is no tag's (dev) writes it with no line, as before"
       (binding [init/*byj-version* nil]
         (with-redefs [version/version (constantly "dev")]
-          (init/scaffold {} {:dir project})))
+          (init/scaffold agents-md-on {:dir project})))
       (is (str/includes? (agents) "is the repository's, shared and committed"))
       (is (nil? (init/block-writer (agents)))))
     (testing "versions: a tag's numbers, then the commits past it"
@@ -410,7 +416,7 @@
         (is (not (.exists (io/file log))))
         (is (not (.exists (io/file project ".beads"))))))
     (testing "AGENTS.md, its profile block too, says nothing of beads or bd"
-      (init/scaffold {} {:dir project})
+      (init/scaffold agents-md-on {:dir project})
       (is (not (re-find #"(?i)\bbeads?\b|\bbd\b" (agents))) (agents))
       (is (str/includes? (agents) "- New here? `/help` lists the session's commands"))
       (is (str/includes? (agents) "Issues are tracked in GitHub Issues (o/r) and Linear."))
@@ -425,7 +431,7 @@
       (is (not (.exists (io/file log)))))
     (testing "a draft of the profile again keeps where it says the issues are kept"
       (profile! {:issues [{:tracker :linear}]})
-      (init/write-profile {} {:permission-fn (constantly {:allowed true})}
+      (init/write-profile agents-md-on {:permission-fn (constantly {:allowed true})}
                           {:dir project :path bin :goal "A web workspace." :preset "collaborator" :issues "server shell"})
       (is (= [{:tracker :linear}] (:issues (edn/read-string (slurp (io/file project ".brainyard" "profile.edn"))))))
       (is (not (.exists (io/file log))) "no bead filed"))
@@ -434,7 +440,7 @@
       (is (nil? (init/beads-elsewhere project)))
       (profile! {})
       (is (nil? (init/beads-elsewhere project)))
-      (init/scaffold {} {:dir project})
+      (init/scaffold agents-md-on {:dir project})
       (is (str/includes? (agents) "New here? `bd ready` lists what to start on"))
       (is (= ["init --non-interactive --init-if-missing"] (take 1 (str/split-lines (do (init/beads {} {:dir project :path bin :codex? false}) (slurp log))))))
       (is (.isDirectory (io/file project ".beads"))))
@@ -501,7 +507,7 @@
                 (cond-> {:lm {:provider :mock :format :mock :responses (init-mock plan seen)}
                          :tree (agent/load-tree "brainyard/loops/init.edn")
                          :on-event (fn [e d] (when (= e :agent.tree/step-start) (swap! steps conj (:name d))))
-                         :config {:project-dir project :working-dir project :init-tools? true}}
+                         :config {:project-dir project :working-dir project :init-tools? true :agents-md-profile? true}}
                   permission-fn (assoc :permission-fn permission-fn)))
      @steps]))
 
@@ -784,15 +790,15 @@
         f (io/file project ".brainyard" "profile.edn")
         agents #(slurp (io/file project "AGENTS.md"))
         status #(:profile (init/project-status project))]
-    (init/scaffold {} {:dir project})
+    (init/scaffold agents-md-on {:dir project})
     (is (nil? (status)) "no profile, no block: nothing to say")
     (is (not (str/includes? (agents) "BRAINYARD:profile")))
     (io/make-parents f)
     (spit f (pr-str {:profile/version 1 :preset :collaborator :goal "A workspace."}))
     (is (= {:block :missing :preset :collaborator :trackers []} (status)))
     (is (str/includes? (init/report-text {:tools [] :project (init/project-status project)})
-                       "✗ profile: collaborator (.brainyard/profile.edn) — AGENTS.md does not show it; /init writes its block"))
-    (init/scaffold {} {:dir project})
+                       "✓ profile: collaborator (.brainyard/profile.edn); byj's prompt shows it, AGENTS.md has no block of it"))
+    (init/scaffold agents-md-on {:dir project})
     (is (= ["BRAINYARD:project" "BRAINYARD:profile" "BRAINYARD"] (map first (init/marked-blocks (agents)))) "after the project's own section, before brainyard's")
     (is (= :current (:block (status))))
     (is (str/includes? (init/report-text {:tools [] :project (init/project-status project)})
@@ -801,13 +807,13 @@
     (testing "an edit to the block is said, and rewritten from the data"
       (spit (io/file project "AGENTS.md") (str/replace (agents) "It never pushes on its own" "It pushes"))
       (is (= :stale (:block (status))))
-      (init/scaffold {} {:dir project})
+      (init/scaffold agents-md-on {:dir project})
       (is (= :current (:block (status))))
       (is (not (str/includes? (agents) "It pushes"))))
     (testing "a change to the data is a change to the block"
       (spit f (pr-str {:profile/version 1 :preset :conservative}))
       (is (= :stale (:block (status))))
-      (init/scaffold {} {:dir project})
+      (init/scaffold agents-md-on {:dir project})
       (is (str/includes? (agents) "keeps the Conservative profile")))
     (testing "a profile with problems is said with them"
       (spit f (pr-str {:profile/version 1 :autonomy {:git/push :act}}))
@@ -819,14 +825,14 @@
         f (io/file project ".brainyard" "profile.edn")
         agents #(slurp (io/file project "AGENTS.md"))
         in (fn [s] (json/read-str s))]
-    (init/scaffold {} {:dir project})
+    (init/scaffold agents-md-on {:dir project})
     (testing "JSON's strings become the file's keywords"
       (is (= {:profile/version 1 :preset :autopilot :goal "A RAG service." :scope {:in ["api" "index"] :out ["UI"]}
               :done ["npm test passes"] :issues [{:tracker :beads} {:tracker :github :github-repo "o/r"}]
               :autonomy {:decision/local :ask}}
              (init/profile-from-json (in "{\"preset\":\"autopilot\",\"goal\":\"A RAG service.\",\"scope\":{\"in\":[\"api\",\"index\"],\"out\":[\"UI\"]},\"done\":[\"npm test passes\"],\"issues\":[{\"tracker\":\"beads\"},{\"tracker\":\"github\",\"github-repo\":\"o/r\"}],\"autonomy\":{\"decision/local\":\"ask\"}}")))))
     (testing "written: the file, and AGENTS.md's block from it"
-      (let [r (init/profile-write project (in "{\"preset\":\"collaborator\",\"goal\":\"A RAG service.\",\"issues\":[{\"tracker\":\"beads\"}]}"))]
+      (let [r (init/profile-write project (in "{\"preset\":\"collaborator\",\"goal\":\"A RAG service.\",\"issues\":[{\"tracker\":\"beads\"}]}") {:agents-md? true})]
         (is (:ok r))
         (is (= {:profile/version 1 :preset :collaborator :goal "A RAG service." :issues [{:tracker :beads}]}
                (edn/read-string (slurp f))))
@@ -837,7 +843,7 @@
       (let [before (slurp f)]
         (doseq [bad ["{\"preset\":\"maximal\"}" "{\"goal\":\"g\",\"wings\":1}" "{\"autonomy\":{\"git/push\":\"act\"}}"
                      "{\"issues\":[{\"tracker\":\"trello\"}]}"]]
-          (let [r (init/profile-write project (in bad))]
+          (let [r (init/profile-write project (in bad) {:agents-md? true})]
             (is (= :schema (:stage r)) bad)
             (is (seq (:problems r)) bad)))
         (is (= before (slurp f)))))))
@@ -861,10 +867,10 @@
         ctx (fn [answer] {:permission-fn (fn [req] (reset! asked req) answer)})]
     (stateful-bd bin)
     (fx/sh {:dir project :out :string :err :string} "git" "init" "-q")
-    (init/scaffold {} {:dir project})
+    (init/scaffold agents-md-on {:dir project})
     (.mkdirs (io/file project ".beads"))
     (testing "a no, or nobody to ask: nothing written, the draft shown"
-      (let [r (init/write-profile {} (ctx {:denied true :reason "not yet"}) draft)]
+      (let [r (init/write-profile agents-md-on (ctx {:denied true :reason "not yet"}) draft)]
         (is (false? (:written? r)))
         (is (str/includes? (:text r) "not yet"))
         (is (str/includes? (:text r) "Preset: collaborator.")))
@@ -872,11 +878,11 @@
       (is (str/includes? (:display @asked) "Issues are tracked in beads.") "and that the issues are kept in beads")
       (is (str/includes? (:display @asked) "and file its first issues in beads, in order:\n- server shell\n- terminal"))
       (is (not (re-find #"file the epic|under the epic" (:display @asked))) "the goal has no epic (byj-yq9)")
-      (is (false? (:written? (init/write-profile {} {} draft))))
+      (is (false? (:written? (init/write-profile agents-md-on {} draft))))
       (is (not (.exists f)))
       (is (not (.exists (io/file bin "bd.log"))) "nor any bead filed"))
     (testing "a yes: the profile, its block, and its first issues in order"
-      (let [r (init/write-profile {} (ctx {:allowed true}) draft)
+      (let [r (init/write-profile agents-md-on (ctx {:allowed true}) draft)
             calls (str/split-lines (slurp (io/file bin "bd.log")))
             p (init/project-status project)]
         (is (:written? r))
@@ -912,12 +918,12 @@
                 :scope {:in ["a workspace"]} :done ["it runs"] :goal-epic "w-1"}
         asked (atom [])
         ctx (fn [answer] {:permission-fn (fn [req] (swap! asked conj req) answer)})
-        edit #(init/edit-profile {} %1 (assoc %2 :dir project))]
+        edit #(init/edit-profile agents-md-on %1 (assoc %2 :dir project))]
     (testing "no profile: /init makes one, and nobody is asked"
       (is (str/includes? (:text (edit (ctx {:allowed true}) {:goal "x"})) "/init drafts one"))
       (is (empty? @asked)))
     (fx/sh {:dir project :out :string :err :string} "git" "init" "-q")
-    (init/scaffold {} {:dir project})
+    (init/scaffold agents-md-on {:dir project})
     (io/make-parents f)
     (spit f (pr-str before))
     (let [ask {:goal "Brainyard Apps: web apps on byj, the workbench first."
@@ -1092,3 +1098,35 @@
       (spit (io/file project ".git" "info" "exclude") "")
       (is (= :staged (:git (init/put-profile! project {:profile/version 1 :preset :collaborator}))))
       (is (staged?)))))
+
+(deftest agents-md-gets-no-brainyard-block-by-default
+  ;; byj-2x32: brainyard's blocks go in AGENTS.md only with
+  ;; :agents-md-profile?; byj's prompt shows the profile
+  (let [project (fresh-dir "agents-md-default")
+        f (io/file project ".brainyard" "profile.edn")
+        agents #(slurp (io/file project "AGENTS.md"))]
+    (testing "a new AGENTS.md has the project's section alone"
+      (init/scaffold {} {:dir project})
+      (is (= ["BRAINYARD:project"] (map first (init/marked-blocks (agents)))))
+      (is (not (str/includes? (agents) "## Working here with brainyard")))
+      (is (every? #{:unchanged} (map :action (:writes (init/scaffold {} {:dir project}))))
+          "and a second run writes nothing"))
+    (testing "a profile is not written into it, and the check says where it is shown"
+      (io/make-parents f)
+      (spit f (pr-str {:profile/version 1 :preset :collaborator :goal "A workspace."}))
+      (init/scaffold {} {:dir project})
+      (is (not (str/includes? (agents) "BRAINYARD:profile")))
+      (is (= :missing (get-in (init/project-status project) [:profile :block])))
+      (is (str/includes? (init/report-text {:tools [] :project (init/project-status project)})
+                         "✓ profile: collaborator (.brainyard/profile.edn); byj's prompt shows it, AGENTS.md has no block of it")))
+    (testing "byj profile write leaves an AGENTS.md without the block as it is"
+      (let [before (agents)]
+        (is (:ok (init/profile-write project (json/read-str "{\"preset\":\"collaborator\",\"goal\":\"A RAG service.\"}"))))
+        (is (= before (agents)))))
+    (testing "blocks AGENTS.md has already are kept current"
+      (init/scaffold agents-md-on {:dir project})
+      (is (str/includes? (agents) "BRAINYARD:profile"))
+      (is (str/includes? (agents) "## Working here with brainyard"))
+      (spit f (pr-str {:profile/version 1 :preset :conservative}))
+      (init/scaffold {} {:dir project})
+      (is (str/includes? (agents) "keeps the Conservative profile")))))

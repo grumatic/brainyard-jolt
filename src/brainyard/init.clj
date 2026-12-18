@@ -385,12 +385,12 @@
                         "none")]
                 (line :project-section nil "AGENTS.md's project section" d (str "AGENTS.md's project section: " d)))
               (when-let [{:keys [preset problems block]} (:profile p)]
-                (let [ok (boolean (and (= :current block) (empty? problems)))
+                (let [ok (boolean (and (#{:current :missing} block) (empty? problems)))
                       more (str (when preset (str ": " (name preset) " (.brainyard/profile.edn)"))
                                 (case block
                                   :current "; AGENTS.md shows it"
                                   :stale " — AGENTS.md's profile block differs from it; /init writes it again"
-                                  :missing " — AGENTS.md does not show it; /init writes its block"
+                                  :missing "; byj's prompt shows it, AGENTS.md has no block of it"
                                   :orphan " — AGENTS.md shows a profile block, and there is no .brainyard/profile.edn"
                                   "")
                                 (when (seq problems) (str " — " (str/join "; " problems))))]
@@ -559,20 +559,39 @@
              :when (and have (not= b (unstamped have)) (later? by v))]
          {:block n :by by})))
 
+(defn- without-block-named
+  "`text` without block `block-name`, marker to marker, and the blank lines
+  it leaves; as it is without one (byj-2x32)."
+  [text block-name]
+  (let [t (str text)
+        b (str/index-of t (begin-marker block-name))
+        e (when b (str/index-of t (end-marker block-name) b))]
+    (if (and b e)
+      (let [before (str/trimr (subs t 0 b))
+            after (str/replace (subs t (+ e (count (end-marker block-name)))) #"^\s+" "")]
+        (cond (str/blank? after) (str before "\n")
+              (str/blank? before) after
+              :else (str before "\n\n" after)))
+      t)))
+
 (defn- with-template-blocks
   "`current` (nil: none) with each block of `template` but the project's: one
   with the template's words is left as it is, its line too, and one a newer byj
-  wrote; the others are written, naming this byj."
-  [template current]
+  wrote; the others are written, naming this byj. With `only-present?`
+  (`:agents-md-profile?` off, byj-2x32) only the blocks `current` already
+  has are written, kept current, and a new file is the template without
+  them."
+  [template current & [only-present?]]
   (let [v (own-version)
-        kept (set (map :block (newer-blocks template current v)))]
+        kept (set (map :block (newer-blocks template current v)))
+        others (remove #(= project-block (first %)) (marked-blocks template))]
     (reduce (fn [t [n b]]
               (let [have (block-of t n)]
                 (cond (kept n) t
                       (and current have (= b (unstamped have))) t
                       :else (set-block t n (stamped b v)))))
-            (or current template)
-            (remove #(= project-block (first %)) (marked-blocks template)))))
+            (or current (if only-present? (reduce without-block-named template (map first others)) template))
+            (if only-present? (filter #(block-of current (first %)) others) others))))
 
 (defn- without-beads
   "Template `text` with each `[from to]` of `pairs` (its entry's
@@ -587,18 +606,20 @@
 
 (defn- planned
   "What one manifest entry would make of `current` (nil: no such file)."
-  [{:keys [kind text line lines header replaces removes]} current notes & [profile-block]]
+  [{:keys [kind text line lines header replaces removes]} current notes & [profile-block agents-md?]]
   (case kind
     :block (let [with-notes #(if (str/blank? (str notes)) %
                                  (set-block % project-block (notes-block notes) (begin-marker "BRAINYARD")))
                  ;; the profile's block, rendered from the data whenever
                  ;; there is a profile: never read back (RFC-073)
-                 with-profile #(if profile-block
+                 ;; only with :agents-md-profile?, or where AGENTS.md has
+                 ;; the block already, kept current (byj-2x32)
+                 with-profile #(if (and profile-block (or agents-md? (profile/shown-block %)))
                                  (set-block % profile/block-name profile-block (begin-marker "BRAINYARD"))
                                  %)]
              ;; the project's block only ever from a draft: the template's
              ;; placeholder never goes over one
-             (with-profile (with-notes (with-template-blocks text current))))
+             (with-profile (with-notes (with-template-blocks text current (not agents-md?)))))
     :import (cond (nil? current) text
                   (has-line? current line) current
                   :else (str (str/trimr current) "\n\n" line "\n"))
@@ -658,8 +679,9 @@
   per manifest entry, `:action` `:create`, `:update` or `:unchanged`. Writes
   nothing. `notes`, agent$init's draft of the project's section of AGENTS.md,
   goes in its own block (`project-block`); the project's profile, when it
-  has one, in another, rendered from `.brainyard/profile.edn` (RFC-073)."
-  [dir & [{:keys [notes]}]]
+  has one, in another, rendered from `.brainyard/profile.edn` (RFC-073) -- brainyard's blocks only with `agents-md?` (config
+  `:agents-md-profile?`) or where AGENTS.md has them already (byj-2x32)."
+  [dir & [{:keys [notes agents-md?]}]]
   (let [pb (some-> (profile/read-profile dir) profile/render)
         elsewhere? (some? (beads-elsewhere dir))]
     (into (vec (for [e @templates
@@ -668,7 +690,7 @@
                            f (io/file dir (:path e))
                            current (slurp-if f)
                            agents? (= "AGENTS.md" (:path e))
-                           after (planned e current (when agents? notes) (when agents? pb))]
+                           after (planned e current (when agents? notes) (when agents? pb) (and agents? (boolean agents-md?)))]
                      ;; one that only takes lines out, of a file not there
                      :when (or current after)]
                  (cond-> {:path (:path e) :kind (:kind e) :before current :after after
@@ -716,7 +738,7 @@
   `dry-run` plans and writes nothing. `{:writes :snapshot? :text}`."
   [config & [{:keys [dir dry-run notes]}]]
   (let [dir (or (not-empty (str dir)) (:project-dir config) (:working-dir config) ".")
-        plan (plan-writes dir {:notes notes})
+        plan (plan-writes dir {:notes notes :agents-md? (:agents-md-profile? config)})
         dry? (contains? #{true "true"} dry-run)
         r (if dry? {:writes (mapv #(select-keys % [:path :action :link-to :kept]) plan)} (apply-writes! dir plan))]
     (assoc r :text (str (if dry? "Would write, in " "Wrote, in ") (.getCanonicalPath (io/file dir)) ":\n"
@@ -1020,19 +1042,21 @@
   "Write profile `data` into project `dir` as the person confirmed it:
   `.brainyard/profile.edn` pretty-printed (added to git in a
   repository unless git ignores it there: `stage-profile!`) and, when
-  AGENTS.md is there, its profile block. Asks nothing: the callers are the
+  AGENTS.md has its profile block already or `agents-md?` (config
+  `:agents-md-profile?`, byj-2x32), that block. Asks nothing: the callers are the
   ones that asked (`write-profile`, and `byj profile write`, which the
-  person runs or the gate asks them about). Returns `{:file :git}`: its path, and
-  `stage-profile!`'s answer."
-  [dir data]
+  person runs or the gate asks them about). Returns `{:file :git :block}`: its path,
+  `stage-profile!`'s answer, and whether AGENTS.md's block was written."
+  [dir data & [{:keys [agents-md?]}]]
   (let [f (profile/profile-file dir)
         agents (io/file (str dir) "AGENTS.md")]
     (io/make-parents f)
     (spit f (with-out-str (pp/pprint data)))
-    (when (.isFile agents)
-      (spit agents (set-block (slurp agents) profile/block-name (profile/render (profile/read-profile dir))
-                              (begin-marker "BRAINYARD"))))
-    {:file (.getPath f) :git (stage-profile! dir)}))
+    (let [block? (and (.isFile agents) (or (boolean agents-md?) (some? (profile/shown-block (slurp agents)))))]
+      (when block?
+        (spit agents (set-block (slurp agents) profile/block-name (profile/render (profile/read-profile dir))
+                                (begin-marker "BRAINYARD"))))
+      {:file (.getPath f) :git (stage-profile! dir) :block block?})))
 
 (defn- keyword-of [v] (when (and (some? v) (not (str/blank? (name v)))) (keyword (name v))))
 
@@ -1055,12 +1079,12 @@
   held to the schema and, when nothing is wrong with it, written into `dir`
   (`put-profile!`). `{:ok true :file}` or `{:error :problems :stage}`, nothing
   written."
-  [dir m]
+  [dir m & [opts]]
   (let [data (profile-from-json m)
         problems (:problems (profile/resolve-profile data))]
     (if (seq problems)
       {:error (str "the profile is not one byj takes: " (str/join "; " problems)) :problems (vec problems) :stage :schema}
-      {:ok true :file (:file (put-profile! dir data))})))
+      {:ok true :file (:file (put-profile! dir data opts))})))
 
 (defn write-profile
   "Show the drafted profile to the person and write it on their yes
@@ -1119,10 +1143,10 @@
                               acc))
                           [] issues))
             agents (io/file dir "AGENTS.md")
-            {:keys [git]} (put-profile! dir data)]
+            {:keys [git block]} (put-profile! dir data {:agents-md? (:agents-md-profile? config)})]
         {:written? true
          :text (str (tool-words/says "init/write-profile") (name (:preset resolved)) ")"
-                    (when (.isFile agents) ", shown in AGENTS.md")
+                    (when block ", shown in AGENTS.md")
                     (staged-words git "to commit with /init's other files") "."
                     (when (seq ids)
                       (str "\nIts first issues, filed in beads:"
@@ -1293,14 +1317,15 @@
                                           :every-time? true})]
               {:written? false
                :text (str "The profile was not changed (" why "). What the person was asked:\n\n" shown)}
-              (let [agents (io/file dir "AGENTS.md")]
+              (let [agents (io/file dir "AGENTS.md")
+                    block? (and (.isFile agents) (or (:agents-md-profile? config) (some? (profile/shown-block (slurp agents)))))]
                 (spit f (with-out-str (pp/pprint data)))
-                (when (.isFile agents)
+                (when block?
                   (spit agents (set-block (slurp agents) profile/block-name (profile/render (profile/read-profile dir))
                                           (begin-marker "BRAINYARD"))))
                 {:written? true
                  :text (str "The person said yes, and the profile is changed: .brainyard/profile.edn"
-                            (when (.isFile agents) ", and AGENTS.md's block with it")
+                            (when block? ", and AGENTS.md's block with it")
                             (staged-words (stage-profile! dir) "not committed")
                             ".\n\n" shown)}))))))))
 
@@ -1343,7 +1368,10 @@
         (or (and (:beads? p) (or (empty? ts) (some #{:beads} ts))) (some #{:github} ts)))
       (conj :drivable)
       (:onboarding? p) (conj :onboarding)
-      (= :unstated (:git-profile p)) (conj :git-unstated)
+      (and (= :unstated (:git-profile p))
+           ;; a profile names bd's profile in byj's prompt (byj-2x32)
+           (not (get-in p [:profile :preset])))
+      (conj :git-unstated)
       true (conj (if (get-in p [:profile :preset]) :profile :no-profile)))))
 
 (defn- uncommitted-files [p]

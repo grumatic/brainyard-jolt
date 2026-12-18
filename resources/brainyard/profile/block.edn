@@ -4,6 +4,8 @@
 ;; and the simulations measured that agents keep to what AGENTS.md says over
 ;; what a person says in a session (RFC-040). What each axis covers is
 ;; presets.edn's :covers. {name} is filled from the profile.
+;; /init writes the block only with :agents-md-profile?, or where AGENTS.md
+;; has it already (byj-2x32); byj's prompt shows the profile as a section.
 {:title "## This project's profile"
 
  :source "/init writes this block from `.brainyard/profile.edn`, which the person confirmed. No agent changes either on its own: when the person asks for a change, byj's profile$edit shows them the change and writes it on their yes; elsewhere, say what should change, and the person changes it."

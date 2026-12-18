@@ -1974,6 +1974,11 @@ ones, writes AGENTS.md and a CLAUDE.md that imports it, sets up beads with bd,
 and drafts the project's section of AGENTS.md. AGENTS.md is the one
 instruction file, read by brainyard, Codex and Claude Code alike, so there is
 no third file to keep in step with it. Decided with the user on 2026-10-08.
+Since `byj-2x32` it writes no block of brainyard's own into AGENTS.md unless
+config `:agents-md-profile?` asks: the project's profile and "Working here
+with brainyard" are sections of byj's prompt, so a shared AGENTS.md holds
+only what every agent there should read, nearer brainyard, which keeps its
+words out of AGENTS.md.
 What is kept from brainyard: a snapshot before every write, the person's text
 never rewritten, detection that only reads, and no install without a yes.
 Following from it, the project's CLAUDE.md and AGENTS.md
