@@ -1016,6 +1016,47 @@
     (is (str/includes? (slurp (io/file project "AGENTS.md")) "<!-- BEGIN BRAINYARD:profile -->"))
     (is (str/includes? (:answer r) "✓ profile: collaborator") "and the check after says so")))
 
+(deftest init-plan-reads-the-line-the-person-typed
+  ;; byj-u8mk: the session's agent called agent$init with "/init" alone;
+  ;; init/plan read only that, drafted no profile, and /drive stopped on
+  ;; "the project has no profile" though the person's line described it
+  (let [run (fn [person-words]
+              (let [project (fresh-dir "agent-init-typed")
+                    plan-saw (atom nil)
+                    steps (atom [])
+                    r (agent/ask "/init"
+                                 (cond-> {:lm {:provider :mock :format :mock
+                                               :responses (fn [messages]
+                                                            (let [sys (str (:content (first messages)))
+                                                                  all (str/join "\n" (map (comp str :content) messages))]
+                                                              (json/write-str
+                                                               (cond
+                                                                 (str/includes? sys "You prepare a project directory for brainyard")
+                                                                 (do (reset! plan-saw all)
+                                                                     {:reasoning "r" :install "" :prefix "" :onboard false
+                                                                      :scaffold true :beads false :draft false
+                                                                      :profile (str/includes? all "A small web workspace")})
+                                                                 (str/includes? sys "Draft this project's profile")
+                                                                 {:reasoning "r" :goal "A small web workspace." :in "server shell" :out ""
+                                                                  :done "npm test passes" :preset "collaborator" :autonomy ""
+                                                                  :issues "server shell — a page"}
+                                                                 :else {:reasoning "r" :answer "?"}))))}
+                                          :tree (agent/load-tree "brainyard/loops/init.edn")
+                                          :on-event (fn [e d] (when (= e :agent.tree/step-start) (swap! steps conj (:name d))))
+                                          :permission-fn (fn [_] {:allowed true})
+                                          :config {:project-dir project :working-dir project :init-tools? true}}
+                                   person-words (assoc :person-words person-words)))]
+                {:r r :steps @steps :plan-saw @plan-saw}))]
+    (testing "a bare request, the person's line describing the project: init/plan reads the line and the profile is drafted"
+      (let [{:keys [r steps plan-saw]} (run "/init A small web workspace; commit as you go.")]
+        (is (str/includes? plan-saw "/init A small web workspace; commit as you go.")
+            "init/plan is given the person's line word for word")
+        (is (= ["init$check" "init/plan" "init$scaffold" "init/profile" "init$profile" "init$check" "init$next"] steps))
+        (is (str/includes? (:answer r) ".brainyard/profile.edn (collaborator)"))))
+    (testing "a bare request and no typed line: no profile, as before"
+      (let [{:keys [steps]} (run nil)]
+        (is (= ["init$check" "init/plan" "init$scaffold" "init$check" "init$next"] steps))))))
+
 (deftest a-draft-missing-its-preset-or-issues-is-drafted-again-and-said
   ;; byj-8ap, byj-kti: haiku's draft once came back with no preset or
   ;; issues, and was written so on the person's yes

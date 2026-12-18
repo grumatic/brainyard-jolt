@@ -491,7 +491,7 @@ steps offer `/drive` first (`init/next-steps.edn` `:drive`,
 | config `:drive-max-steps` (20), `:bd-path`, `:gh-path` | a run's step cap; where bd and gh are looked up (built) |
 | config `:drive-bead-attempts` (3), `drive/bead-attempts` | the turns one bead gets in a run before it is set aside (built) |
 | `.brainyard/drive/claims.edn`, `drive/claims-file` | the beads /drive has claimed and not settled, so one a run never settled is released (built) |
-| `agents/person-words-for`, `:person-words` | the line the person typed, verbatim, in the memory of the agent its command stands for; read by `init/profile` as `typed` (built) |
+| `agents/person-words-for`, `:person-words` | the line the person typed, verbatim, in the memory of the agent its command stands for; read by `init/plan` and `init/profile` as `typed`, first (built) |
 | agent spec `:attended?` | an agent that asks the person as it works: its call is waited on, never detached into a task (`tasks/detachable?`); agent$init and agent$drive (built) |
 
 ## Invariants (proposed)
@@ -506,6 +506,7 @@ steps offer `/drive` first (`init/next-steps.edn` `:drive`,
 | The profile is written only on the person's yes, with the issues they were shown, filed under no epic; a no or nobody to ask writes and files nothing | `init-test/init-writes-the-profile-only-on-the-persons-yes` |
 | `profile$edit` changes only what was given, shows each change and every axis that moves, writes the profile and AGENTS.md's block only on the person's yes, asked every time; a no, nobody to ask, an unknown preset or axis, an axis above its ceiling or no change writes nothing | `init-test/the-profile-changes-as-the-person-asks-only-on-their-yes`, `init-test/every-session-has-profile-edit` |
 | `/init` drafts a profile when the person says what the project is for, and its answer and check say what was written | `init-test/the-init-loop-drafts-the-profile-when-the-person-says-what-the-project-is-for` |
+| `init/plan` is given the line the person typed, word for word: a bare "/init" from the session's agent still drafts the profile that line describes, and with no line, none | `init-test/init-plan-reads-the-line-the-person-typed` |
 | A draft with no preset or first issues is drafted once more, and what it still lacks is said in the question before the person's yes | `init-test/a-draft-missing-its-preset-or-issues-is-drafted-again-and-said` |
 | `:issues` is a vector of trackers, each one of the four with only its own keys and no epic; a deprecated `:goal-epic` still loads and nothing reads it, `/drive` included; AGENTS.md's block says every tracker and its place in one line | `profile-test/the-profile-says-its-issue-trackers`, `drive-test/the-next-bead-or-why-the-run-stops` |
 | `profile$edit` replaces the issue trackers whole and drops a deprecated `:goal-epic`, and refuses an unknown tracker, a tracker not named, or issues that are not a vector | `init-test/the-profile-changes-as-the-person-asks-only-on-their-yes` |
@@ -672,7 +673,8 @@ The rest:
   because of where it goes. The session's agent called agent$init with
   "/init" alone; `init/plan` reads only that paraphrase, so it chose no
   profile, and `/drive` stopped on "the project has no profile". The line
-  the person typed reaches `init/profile`, but not `init/plan` (`byj-u8mk`).
+  the person typed reached `init/profile`, but not `init/plan` (`byj-u8mk`,
+  since fixed: `init/plan` reads it first too).
 - **Every run's `init` stage failed one check, `goal-epic`**, which looked
   for a key deprecated since `byj-yq9`. That check is now removed from the
   five plans.
@@ -705,9 +707,6 @@ The three choices the draft left to the person, decided as recommended:
 
 ## Known gaps
 
-- `init/plan` decides from its caller's words alone. A bare "/init" from
-  the session's agent drafts no profile, even when the line the person
-  typed described the project (`byj-u8mk`).
 - `/drive` works beads and GitHub issues only: a profile whose `:issues`
   name only Linear or Jira stops the run saying so (`byj-igd`); of several
   GitHub trackers, the first's repository is worked.

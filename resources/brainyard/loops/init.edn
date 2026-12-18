@@ -25,8 +25,12 @@
                  :goal "" :in "" :out "" :done "" :preset "" :autonomy "" :issues ""
                  :survey "" :notes "" :examples "" :wrote "" :beads-done "" :onboarded "" :installed "" :after "" :next ""}}]
  [:action {:id :init/check :fn :tool/run :tool "init$check" :out {:report :text}}]
+ ;; the line the person typed for /init, word for word, when they typed
+ ;; it: the session's agent may have put it in its own words, or passed
+ ;; "/init" alone (byj-u8mk). init/plan and init/profile both read it first.
+ [:action {:id :init/typed :fn :mem/join :in {:a :person-words} :out {:typed :joined}}]
  [:action {:id :init/plan :fn :predictor/run :predictor "init/plan"
-           :in {:request :question :report :report}
+           :in {:request :question :typed :typed :report :report}
            :out {:scaffold :scaffold :beads :beads :draft :draft :onboard :onboard :install :install :prefix :prefix
                  :profile :profile}}]
 
@@ -55,9 +59,7 @@
  [:fallback {:id :init/profile?}
   [:condition {:id :init/no-profile? :fn :mem/match? :key :profile :pattern "^false$"}]
   [:sequence {:id :init/profile}
-   ;; the line the person typed for /init, word for word, when they typed
-   ;; it: the session's agent may have put it in its own words
-   [:action {:id :init/typed :fn :mem/join :in {:a :person-words} :out {:typed :joined}}]
+   ;; :typed, joined before init/plan, is the person's line word for word
    [:action {:id :init/profile-draft :fn :predictor/run :predictor "init/profile"
              :in {:request :question :typed :typed :survey :survey}
              :out {:goal :goal :in :in :out :out :done :done :preset :preset :autonomy :autonomy :issues :issues}}]

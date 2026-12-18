@@ -299,7 +299,10 @@ is.
 
 1. `init$check`.
 2. Predictor `init/plan` chooses from the report and the person's words
-   (`/init`, `/init check`, `/init without beads`, …). The choices are:
+   (`/init`, `/init check`, `/init without beads`, …): the request its
+   caller sent, and the line the person typed (`:person-words`, joined as
+   `typed` before it), read first, since the session's agent may pass
+   "/init" alone (`byj-u8mk`). The choices are:
    check only, set up beads, write the files, draft AGENTS.md, file starter
    issues, draft the profile, install.
 3. `init$scaffold`.
