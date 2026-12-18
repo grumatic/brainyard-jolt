@@ -158,3 +158,9 @@
       (is (= {:ok false :why "bwrap: No permissions to create a new namespace"}
              (host/sandbox-check (.getCanonicalPath refused))))
       (is (false? (:ok (host/sandbox-check "/nonexistent/codex"))) "a CLI that is not there cannot sandbox"))))
+
+;; byj-vnmq: the project's profile, as developer instructions, one TOML string
+(deftest a-session-is-given-the-profile-as-developer-instructions
+  (let [argv (host/start-argv {:name "n" :dir "/p" :developer-instructions "## P\n\"g\"" :prompt "x"} [])]
+    (is (= ["-c" "developer_instructions=\"## P\\n\\\"g\\\"\""] (take 2 (drop-while #(not= "-c" %) (drop-while #(not= "codex" %) argv)))))
+    (is (not (some #{"-c"} (drop-while #(not= "codex" %) (host/start-argv {:name "n" :dir "/p" :prompt "x"} [])))) "none given, none passed")))

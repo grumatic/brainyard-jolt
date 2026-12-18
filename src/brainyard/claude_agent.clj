@@ -19,6 +19,7 @@
   long for one typed line is a file in the session's own directory
   (`guidance-file`), where it may read without asking."
   (:require [brainyard.tool-words :as tool-words]
+            [brainyard.profile :as profile]
             [brainyard.projects :as projects]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
@@ -369,12 +370,29 @@
 
 (defn- flag? [v] (contains? #{true "true" "yes"} (if (string? v) (str/lower-case (str/trim v)) v)))
 
+(defn profile-prompt
+  "The project's profile as a session byj starts is given it (byj-vnmq):
+  `profile/section`, rendered from `.brainyard/profile.edn` — for Claude
+  Code `--append-system-prompt`, for Codex `developer_instructions`. nil
+  without a profile, with `:profile-in-prompt?` off, or when the project's
+  AGENTS.md already shows this very profile (`profile/block-state`
+  `:current`), which the session reads itself, so it is not said twice."
+  [config]
+  (let [dir (project config)]
+    (when (get config :profile-in-prompt? true)
+      (when-let [p (profile/read-profile dir)]
+        (let [agents (io/file (str dir) "AGENTS.md")]
+          (when-not (= :current (profile/block-state p (when (.isFile agents) (slurp agents))))
+            (profile/section p)))))))
+
 (defn- start-opts [config sid dir {:keys [model args publish]}]
   {:id sid :dir dir :claude (:claude-command config "claude")
    ;; the plan's, else the project's (byj-gly.320), else Claude Code's own
    :model (or (not-empty (str/trim (str model))) (not-empty (str/trim (str (:claude-model config)))))
    :permission-mode (:claude-permission-mode config "auto")
    :settings (session-settings config (flag? publish))
+   ;; the project's profile, which AGENTS.md may not show (byj-vnmq)
+   :append-system-prompt (profile-prompt config)
    ;; no --add-dir: Claude Code 2.1.332 asks of it on every new session
    ;; whether it is trusted (byj-ixa9); the guidance is in the session's own
    ;; directory (guidance-file)

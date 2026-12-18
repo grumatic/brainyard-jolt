@@ -188,6 +188,8 @@
   {:dir dir :home (home config) :codex (:codex-command config "codex")
    :model (or (not-empty (str/trim (str model))) (not-empty (str/trim (str (:codex-model config)))))
    :hooks {:PreToolUse (guard-file config)}
+   ;; the project's profile, which AGENTS.md may not show (byj-vnmq)
+   :developer-instructions (claude-agent/profile-prompt config)
    :args (into ["-s" mode] (arg-list args))})
 
 (defn- where [sid dir branch]

@@ -617,3 +617,18 @@
       (finally
         (some->> (pid) (fx/sh {:out :string :err :string} "kill"))))))
 
+;; byj-vnmq: a session byj starts is given the project's profile, unless
+;; AGENTS.md already shows it as it is
+(deftest a-delegated-session-is-given-the-projects-profile
+  (let [d (clojure.java.io/file "target" "claude-agent-profile" (str (System/nanoTime)))
+        _ (.mkdirs (clojure.java.io/file d ".brainyard"))
+        dir (.getCanonicalPath d)
+        cfg {:project-dir dir :working-dir dir}]
+    (clojure.test/is (nil? (brainyard.claude-agent/profile-prompt cfg)) "no profile: nothing")
+    (spit (clojure.java.io/file d ".brainyard" "profile.edn") (pr-str {:profile/version 1 :preset :collaborator :goal "A web workspace."}))
+    (let [s (brainyard.claude-agent/profile-prompt cfg)]
+      (clojure.test/is (clojure.string/starts-with? s "## This project's profile"))
+      (clojure.test/is (clojure.string/includes? s "Goal: A web workspace.")))
+    (clojure.test/is (nil? (brainyard.claude-agent/profile-prompt (assoc cfg :profile-in-prompt? false))) "off: nothing")
+    (spit (clojure.java.io/file d "AGENTS.md") (str "# Rules\n\n" (brainyard.profile/render (brainyard.profile/read-profile dir)) "\n"))
+    (clojure.test/is (nil? (brainyard.claude-agent/profile-prompt cfg)) "AGENTS.md shows it as it is: not said twice")))

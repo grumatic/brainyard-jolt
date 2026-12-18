@@ -99,6 +99,13 @@
 
 (defn- toml-str [s] (str "\"" (-> (str s) (str/replace "\\" "\\\\") (str/replace "\"" "\\\"")) "\""))
 
+(defn- toml-basic
+  "`s` as a TOML basic string: backslash, quote, line breaks and tabs
+  escaped, so text of several lines is one `-c` value (byj-vnmq)."
+  [s]
+  (str "\"" (-> (str s) (str/replace "\\" "\\\\") (str/replace "\"" "\\\"")
+                (str/replace "\n" "\\n") (str/replace "\r" "\\r") (str/replace "\t" "\\t")) "\""))
+
 (defn hook-flags
   "`-c` options that give a session hooks — `hooks` is `{:PreToolUse command
   …}` — trusted for that session only: each hook and its trust record are
@@ -133,13 +140,14 @@
 
 (defn start-argv
   "The tmux command that starts Codex in session `name`, in `dir`: `codex`
-  (split on spaces) — `resume <thread>` when `resume` — with `model`, the
+  (split on spaces) — `resume <thread>` when `resume` — with `model`,
+  `developer-instructions` (the project's profile, byj-vnmq), the
   `hooks`' flags (`hook-flags`), `args` as they are, then `--` and `prompt`,
   the brief, as its last argument, where it arrives whole as the person's own
   words. A pane takes the tmux server's environment, not this one's, so
   `CODEX_HOME` is passed when `home` or this environment names one, and
   `unset` names the variables the child must not inherit."
-  [{:keys [name dir codex home resume model hooks args prompt]} unset]
+  [{:keys [name dir codex home resume model developer-instructions hooks args prompt]} unset]
   (let [home (or home (System/getenv "CODEX_HOME"))]
     (-> (into (ah/new-session-argv name dir)
               (concat ["env"] (mapcat #(vector "-u" %) unset)
@@ -148,6 +156,8 @@
         (into (str/split (str/trim (or codex "codex")) #"\s+"))
         (cond-> resume (into ["resume"]))
         (cond-> model (into ["-m" model]))
+        (cond-> (not (str/blank? developer-instructions))
+          (into ["-c" (str "developer_instructions=" (toml-basic developer-instructions))]))
         (into (hook-flags hooks))
         (into args)
         (cond-> resume (conj resume))

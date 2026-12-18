@@ -124,11 +124,12 @@
 (defn start-argv
   "The tmux command that starts session `id` in `dir`: Claude Code — `claude`,
   split on spaces as `plan` does — given its id (`--session-id`, or `--resume`
-  with `resume?`), `model`, `permission-mode` and `settings` when given, then
+  with `resume?`), `model`, `permission-mode`, `settings` and
+  `append-system-prompt` (the project's profile, byj-vnmq) when given, then
   `args` as they are, then `--` and `prompt`, the brief, as its last argument: a prompt
   given there arrives whole and as the person's own words, where a paste does
   not (RFC-039). `unset` names the variables the child must not inherit."
-  [{:keys [id dir claude resume? model permission-mode settings args prompt]} unset]
+  [{:keys [id dir claude resume? model permission-mode settings append-system-prompt args prompt]} unset]
   (-> (into (ah/new-session-argv (tmux-name id) dir)
             ;; a pane takes the tmux server's environment, not ours: the
             ;; session is told not to prompt here (byj-gly.295)
@@ -138,7 +139,8 @@
       (into [(if resume? "--resume" "--session-id") id])
       (cond-> model (into ["--model" model])
               permission-mode (into ["--permission-mode" permission-mode])
-              settings (into ["--settings" settings]))
+              settings (into ["--settings" settings])
+              (not (str/blank? append-system-prompt)) (into ["--append-system-prompt" append-system-prompt]))
       (into args)
       ;; `--` first: an option that takes several values (`--add-dir`) would
       ;; otherwise take the brief for one of them — it did, live (byj-gly.290.6)

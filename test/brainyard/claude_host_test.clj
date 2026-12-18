@@ -364,3 +364,9 @@
       (is (= "C-b" (ah/taking-prefix (:out (tmux "display-message" "-p" "-t" "inner" "#{prefix}"))))
           "a session byj starts beside it keeps the server's")
       (finally (tmux "kill-server")))))
+
+;; byj-vnmq: the project's profile, as an appended system prompt
+(deftest a-session-is-given-the-profile-as-an-appended-system-prompt
+  (let [argv (host/start-argv {:id "s-1" :dir "/w" :append-system-prompt "## P\nGoal: g" :prompt "go"} [])]
+    (is (= ["--append-system-prompt" "## P\nGoal: g" "--" "go"] (take-last 4 argv)))
+    (is (not (some #{"--append-system-prompt"} (host/start-argv {:id "s-1" :dir "/w"} []))) "none given, none passed")))

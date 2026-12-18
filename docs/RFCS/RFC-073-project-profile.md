@@ -208,7 +208,12 @@ AGENTS.md's block out of the quoted file (`profile/without-block`), so a
 stale block is never what byj reads and the profile is said once. Config
 `:profile-in-prompt?` (true) turns it off, leaving the block the only
 place. Writing the block becomes opt-in under `byj-2x32`; Claude Code and
-Codex sessions byj starts are given the profile under `byj-vnmq`.
+Codex sessions byj starts (`agent$claude`, `agent$codex`, and what
+starts them: `/drive`, workflow stages) are given the same section
+(`claude-agent/profile-prompt`, `byj-vnmq`): Claude Code as
+`--append-system-prompt`, Codex as `-c developer_instructions` — unless the
+project's AGENTS.md already shows this very profile (`block-state`
+`:current`), which they read themselves, or `:profile-in-prompt?` is off.
 
 A profile whose `:issues` says where its issues are kept and names no beads
 (other trackers, or `[]`; `profile/beads-elsewhere?`, byj-7k4n) is rendered
@@ -495,6 +500,7 @@ steps offer `/drive` first (`init/next-steps.edn` `:drive`,
 | The AGENTS.md block is the data's rendering, or `/init check` says it is not, and `/init` writes it again | `profile-test/the-block-is-checked-against-the-data-never-read-for-it`, `init-test/init-writes-the-profiles-block-and-the-check-holds-it-to-the-data` |
 | The block names every axis once under its level, and names bd's profile, so bd's default no longer stands | `profile-test/agents-md-shows-the-profile-rendered-from-the-data`, `init-test/init-writes-the-profiles-block-and-the-check-holds-it-to-the-data` |
 | byj's prompt carries the profile rendered from the data, once, after the project's instructions; AGENTS.md's block is not quoted beside it | `agent-test/the-projects-profile-is-a-section-of-the-prompt`, `profile-test/the-prompt-s-section-is-the-block-without-its-markers` |
+| A Claude Code or Codex session byj starts is given the profile rendered from the data, unless AGENTS.md shows it as it is | `claude-agent-test/a-delegated-session-is-given-the-projects-profile`, `claude-host-test/a-session-is-given-the-profile-as-an-appended-system-prompt`, `codex-host-test/a-session-is-given-the-profile-as-developer-instructions` |
 | A profile that keeps its issues out of beads is rendered with no word of beads or bd | `init-test/no-beads-where-the-profile-keeps-its-issues-elsewhere` |
 | An axis at `:ask` asks the person in every mode, `:auto-approve` included — in `:auto` and `:auto-approve` but where the person's own request asked for this very action, as the classifier judges, which runs it unasked and is never a refusal (byj-jnnb, byj-69hc); refused headless and in `:deny-by-default`; `:never` refuses unasked; `:act` holds nothing; an `:ask` is about the whole line, and a yes to it is not asked again by `:bash-ask-commands` or the classifier | `permission-test/the-gate-follows-the-projects-profile`, `permission-test/a-yes-the-profile-asked-for-is-not-asked-again`, `permission-test/a-held-call-the-person-asked-for-runs-unasked-in-auto` |
 | `:team/assistant` holds a call by the effects it carries (`:agents/define`, `:team/routine`): `:ask` asks the person in every mode, `:act` lets it through whatever `:tool-ask-effects` says, `:never` refuses; with no profile `:tool-ask-effects` decides; the persona tools are offered where it is above `:never` | `permission-test/the-profile-decides-a-projects-assistants`, `agents-test/the-profile-offers-the-authoring-tools-where-its-agent-adds-assistants` |
