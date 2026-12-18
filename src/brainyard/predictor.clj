@@ -215,8 +215,22 @@
 
 (def bundled-ids
   "Ids shipped as resources. Enumerated rather than scanned: a binary has no
-  directory to walk (RFC-021 `program$list`)."
-  ["react/think-act" "react/evaluate-answer" "todo/from-plan" "todo/eval"])
+  directory to walk (RFC-021 `program$list`). Every file under
+  resources/brainyard/predictors/ is here, and nothing else
+  (`predictor-test/every-bundled-predictor-is-listed`): the list had stayed at
+  the first four while the loops came to call twenty-five."
+  ["claude/plan" "claude/pr" "claude/progress"
+   "codex/plan" "codex/progress"
+   "drive/judge"
+   "init/agents-md" "init/plan" "init/profile"
+   "loops/judge"
+   "permission/classify"
+   "react/compact" "react/evaluate-answer" "react/think-act"
+   "sdk/structured-answer"
+   "session/compact" "session/distill-skill" "session/distill-tool" "session/recap"
+   "session/refine-skill" "session/rephrase-command"
+   "todo/eval" "todo/from-plan"
+   "workflow/judge" "workflow/route"])
 
 (defn list-ids
   "Every predictor id reachable here — bundled, plus the `user/…` files in

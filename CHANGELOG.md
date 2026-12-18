@@ -6,6 +6,14 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **Every built-in predictor is listed.** `byj programs list` and
+  `program$list` showed four built-in predictors, `react/think-act`,
+  `react/evaluate-answer`, `todo/from-plan` and `todo/eval`, while byj ships
+  twenty-five and its loops call them all: `session/compact`,
+  `workflow/judge`, `init/plan` and the rest were there to measure but listed
+  nowhere. All twenty-five are listed now, and a test keeps the list equal to
+  what byj ships.
+
 - **The agent can patch a loop.** `loop$patch` found no node when the agent
   named one, since its calls carry ids as text and the loop holds keywords;
   every such edit was refused. Ids and keys now work with or without the

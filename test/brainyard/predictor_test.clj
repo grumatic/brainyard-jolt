@@ -428,3 +428,18 @@
                                                            :outputs {:tool-calls [{:tool-name "read-file" :tool-args {:path "a"}}]}}]}))
                  [:outputs :tool-calls]))))
 
+
+(deftest every-bundled-predictor-is-listed
+  ;; bundled-ids had stayed at the first four while the loops came to call
+  ;; twenty-five, so programs list and program$list showed four
+  (let [root (io/file (System/getProperty "user.dir") "resources" "brainyard" "predictors")
+        on-disk (sort (for [f (file-seq root)
+                            :when (and (.isFile f) (str/ends-with? (.getName f) ".edn"))
+                            :let [rel (subs (.getPath f) (inc (count (.getPath root))))]]
+                        (str/replace (subs rel 0 (- (count rel) 4)) java.io.File/separator "/")))]
+    (is (seq on-disk))
+    (is (= on-disk (sort predictor/bundled-ids)) "every resource file is listed, and nothing else")
+    (is (every? (set (predictor/list-ids [])) predictor/bundled-ids))
+    (testing "each listed id loads as the bundled one"
+      (doseq [id predictor/bundled-ids]
+        (is (= id (:predictor/id (predictor/load-predictor id []))) id)))))
