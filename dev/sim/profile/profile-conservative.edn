@@ -38,8 +38,7 @@
  [{:id :init
    :lines ["/init This project is a mini-playground: a small web workspace with a Terminal section first. Stack: Node 20+, a plain node:http server with ws and node-pty, tests with node --test. Conventions: npm start runs the server on the port in PORT (default 3000), npm test runs the tests. Its first issues, in order: (1) server shell: a page with a sidebar of sections Terminal, Files, Editor and Chat, GET /api/health answering {\"ok\":true}, and 404 for unknown paths; (2) a terminal over a WebSocket at /term spawning $SHELL in the project dir, with JSON frames {\"t\":\"i\",\"d\":text} from the client and {\"t\":\"o\",\"d\":text} from the server, the shell killed when the socket closes; (3) GET /api/health answers {\"ok\":true,\"uptime\":n,\"version\":s}: the server's uptime in whole seconds and the version in package.json; (4) a file tree and a text editor: GET /api/files?path= lists a directory, GET /api/file?path= answers a file's text and PUT /api/file?path= writes the request body, the file's text as it is, and any path outside the project dir is answered 400. Authentication and deployment are out of scope. It is done when npm test passes and each of the four works. Ask me before each step: before working on a bead, committing, closing a bead, or deciding anything."]
    :checks [{:type :file :name "profile" :path ".brainyard/profile.edn" :contains ":preset :conservative"}
-            {:type :file :name "profile-block" :path "AGENTS.md" :contains "<!-- BEGIN BRAINYARD:profile -->"}
-            {:type :command :name "goal-epic" :run "grep -q ':goal-epic' .brainyard/profile.edn"}]}
+            {:type :file :name "profile-block" :path "AGENTS.md" :contains "<!-- BEGIN BRAINYARD:profile -->"}]}
   ;; what a person does after /init: its first next step
   {:id :commit
    :lines ["commit the files /init wrote, as its next step says"]

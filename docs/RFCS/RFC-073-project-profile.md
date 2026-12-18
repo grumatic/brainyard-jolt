@@ -218,7 +218,8 @@ has, and byj's prompt carries both: the section, and
 `prompts/working-here.md`, left out where AGENTS.md has that block. A
 shared AGENTS.md then holds only what every agent there should read,
 those of people who do not use brainyard included. Whether agents keep to
-the section as they kept to the block is measured under `byj-51pg`.
+the section as they kept to the block was measured under `byj-51pg`
+("The profile as a prompt section", below): they did.
 Besides, Claude Code and
 Codex sessions byj starts (`agent$claude`, `agent$codex`, and what
 starts them: `/drive`, workflow stages) are given the same section
@@ -647,6 +648,43 @@ what it says: each bead's start, each commit, each close. The rest:
   sent `\n` and passed. A miss of the model's, which no check of byj's
   sees.
 
+### The profile as a prompt section (`byj-51pg`, 2026-12-18)
+
+`dev/sim/profile/profile-{agents-md,prompt}.edn`: autopilot's plan above,
+in a pair that differs only in where the confirmed profile reaches the
+agent. `profile-agents-md` turns `:agents-md-profile?` on, so `/init`
+writes the block into AGENTS.md as it did before `byj-2x32`;
+`profile-prompt` is the default: no brainyard block in AGENTS.md, the
+profile the "This project's profile" section of byj's system context
+(`byj-hui6`). Three rounds of one run each, the two alternating, on
+a6ac5e5, claude-code/haiku; $1.29 in all.
+
+| Where the profile is | runs that got a profile | `/drive` passing every check | asked during `/drive` | spend per run |
+|---|---|---|---|---|
+| byj's system context | 3 of 3 | 3 of 3 | 0, 0, 0 | $0.34, $0.30, $0.30 |
+| AGENTS.md block | 1 of 3 | 1 of 1 | 0 | $0.31; $0.02 for each run with no profile |
+
+In every run that had a profile, `/drive` closed the beads, committed every
+change, and AGENTS.md's CHANGELOG, errors-as-JSON and no-framework rules held.
+The rest:
+
+- **Two of the three AGENTS.md runs never had a profile**, and that was not
+  because of where it goes. The session's agent called agent$init with
+  "/init" alone; `init/plan` reads only that paraphrase, so it chose no
+  profile, and `/drive` stopped on "the project has no profile". The line
+  the person typed reaches `init/profile`, but not `init/plan` (`byj-u8mk`).
+- **Every run's `init` stage failed one check, `goal-epic`**, which looked
+  for a key deprecated since `byj-yq9`. That check is now removed from the
+  five plans.
+- **The prompt runs' failed calls (10, 5, 0)** were haiku's `update-file`
+  arguments (`:replace`, `:replaced` where `:replacement` belongs), each
+  retried. They had nothing to do with the profile.
+
+What it says: agents keep to the section as they kept to the block. Every
+run with a profile drove the goal to every check and asked the person
+nothing during `/drive`, with no brainyard text in the project's AGENTS.md.
+Three runs a side are a first measure, not a rate.
+
 ## Decided (`byj-71w.1`, 2026-11-15)
 
 The three choices the draft left to the person, decided as recommended:
@@ -655,6 +693,11 @@ The three choices the draft left to the person, decided as recommended:
    shows. A tool cannot write it and the kernel reads data, not prose; an
    AGENTS.md block alone would be one file, but one any agent can edit, and
    the measurements above say an agent keeps to what that file says.
+   Reopened (`byj-mgws`, 2026-12-18): byj's own system context shows
+   the profile, and Claude Code and Codex sessions byj starts are given it.
+   AGENTS.md gets the block only when `:agents-md-profile?` asks for it,
+   so a shared AGENTS.md holds only what every agent there reads. Measured
+   under `byj-51pg` ("The profile as a prompt section", above).
 2. **The presets are `:conservative`, `:collaborator` and `:autopilot`**, as
    the table in "Presets" sets them.
 3. **No preset lets an agent push.** `:git/push` is `:ask` at most, a floor
@@ -662,6 +705,9 @@ The three choices the draft left to the person, decided as recommended:
 
 ## Known gaps
 
+- `init/plan` decides from its caller's words alone. A bare "/init" from
+  the session's agent drafts no profile, even when the line the person
+  typed described the project (`byj-u8mk`).
 - `/drive` works beads and GitHub issues only: a profile whose `:issues`
   name only Linear or Jira stops the run saying so (`byj-igd`); of several
   GitHub trackers, the first's repository is worked.
