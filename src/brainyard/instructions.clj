@@ -23,6 +23,7 @@
   is loaded if it is not already, and the import line is not shown. A file
   left with nothing but blank lines is not shown at all."
   (:require [clojure.edn :as edn]
+            [brainyard.profile :as profile]
             [brainyard.words :as words]
             [clojure.java.io :as io]
             [clojure.string :as str]))
@@ -219,7 +220,10 @@
 (defn section
   "The prompt's instructions from files: `## Project Instructions` — the
   project's, within `:project-instructions-max-chars` (`default-budget`) —
-  then `## User Instructions` — the person's, within
+  then `## This project's profile` — `.brainyard/profile.edn`
+  rendered (`profile/section`), AGENTS.md's block of it left out of the
+  quote, under `:profile-in-prompt?` (byj-hui6) — then
+  `## User Instructions` — the person's, within
   `:user-instructions-max-chars` (`default-user-budget`) — brainyard's order
   (`:project-instructions`, …, `:user-instructions`). nil when neither has
   anything in it."
@@ -229,9 +233,13 @@
         label (fn [p] (cond (and project (str/starts-with? p (str project "/"))) (subs p (inc (count project)))
                             (and home (str/starts-with? p (str home "/"))) (str "~/" (subs p (inc (count home))))
                             :else p))
+        prof (when (and project (get config :profile-in-prompt? true))
+               (profile/read-profile project))
         parts (remove nil?
-                      [(render (:project (wording)) (files config)
+                      [(render (:project (wording))
+                               (cond->> (files config) prof (map #(update % :text profile/without-block)))
                                (get config :project-instructions-max-chars default-budget) label)
+                       (some-> prof profile/section (str "\n"))
                        (render (:user (wording)) (user-files config)
                                (get config :user-instructions-max-chars default-user-budget) label)])]
     (when (seq parts) (str/join "\n" parts))))

@@ -1484,3 +1484,38 @@
       (is (re-find #"session: .* does not say which bundled session it was made from" text))
       (is (re-find #"react: .*made from the bundled react as it is" text))
       (is (re-find #"mine: .*byj bundles none of that name" text)))))
+
+;; byj-hui6: byj reads the profile from the data, as a section of its own
+;; prompt, and AGENTS.md's block is not quoted beside it
+(deftest the-projects-profile-is-a-section-of-the-prompt
+  (let [d (io/file "target" "agent-test-profile" (str (System/nanoTime)))
+        _ (.mkdirs (io/file d ".brainyard"))
+        dir (.getCanonicalPath d)
+        cfg {:project-dir dir :working-dir dir :user-instruction-paths []}
+        heading #"## This project's profile"]
+    (spit (io/file d "AGENTS.md") "Project rule.\n")
+    (testing "no profile: no section"
+      (is (not (str/includes? (str (instructions/section cfg)) "## This project's profile"))))
+    (spit (io/file d ".brainyard" "profile.edn") (pr-str {:profile/version 1 :preset :collaborator :goal "A web workspace."}))
+    (spit (io/file d "AGENTS.md")
+          (str "Project rule.\n\n<!-- BEGIN BRAINYARD:profile -->\n## This project's profile\nGoal: stale words\n"
+               "<!-- END BRAINYARD:profile -->\n\nAfter the block.\n"))
+    (let [s (instructions/section cfg)]
+      (testing "after the project's instructions, rendered from the data, no markers"
+        (is (< (str/index-of s "## Project Instructions") (str/index-of s "## This project's profile")))
+        (is (str/includes? s "Goal: A web workspace."))
+        (is (str/includes? s "Preset: collaborator."))
+        (is (not (str/includes? s "BRAINYARD:profile"))))
+      (testing "AGENTS.md's block is not quoted: the profile is said once, from the data"
+        (is (not (str/includes? s "stale words")))
+        (is (= 1 (count (re-seq heading s))))
+        (is (str/includes? s "Project rule."))
+        (is (str/includes? s "After the block."))))
+    (testing "before the person's own instructions"
+      (spit (io/file d "mine.md") "Answer briefly.\n")
+      (let [s (instructions/section (assoc cfg :user-instruction-paths [(str dir "/mine.md")]))]
+        (is (< (str/index-of s "## This project's profile") (str/index-of s "## User Instructions")))))
+    (testing ":profile-in-prompt? false: AGENTS.md quoted as it is, and no section"
+      (let [s (instructions/section (assoc cfg :profile-in-prompt? false))]
+        (is (str/includes? s "stale words"))
+        (is (= 1 (count (re-seq heading s))))))))

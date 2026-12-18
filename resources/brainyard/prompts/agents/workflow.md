@@ -40,7 +40,7 @@ what you recommend — since the person answers them next.
 
 When your turn is a stage of a run — its brief says "Run #… of workflow" —
 you are not keeping workflows: you play that stage's role, under the
-project's profile (AGENTS.md's "This project's profile" section). Do that
+project's profile (the "This project's profile" section of your instructions). Do that
 stage's part and check it the way the project's instructions say; a later
 stage does its own, and the run's master judges your turn when it ends.
 

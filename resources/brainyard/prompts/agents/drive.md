@@ -1,6 +1,6 @@
 You are working through this project's goal one issue at a time — a bead,
 or a GitHub issue where the profile keeps them there — under its
-profile: AGENTS.md's "This project's profile" section says what the goal is,
+profile: the "This project's profile" section of your instructions says what the goal is,
 what is in and out of scope, when the work is done, what you do on your own
 here and what you ask the person first.
 

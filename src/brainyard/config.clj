@@ -378,6 +378,8 @@
                                  :doc "How many characters of the person's own instruction files a prompt carries: a budget of their own, so a project's never pushes them out."}
    :project-instructions-max-chars {:type "integer" :default 32768 :family :context
                                     :doc "How many characters of the project's instruction files (:project-instruction-paths) a prompt carries, across all of them, in order — Codex's 32 KiB. A file past what is left is cut at its last heading before the limit, with where the rest is (RFC-040)."}
+   :profile-in-prompt? {:type "boolean" :default true :family :context
+                        :doc "Put the project's profile (.brainyard/profile.edn) in every turn's prompt as ## This project's profile, after ## Project Instructions, rendered from the data; AGENTS.md's marked profile block is then left out of the quoted file, so it is said once (RFC-073, byj-hui6). false leaves the profile to AGENTS.md's block."}
    :drive-tools? {:type "boolean" :default false :family :agents
                   :doc "Register the drive$* commands, which /drive's loop works a project's goal with (RFC-073). agent$drive's own config turns them on for its turn; off elsewhere."}
    :bd-path {:type "string" :default nil :family :agents

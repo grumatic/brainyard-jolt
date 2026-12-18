@@ -199,6 +199,17 @@ data, `resources/brainyard/profile/block.edn`; what each axis covers is
 `presets.edn`'s. A block with no profile file is `:orphan`: the check says
 so, and `/init` leaves it for the person.
 
+byj itself reads the profile from the data, not from the block
+(`byj-hui6`): `instructions/section` puts `profile/section` — the block's
+words without its markers, `block.edn`'s `:section-source` for its source
+line — in every turn's prompt as `## This project's profile`, after
+`## Project Instructions` and before `## User Instructions`, and takes
+AGENTS.md's block out of the quoted file (`profile/without-block`), so a
+stale block is never what byj reads and the profile is said once. Config
+`:profile-in-prompt?` (true) turns it off, leaving the block the only
+place. Writing the block becomes opt-in under `byj-2x32`; Claude Code and
+Codex sessions byj starts are given the profile under `byj-vnmq`.
+
 A profile whose `:issues` says where its issues are kept and names no beads
 (other trackers, or `[]`; `profile/beads-elsewhere?`, byj-7k4n) is rendered
 without beads or bd: each axis's `:covers-elsewhere` (issues, not beads; a
@@ -439,6 +450,7 @@ steps offer `/drive` first (`init/next-steps.edn` `:drive`,
 | `profile/tracker-kinds`, `profile/trackers` | the trackers `:issues` can name; the ones a profile names, in order (a deprecated `:goal-epic` names none) (built) |
 | `profile/profile-schema` | the malli form a profile is checked against, closed (built) |
 | `profile/render` | the AGENTS.md block for a resolved profile, marker to marker, in `block.edn`'s words; the same profile renders the same block (built) |
+| `profile/section`, `profile/without-block`; config `:profile-in-prompt?` (true) | the profile as a section of byj's prompt, the block's words without markers; AGENTS.md's text with the block taken out, as the prompt quotes it (built, byj-hui6) |
 | `profile/block-state` | `:current`, `:stale`, `:missing` or `:orphan`: AGENTS.md's block against the data's rendering, never read for what it says (built) |
 | `profile/bd-profile` | the bd profile a profile amounts to: `:team-maintainer` when `:git/commit` is `:act`, else `:conservative` (built) |
 | `profile/shown-block`, `profile/block-words`, `profile/block-name` | the block AGENTS.md holds; `block.edn`; `BRAINYARD:profile` (built) |
@@ -482,6 +494,7 @@ steps offer `/drive` first (`init/next-steps.edn` `:drive`,
 | Every preset sets every axis, and the presets are the three decided | `profile-test/the-presets-are-data-and-name-every-axis` |
 | The AGENTS.md block is the data's rendering, or `/init check` says it is not, and `/init` writes it again | `profile-test/the-block-is-checked-against-the-data-never-read-for-it`, `init-test/init-writes-the-profiles-block-and-the-check-holds-it-to-the-data` |
 | The block names every axis once under its level, and names bd's profile, so bd's default no longer stands | `profile-test/agents-md-shows-the-profile-rendered-from-the-data`, `init-test/init-writes-the-profiles-block-and-the-check-holds-it-to-the-data` |
+| byj's prompt carries the profile rendered from the data, once, after the project's instructions; AGENTS.md's block is not quoted beside it | `agent-test/the-projects-profile-is-a-section-of-the-prompt`, `profile-test/the-prompt-s-section-is-the-block-without-its-markers` |
 | A profile that keeps its issues out of beads is rendered with no word of beads or bd | `init-test/no-beads-where-the-profile-keeps-its-issues-elsewhere` |
 | An axis at `:ask` asks the person in every mode, `:auto-approve` included — in `:auto` and `:auto-approve` but where the person's own request asked for this very action, as the classifier judges, which runs it unasked and is never a refusal (byj-jnnb, byj-69hc); refused headless and in `:deny-by-default`; `:never` refuses unasked; `:act` holds nothing; an `:ask` is about the whole line, and a yes to it is not asked again by `:bash-ask-commands` or the classifier | `permission-test/the-gate-follows-the-projects-profile`, `permission-test/a-yes-the-profile-asked-for-is-not-asked-again`, `permission-test/a-held-call-the-person-asked-for-runs-unasked-in-auto` |
 | `:team/assistant` holds a call by the effects it carries (`:agents/define`, `:team/routine`): `:ask` asks the person in every mode, `:act` lets it through whatever `:tool-ask-effects` says, `:never` refuses; with no profile `:tool-ask-effects` decides; the persona tools are offered where it is above `:never` | `permission-test/the-profile-decides-a-projects-assistants`, `agents-test/the-profile-offers-the-authoring-tools-where-its-agent-adds-assistants` |

@@ -155,3 +155,18 @@
     (is (= :missing (profile/block-state p "# Agent Instructions\n")))
     (is (= :orphan (profile/block-state nil (md b))))
     (is (nil? (profile/block-state nil "# Agent Instructions\n")))))
+
+;; byj-hui6: the profile as a section of byj's own prompt
+(deftest the-prompt-s-section-is-the-block-without-its-markers
+  (let [p (profile/resolve-profile {:profile/version 1 :preset :autopilot :goal "G."})
+        s (profile/section p)]
+    (is (clojure.string/starts-with? s "## This project's profile\n"))
+    (is (not (clojure.string/includes? s "<!--")))
+    (is (clojure.string/includes? s "Goal: G."))
+    (is (not (clojure.string/includes? s "/init writes this block")) "its own source line")
+    (is (clojure.string/includes? s "Read from `.brainyard/profile.edn`"))
+    (is (clojure.string/includes? (profile/render p) (subs s (clojure.string/index-of s "Preset:")))
+        "the block's words from the preset on"))
+  (let [t "a\n\n<!-- BEGIN BRAINYARD:profile -->\n## x\n<!-- END BRAINYARD:profile -->\n\nb\n"]
+    (is (= "a\n\n\n\nb\n" (profile/without-block t)))
+    (is (= "no block" (profile/without-block "no block")))))

@@ -251,6 +251,30 @@
         e (when b (str/index-of t end b))]
     (when (and b e) (subs t b (+ e (count end))))))
 
+(defn section
+  "The profile as a section of byj's own prompt (byj-hui6): `render`'s
+  block without its markers, its source line `block.edn`'s
+  `:section-source`. `instructions/section` puts it after the project's
+  instructions, so byj reads the profile from the data, never from
+  AGENTS.md's block."
+  ([profile] (section profile (presets) (block-words)))
+  ([profile spec words]
+   (let [b (render profile spec words)
+         body (-> b
+                  (subs (count (str "<!-- BEGIN " block-name " -->\n")))
+                  (str/replace (str "\n<!-- END " block-name " -->") ""))]
+     (str/replace-first body (:source words) (:section-source words)))))
+
+(defn without-block
+  "AGENTS.md text `agents-md` with its profile block taken out, marker to
+  marker: what byj's prompt quotes of it when the profile is a section of
+  its own (byj-hui6), so the profile is said once and a stale block is
+  never read."
+  [agents-md]
+  (if-let [b (shown-block agents-md)]
+    (str/replace (str agents-md) b "")
+    (str agents-md)))
+
 (defn block-state
   "Whether AGENTS.md text `agents-md` shows `profile` (resolved, or nil for
   none): `:current` when its block is the profile's rendering, `:stale` when
