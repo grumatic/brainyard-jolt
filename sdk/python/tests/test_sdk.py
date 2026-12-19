@@ -207,6 +207,74 @@ def test_a_live_session_it_did_not_start_is_listed_asked_and_watched():
     asyncio.run(go())
 
 
+def test_a_live_session_is_sent_a_turn_without_waiting_queued_at_once_its_answer_followed_by_attach():
+    d = tempfile.mkdtemp(prefix="byj-live-send-")
+    argv = [os.environ["BYJ_BIN"]] if os.environ.get("BYJ_BIN") else ["jolt", "-m", "brainyard.main"]
+
+    async def go():
+        served = await asyncio.create_subprocess_exec(
+            *argv, "-C", d, "run", "--serve", "-p", "mock", "--label", "worker",
+            cwd=d if os.environ.get("BYJ_BIN") else str(REPO), stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE)
+        while b"serving session" not in (await served.stdout.readline()):
+            pass
+        try:
+            async with await ByjClient.start(**BYJ) as client:
+                seen = []
+                detach = await client.attach(d, "worker", lambda e, p: seen.append(e),
+                                             events=["session.turn/start", "session.turn/end"])
+                r = await client.send_live(d, "worker", "carry on", from_={"name": "the scheduler", "role": "ops"})
+                assert r["queued"] is True and r["sessionId"]
+                for _ in range(200):
+                    if len(seen) >= 2:
+                        break
+                    await asyncio.sleep(0.02)
+                assert seen == ["session.turn/start", "session.turn/end"]
+                with pytest.raises(Exception, match="empty text"):
+                    await client.send_live(d, "worker", "  ")
+                await detach()
+        finally:
+            served.send_signal(2)
+            await served.wait()
+    asyncio.run(go())
+
+
+def test_a_leaders_team_is_driven_by_its_client_opened_a_member_started_work_handed_read_closed_resumed():
+    p = project([], config={"team-spawn-timeout-ms": 90000})
+
+    async def go():
+        async with await ByjClient.start(**BYJ) as client:
+            leader = await client.new_session(p)
+            t = await client.team_create(leader.id, "Inbox")
+            assert t["team"].startswith("inbox-")
+            with pytest.raises(Exception, match="already leads team"):
+                await client.team_create(leader.id)
+            m = await client.team_spawn(leader.id, "mail", provider="mock")
+            assert m["name"] == "mail"
+            assert [x["name"] for x in (await client.team_status(leader.id))["members"]] == ["mail"]
+            a = await client.team_assign(leader.id, "count the files", member="mail")
+            assert a["member"] == "mail"
+            done = None
+            for _ in range(600):
+                rows = (await client.team_status(leader.id)).get("assignments") or []
+                done = rows[0] if rows else None
+                if done and done.get("status") == "completed":
+                    break
+                await asyncio.sleep(0.05)
+            assert done and done["status"] == "completed" and "count the files" in str(done.get("answer"))
+            assert (await client.team_close(leader.id, "mail"))["closed"] == ["mail"]
+            assert (await client.team_status(leader.id))["members"] == []
+            with pytest.raises(Exception):
+                await client.team_assign(leader.id, "q", member="mail")
+            assert (await client.team_resume(leader.id, "mail"))["resumed"] == ["mail"]
+            assert (await client.team_status(leader.id))["members"][0]["name"] == "mail"
+            await client.team_close(leader.id)
+            with pytest.raises(Exception):
+                await client.team_status("nobody")
+            await leader.close()
+    asyncio.run(go())
+
+
 def test_a_session_is_forked_its_history_a_new_id_the_original_left_as_it_was():
     p = project(['{:reasoning "r" :tool-calls [] :answer "first answer" :goal-achieved true}'])
 

@@ -348,6 +348,15 @@ class ByjClient:
         return await self.conn.request("_byj/live/ask", {"cwd": cwd, "sessionId": session, "question": question,
                                                          **({"timeoutMs": timeout_ms} if timeout_ms else {})})
 
+    async def send_live(self, cwd: str, session: str, text: str,
+                        from_: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """Put a turn into a live session without waiting for its answer
+        (``{"sessionId", "queued": True}``). Its sender is a person: ``from_``'s
+        ``user``, ``name`` and ``role`` (RFC-043), else this client's name. Follow
+        the answer with ``attach``."""
+        return await self.conn.request("_byj/live/send", {"cwd": cwd, "sessionId": session, "text": text,
+                                                         **({"from": from_} if from_ else {})})
+
     async def attach(self, cwd: str, session: str, on_event: Callable[[str, Any], Any],
                      events: Optional[list[str]] = None) -> Callable[[], Any]:
         """Watch a live session: ``on_event(event, payload)`` for each of its
@@ -360,6 +369,39 @@ class ByjClient:
             self._watchers.pop(r["attachId"], None)
             await self.conn.request("_byj/live/detach", {"attachId": r["attachId"]})
         return detach
+
+    # --- the team of a session this client holds (RFC-032) --------------------
+    # No model turn. Each but team_status runs between the session's turns and
+    # is refused while one runs; ``session`` is the leader's id (``session.id``).
+
+    async def team_create(self, session: str, name: Optional[str] = None) -> dict[str, Any]:
+        """Open the session's team: ``{"team": id}``."""
+        return await self.conn.request("_byj/team/create", {"sessionId": session, **({"name": name} if name else {})})
+
+    async def team_spawn(self, session: str, name: str, agent: Optional[str] = None,
+                         provider: Optional[str] = None, model: Optional[str] = None,
+                         worktree: bool = False) -> dict[str, Any]:
+        """Start a member, a live session of its own: its roster entry."""
+        extra = {k: v for k, v in (("agent", agent), ("provider", provider), ("model", model)) if v}
+        return await self.conn.request("_byj/team/spawn", {"sessionId": session, "name": name, **extra,
+                                                          **({"worktree": True} if worktree else {})})
+
+    async def team_assign(self, session: str, task: str, member: Optional[str] = None) -> dict[str, Any]:
+        """Hand work to ``member``; with none, onto the team's board."""
+        return await self.conn.request("_byj/team/assign", {"sessionId": session, "task": task,
+                                                           **({"member": member} if member else {})})
+
+    async def team_close(self, session: str, member: Optional[str] = None) -> dict[str, Any]:
+        """Close ``member``, or with none the whole team."""
+        return await self.conn.request("_byj/team/close", {"sessionId": session, **({"member": member} if member else {})})
+
+    async def team_resume(self, session: str, member: Optional[str] = None) -> dict[str, Any]:
+        """Start ``member`` again, even when it was closed; with none, the members that died with the leader."""
+        return await self.conn.request("_byj/team/resume", {"sessionId": session, **({"member": member} if member else {})})
+
+    async def team_status(self, session: str) -> dict[str, Any]:
+        """Its members and assignments; written nowhere in the transcript."""
+        return await self.conn.request("_byj/team/status", {"sessionId": session})
 
     async def predict(self, inputs: dict[str, Any], predictor: Optional[str] = None,
                       signature: Optional[dict[str, Any]] = None, cwd: Optional[str] = None,

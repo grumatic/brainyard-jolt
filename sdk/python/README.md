@@ -84,7 +84,14 @@ gives the answer back also as that JSON Schema's data:
 `client.live_sessions(cwd)`, `client.ask_live(cwd, "worker", question)` and
 `detach = await client.attach(cwd, "worker", on_event)` reach a session this
 client did not start (a person's `byj run`, a `byj run --serve`) over its
-session channel.
+session channel. `client.send_live(cwd, "worker", text, from_={"name": ...})`
+puts a turn in without waiting for its answer (`{"queued": True}`); follow it
+with `attach`.
+
+A leader's team, driven with no model turn, between the session's turns:
+`client.team_create(session.id, name)`, `team_spawn(id, "mail", provider=...)`,
+`team_assign(id, task, member=)`, `team_close(id, member=)`,
+`team_resume(id, member=)` and `team_status(id)`.
 
 `client.load_session(id, options, on_history)` resumes a saved session;
 `client.fork_session(id, options, on_history)` starts a new one where it

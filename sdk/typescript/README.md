@@ -167,11 +167,29 @@ const r = await client.live.ask("/path/to/project", "worker", "how far along?");
 const w = await client.live.attach("/path/to/project", "worker", (e) => console.log(e.event),
                                    { events: ["session.turn/end"] });
 await w.detach();
+
+// a turn put in without waiting for its answer; follow it with attach
+await client.live.send("/path/to/project", "worker", "carry on", { from: { name: "the scheduler", role: "ops" } });
 ```
 
 A person's `byj run` or a headless `byj run --serve`, named by its id, a
 prefix, its label or its name, reached over its session channel: a question is a turn
 of that session's, under its own gate.
+
+## A leader's team
+
+```ts
+const leader = await client.newSession(options);
+const { team } = await client.team.create(leader.id, "Inbox");
+await client.team.spawn(leader.id, "mail", { provider: "mock" });     // a member, a live session of its own
+await client.team.assign(leader.id, "count the files", { member: "mail" });
+const { members, assignments } = await client.team.status(leader.id); // read, written nowhere in the transcript
+await client.team.close(leader.id, "mail");
+await client.team.resume(leader.id, "mail");                          // even a closed member, as itself
+```
+
+No model turn: each call but `status` runs between the session's turns and is
+refused while one runs. Needs byj's `team` extension.
 
 ## Options
 

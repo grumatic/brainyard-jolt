@@ -5,6 +5,13 @@ Each version is the TypeScript and the Python SDK together, released as
 
 ## Unreleased
 
+- A live session given a turn without waiting for its answer:
+  `client.live.send(cwd, session, text, {from})` / `client.send_live(cwd,
+  session, text, from_=)`, `{queued: true}`, wrapping `_byj/live/send`; and a
+  held session's team driven with no model turn: `client.team.create`,
+  `spawn`, `assign`, `close`, `resume`, `status` (Python: `team_create`,
+  `team_spawn`, `team_assign`, `team_close`, `team_resume`, `team_status`),
+  wrapping `_byj/team/*` (byj-6psj.10).
 - A session's turns, as byj keeps them to take back (RFC-069):
   `session.turns()`, `diff(turn?)`, `rewind(turn, {end})`, `undoTurn(turn)`,
   `undoRewind(n?)` (Python: `turns`, `diff`, `rewind`, `undo_turn`,

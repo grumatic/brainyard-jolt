@@ -219,6 +219,67 @@ test("a live session it did not start: listed, asked, watched", async () => {
   }
 });
 
+test("a live session is sent a turn without waiting: queued at once, its answer followed by attach", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "byj-live-send-"));
+  const argv = process.env.BYJ_BIN ? [process.env.BYJ_BIN] : ["jolt", "-m", "brainyard.main"];
+  const served = spawn(argv[0], [...argv.slice(1), "-C", dir, "run", "--serve", "-p", "mock", "--label", "worker"],
+                       { cwd: process.env.BYJ_BIN ? dir : repo, stdio: ["ignore", "pipe", "inherit"] });
+  await new Promise<void>((resolve, reject) => {
+    served.stdout.on("data", (d) => { if (String(d).includes("serving session")) resolve(); });
+    served.on("exit", (code) => reject(new Error(`byj run --serve ended (${code})`)));
+  });
+  const client = await ByjClient.start(byj);
+  try {
+    const seen: string[] = [];
+    const w = await client.live.attach(dir, "worker", (e) => seen.push(e.event), { events: ["session.turn/start", "session.turn/end"] });
+    const r = await client.live.send(dir, "worker", "carry on", { from: { name: "the scheduler", role: "ops" } });
+    assert.equal(r.queued, true);
+    assert.ok(r.sessionId);
+    for (let i = 0; i < 200 && seen.length < 2; i++) await new Promise((res) => setTimeout(res, 20));
+    assert.deepEqual(seen, ["session.turn/start", "session.turn/end"]);
+    await assert.rejects(client.live.send(dir, "worker", "  "), /empty text/);
+    await w.detach();
+  } finally {
+    await client.close();
+    served.kill("SIGINT");
+    await new Promise((res) => served.on("exit", res));
+  }
+});
+
+test("a leader's team is driven by its client: opened, a member started, work handed, read, closed, resumed", async () => {
+  const p = project([]);
+  const client = await ByjClient.start(byj);
+  try {
+    const leader = await client.newSession({ ...p, config: { ...p.config, "team-spawn-timeout-ms": 90000 } });
+    const t = await client.team.create(leader.id, "Inbox");
+    assert.match(t.team, /^inbox-/);
+    await assert.rejects(client.team.create(leader.id), /already leads team/);
+    const m = await client.team.spawn(leader.id, "mail", { provider: "mock" });
+    assert.equal(m.name, "mail");
+    assert.equal((await client.team.status(leader.id)).members.map((x: any) => x.name).join(), "mail");
+    const a = await client.team.assign(leader.id, "count the files", { member: "mail" });
+    assert.equal(a.member, "mail");
+    let done: any;
+    for (let i = 0; i < 600; i++) {
+      done = ((await client.team.status(leader.id)).assignments ?? [])[0];
+      if (done?.status === "completed") break;
+      await new Promise((res) => setTimeout(res, 50));
+    }
+    assert.equal(done?.status, "completed");
+    assert.match(String(done.answer), /count the files/);
+    assert.deepEqual((await client.team.close(leader.id, "mail")).closed, ["mail"]);
+    assert.equal((await client.team.status(leader.id)).members.length, 0);
+    await assert.rejects(client.team.assign(leader.id, "q", { member: "mail" }));
+    assert.deepEqual((await client.team.resume(leader.id, "mail")).resumed, ["mail"]);
+    assert.equal((await client.team.status(leader.id)).members[0].name, "mail");
+    await client.team.close(leader.id);
+    await assert.rejects(client.team.status("nobody"));
+    await leader.close();
+  } finally {
+    await client.close();
+  }
+});
+
 test("a session is forked: its history, a new id, the original left as it was", async () => {
   const p = project([`{:reasoning "r" :tool-calls [] :answer "first answer" :goal-achieved true}`]);
   const client = await ByjClient.start(byj);

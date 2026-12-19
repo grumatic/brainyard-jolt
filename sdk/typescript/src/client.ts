@@ -359,6 +359,16 @@ export class ByjClient {
     ask: async (cwd: string, session: string, question: string, opts: { timeoutMs?: number } = {}) =>
       this.conn.request<{ sessionId: string; answer: string; usage?: unknown; provider?: string; model?: string }>(
         "_byj/live/ask", { cwd, sessionId: session, question, ...(opts.timeoutMs && { timeoutMs: opts.timeoutMs }) }),
+    /**
+     * A turn put into it, its answer not waited for (`{queued: true}`): the
+     * sender a person — `from`'s `user`, `name` and `role` (RFC-043), else
+     * this client's name — whom the session names on the turn. Follow the
+     * answer with `attach`.
+     */
+    send: async (cwd: string, session: string, text: string,
+                 opts: { from?: { user?: string; name?: string; role?: string } } = {}) =>
+      this.conn.request<{ sessionId: string; queued: boolean }>(
+        "_byj/live/send", { cwd, sessionId: session, text, ...(opts.from && { from: opts.from }) }),
     /** Its events, as they happen, to `onEvent`, until `detach()`. */
     attach: async (cwd: string, session: string, onEvent: (e: { event: string; payload: unknown }) => void,
                    opts: { events?: string[] } = {}) => {
@@ -375,6 +385,33 @@ export class ByjClient {
     },
   };
   private readonly watchers = new Map<string, (e: { event: string; payload: unknown }) => void>();
+
+  /**
+   * The team of a session this client holds, its leader (RFC-032): a team
+   * opened, a member started, work handed, a member or the team closed or
+   * brought back, and where it stands — with no model turn. Each but `status`
+   * runs between the session's turns and is refused while one runs; `session`
+   * is the leader's id (`session.id`). Needs byj's `team` extension.
+   */
+  readonly team = {
+    create: async (session: string, name?: string) =>
+      this.conn.request<{ team: string }>("_byj/team/create", { sessionId: session, ...(name && { name }) }),
+    spawn: async (session: string, name: string,
+                  opts: { agent?: string; provider?: string; model?: string; worktree?: boolean } = {}) =>
+      this.conn.request<Record<string, any>>("_byj/team/spawn", { sessionId: session, name, ...opts }),
+    /** To `member`; with none, onto the team's board. */
+    assign: async (session: string, task: string, opts: { member?: string } = {}) =>
+      this.conn.request<Record<string, any>>("_byj/team/assign", { sessionId: session, task, ...(opts.member && { member: opts.member }) }),
+    /** `member`, or with none the whole team. */
+    close: async (session: string, member?: string) =>
+      this.conn.request<{ closed: string[]; worktrees?: unknown }>("_byj/team/close", { sessionId: session, ...(member && { member }) }),
+    /** `member`, even when it was closed, or with none the members that died with the leader. */
+    resume: async (session: string, member?: string) =>
+      this.conn.request<{ resumed: string[]; "already-live"?: string[]; failed?: unknown }>("_byj/team/resume", { sessionId: session, ...(member && { member }) }),
+    /** Its members and assignments; written nowhere in the transcript. */
+    status: async (session: string) =>
+      this.conn.request<{ members: Array<Record<string, any>>; assignments?: Array<Record<string, any>> } & Record<string, any>>("_byj/team/status", { sessionId: session }),
+  };
 
   /** One predictor call: structured output, no session, no tools. */
   async predict(o: PredictOptions): Promise<PredictResult> {
