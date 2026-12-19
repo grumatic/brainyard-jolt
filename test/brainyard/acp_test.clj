@@ -19,6 +19,7 @@
             [brainyard.persist :as persist]
             [brainyard.schedule :as schedule]
             [brainyard.sdk :as sdk]
+            [brainyard.teams :as teams]
             [brainyard.tools :as tools]
             [jolt.process :as p]))
 
@@ -874,6 +875,41 @@
       (testing "a blank name, or a session id that is none, is refused"
         (is (= -32602 (get-in (call c "_byj/session/rename" {:sessionId sid :name " "}) [:error :code])))
         (is (= -32602 (get-in (call c "_byj/session/rename" {:sessionId "x" :name "y"}) [:error :code]))))
+      (finally (acp/end! (:conn c))))))
+
+(deftest a-headless-session-another-process-holds-is-closed
+  ;; byj-ijad: _byj/session/close closes a live headless session another
+  ;; process holds — its turn cancelled, asked to close, waited for — and
+  ;; refuses one a person's byj holds, one not live, one held here
+  (let [dir (fresh-dir "close-held")
+        c (client)
+        r (:result (call c "initialize" {:protocolVersion 1 :_meta {:brainyard {}}}))
+        headless "1790000000760-aaaa0001"
+        opened "1790000000761-bbbb0002"
+        live (atom #{headless opened})
+        cancelled (atom [])
+        closed (atom [])
+        rows {headless {:session-id headless :live? true :owner-pid "5151" :ops [:ask :cancel :close-session]}
+              opened {:session-id opened :live? true :owner-pid "5252" :ops [:ask :cancel :permission]}}]
+    (try
+      (with-redefs [channel/find-session (fn [_ sid & _] (if (@live sid) (rows sid) {:error (str "no live session " sid)}))
+                    channel/cancel-turn (fn [_ sid] (swap! cancelled conj sid) {:status :ok})
+                    teams/close-sessions! (fn [_ ms] (swap! closed into (map :session-id ms)) (swap! live disj headless))]
+        (is (some #{"close"} (get-in r [:agentCapabilities :_meta :brainyard :extensions])))
+        (testing "a headless one: its turn cancelled, closed, waited for"
+          (is (= {:closed true} (:result (call c "_byj/session/close" {:sessionId headless :cwd dir}))))
+          (is (= [headless] @cancelled))
+          (is (= [headless] @closed)))
+        (testing "one a person's byj holds, one not live: refused, nothing closed"
+          (let [e (call c "_byj/session/close" {:sessionId opened :cwd dir})]
+            (is (= -32602 (get-in e [:error :code])))
+            (is (str/includes? (get-in e [:error :message]) "pid 5252")))
+          (is (= -32602 (get-in (call c "_byj/session/close" {:sessionId headless :cwd dir}) [:error :code])))
+          (is (= [headless] @closed))))
+      (testing "one held on this connection: session/close is that"
+        (let [model (script! dir [{:answer "one"}])
+              sid (:sessionId (new-session c dir model))]
+          (is (str/includes? (get-in (call c "_byj/session/close" {:sessionId sid}) [:error :message]) "held here"))))
       (finally (acp/end! (:conn c))))))
 
 (deftest a-sessions-own-env-is-written-read-and-in-force-from-its-next-turn

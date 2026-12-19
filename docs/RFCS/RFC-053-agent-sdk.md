@@ -188,7 +188,7 @@ print goes to standard error and the event log
 ### 4. byj's extensions
 
 Built (`byj-g5n.5`). Advertised as `agentCapabilities._meta.brainyard`
-`{protocol 1, extensions ["tools" "hooks" "events" "predict" "live" "turns" "share" "history" "undelete" "env" "team" "output" "rename"]}`. A client asks
+`{protocol 1, extensions ["tools" "hooks" "events" "predict" "live" "turns" "share" "history" "undelete" "env" "team" "output" "rename" "close"]}`. A client asks
 for them by sending `_meta.brainyard` with its `initialize`; one that does not
 is sent no `_byj/event` and no `_meta` on a prompt's answer. Session options,
 client tools and hooks are the client's own requests and need no asking.
@@ -349,6 +349,17 @@ run of whitespace one space, at most 80 characters; a blank name, or an id
 that is not a session's, is refused. `session/list` gives it as the title
 from then on, the recaps after it no longer changing it. The extension is
 `rename`.
+
+**A headless session closed** (built, `byj-ijad`): `_byj/session/close
+{sessionId cwd?}` closes a live headless session another process holds — a
+team's member, a workflow run's stage session, one a stopped run left running
+(`byj-27kl`), which `session/delete` refuses while it is held. Its turn is
+cancelled, it is asked to close over its channel (`:close-session`, RFC-031)
+and waited for, up to `:team-close-grace-ms`; the answer is `{closed}`, false
+while it is still ending. One held on this connection (`session/close` is
+that), one no process holds, and one that offers no `:close-session` — an ACP
+server's, the person's own byj, which whoever holds it closes, its pid said —
+are refused. The extension is `close`.
 
 **A session's environment** (built, `byj-tbku`, `byj-o2mg`): `_byj/session/env
 {sessionId cwd? text? set? secret? reveal?}` writes the session's own `.env`
@@ -787,6 +798,7 @@ Planned:
 | A record written before records carried `:turn` is numbered by its question among the turn refs, else by position | `session-history-test/a-record-is-numbered-by-its-turn-or-by-the-turn-refs-question` |
 | A note for people put in over the channel is told a client with byj's extensions as it comes, marked `note` with who put it in, and replayed after the turn it came after; a client with none is told none. | `acp-test/a-note-for-people-reaches-the-client-and-its-replay` |
 | `session/list`'s title is a session's name, which a recap leaves, the conversation's title its `topic`; `_byj/session/rename` names a session open or closed, a blank name refused. | `acp-test/a-session-is-listed-by-its-name-and-renamed` |
+| `_byj/session/close` closes a live headless session another process holds, its turn cancelled and waited for; one a person's byj or an ACP server holds, one not live, and one held on this connection are refused. | `acp-test/a-headless-session-another-process-holds-is-closed` |
 | `_byj/session/env` writes a session's `.env`, answers its keys masked (its text only when asked), and its next turn runs with it. | `acp-test/a-sessions-own-env-is-written-read-and-in-force-from-its-next-turn` |
 | A call's result past 4,000 characters is sent as its head and the trajectory's marker, `_meta.brainyard.output {shownChars fullChars}` saying how much of how much, live and replayed alike; `_byj/tool/output` answers its whole, live from what `byj acp` kept, replayed from the record's spill; a call it keeps nothing of is refused. | `acp-test/a-cut-result-says-so-and-its-whole-is-read-live-and-replayed` |
 | `_byj/session/history` replays a saved session's finished turns whoever holds it, writing nothing — its files and lock as they were, no socket made — and answers its turn count and holder; `session/load` still refuses a held one; one not there is refused. | `acp-test/a-session-another-process-holds-is-read-not-opened` |

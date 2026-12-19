@@ -49,7 +49,7 @@
 (def extensions
   "byj's extensions (RFC-053 'byj's extensions'), advertised at `initialize`
   and used only with a client that asked for them there."
-  ["tools" "hooks" "events" "predict" "live" "turns" "share" "history" "undelete" "env" "team" "output" "rename"])
+  ["tools" "hooks" "events" "predict" "live" "turns" "share" "history" "undelete" "env" "team" "output" "rename" "close"])
 
 (def default-hook-timeout-ms
   "How long a client's hook is waited for before its entry's failure rule
@@ -1537,6 +1537,34 @@
            r (persist/name! config sessionId nm)]
        (when (:problem r) (throw (rpc-error -32602 (:problem r))))
        {:name (:name r)}))
+   ;; a headless session another process holds closed (byj-ijad): `{sessionId
+   ;; cwd?}` — a team's member or a workflow run's stage session, one a run left
+   ;; running; its turn cancelled, then it is asked to close over its channel
+   ;; and waited for, up to `:team-close-grace-ms`. Answered `{closed}`, false
+   ;; while it is still ending. Refused for one held here (session/close is
+   ;; that), one not live, and one that offers no `:close-session`: an ACP
+   ;; server's or the person's own byj, which a person closes
+   "_byj/session/close"
+   (fn [conn {:keys [sessionId cwd]}]
+     (when-not (re-matches #"\d{13}-[0-9a-f]{8}" (str sessionId))
+       (throw (rpc-error -32602 (str "a session id is <millis>-<8 hex>, not " sessionId))))
+     (when (get-in @(:state conn) [:sessions sessionId])
+       (throw (rpc-error -32602 (str "session " sessionId " is held here: close it with session/close"))))
+     (let [cwd (or (get-in @(:state conn) [:listed sessionId]) cwd (System/getProperty "user.dir"))
+           config {:project-dir cwd}
+           live #(let [s (channel/find-session config sessionId)] (when-not (:error s) s))
+           row (live)]
+       (cond
+         (nil? row) (throw (rpc-error -32602 (str "session " sessionId " is not live: no process holds it")))
+         (not (some #{:close-session} (:ops row)))
+         (throw (rpc-error -32602 (str "session " sessionId " is not headless: whoever holds it (pid " (or (:owner-pid row) "?") ") closes it"))))
+       (try (channel/cancel-turn config sessionId) (catch Throwable _ nil))
+       (teams/close-sessions! {:config config} [{:session-id sessionId}])
+       (let [deadline (+ (System/currentTimeMillis) (:team-close-grace-ms config 10000))]
+         (loop []
+           (cond (not (live)) {:closed true}
+                 (> (System/currentTimeMillis) deadline) {:closed false}
+                 :else (do (Thread/sleep 200) (recur)))))))
    ;; a session's environment (RFC-013, byj-tbku, byj-o2mg): `{sessionId
    ;; cwd? text? set? secret? reveal?}` — `text` writes the session's own
    ;; .env whole (empty removes it); `set` {name value-or-null} sets or
