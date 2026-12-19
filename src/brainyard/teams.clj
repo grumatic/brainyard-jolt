@@ -115,13 +115,26 @@
     (worktree/add! project (projects/runtime-path project "worktrees" (str "team-" team-id) member)
                    (str "team/" team-id "/" member))))
 
+(defn- live-labelled
+  "The live sessions labelled `label`, among the project's and its other
+  checkouts' (a member or a stage working in a worktree, byj-9f8)."
+  [config label]
+  (filter #(and (:live? %) (= label (:label %)))
+          (concat (channel/sessions config {:live-only? true}) (channel/checkout-sessions config))))
+
 (defn- await-live
   "The member's session once it is live — found by its label — or nil after
-  `timeout-ms`."
-  [config label timeout-ms]
-  (let [deadline (+ (System/currentTimeMillis) timeout-ms)]
+  `timeout-ms`. A session live under the label before it was started
+  (`before`, ids) is not it: one a stopped workflow run left running answers
+  to the label first, and was taken for the new one, which came up beside it
+  with no one to ask it (byj-27kl)."
+  [config label timeout-ms & [before]]
+  (let [deadline (+ (System/currentTimeMillis) timeout-ms)
+        before (set before)]
     (loop []
-      (let [s (channel/find-session config label)]
+      (let [s (if (seq before)
+                (first (remove #(before (:session-id %)) (live-labelled config label)))
+                (channel/find-session config label))]
         (cond (:session-id s) s
               (> (System/currentTimeMillis) deadline) nil
               :else (do (Thread/sleep 200) (recur)))))))
@@ -169,6 +182,8 @@
               (let [wd (.getCanonicalPath (io/file (str working-dir)))]
                 (some #{wd} (rest (worktree/dirs project)))))
         ;; it lives under this process, the leader's (byj-6psj.7)
+        ;; what answers to the label already: not the session started here (byj-27kl)
+        before (map :session-id (live-labelled config label))
         cmd (member-shell-command config {:project (or own project) :label label :work-dir work-dir
                                           :resume resume :agent agent :provider provider :model model
                                           :env env :parent-pid (persist/own-pid)})
@@ -186,7 +201,7 @@
                                                                 ;; from its own files (byj-tbku)
                                                                 :env (some-> (:env-fn ctx) env-files/process-env)}
                                                                append!))})
-        live (await-live config label (:team-spawn-timeout-ms config 60000))]
+        live (await-live config label (:team-spawn-timeout-ms config 60000) before)]
     (if live
       {:session-id (:session-id live) :task-id task-id :label label}
       (do (tasks/cancel! (:task-registry ctx) task-id)

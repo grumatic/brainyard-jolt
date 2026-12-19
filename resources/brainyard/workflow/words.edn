@@ -102,6 +102,7 @@
          :no-work "Say what the run is to work on: words, or an issue — its id in beads, or #N on GitHub."
          :no-ref "{ref} is no branch or commit here: a run builds on one that is."
          :finished "Every stage is done."
+         :closed "Its headless stage sessions asked to close: {sessions}."
          :no-tracker "A run's brief is an issue every stage is told: the profile's :issues names no tracker to keep it in (beads, or GitHub)."
          :review-unended "Run #{n} is {status}: review it when it has ended."
          :unmet "Done checks not met: {items}. /workflow again {n}, told what to change, runs it again."
@@ -135,6 +136,7 @@
  :tell-end "Run #{n} of workflow {workflow} has ended: {stopped}\n\n{log}\n\nSay what the person should know of it: what was done, what is left, and whether it passes."
  :report-head "/workflow run #{n} — {workflow}{title}: {work}"
  :held-elsewhere "↪ {stage} — its session {session} is held by another process (pid {pid}), not by the run: it works in {new}, a session of its own."
+ :left-running "↺ {stage} — its session {session} was left running (pid {pid}) when the run was stopped: closed, and continued."
  :unshared "Its worktree has the .brainyard/ of the commit it starts from: {paths} not committed in this project, so not there."
  :report-paused "Kept as run {n} (byj workflow runs {n}). /workflow resume {n} hands it on to the next stage — say what to add for it, if anything."
  ;; what the person added, handing a waiting run on (byj-cm4.1)

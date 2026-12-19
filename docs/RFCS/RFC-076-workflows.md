@@ -204,7 +204,11 @@ person's word on one — `pass`, `changes` or `fail`, and a note.
    A run stopped from outside its session (`byj workflow stop N`, below;
    `byj-cm4.4`) is marked so in its record; its session reads the record at
    `workflow$settle` and `workflow$delegate`, and ends the run there as it
-   is, writing nothing over it.
+   is, writing nothing over it. The headless sessions the run started for
+   its stages, live, are closed at once, as its report would close them
+   (below, §"Where a stage works"); its session may never reach the report
+   (its turn over, or waiting on a stage), and they went on, each a process.
+   One an ACP server holds, opened by the person, is theirs (`byj-27kl`).
 6. **The issue's done checks** (`byj-kh8n.2`). The master judges a stage
    from its brief, its answer and `workflow$check`; it runs nothing the work
    says to check, so a stage saying it checked was believed (brainyard-apps'
@@ -418,7 +422,15 @@ A stage works in a place.
   the person opened it, the person's own byj — is left to its holder, whose
   config is not the stage's, and the stage works in a headless session of
   its own, the other kept under `:earlier` and the log saying so
-  (`byj-ilrq`, `workflow-test/a-stage-session-another-process-holds-is-left-to-it`). The run's report first takes back what the run still has
+  (`byj-ilrq`, `workflow-test/a-stage-session-another-process-holds-is-left-to-it`). A
+  holder that is a headless session under the stage's own label, offering
+  `:close-session`, is the run's own, left running when the run was stopped:
+  it is closed (what the run asked of it taken back first) and, once no
+  longer live, continued with its history, the log saying so, so no second
+  session works beside it. `teams/start-session!` waits for a session that
+  was not live under its label before it started: the one left running
+  answered to the label first and was taken for the new one, which came up
+  beside it, its own session empty, no one asking it (`byj-27kl`). The run's report first takes back what the run still has
   queued there and cancels a turn of the run's it still runs (`:withdraw`,
   RFC-031, `byj-ohyx`): a session an ACP server took over when the person
   opened it has no `:close-session` and no task of the run's. Then it closes
@@ -630,6 +642,8 @@ Config:
 | What a stage's own session spent is the run's, toward the profile's `:usd`, and counted once | `workflow-test/a-stage-worked-elsewhere-spends-the-runs-budget` |
 | `byj workflow runs --json` gives the runs as data, one or all, and `byj workflow verdict` keeps the person's word; a run not there, or a verdict refused, exits 1 | `main-test/byj-workflow-gives-the-runs-as-data-and-keeps-a-verdict` |
 | `byj workflow stop` stops a running run from outside its session, its claim released; its session ends the run at its next step, writing nothing over the record | `workflow-test/a-run-stopped-from-outside-ends-at-its-next-step`, `main-test/byj-workflow-gives-the-runs-as-data-and-keeps-a-verdict` |
+| `byj workflow stop` closes the run's live headless stage sessions at once, not one an ACP server holds | `workflow-test/a-run-stopped-from-outside-closes-its-headless-stage-sessions` |
+| A stage session the run left running when it was stopped (headless, under the stage's label) is closed and continued, not worked beside; a session started under a label is the new one, never one live under it before | `workflow-test/a-stage-session-a-stopped-run-left-running-is-closed-and-continued`, `teams-test/a-session-started-under-a-label-is-the-new-one-not-one-already-live` |
 | `byj workflow remove` removes an ended run's record, refused while it runs, leaving its sessions, branch and worktree; the next run's number stays above it (`.last-n`) | `workflow-test/an-ended-run-is-removed-and-its-number-never-given-again` |
 | The runs' shape is byj's contract | `contract-test/a-workflows-runs-are-byjs-contract` |
 | A stage worked in this turn runs on its stage's `:lm` and `:effort`, else its role's, else the session's; the master judges on its role's; the rest of the turn on the session's; the run keeps what each stage asked | `workflow-test/each-stage-and-the-masters-judgement-run-on-the-model-their-role-asks` |

@@ -314,3 +314,15 @@
       (finally
         (channel/close! ch)
         (persist/unlock! lcfg leader)))))
+
+(deftest a-session-started-under-a-label-is-the-new-one-not-one-already-live
+  ;; byj-27kl: a session a stopped workflow run left running answers to the
+  ;; label first; the one started is awaited, not it
+  (let [old {:session-id "1790000000750-oldone01" :live? true :label "workflow-3/root"}
+        new {:session-id "1790000000751-newone01" :live? true :label "workflow-3/root"}
+        polls (atom 0)]
+    (with-redefs [channel/sessions (fn [_ & _] (if (< (swap! polls inc) 3) [old] [new old]))
+                  channel/checkout-sessions (fn [_] [])]
+      (is (= (:session-id new) (:session-id (#'teams/await-live {} "workflow-3/root" 5000 [(:session-id old)]))))
+      (is (nil? (#'teams/await-live {} "workflow-3/root" 300 [(:session-id old) (:session-id new)]))
+          "none new: none, when the time is up"))))

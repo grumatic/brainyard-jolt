@@ -823,6 +823,65 @@
           (is (= [kept-id] (get-in kept [:sessions :here :earlier])))
           (is (some #(and (str/includes? % kept-id) (str/includes? % "pid 4242")) (:log kept)) (pr-str (:log kept))))))))
 
+(deftest a-stage-session-a-stopped-run-left-running-is-closed-and-continued
+  ;; byj-27kl: held by a headless session under the stage's own label — the
+  ;; run's, from before it was stopped — it is closed and continued, not left
+  ;; beside a second one; one an ACP server holds (no :close-session) is left
+  (let [{:keys [dir cfg]} (run-setup "delegate-left" {:preset :collaborator :issues [{:tracker :beads}]})
+        cfg (assoc cfg :session-id "1790000000732-wfleadr4" :team-close-grace-ms 2000)
+        {:keys [run]} (workflow/start-run cfg {} {:workflow "fix" :work "x"})
+        kept-id "1790000000730-wfleft01"
+        _ (#'workflow/write-run! dir (assoc (workflow/read-run dir run) :sessions {:here {:session-id kept-id :task-id "t-old" :label (str "workflow-" run "/here")}}))
+        live (atom true)
+        closed (atom [])
+        withdrawn (atom [])
+        started (atom [])
+        stub {:name "session$ask" :fn (fn [_ _] {:status :ok :answer "fixed" :usage {}})}]
+    (with-redefs [channel/find-session (fn [_ sid & _] (if (and (= sid kept-id) @live)
+                                                         {:session-id kept-id :live? true :owner-pid "4343"
+                                                          :label (str "workflow-" run "/here") :ops [:ask :close-session]}
+                                                         {:error (str "no live session " sid)}))
+                  channel/withdraw (fn [_ sid] (swap! withdrawn conj sid))
+                  teams/close-sessions! (fn [_ ms] (swap! closed into (map :session-id ms)) (reset! live false))
+                  persist/resumable? (fn [d] (str/ends-with? (str d) kept-id))
+                  channel/ask-session (fn [_ _ a] {:status :ok :answer "fixed" :usage {}})
+                  channel/commands (fn [_] [stub])
+                  teams/start-session! (fn [_ opts]
+                                         (swap! started conj opts)
+                                         {:session-id (or (:resume opts) "1790000000731-wfnew003") :task-id "t-new" :label (:label opts)})]
+      (workflow/delegate-stage cfg {:task-registry (tasks/registry)} {:run run :brief "fix it"})
+      (is (= [kept-id] @withdrawn) "what the run asked of it taken back")
+      (is (= [kept-id] @closed) "closed over its channel")
+      (is (= [kept-id] (map :resume @started)) "continued, history and all: one session, not two")
+      (let [kept (workflow/read-run dir run)]
+        (is (= kept-id (get-in kept [:sessions :here :session-id])))
+        (is (nil? (get-in kept [:sessions :here :earlier])))
+        (is (some #(and (str/includes? % kept-id) (str/includes? % "pid 4343") (str/includes? % "left running")) (:log kept))
+            (pr-str (:log kept)))))))
+
+(deftest a-run-stopped-from-outside-closes-its-headless-stage-sessions
+  ;; byj-27kl: byj workflow stop closes the run's live headless stage sessions
+  ;; at once, as its report would; one an ACP server holds is the person's
+  (let [{:keys [dir cfg]} (run-setup "stop-close" {:preset :collaborator :issues [{:tracker :beads}]})
+        {:keys [run]} (workflow/start-run cfg {} {:workflow "fix" :work "x"})
+        headless "1790000000740-wfhead01"
+        opened "1790000000741-wfopen01"
+        gone "1790000000742-wfgone01"
+        _ (#'workflow/write-run! dir (assoc (workflow/read-run dir run)
+                                            :sessions {:here {:session-id headless}
+                                                       :there {:session-id opened}
+                                                       :more {:session-id gone}}))
+        closed (atom [])
+        rows {headless {:session-id headless :live? true :label (str "workflow-" run "/here") :ops [:ask :close-session]}
+              opened {:session-id opened :live? true :label (str "workflow-" run "/there") :ops [:ask :permission]}}]
+    (with-redefs [channel/find-session (fn [_ sid & _] (or (rows sid) {:error (str "no live session " sid)}))
+                  channel/withdraw (fn [_ _] nil)
+                  teams/close-sessions! (fn [_ ms] (swap! closed into (map :session-id ms)))]
+      (let [r (workflow/stop-run cfg {:run run})]
+        (is (:ok r))
+        (is (= [headless] @closed) "the headless one; not the one the person opened, nor one ended")
+        (is (str/includes? (:text r) headless) (:text r))))))
+
 (deftest a-run-gone-on-in-another-session-leaves-the-earlier-leader-its-members
   ;; byj-7wlv: resumed in session B, the run is B's, but the stage sessions A
   ;; started, which their snapshots say A leads, stay A's when a leader is

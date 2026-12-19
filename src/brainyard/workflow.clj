@@ -1422,6 +1422,22 @@
           (when (and (number? spent) (pos? spent)) (swap! prog assoc :usd spent))
           (when sub (write! true)))))))
 
+(defn- close-left!
+  "Session `sid`, a headless stage session a stopped run left running, closed:
+  what the run asked of it taken back, then asked to close over its channel,
+  and waited for until it is no longer live, up to `:team-close-grace-ms`.
+  The row it had while live, `:owner-pid` saying its process, once it has
+  closed; nil when it is still live (byj-27kl)."
+  [config sid]
+  (let [row (live-session config sid)]
+    (try (channel/withdraw config sid) (catch Throwable _ nil))
+    (try (teams/close-sessions! {:config config} [{:session-id sid}]) (catch Throwable _ nil))
+    (let [deadline (+ (System/currentTimeMillis) (:team-close-grace-ms config 10000))]
+      (loop []
+        (cond (not (live-session config sid)) (or row {:session-id sid})
+              (> (System/currentTimeMillis) deadline) nil
+              :else (do (Thread/sleep 200) (recur)))))))
+
 (defn delegate-stage
   "`workflow$delegate`: the current stage of run `:run` worked in the
   session its place names (`place-of`): the one it already has when it is
@@ -1463,6 +1479,13 @@
             ;; person's own byj — it is left to its holder, whose config is not
             ;; the stage's, and the stage works in a session of its own
             live? (and found (= :running (some-> (:task-registry ctx) (tasks/snapshot (:task-id known)) :status)))
+            label (str "workflow-" n "/" (id-name k))
+            ;; held by a headless session under the stage's own label, one the run
+            ;; started before it was stopped and left running: closed, then
+            ;; continued below, so no second session works beside it (byj-27kl)
+            left (when (and found (not live?) (= label (:label found)) (some #{:close-session} (:ops found)))
+                   (close-left! config (:session-id known)))
+            found (when-not left found)
             held (when (and found (not live?)) found)
             ;; the run went on after waiting: its session, closed then, continued (byj-6q15)
             resume (when (and (not found) (kept-session? config (:dir place) (:session-id known)))
@@ -1478,8 +1501,7 @@
             effort (some-> (or asked-effort (:effort lm) (get-in lm [:ignored-params :effort])) name)
             sess (or (when live? known)
                      (when-not (:error wt)
-                       (let [label (str "workflow-" n "/" (id-name k))
-                             r (teams/start-session! ctx {:label label :working-dir (:dir place)
+                       (let [r (teams/start-session! ctx {:label label :working-dir (:dir place)
                                                           :resume resume
                                                           :provider (some-> (:provider lm) id-name)
                                                           :model (some-> (:model lm) str)
@@ -1498,6 +1520,10 @@
                   (and sess (not why)) (assoc-in [:sessions k] (cond-> (select-keys sess [:session-id :task-id :label :dir])
                                                                  (seq earlier) (assoc :earlier earlier)))
                   (:unshared wt) (update :log (fnil conj []) (fill (:unshared (words)) {:paths (unshared-words (:unshared wt))}))
+                  (and left sess (not why)) (update :log (fnil conj []) (fill (:left-running (words))
+                                                                              {:session (:session-id known)
+                                                                               :pid (or (:owner-pid left) "?")
+                                                                               :stage (id-name (:stage st))}))
                   (and held sess (not why)) (update :log (fnil conj []) (fill (:held-elsewhere (words))
                                                                               {:session (:session-id known)
                                                                                :pid (or (:owner-pid held) "?")
@@ -1739,6 +1765,25 @@
                        kept? (assoc ::root root :worktree "yes")
                        (and apart? (not kept?)) (assoc :worktree "yes" :from (:from old)))))))))
 
+(defn- close-headless!
+  "The headless sessions run `run` started for its stages, live, closed at once
+  as its report would close them (`close-sessions!`): what the run asked of
+  each taken back, then each asked to close over its channel. A run stopped
+  from outside may never reach its report — its session's turn over, or
+  waiting on a stage — and they went on, each a process (byj-27kl). Only one
+  under its stage's label that offers `:close-session`: one an ACP server
+  holds, opened by the person, is theirs. The ids asked to close."
+  [config run]
+  (let [prefix (str "workflow-" (:n run) "/")
+        ids (vec (for [[_ s] (:sessions run)
+                       :let [row (live-session config (:session-id s))]
+                       :when (and row (some-> (:label row) (str/starts-with? prefix))
+                                  (some #{:close-session} (:ops row)))]
+                   (:session-id row)))]
+    (doseq [sid ids] (try (channel/withdraw config sid) (catch Throwable _ nil)))
+    (try (teams/close-sessions! {:config config} (map #(hash-map :session-id %) ids)) (catch Throwable _ nil))
+    ids))
+
 (defn stop-run
   "`byj workflow stop N` (byj-cm4.4): end run `:run`, running or paused,
   from outside the session running it — a client listing the runs, the
@@ -1766,7 +1811,9 @@
             released (release-item! tl run)
             run (cond-> run released (update :log conj released))]
         (write-run! dir run)
-        {:ok true :text (str "Run #" n " stopped: " why (when released (str "\n" released)))}))))
+        (let [closed (close-headless! config run)]
+          {:ok true :text (str "Run #" n " stopped: " why (when released (str "\n" released))
+                               (when (seq closed) (str "\n" (fill (get-in w [:stops :closed]) {:sessions (str/join ", " closed)}))))})))))
 
 (defn remove-run
   "`byj workflow remove N` (byj-frz): run `:run`'s record removed, for a
