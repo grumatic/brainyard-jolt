@@ -85,7 +85,8 @@
       ;; `acp`, byj-g5n.4, and `agent`, byj-1wv.47), and
       ;; -p, -m and -C among the global options since they stand before the
       ;; command (byj-gly.420)
-      (is (<= (count (str/split-lines t)) 50) "a screen, not 130 lines")))
+      ;; `skill`, `tool` and `predictor`, a line each (byj-2ijm), the page's fifty-third
+      (is (<= (count (str/split-lines t)) 53) "a screen, not 130 lines")))
   (testing "a command with subcommands lists them"
     (let [t (cli-help/text ["turns" "-h"] nil)]
       (is (str/includes? t "COMMANDS:"))

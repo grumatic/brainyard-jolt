@@ -113,6 +113,7 @@
             [brainyard.hook-serve-test]
             [brainyard.contract-test]
             [brainyard.cli-help-test]
+            [brainyard.catalog-test]
             [brainyard.version-test]
             [brainyard.json-test]
             [brainyard.clipboard-test]
@@ -229,6 +230,7 @@
     brainyard.hook-serve-test
     brainyard.contract-test
     brainyard.cli-help-test
+    brainyard.catalog-test
     brainyard.version-test
     brainyard.json-test
     brainyard.clipboard-test

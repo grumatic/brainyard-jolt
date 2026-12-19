@@ -231,6 +231,7 @@ marker in its place (RFC-019, `tasks/detachable`).
 | `search` ANDs tokens of 3+ chars case-insensitively over file paths (top-level included, `.git` not) and tools. | `discovery-test/search` |
 | A tool created during a turn is found by `list-tools` in that turn; the prompt carries the discovery text only when discovery is on. | `discovery-test/the-loop-offers-discovery` |
 | The listing is one line per tool, keeps every declared result shape, and returns to full specs when discovery is off. | `discovery-test/the-tool-listing-is-one-line-each` |
+| `byj tool` (`brainyard.catalog`) lists the registry a turn here is built with, on no model and with no MCP server started, each tool `project` (a `user$tool$…` tool, a project agent or skill), `user` or `builtin`; `--name` gives its schemas and effects; building it writes nothing (byj-2ijm). | `catalog-test/each-is-said-to-be-the-projects-the-persons-or-byjs` |
 
 ## Known gaps
 

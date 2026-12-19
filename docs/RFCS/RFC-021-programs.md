@@ -283,6 +283,7 @@ CLI: `by programs list|build-dataset|eval|compile|proposals|accept|reject`;
 | Demos win only by beating zero-shot; `params.edn` is always the winner. | `programs-test/demos-are-proposed-only-when-they-beat-no-demos`, `programs-test/zero-shot-winning-is-a-result-not-a-failure` |
 | Accepting writes the params file RFC-005 reads, keeps the replaced one, and happens once. | `programs-test/a-proposal-is-installed-by-a-person-and-the-runtime-then-reads-it` |
 | **No tool can accept or reject a proposal**, and `:programs? false` removes the family. | `programs-test/accepting-a-proposal-is-not-a-tool` |
+| `byj predictor` (`brainyard.catalog`) lists `program$list`'s predictors, each `builtin` or, for a `user/…` id, the scope of the file it is read from (an agent's own, the project's, the person's); `--name` gives its instructions and fields (byj-2ijm). | `catalog-test/each-is-said-to-be-the-projects-the-persons-or-byjs` |
 | `bundled-ids` names every predictor under `resources/brainyard/predictors/` and nothing else, so `program$list` lists every built-in predictor; each loads as the bundled one. | `predictor-test/every-bundled-predictor-is-listed` |
 
 ### What a demo may carry

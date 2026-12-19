@@ -76,6 +76,7 @@
             [brainyard.tui-frame :as frame]
             [brainyard.channel :as channel]
             [brainyard.cli-help :as cli-help]
+            [brainyard.catalog :as catalog]
             [jolt.ffi :as ffi]
             [brainyard.loop-author :as loop-author]
             [brainyard.predictor :as predictor]
@@ -96,7 +97,7 @@
 (defn- effects [s] (set (map keyword (globs s))))
 
 (def ^:private command-names
-  #{"ask" "run" "programs" "session" "update" "init" "doctor" "agent" "acp" "emacs" "turns" "hook" "loops" "project" "config" "deps" "profile" "workflow" "env" "mcp" "schedule"})
+  #{"ask" "run" "programs" "session" "update" "init" "doctor" "agent" "acp" "emacs" "turns" "hook" "loops" "project" "config" "deps" "profile" "workflow" "env" "mcp" "schedule" "skill" "tool" "predictor"})
 
 (def ^:private command-aliases
   "Old names a command still answers to: `sessions` (brainyard's `by
@@ -106,7 +107,7 @@
   and `flow`, whose subcommands are `loops`' since byj-6b9o: a loop checked,
   inspected and edited is the loop measured, and a workflow (RFC-076) is
   another thing."
-  {"sessions" "session" "agents" "agent" "projects" "project" "flow" "loops"})
+  {"sessions" "session" "agents" "agent" "projects" "project" "flow" "loops" "skills" "skill" "tools" "tool" "predictors" "predictor"})
 
 (def ^:private loop-author-subs
   "`byj loops`' subcommands that check, inspect and edit a loop without
@@ -3327,6 +3328,48 @@
                   (println (format "%-14s %-11s %s" (:name r) (name (:level r)) (:description r))))
                 0)))))
 
+(defn- catalog-command
+  "`byj skill`, `byj tool` and `byj predictor` (byj-2ijm): what a session
+  here is offered — `kind` :skill, :tool or :predictor — each said to be
+  byj's own, the person's or the project's (`brainyard.catalog`), as `byj
+  agent` lists the agents: every one, `--scope` keeping one scope's; or the
+  one `--name` names, in full. Read only: a program (brainyard-apps' Studio)
+  had to call skills$list and list-tools through `byj agent try` to know."
+  [kind {:keys [questions json scope] :as opts} config]
+  (let [word (name kind)
+        nm (:name opts)
+        out (fn [x] (println (json/write-str x)))
+        line1 (fn [s] (first (remove str/blank? (str/split-lines (str s)))))]
+    (cond
+      (seq questions)
+      (do (err-println (str "byj " word " takes the one by --name: byj " word " --name " (first questions))) 2)
+
+      (and scope (not (some #{(str scope)} catalog/scopes)))
+      (do (err-println (str word ": --scope is one of " (str/join ", " catalog/scopes) ", not " (pr-str (str scope)))) 2)
+
+      nm
+      (if-let [one (catalog/one kind config nm)]
+        (do (if json
+              (out one)
+              (let [body (some one [:content :instructions])]
+                (println (str (:id one) " — " (or (line1 (:description one)) "")))
+                (doseq [[k v] (sort-by (comp name key) (dissoc one :id :description :content :instructions))
+                        :when (some? v)]
+                  (println (str "  " (name k) ": " (if (string? v) v (pr-str v)))))
+                (when body (println) (println body))))
+            (if (:error one) 1 0))
+        (do (err-println (str "no " word " " (pr-str (str nm)) " — byj " word " lists them")) 1))
+
+      :else
+      (let [rs (cond->> (catalog/rows kind config)
+                 scope (filterv #(= (str scope) (:scope %))))]
+        (if json
+          (out {(keyword (str word "s")) rs})
+          (doseq [r rs]
+            (println (format "%-8s %-36s %s" (:scope r) (:id r)
+                             (or (line1 (:description r)) (some->> (:strategy r) (str "strategy ")) "")))))
+        0))))
+
 (declare main*)
 
 (defn broken-pipe?
@@ -3487,6 +3530,13 @@
                    (#{"record" "eval"} (first (:questions opts)))
                    (assoc :lm (let [[p m] (run-lm-choice provider model config)] (launch/make-lm p m config env))))]
         (*exit* (agent-command opts config)))
+
+      ;; the skills, tools and predictors a session here is offered, each
+      ;; with its scope, for a program (byj-2ijm)
+      (#{:skill :tool :predictor} command)
+      (let [wd (or working-dir (System/getProperty "user.dir") ".")
+            {:keys [config]} (config/load-config {:working-dir wd :overrides overrides :env-fn (env-fn wd)})]
+        (*exit* (catalog-command command opts config)))
 
       ;; preparing a project, with no model (RFC-040)
       (= :init command)

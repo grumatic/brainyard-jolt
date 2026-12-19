@@ -6,6 +6,16 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **`byj skill`, `byj tool` and `byj predictor` list what a session here is
+  offered.** Each item is marked `builtin` (byj's own), `user` (the person's,
+  in every project) or `project` (this project's), the way `byj agent` lists
+  agents. `--scope` keeps one scope's items, `--name` shows one in full (a
+  skill's SKILL.md body, a tool's schemas and effects, a predictor's
+  instructions and fields), and `--json` is for a program. A program used to
+  call `skills$list` and `list-tools` through `byj agent try` to learn this,
+  and `byj programs list` gave no scope. All three only read; the tools are a
+  turn's registry built with no model and no MCP server started.
+
 - **A skill's long description is read whole.** A SKILL.md whose
   frontmatter writes its description as a block, `description: >-` with the
   text on the indented lines under it, as many published skills do, was
