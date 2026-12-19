@@ -97,6 +97,14 @@
       (is (re-find #"(?m)^       --resume-latest +continue" t))
       (is (re-find #"(?m)^   -q, --question TEXT +a question, each -q a turn" t) "a session's first questions (byj-gxh)")
       (is (not (str/includes? t "--trace-prompts")) "ask's own options are not run's")))
+  (testing "an option a command names and every command takes is listed once"
+    (doseq [c (:commands @cli-help/spec) :when (empty? (:subcommands c))]
+      (let [t (cli-help/text [(:name c) "-h"] nil)
+            opts (second (str/split t #"OPTIONS:\n"))
+            fs (map #(nth % 2) (re-seq #"(?m)^ +(-[a-zA-Z], )?(--[a-z][a-z0-9-]*)" (str opts)))]
+        (is (= (count fs) (count (distinct fs)))
+            (str (:name c) " -h lists an option twice: "
+                 (vec (keep (fn [[f n]] (when (< 1 n) f)) (frequencies fs))))))))
   (testing "a subcommand: its forms, and what it does in full"
     (let [t (cli-help/text ["turns" "fork" "x" "--json" "-h"] nil)]
       (is (str/includes? t " byj turns fork SESSION [TURN [keep-files]] [--json]"))

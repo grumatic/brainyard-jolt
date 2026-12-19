@@ -103,7 +103,7 @@
       (page (cons "NAME:" (hang (str " " full " -") summary))
             ["USAGE:" (str " " (or usage (str full " [options]")))]
             (when (:doc cmd) (cons "DESCRIPTION:" (map #(str " " %) (wrap (:doc cmd) (dec width)))))
-            (cons "OPTIONS:" (options-lines (concat options (:global @*spec*))))))))
+            (cons "OPTIONS:" (options-lines (distinct (concat options (:global @*spec*)))))))))
 
 (defn sub-page
   "`byj COMMAND SUB -h`: its arguments, and what it does in full."
