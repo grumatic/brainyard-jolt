@@ -86,10 +86,74 @@
 
 ;; --- parsing ----------------------------------------------------------------------
 
+(def ^:private key-line
+  "A frontmatter line `key: value`, trimmed."
+  #"([A-Za-z0-9_.-]+):[ \t]*(.*)")
+
+(defn- leading-blanks [l] (count (re-find #"^[ \t]*" l)))
+
+(defn- block-scalar
+  "A `>` or `|` block's lines as YAML reads them: `|` keeps the line breaks,
+  `>` folds each run of lines into one, a blank line between runs kept as a
+  break. Trailing blank lines go, as the trimmed one-line values do."
+  [indicator lines]
+  (let [widths (map leading-blanks (remove str/blank? lines))
+        n (if (seq widths) (apply min widths) 0)
+        ls (map #(if (str/blank? %) "" (subs % n)) lines)]
+    (str/trim
+     (if (str/starts-with? indicator "|")
+       (str/join "\n" ls)
+       (->> (partition-by str/blank? ls)
+            (remove #(str/blank? (first %)))
+            (map #(str/join " " (map str/trim %)))
+            (str/join "\n"))))))
+
+(defn- unquote-scalar
+  "A quoted value's text: a double-quoted one with its backslash escapes read,
+  a single-quoted one with two quotes read as one. Anything else as it is."
+  [v]
+  (let [quoted? (fn [q] (and (>= (count v) 2) (str/starts-with? v q) (str/ends-with? v q)))
+        inner #(subs v 1 (dec (count v)))]
+    (cond
+      (quoted? "\"") (str/replace (inner) #"\\(.)" (fn [[_ c]] (case c "n" "\n" "t" "\t" c)))
+      (quoted? "'") (str/replace (inner) "''" "'")
+      :else v)))
+
+(defn- frontmatter-value
+  "The value of a key whose line says `v`, given the lines indented under it."
+  [v under]
+  (if (re-matches #"[>|][0-9+-]*" v)
+    (block-scalar v under)
+    (unquote-scalar (str/join " " (remove str/blank? (cons v (map str/trim under)))))))
+
+(defn- frontmatter-map
+  "The `key: value` lines between the fences as a map. A value takes the lines
+  indented under its key; a key with nothing after it, over `key: value` lines,
+  leaves them to be read as keys of their own, as this reader always did."
+  [lines]
+  (loop [ls lines fm {}]
+    (if-let [[l & more] (seq ls)]
+      (if-let [[_ k v] (re-matches key-line (str/trim l))]
+        (let [k (keyword (str/lower-case k))
+              v (str/trim v)
+              w (leading-blanks l)
+              [under after] (split-with #(or (str/blank? %) (> (leading-blanks %) w)) more)
+              head (some #(when-not (str/blank? %) (str/trim %)) under)
+              nested? (and (str/blank? v)
+                           (or (nil? head) (str/starts-with? head "-") (re-matches key-line head)))]
+          (if nested?
+            (recur more (assoc fm k ""))
+            (recur after (assoc fm k (frontmatter-value v under)))))
+        (recur more fm))
+      fm)))
+
 (defn parse-frontmatter
   "brainyard's hand-rolled YAML-ish reader: `key: value` lines between `---`
-  fences. Anything it does not recognise is skipped rather than failing — a
-  skill with odd frontmatter still loads, which is the point."
+  fences. A value goes on over the lines indented under its key: a `>` or `|`
+  block (`description: >-`, as many published skills write a long one), or a
+  plain or quoted value wrapped onto the next line; its quotes are taken off.
+  Anything it does not recognise is skipped rather than failing — a skill with
+  odd frontmatter still loads, which is the point."
   [text]
   (if-not (str/starts-with? (str/triml text) "---")
     {:frontmatter {} :body text}
@@ -99,11 +163,7 @@
       (if (nil? end)
         ;; no closing fence: the whole file is the body, as brainyard does
         {:frontmatter {} :body text}
-        {:frontmatter (into {}
-                            (for [l (take end rest-lines)
-                                  :let [[_ k v] (re-matches #"([A-Za-z0-9_.-]+):[ \t]*(.*)" (str/trim l))]
-                                  :when k]
-                              [(keyword (str/lower-case k)) (str/trim v)]))
+        {:frontmatter (frontmatter-map (take end rest-lines))
          :body (str/join "\n" (drop (inc end) rest-lines))}))))
 
 (defn parse-skill

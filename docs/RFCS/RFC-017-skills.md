@@ -442,6 +442,7 @@ family, brainyard's keys and defaults: `:enable-skill-distillation` (false),
 | A SKILL.md imported from a path is a brainyard skill callable at once; one without a frontmatter description is refused. | `skills-test/a-skill-is-imported-from-a-path` |
 | search, install and sync run the skills CLI's command lines as it is; search reads the packages out; a package, an agent and an owner are never an option to npx; a failed CLI is an error; they declare :process and :net/http. | `skills-test/a-package-is-found-installed-and-synced-through-npx-skills` |
 | Frontmatter, a bare heading, and unterminated frontmatter all parse; nothing is required. | `skills-test/parsing-a-skill-md` |
+| A frontmatter value goes on over the lines indented under its key: a `>` or `|` block, a plain value wrapped onto the next line; quotes are taken off, and an indented `Word: …` line stays in the value. | `skills-test/frontmatter-values-over-several-lines` |
 | brainyard's own SKILL.md loads with its description and body byte for byte. | `skills-test/brainyards-own-skill-file-loads-unchanged` |
 | A directory without SKILL.md is skipped; a duplicate name keeps the local id and the other stays reachable. | `skills-test/roots-and-precedence` |
 | Every skill the index names loads from resources, typed and scoped builtin, with no path on disk and no scripts; an entry may name resources, and one without a SKILL.md is skipped. | `skills-test/the-shipped-built-in-skills-load-and-carry-no-scripts` |

@@ -586,3 +586,23 @@
   (let [text (skills/skill-agent-instruction "s" "use {name} and {content}")]
     (is (str/starts-with? text "You are executing the skill `s`."))
     (is (str/ends-with? text "## SKILL DEFINITION\nuse {name} and {content}"))))
+
+(deftest frontmatter-values-over-several-lines
+  (testing "a folded block, as `description: >-` writes a long one, is its lines joined"
+    (is (= "Drives the GUI of an app: clicks, typing. Use when: a window needs it."
+           (:description (skills/parse-skill "cu" "---\nname: cu\ndescription: >-\n  Drives the GUI of an app: clicks,\n  typing. Use when: a window needs it.\n---\n# CU\n")))))
+  (testing "an indented line reading `Word: …` stays in the value, not a key of its own"
+    (let [fm (:frontmatter (skills/parse-frontmatter "---\ndescription: >\n  First line.\n  Note: still the description.\nname: x\n---\n"))]
+      (is (= "First line. Note: still the description." (:description fm)))
+      (is (= "x" (:name fm)))
+      (is (not (contains? fm :note)))))
+  (testing "a literal block keeps its line breaks; a blank line in a folded one is a break"
+    (is (= "one\ntwo" (:description (:frontmatter (skills/parse-frontmatter "---\ndescription: |\n  one\n  two\n---\n")))))
+    (is (= "a b\nc" (:description (:frontmatter (skills/parse-frontmatter "---\ndescription: >-\n  a\n  b\n\n  c\n---\n"))))))
+  (testing "a plain value wrapped onto the next line, and quoted values"
+    (let [fm (:frontmatter (skills/parse-frontmatter "---\ndescription: Run apps\n  from the CLI.\ntitle: \"Say hi\"\ntags: 'it''s, x'\n---\n"))]
+      (is (= "Run apps from the CLI." (:description fm)))
+      (is (= "Say hi" (:title fm)))
+      (is (= "it's, x" (:tags fm)))))
+  (testing "a key with nothing after it leaves the keys under it readable, as before"
+    (is (= "2" (:version (:frontmatter (skills/parse-frontmatter "---\nmetadata:\n  version: 2\n---\n")))))))

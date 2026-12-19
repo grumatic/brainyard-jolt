@@ -6,6 +6,15 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **A skill's long description is read whole.** A SKILL.md whose
+  frontmatter writes its description as a block, `description: >-` with the
+  text on the indented lines under it, as many published skills do, was
+  listed with the description `>-`; the lines under it were dropped, and one
+  reading `Word: …` could even become a key of its own. `>` and `|` blocks,
+  a value wrapped onto the next line, and quoted values are now read as YAML
+  reads them, so `skills$list`, the Discovery prompt and `skills$import` see
+  the description the skill wrote.
+
 - **Every built-in predictor is listed.** `byj programs list` and
   `program$list` showed four built-in predictors, `react/think-act`,
   `react/evaluate-answer`, `todo/from-plan` and `todo/eval`, while byj ships
