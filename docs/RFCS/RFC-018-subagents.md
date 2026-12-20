@@ -259,6 +259,17 @@ agent named for it seeds the child's memory with the line as typed,
 `:person-words` (`agents/person-words-for`): the caller's paraphrase of it
 had lost what the person listed (RFC-073). Any other dispatch gets nothing.
 
+**A child is handed its person's requests** (`byj-ed7k`). Every dispatch seeds
+the child's memory with `:person-requests {:now :earlier}`
+(`agents/person-requests-for`). `:now` is the request of the caller's turn: the
+line typed when it was a command, else its question. `:earlier` is the
+questions of that turn's earlier turns, the newest five, never their answers
+nor a compacted turn's summary. A subagent hands on what it was handed, so a
+child of a child has its person's words, not its caller's task. The child's
+prompt does not show them. They are for what acts in the person's place from
+inside a child: a `/workflow` run is agent$workflow's, and its leader answers
+the master's ask by them (RFC-076).
+
 ### A dispatch leaves the agent alive
 
 brainyard dispatches every subagent with `:auto-close? false`, and the reason is

@@ -1611,22 +1611,27 @@
   classifier is shown, newest kept, each cut to `classifier-arg-chars`."
   5)
 
-(defn- classifier-earlier
-  "The person's earlier requests in the session, for the auto-mode classifier
-  (byj-3325): the questions of the turn's `:previous-turns`, never their
-  answers — the agent's words, which a tool's output may have shaped — nor a
-  compacted turn's summary."
-  [ctx]
-  (let [qs (->> (some-> (:st-memory ctx) deref :previous-turns)
-                (remove #(= :compacted (:terminated-by %)))
-                (keep #(some-> (:question %) str str/trim not-empty))
-                (take-last classifier-earlier-requests))]
+(defn- numbered-requests
+  "Requests `qs`, the newest `classifier-earlier-requests`, a numbered line
+  each cut to `classifier-arg-chars`; or that there are none."
+  [qs]
+  (let [qs (take-last classifier-earlier-requests qs)]
     (if (seq qs)
       (str/join "\n" (map-indexed (fn [i q] (str (inc i) ". " (if (> (count q) classifier-arg-chars)
                                                                 (str (subs q 0 classifier-arg-chars) "…")
                                                                 q)))
                                    qs))
       "(none: this is the session's first request)")))
+
+(defn- classifier-earlier
+  "The person's earlier requests in the session, for the auto-mode classifier
+  (byj-3325): the questions of the turn's `:previous-turns`, never their
+  answers — the agent's words, which a tool's output may have shaped — nor a
+  compacted turn's summary."
+  [ctx]
+  (numbered-requests (->> (some-> (:st-memory ctx) deref :previous-turns)
+                          (remove #(= :compacted (:terminated-by %)))
+                          (keep #(some-> (:question %) str str/trim not-empty)))))
 
 (defn- classifier-processes
   "The processes the session's own bash calls left running, for the auto-mode
@@ -1744,8 +1749,10 @@
   held earlier]} ctx])` → `{:verdict :answer|:ask :answer :reason}` from the
   `workflow/answer-ask` predictor on the session's own model. It is shown what
   the person asked for — this turn's request and the earlier ones, their own
-  words — the stage's brief, what its turn ended saying (a report, cut to
-  `classifier-arg-chars`), the master's question, what the profile holds for
+  words, the ones `agents/person-requests-for` handed a subagent first, since
+  a `/workflow` run is agent$workflow's (byj-ed7k) — the stage's brief, what
+  its turn ended saying (a report, cut to `classifier-arg-chars`), the
+  master's question, what the profile holds for
   the person, and the answers given earlier in the run. Not answered where the
   session has no model: it throws, and the person is asked."
   [config]
@@ -1758,8 +1765,13 @@
       (when-not (:lm ctx)
         (throw (ex-info "no model to answer with" {})))
       (let [config (merge config (:config ctx))
-            now (str (some-> (:st-memory ctx) deref :question))
-            before (classifier-earlier ctx)
+            ;; the person's own words: those a subagent was handed — a
+            ;; /workflow run is agent$workflow's, whose :question is the task
+            ;; the session's model wrote (byj-ed7k) — else this turn's
+            m (some-> (:st-memory ctx) deref)
+            handed (:person-requests m)
+            now (str (if handed (:now handed) (:question m)))
+            before (if handed (numbered-requests (:earlier handed)) (classifier-earlier ctx))
             {:keys [outputs]} (predictor/run @p {:question (str question)
                                                  :request (str "This request: " now "\n\nEarlier requests:\n" before)
                                                  :brief (str brief)
@@ -2169,13 +2181,16 @@
   tree structurally — the in-flight LLM call or tool is interrupted and its
   subprocesses killed. Settles with the same map `ask` returns; takes the same
   opts."
-  [question {:keys [tree history-context parent-trail person-words inputs] :as opts}]
+  [question {:keys [tree history-context parent-trail person-words person-requests inputs] :as opts}]
   (let [st-memory (atom (cond-> (merge (into {} (filter (comp keyword? key)) inputs) {:question question})
                           history-context (assoc :history-context history-context)
                           (seq parent-trail) (assoc :parent-trail (vec parent-trail))
                           ;; the person's own line, for the agent their
                           ;; command stands for (agents/person-words-for)
-                          (not (str/blank? (str person-words))) (assoc :person-words (str person-words))))
+                          (not (str/blank? (str person-words))) (assoc :person-words (str person-words))
+                          ;; the person's requests, for a child acting in their
+                          ;; place (agents/person-requests-for, byj-ed7k)
+                          (map? person-requests) (assoc :person-requests person-requests)))
         ;; where and why a failed turn failed, for its result: otherwise only
         ;; the event log said, and a caller had to know to read it
         failure (atom nil)

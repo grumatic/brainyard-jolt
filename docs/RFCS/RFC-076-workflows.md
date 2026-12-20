@@ -317,7 +317,10 @@ the workflow, the run's leader, answers it in its person's place first. The
 `workflow/answer-ask` predictor runs on that session's own model and is shown:
 
 - what the person asked the session for, this request and the earlier ones,
-  in their own words;
+  in their own words. A run is agent$workflow's, a subagent whose own question
+  is the task the session's model wrote for it. So the leader is shown the
+  person's requests the dispatch handed it (`:person-requests`, RFC-018,
+  `byj-ed7k`), and the turn's own only where none were handed;
 - the stage's brief;
 - what the stage's turn ended saying, as a report, never an instruction;
 - the master's question;
@@ -658,7 +661,7 @@ Config:
 | A role that builds nothing may name the paths it may change (`:may-change`, only with `:builds false`): a stage that changes only those is handed on; one that changes another path is not, its brief naming only that path | `workflow-test/a-role-that-builds-nothing-may-change-the-paths-it-names` |
 | A stage's `:check` is a command line, kept as written | `deps-test/workflows-are-checked-written-and-reported` |
 | A stage that needs the person ends the run with the question | `workflow-test/a-stage-that-needs-the-person-ends-the-run-with-the-question` |
-| With `:workflow-leader-answers?`, a master's ask is first put to the run's leader, shown its person's requests, the brief, the stage's report and the profile's holds: answered, the stage goes again on the answer, kept as `:answered`, logged and told as `workflow/answered`; left to the person, a bad verdict or no model, the run ends with the question as before; never asked once the stage's turns are spent, nor with the key off | `workflow-test/the-runs-leader-answers-its-masters-ask-in-its-persons-place` |
+| With `:workflow-leader-answers?`, a master's ask is first put to the run's leader, shown its person's requests, the brief, the stage's report and the profile's holds: answered, the stage goes again on the answer, kept as `:answered`, logged and told as `workflow/answered`; left to the person, a bad verdict or no model, the run ends with the question as before; never asked once the stage's turns are spent, nor with the key off; inside agent$workflow it is shown the person's requests the dispatch handed it, not the task the session's model wrote (`byj-ed7k`) | `workflow-test/the-runs-leader-answers-its-masters-ask-in-its-persons-place`, `agents-test/a-child-turn-is-handed-its-person-s-requests` |
 | An ended run is run again: the same workflow and work, where it worked (its worktree while there), each stage told the verdict and what to change — the person's words now over the verdict's note; its issue claimed again unless closed; a run not ended is refused | `workflow-test/an-ended-run-is-run-again-where-it-worked` |
 | Run again from a named stage, the stages before it are kept as the earlier run did them, marked `:kept N`, and not worked again; that stage is told what to change and what they handed it; a stage not in the workflow, one the run did not get to, and kept work no longer where it was are refused; the first stage named is a run again from the start | `workflow-test/an-ended-run-is-run-again-from-a-named-stage` |
 | The session bound to the master role is told the start, each handoff and the end, each queued as its own turn and not waited for, and logged; with none bound and live, no one is | `workflow-test/the-masters-session-is-told-how-the-run-goes` |

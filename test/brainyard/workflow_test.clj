@@ -285,9 +285,10 @@
   "The workflow loop on the mock model: route answers `route`, the judge
   `judge` (a fn of the messages), a stage's turn `answer` (a fn of its
   brief); every stage brief kept in `briefs`. `opts`: `:leader`, the run's
-  leader's answer to a master's ask (a fn of the messages, byj-xxsu), and
-  `:on-event`."
-  [cfg route judge answer briefs & [{:keys [leader on-event]}]]
+  leader's answer to a master's ask (a fn of the messages, byj-xxsu),
+  `:on-event`, and `:person-requests`, what agent$workflow is handed of its
+  person's words (byj-ed7k)."
+  [cfg route judge answer briefs & [{:keys [leader on-event person-requests]}]]
   (agent/ask "Run the fix workflow on t-2."
              (cond-> {:lm {:provider :mock :format :mock
                            :responses (fn [messages]
@@ -304,7 +305,8 @@
                                                       (json/write-str {:reasoning "r" :tool-calls [] :answer (answer user)})))))}
                       :tree (agent/load-tree "brainyard/loops/workflow.edn")
                       :config (assoc cfg :workflow-tools? true)}
-               on-event (assoc :on-event on-event))))
+               on-event (assoc :on-event on-event)
+               person-requests (assoc :person-requests person-requests))))
 
 (deftest a-run-works-each-stage-and-hands-on
   (let [{:keys [bin dir cfg]} (run-setup "loop" {:preset :collaborator :issues [{:tracker :beads}]})
@@ -701,6 +703,25 @@
             (is (str/includes? shown "Should we drop Python 2?"))
             (is (str/includes? shown "anything that changes the goal, the scope") "every preset holds the scope for the person")
             (is (not (str/includes? shown "committing a bead's work")) "collaborator lets the agent commit")))))
+    (testing "a run inside agent$workflow: the leader is shown its person's words it was handed, not the task the session's model wrote (byj-ed7k)"
+      (reset! asked-leader [])
+      (let [{:keys [cfg]} (run-setup "loop-answer-handed" {:preset :collaborator :issues [{:tracker :beads}]})
+            r (ask-loop (assoc cfg :workflow-leader-answers? true) {:intent "run" :workflow "fix" :work "make it fast"}
+                        (judge) (fn [_] "Should we drop Python 2?") (atom [])
+                        {:leader (fn [messages]
+                                   (let [shown (str (:content (second messages)))]
+                                     (swap! asked-leader conj shown)
+                                     (if (str/includes? shown "Python 2 can go")
+                                       {:verdict "answer" :answer "Drop Python 2." :reason "The person said earlier that Python 2 can go."}
+                                       {:verdict "ask" :reason "Nothing the person said settles it."})))
+                         :person-requests {:now "/workflow run fix on t-2"
+                                           :earlier ["For the parser, Python 2 can go; speed is what matters."]}})
+            shown (first @asked-leader)]
+        (is (str/includes? shown "This request: /workflow run fix on t-2"))
+        (is (str/includes? shown "1. For the parser, Python 2 can go; speed is what matters."))
+        (is (not (str/includes? shown "Run the fix workflow on t-2.")) "the task the session's model wrote is not the person's")
+        (is (str/includes? (:answer r) "↪ implement — the leader answered May the parser drop Python 2? → Drop Python 2."))
+        (is (str/includes? (:answer r) "Ended: Every stage is done."))))
     (testing "left to the person: the run ends with the question, as before, saying why"
       (reset! asked-leader [])
       (let [{:keys [dir cfg]} (run-setup "loop-answer-left" {:preset :collaborator :issues [{:tracker :beads}]})

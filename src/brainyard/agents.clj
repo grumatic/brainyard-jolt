@@ -462,6 +462,33 @@
     (when (and (not (str/blank? ci)) (= (str "/" name) (first (str/split ci #"\s+"))))
       ci)))
 
+(def person-requests-kept
+  "How many of the person's earlier requests a child turn is handed, the
+  newest (`person-requests-for`)."
+  5)
+
+(defn person-requests-for
+  "The person's own words, for a child turn to act on in their place
+  (byj-ed7k): `{:now :earlier}` — the request of the turn that calls it (the
+  line they typed, when it was a command) and the questions of that turn's
+  earlier turns, never their answers nor a compacted turn's summary. A
+  subagent hands on what it was handed, so a child of a child has its
+  person's words and not its caller's task. nil when there are none. A
+  `/workflow` run is agent$workflow's: its leader answers the master's ask by
+  these, where its own `:question` is the task the session's model wrote."
+  [ctx]
+  (let [m (some-> (:st-memory ctx) deref)]
+    (or (:person-requests m)
+        (let [ci (str/trim (str (:command-input m)))
+              now (str/trim (str (if (str/blank? ci) (:question m) ci)))
+              earlier (->> (:previous-turns m)
+                           (remove #(= :compacted (:terminated-by %)))
+                           (keep #(some-> (:question %) str str/trim not-empty))
+                           (take-last person-requests-kept)
+                           vec)]
+          (when (or (seq now) (seq earlier))
+            {:now now :earlier earlier})))))
+
 (def provider-fields
   "What belongs to a PROVIDER rather than to a conversation. These are the
   keys that must not cross from a caller to a child on a different provider."
@@ -777,6 +804,8 @@
      :inputs (::inputs ctx)
      :parent-trail (parent-trail-for agent ctx)
      :person-words (person-words-for agent ctx)
+     ;; and their requests, for a child that acts in their place (byj-ed7k)
+     :person-requests (person-requests-for ctx)
      :config (merge (persona-config agent (dissoc config :resume :history-context))
                     {:agent-depth (inc (:agent-depth config 0))
                      :agent-chain (conj (vec (:agent-chain config)) name)

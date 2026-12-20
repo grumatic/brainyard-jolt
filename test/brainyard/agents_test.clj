@@ -1802,6 +1802,25 @@
       (is (not (agents/visible? (assoc config :visible-tools ["mcp$kits$*"] :hidden-tools ["mcp$kits$push"])
                                 "mcp$kits$push"))))))
 
+;; byj-ed7k: a child acting in the person's place is handed their words, not its caller's task
+(deftest a-child-turn-is-handed-its-person-s-requests
+  (let [turns [{:question "Name it hello.txt."} {:question "summary" :terminated-by :compacted} {:question " Keep it small. "}]]
+    (is (= {:now "Run fix on t-2." :earlier ["Name it hello.txt." "Keep it small."]}
+           (agents/person-requests-for {:st-memory (atom {:question "Run fix on t-2." :previous-turns turns})}))
+        "this turn's request and the earlier ones, never a compacted turn's summary")
+    (is (= "/workflow run fix on t-2"
+           (:now (agents/person-requests-for {:st-memory (atom {:question "the command's expansion" :command-input " /workflow run fix on t-2 "})})))
+        "the line typed, where the turn is a command")
+    (is (= {:now "the person's" :earlier ["before"]}
+           (agents/person-requests-for {:st-memory (atom {:question "the task the session's model wrote"
+                                                          :person-requests {:now "the person's" :earlier ["before"]}})}))
+        "a subagent hands on what it was handed")
+    (is (= 5 (count (:earlier (agents/person-requests-for {:st-memory (atom {:question "q" :previous-turns (repeat 9 {:question "x"})})})))))
+    (is (nil? (agents/person-requests-for {:st-memory (atom {})})))
+    (is (= {:now "Run fix on t-2." :earlier ["Name it hello.txt." "Keep it small."]}
+           (:person-requests (#'agents/child-opts {:name "workflow"} {:config {} :st-memory (atom {:question "Run fix on t-2." :previous-turns turns})})))
+        "in the child's opts")))
+
 ;; byj-71w.7: a simulation's /init lost what the person listed when the
 ;; session's agent put it in its own words
 (deftest the-person-s-typed-line-reaches-the-agent-their-command-stands-for
