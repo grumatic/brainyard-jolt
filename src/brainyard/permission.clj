@@ -721,19 +721,100 @@
   ;; byj's own writer of the profile, `byj profile write` (byj-ph3): byj by any path, its options before the command
   #"(?:^|/)byj(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+profile\s+write(?:\s|$)")
 
+(def ^:private profile-guard
+  "Which shell lines can write the profile, permission/profile-guard.edn
+  (RFC-073, byj-ax9l): policy as data, read once."
+  (read-resource "brainyard/permission/profile-guard.edn"))
+
+(def ^:private profile-word-re
+  ;; the profile as one shell word: relative, absolute, or after HEAD: or of=
+  #"(?:^|[/:=])\.brainyard/profile\.edn$")
+
+(defn- profile-word?
+  "Is shell word `w`, its quotes off, the profile as written in it?"
+  [w]
+  (some? (re-find profile-word-re (str/replace (str w) #"^[\"']+|[\"']+$" ""))))
+
+(defn- redirects-into-profile?
+  "Does `segment` redirect output (`>`, `>>`, `>|`, `&>`, `N>`) into the
+  profile? Only a `>` outside quotes is a redirection: `grep -c '>' f` is not."
+  [segment]
+  (let [s (str segment)
+        at (transient [])]
+    (scan-quotes s (fn [i c q] (when (and (nil? q) (= c \>)) (conj! at i))))
+    (boolean
+      (some (fn [i]
+              (let [after (subs s (inc i))
+                    after (subs after (count (re-find #"^[>|&\s]*" after)))]
+                (profile-word? (re-find #"^[^\s;|&<>)]*" after))))
+            (persistent! at)))))
+
+(defn- quoted-text
+  "What of `segment` is inside quotes, run together: the code an interpreter
+  or sed or awk is given."
+  [segment]
+  (let [cs (transient [])]
+    (scan-quotes (str segment) (fn [_ c q] (when q (conj! cs c))))
+    (apply str (persistent! cs))))
+
+(defn- git-subcommand
+  "The git subcommand of a segment's `args` after `git`, past -C and -c."
+  [args]
+  (loop [as args]
+    (let [w (first as)]
+      (cond (nil? w) nil
+            (contains? #{"-C" "-c"} w) (recur (drop 2 as))
+            (str/starts-with? w "-") (recur (rest as))
+            :else w))))
+
+(defn- writes-profile?
+  "Can shell `segment`, which names the profile, WRITE it (RFC-073 What
+  counts as changing the profile, byj-ax9l): a redirection into it outside
+  quotes, a writer program with it as the destination, an in-place edit, a git
+  subcommand that changes the working file, an interpreter carrying a write
+  marker, or a program not known as a reader. Which programs are which is
+  permission/profile-guard.edn and read-only.edn's."
+  [segment]
+  (let [g profile-guard
+        t (segment-text segment)
+        words (remove str/blank? (str/split t #"\s+"))
+        prog (some-> (first words) (str/replace #"^.*/" ""))
+        args (rest words)
+        in? (fn [k] (contains? (set (get g k)) prog))
+        reads (into (set (:profile-readers read-only)) (:readers g))
+        flag? #(str/starts-with? % "-")
+        marker? (fn [k text] (boolean (some #(str/includes? text %) (get g k))))]
+    (or (redirects-into-profile? segment)
+        (cond
+          (= "git" prog) (not (contains? (into (set (:profile-git read-only)) (:git-read g))
+                                         (git-subcommand args)))
+          (and (in? :in-place)
+               (some #(re-find #"^(?:-[A-Za-z]*i|--in-place|inplace$)" %) args)) true
+          (in? :code) (let [q (quoted-text segment)]
+                        (and (str/includes? q ".brainyard/profile.edn") (marker? :code-markers q)))
+          (in? :dest-last) (profile-word? (last (remove flag? args)))
+          (in? :any-arg) (boolean (some profile-word? args))
+          (in? :dest-of) (boolean (some #(and (str/starts-with? % "of=") (profile-word? %)) args))
+          (in? :interpreters) (boolean (or (not (some (set (:inline-flags g)) args))
+                                           (marker? :write-markers t)))
+          (contains? reads prog) false
+          :else true))))
+
 (defn named-profile-files
-  "The project profile a shell `command` names, `.brainyard/profile.edn`, as
-  written in it, relative or absolute, in a segment that may change it: one
-  that only reads it (grep, cat, sed -n, git diff, …, no redirection into a
-  file) is not counted. The gate asks the person, every time, about a line
-  this names (RFC-073, byj-bdd): every turn ends in a checkpoint, so a
-  change is a step back away, and the person still sees each one first."
+  "The project profile a shell `command` can write, `.brainyard/profile.edn`,
+  as written in it, relative or absolute: a vector of it, empty when no
+  segment can write it. A line that only names or reads it by any means (a
+  reader, a copy of it elsewhere, a `>` inside quotes, test, nl, git grep, an
+  interpreter with no write marker) is not counted; one that can write it is
+  asked of the person, every time (RFC-073, byj-bdd, byj-ax9l): every turn
+  ends in a checkpoint, so a change is a step back away, and the person still
+  sees each one first. Each segment is judged on its own."
   [command]
   (vec (distinct (concat
                    (for [seg (command-segments command)
-                         :when (not (reads-profile-only? seg))
-                         [_ f] (re-seq #"(\.brainyard/profile\.edn)(?:$|[\s\"';|&>)])" (str seg))]
-                     f)
+                         :when (re-find #"\.brainyard/profile\.edn(?:$|[\s\"';|&>)])" (str seg))
+                         :when (writes-profile? seg)]
+                     ".brainyard/profile.edn")
                    ;; `byj profile write` writes it without naming it (byj-ph3)
                    (for [seg (command-segments command)
                          :when (re-find profile-writing (segment-text seg))]

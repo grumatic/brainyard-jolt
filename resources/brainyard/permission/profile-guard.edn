@@ -1,0 +1,40 @@
+;; Which shell lines can WRITE the project's profile, and so are asked of the
+;; person every time (RFC-073 "What counts as changing the profile",
+;; byj-ax9l). Policy, not words: read when permission.clj loads. A line that
+;; only names or reads the profile is never asked; a line whose program is not
+;; known as a reader and not matched below is asked, the fail-safe.
+;;
+;; :readers          programs that read what they name and write nothing of
+;;                   it, besides read-only.edn's :profile-readers
+;; :git-read         git subcommands that read, besides read-only.edn's
+;;                   :profile-git
+;; :git-write        git subcommands that change the working file (any
+;;                   subcommand in neither list is asked as well)
+;; :dest-last        programs that write their last argument (cp, install...)
+;; :any-arg          programs that write or take away every file they name
+;; :dest-of          programs that write the file an `of=` argument names
+;; :in-place         programs that edit a file in place with -i, --in-place
+;;                   or inplace
+;; :code             programs whose quoted code can write a file it names
+;;                   (sed's w, awk's print >): asked when one quoted piece
+;;                   names the profile together with a :code-markers entry
+;; :interpreters     programs that run code; with inline code (:inline-flags)
+;;                   asked only when the line carries a :write-markers entry;
+;;                   a script file is unknown, so asked
+{:readers ["nl" "cut" "xxd" "od" "hexdump" "strings" "sort" "uniq" "tr" "column" "echo" "printf" "test" "["
+           "realpath" "basename" "dirname" "tac" "rev" "fold" "expand" "paste" "comm" "readlink" "du" "tree"]
+ :git-read ["grep" "cat-file" "rev-parse" "ls-tree" "diff-tree" "diff-index" "describe" "shortlog"
+            "show-ref" "rev-list" "name-rev" "for-each-ref" "ls-remote" "whatchanged"]
+ :git-write ["checkout" "restore" "reset" "stash" "apply" "rm" "mv" "clean" "merge" "rebase" "pull"
+             "cherry-pick" "revert" "switch" "am"]
+ :dest-last ["cp" "install" "ln" "rsync"]
+ :any-arg ["tee" "mv" "rm" "unlink" "shred" "trash" "truncate" "ed" "ex"]
+ :dest-of ["dd"]
+ :in-place ["sed" "awk" "gawk" "perl" "ruby"]
+ :code ["sed" "awk" "gawk"]
+ :code-markers [">" "|" "system(" " w "]
+ :interpreters ["python" "python3" "node" "deno" "bun" "jolt" "clojure" "clj" "bb" "ruby" "perl" "php" "lua"
+                "sh" "bash" "zsh" "dash" "ksh"]
+ :inline-flags ["-c" "-e" "-E" "-p" "-pe" "-ne" "-lne" "-lane" "--eval"]
+ :write-markers [">" "write" "spit" "rename" "replace" "remove" "unlink" "delete" "truncate" "tee "
+                 "'w'" "\"w\"" "'a'" "\"a\"" "'wb'" "\"wb\"" "'w+'" "\"w+\"" "mode=" "sed -i" "cp " "mv " "rm " "dd "]}

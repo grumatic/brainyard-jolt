@@ -8,11 +8,11 @@
 ;; has it already (byj-2x32); byj's prompt shows the profile as a section.
 {:title "## This project's profile"
 
- :source "/init writes this block from `.brainyard/profile.edn`, which the person confirmed. No agent changes either on its own: when the person asks for a change, byj's profile$edit shows them the change and writes it on their yes; elsewhere, say what should change, and the person changes it."
+ :source "/init writes this block from `.brainyard/profile.edn`, which the person confirmed. An agent changes either only on the person's instruction: when the person asks for a change, byj's profile$edit shows them the change and writes it on their yes; elsewhere, say what should change, and the person changes it. When the work no longer fits the profile, an agent may propose a change, in words, with the reason, and says so when it would give agents more room; the person decides."
 
  ;; the source line when the profile is a section of byj's own prompt
  ;; (profile/section, byj-hui6) rather than AGENTS.md's block
- :section-source "Read from `.brainyard/profile.edn`, which the person confirmed: what this project is for, and how far an agent goes on its own here. Keep to it. No agent changes it on its own: when the person asks for a change, profile$edit shows them the change and writes it on their yes."
+ :section-source "Read from `.brainyard/profile.edn`, which the person confirmed: what this project is for, and how far an agent goes on its own here. Keep to it. It changes only on the person's instruction: when they ask for a change, profile$edit shows them the change and writes it on their yes. When the work no longer fits it, propose a change in words, with the reason, and say so when it would give agents more room; the person decides."
 
  :preset "Preset: {preset}."
  :goal "Goal: {goal}"

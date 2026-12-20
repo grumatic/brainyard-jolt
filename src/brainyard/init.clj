@@ -1288,7 +1288,7 @@
   agent goes on its own is not the agent's to raise, and the tripwire keeps
   every other tool from the file. Headless nothing is written. Creating a
   profile is /init's: a project without one is told so. `{:text :written?}`."
-  [config ctx & [{:keys [dir] :as args}]]
+  [config ctx & [{:keys [dir why] :as args}]]
   (let [dir (or (given dir) (:project-dir config) (:working-dir config) ".")
         f (profile/profile-file dir)
         [before err] (when (.isFile f)
@@ -1310,7 +1310,8 @@
           :else
           (let [shown (str/join "\n" changes)]
             (if-let [why (ask-person ctx {:type :tool-use :action :call :tool "profile$edit" :pattern "profile$edit"
-                                          :display (str "change this project's profile (.brainyard/profile.edn), and AGENTS.md's block with it:\n\n" shown)
+                                          :display (str "change this project's profile (.brainyard/profile.edn), and AGENTS.md's block with it:\n\n" shown
+                                                 (when-let [w (given why)] (str "\n\nWhy: " w)))
                                           :args (into {} (keep (fn [[k v]] (when-let [v (given v)] [k v])))
                                                       (dissoc args :dir))
                                           :effects #{:fs/write :process}
@@ -1337,6 +1338,7 @@
     :description (tool-words/description "profile$edit")
     :input-schema [:map
                    [:dir {:optional true} [:string {:desc (tool-words/description "profile$edit :dir")}]]
+                   [:why {:optional true} [:string {:desc (tool-words/description "profile$edit :why")}]]
                    [:goal {:optional true} [:string {:desc (tool-words/description "profile$edit :goal")}]]
                    [:in {:optional true} [:string {:desc (tool-words/description "profile$edit :in")}]]
                    [:out {:optional true} [:string {:desc (tool-words/description "profile$edit :out")}]]

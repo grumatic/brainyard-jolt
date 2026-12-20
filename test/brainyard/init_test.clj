@@ -1171,3 +1171,40 @@
       (spit f (pr-str {:profile/version 1 :preset :conservative}))
       (init/scaffold {} {:dir project})
       (is (str/includes? (agents) "keeps the Conservative profile")))))
+
+;; byj-ax9l: profile$edit shows the person why, beside the change, and writes it nowhere (RFC-073)
+(deftest the-profile-edit-shows-its-why-and-asks-every-time
+  (let [project (fresh-dir "profile-why")
+        f (io/file project ".brainyard" "profile.edn")
+        before {:profile/version 1 :preset :collaborator :goal "A web workspace."
+                :scope {:in ["a workspace"]} :done ["it runs"]}
+        asked (atom [])
+        ctx (fn [answer] {:permission-fn (fn [req] (swap! asked conj req) answer)})
+        edit #(init/edit-profile agents-md-on %1 (assoc %2 :dir project))
+        ask {:goal "Brainyard Apps: the workbench first." :why "the work moved to the SDK"}]
+    (fx/sh {:dir project :out :string :err :string} "git" "init" "-q")
+    (init/scaffold agents-md-on {:dir project})
+    (io/make-parents f)
+    (spit f (pr-str before))
+    (testing "a no: the why is shown beside the change, every time, and the file is as it was"
+      (let [r (edit (ctx {:denied true :reason "not yet"}) ask)
+            {:keys [display every-time?]} (first @asked)]
+        (is (false? (:written? r)))
+        (is (true? every-time?))
+        (is (str/includes? display "Goal:\n  was: A web workspace."))
+        (is (str/includes? display "Why: the work moved to the SDK"))
+        (is (= before (edn/read-string (slurp f))))))
+    (testing "a yes writes the change, and the why nowhere"
+      (reset! asked [])
+      (is (:written? (edit (ctx {:allowed true}) ask)))
+      (is (= "Brainyard Apps: the workbench first." (:goal (edn/read-string (slurp f)))))
+      (is (not (str/includes? (slurp f) "SDK")))
+      (is (not (str/includes? (slurp (io/file project "AGENTS.md")) "moved to the SDK"))))
+    (testing "without a why, none is said"
+      (reset! asked [])
+      (edit (ctx {:denied true}) {:goal "Another goal."})
+      (is (not (str/includes? (:display (first @asked)) "Why:"))))
+    (testing "the tool offers :why, and its words tell a model to propose first"
+      (let [cmd (first (init/profile-commands agents-md-on))]
+        (is (some #(= :why (first %)) (rest (:input-schema cmd))))
+        (is (str/includes? (:description cmd) "propose the change in words"))))))

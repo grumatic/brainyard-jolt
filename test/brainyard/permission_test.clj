@@ -1560,3 +1560,51 @@
           "a login's tripwire")
       (is (str/includes? (str (call (c :attached-to :react/ext-answer-check) "bash" {:command "echo x > .brainyard/loops/react.edn"})) "refused")
           "the loop's tripwire"))))
+
+;; byj-ax9l: a line that names the profile is asked of the person only when it can WRITE it (RFC-073)
+(deftest a-line-that-cannot-write-the-profile-is-not-asked
+  (testing "it names or reads the profile, or writes a copy elsewhere: not asked"
+    (doseq [line ["test -f .brainyard/profile.edn"
+                  "[ -f .brainyard/profile.edn ]"
+                  "nl .brainyard/profile.edn"
+                  "cut -c1-10 .brainyard/profile.edn"
+                  "xxd .brainyard/profile.edn | head"
+                  "echo .brainyard/profile.edn"
+                  "git grep goal -- .brainyard/profile.edn"
+                  "git cat-file -p HEAD:.brainyard/profile.edn"
+                  "grep -c '>' .brainyard/profile.edn"
+                  "awk '$1>3' .brainyard/profile.edn"
+                  "cat .brainyard/profile.edn > /tmp/p.edn"
+                  "cp .brainyard/profile.edn /tmp/p.edn"
+                  "python3 -c 'print(open(\".brainyard/profile.edn\").read())'"
+                  "cat .brainyard/profile.edn | grep goal"
+                  "head -n 3 $PWD/.brainyard/profile.edn"
+                  "diff .brainyard/profile.edn /tmp/p.edn"
+                  "wc -l < .brainyard/profile.edn"]]
+      (is (empty? (permission/named-profile-files line)) line)))
+  (testing "it can write the profile: asked"
+    (doseq [line ["cat x > .brainyard/profile.edn"
+                  "echo x >> .brainyard/profile.edn"
+                  "echo x >| .brainyard/profile.edn"
+                  "tee .brainyard/profile.edn < x"
+                  "cp /tmp/x.edn .brainyard/profile.edn"
+                  "mv /tmp/x.edn .brainyard/profile.edn"
+                  "mv .brainyard/profile.edn /tmp/p.edn"
+                  "rm -f .brainyard/profile.edn"
+                  "sed -i '' s/a/b/ .brainyard/profile.edn"
+                  "git checkout -- .brainyard/profile.edn"
+                  "dd if=/tmp/x of=.brainyard/profile.edn"
+                  "truncate -s 0 .brainyard/profile.edn"
+                  "python3 -c 'open(\".brainyard/profile.edn\",\"w\").write(\"x\")'"
+                  "python3 edit.py .brainyard/profile.edn"
+                  "cat .brainyard/profile.edn && echo y > .brainyard/profile.edn"]]
+      (is (seq (permission/named-profile-files line)) line)))
+  (testing "the gate lets a line that cannot write it run, headless too"
+    (let [dir (.getAbsolutePath (io/file (fresh-dir "profile-unasked")))
+          f (io/file dir ".brainyard" "profile.edn")
+          _ (io/make-parents f)
+          _ (spit f "{:profile/version 1}")
+          c (ctx {:working-dir dir :project-dir dir :allowed-dirs [dir] :permission-mode :auto-approve})
+          r (call c "bash" {:command "test -f .brainyard/profile.edn && echo yes"})]
+      (is (not (str/includes? (str (:error r)) "Tool call refused (profile)")) (pr-str r))
+      (is (str/includes? (pr-str r) "yes") (pr-str r)))))

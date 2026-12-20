@@ -145,3 +145,21 @@
     (is (str/includes? line "hooks.state=")))
   (is (= (io/file "/h/.brainyard/permissions") (hook/log-dir nil "/h")))
   (is (= (io/file "/l") (hook/log-dir "/l" "/h"))))
+
+;; byj-ax9l: another agent reads the profile unasked, by any line that cannot write it (RFC-073)
+(deftest another-agent-reads-the-profile-unasked
+  (let [project (fresh-dir "profile-reads")
+        config {:project-dir project :working-dir project :permission-mode :auto-approve}
+        decide #(hook/decide config (merge {:cwd project :session_id "s"} %))
+        bash (fn [line] (decide {:tool_name "Bash" :tool_input {:command line}}))]
+    (doseq [line ["test -f .brainyard/profile.edn"
+                  "nl .brainyard/profile.edn"
+                  "git grep goal -- .brainyard/profile.edn"
+                  "cat .brainyard/profile.edn > /tmp/p.edn"
+                  "grep -c '>' .brainyard/profile.edn"]]
+      (is (nil? (:decision (bash line))) line))
+    (testing "a line that can write it is asked, and Codex refused"
+      (doseq [line ["cp /tmp/x.edn .brainyard/profile.edn" "git checkout -- .brainyard/profile.edn"]]
+        (let [d (bash line)]
+          (is (= :ask (:decision d)) line)
+          (is (= :deny (:decision (hook/for-agent :codex d))) line))))))

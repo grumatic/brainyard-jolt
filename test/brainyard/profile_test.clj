@@ -170,3 +170,12 @@
   (let [t "a\n\n<!-- BEGIN BRAINYARD:profile -->\n## x\n<!-- END BRAINYARD:profile -->\n\nb\n"]
     (is (= "a\n\n\n\nb\n" (profile/without-block t)))
     (is (= "no block" (profile/without-block "no block")))))
+
+;; byj-ax9l: the rule's words say the profile changes only on the person's instruction, and let an agent propose (RFC-073)
+(deftest the-profile-words-let-an-agent-propose
+  (let [p (profile/resolve-profile {:profile/version 1 :preset :autopilot :goal "G."})]
+    (doseq [[what t] [["the prompt's section" (profile/section p)] ["AGENTS.md's block" (profile/render p)]]]
+      (is (clojure.string/includes? t "only on the person's instruction") what)
+      (is (clojure.string/includes? t "propose a change") what)
+      (is (clojure.string/includes? t "more room") what)
+      (is (not (clojure.string/includes? t "No agent changes")) what))))

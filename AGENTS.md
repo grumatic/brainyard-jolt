@@ -416,7 +416,7 @@ bd prime                # Refresh Beads context
 <!-- BEGIN BRAINYARD:profile -->
 ## This project's profile
 
-/init writes this block from `.brainyard/profile.edn`, which the person confirmed. No agent changes either on its own: when the person asks for a change, byj's profile$edit shows them the change and writes it on their yes; elsewhere, say what should change, and the person changes it.
+/init writes this block from `.brainyard/profile.edn`, which the person confirmed. An agent changes either only on the person's instruction: when the person asks for a change, byj's profile$edit shows them the change and writes it on their yes; elsewhere, say what should change, and the person changes it. When the work no longer fits the profile, an agent may propose a change, in words, with the reason, and says so when it would give agents more room; the person decides.
 
 Preset: autopilot.
 

@@ -2,7 +2,7 @@
 ;; by tool id (brainyard.tool-words, byj-2e8.5). Read by the model, so a
 ;; resource (RFC-001).
 {"profile$edit"
-  "Change this project's profile (.brainyard/profile.edn: its goal, scope, done criteria, preset, how far an agent goes on its own, its issue trackers) as the person asks you to. Pass only what changes; a field left out is kept. The person is shown each change and asked, every time; it is written, with AGENTS.md's profile block, only on their yes. Call it only for a change the person asked for — never to give yourself more room. Read the profile first with read-file. A project with no profile gets one from /init."
+  "Change this project's profile (.brainyard/profile.edn: its goal, scope, done criteria, preset, how far an agent goes on its own, its issue trackers) as the person asks you to. Pass only what changes; a field left out is kept. The person is shown each change and asked, every time; it is written, with AGENTS.md's profile block, only on their yes. Call it only for a change the person asked for — their instruction, or their yes to your proposal — never on your own, and never to give yourself more room. When the work no longer fits the profile, propose the change in words first, with the reason; call this once they say yes, giving that reason as why. Read the profile first with read-file. A project with no profile gets one from /init."
  "init$check"
   "Where this machine and a project stand for brainyard: each tool it relies on (git, bd, tmux, claude, gh, codex) — found, its version, or how to install it — and the project's AGENTS.md, CLAUDE.md import, beads setup, skills and .gitignore. Reads only; installs nothing."
  "init$scaffold"
@@ -22,6 +22,8 @@
  ;; arguments, as "<tool> :arg", and result fields, as "<tool> result :field" (byj-2e8.9)
  "profile$edit :dir"
   "the project directory; this project when absent"
+ "profile$edit :why"
+  "why this change, in a sentence: shown to the person beside it, written nowhere"
  "profile$edit :goal"
   "what the project is for, replacing the goal"
  "profile$edit :in"
