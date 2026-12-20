@@ -208,6 +208,13 @@ data, `resources/brainyard/profile/block.edn`; what each axis covers is
 `presets.edn`'s. A block with no profile file is `:orphan`: the check says
 so, and `/init` leaves it for the person.
 
+The levels are what an agent does untold (`byj-2sk7`). The block says so: an
+`:ask` item is done "on its own only with the person's yes", and "the person
+asking for one in their own words, in a turn they started, is that yes". An
+agent that reads the block without byj's gate (Claude Code, Codex) did a push
+the person had just asked for only after asking again; the words before read
+as asking whoever started it.
+
 byj itself reads the profile from the data, not from the block
 (`byj-hui6`): `instructions/section` puts `profile/section` — the block's
 words without its markers, `block.edn`'s `:section-source` for its source
@@ -478,6 +485,18 @@ reaches the next call.
   mode said "run bd dolt push" and was asked about it again); only
   `:ask-each-time`, where every call is the person's, asks the held call
   every time.
+  Only the person's own words count (`byj-2sk7`, `agents/person-requests-for`).
+  Each turn is marked by who started it where that was not the person
+  (`:asked-by`: `:channel` for a request over the session channel, such as a
+  leader's ask, a stage's brief or a turn another session or a share's viewer
+  put in; `:wakeup` for a task that finished; `:routine` for a prompt set to a
+  time, which a model may have set), and its history keeps the mark. The
+  classifier is shown this turn's request only where the person started it,
+  the earlier requests of the turns they started, and in a subagent what it
+  was handed (RFC-018), never its own task. With none of the person's words,
+  the held call is asked of them without a model call. A remembered verdict
+  is kept apart for a turn another started. Before, a push that a leader's
+  ask or a model's task named could pass a held `:ask` unasked.
   It asks about the whole line, and a yes is to all of it: neither
   `:bash-ask-commands` nor the classifier asks about it again (`byj-nzfd`).
   Where nobody can be asked (headless) or the mode is `:deny-by-default`, it
@@ -651,6 +670,7 @@ steps offer `/drive` first (`init/next-steps.edn` `:drive`,
 | A Claude Code or Codex session byj starts is given the profile rendered from the data, unless AGENTS.md shows it as it is | `claude-agent-test/a-delegated-session-is-given-the-projects-profile`, `claude-host-test/a-session-is-given-the-profile-as-an-appended-system-prompt`, `codex-host-test/a-session-is-given-the-profile-as-developer-instructions` |
 | A profile that keeps its issues out of beads is rendered with no word of beads or bd | `init-test/no-beads-where-the-profile-keeps-its-issues-elsewhere` |
 | An axis at `:ask` asks the person in every mode, `:auto-approve` included — in `:auto` and `:auto-approve` but where the person's own request asked for this very action, as the classifier judges, which runs it unasked and is never a refusal (byj-jnnb, byj-69hc); refused headless and in `:deny-by-default`; `:never` refuses unasked; `:act` holds nothing; an `:ask` is about the whole line, and a yes to it is not asked again by `:bash-ask-commands` or the classifier | `permission-test/the-gate-follows-the-projects-profile`, `permission-test/a-yes-the-profile-asked-for-is-not-asked-again`, `permission-test/a-held-call-the-person-asked-for-runs-unasked-in-auto` |
+| Only the person's own words decide a held call: a turn they started (none `:asked-by`: the channel, a wakeup, a routine), their earlier such turns, or what a subagent was handed; with none, the held call is asked without a model call, and a remembered verdict is kept apart for a turn another started; each turn is marked by who started it and its history keeps it (`byj-2sk7`) | `permission-test/a-held-call-is-allowed-by-the-persons-own-words-alone`, `agents-test/a-child-turn-is-handed-its-person-s-requests`, `session-test/a-turn-is-marked-by-who-started-it` |
 | `:team/assistant` holds a call by the effects it carries (`:agents/define`, `:team/routine`): `:ask` asks the person in every mode, `:act` lets it through whatever `:tool-ask-effects` says, `:never` refuses; with no profile `:tool-ask-effects` decides; the persona tools are offered where it is above `:never` | `permission-test/the-profile-decides-a-projects-assistants`, `agents-test/the-profile-offers-the-authoring-tools-where-its-agent-adds-assistants` |
 | A line made only of `:act` axes' commands and their companions, with no redirection, is not put to the `:auto` classifier; anything else in it, and every other check of the gate, still applies | `permission-test/a-line-the-profile-lets-run-is-not-classified` |
 | Through byj's hook, Claude Code asks what the profile asks about, and Codex is refused it | `tool-hook-test/another-agent-is-held-to-the-projects-profile` |

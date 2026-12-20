@@ -3079,7 +3079,24 @@
          (try (coach/context-text (coach-templates) (coach/stance (config-now ctx)))
               (catch Throwable _ nil))))
 
-(defn ^{:reads #{:input :command-input :console-activity :previous-turns} :writes #{:turn :turn-count :turn-started-at :turn-start :config-pending-told :injected-by :console-activity :history-context}}
+(defn- turn-asked-by
+  "Who started the turn beginning, where it was not the person (byj-2sk7):
+  `:channel`, handed over the session channel — another session, a leader's
+  ask, a workflow stage, a turn a share's viewer put in; `:wakeup`, a task
+  that finished; `:routine`, a prompt set to a time, which a model may have
+  set. nil: the person, typing or through their front end. Only a turn the
+  person started is their words to the profile's gate
+  (`agents/person-requests-for`)."
+  [{:keys [st-memory config] :as ctx}]
+  (let [input (:input @st-memory)]
+    (cond
+      (some-> (:channel ctx) channel/from-channel?) :channel
+      (tasks/wakeup-turn? input) :wakeup
+      (try (schedule/fired? (or (:project-dir config) (:working-dir config) ".")
+                            (some-> (:session-id config) str) input)
+           (catch Throwable _ false)) :routine)))
+
+(defn ^{:reads #{:input :command-input :console-activity :previous-turns} :writes #{:turn :turn-count :turn-started-at :turn-start :config-pending-told :injected-by :asked-by :console-activity :history-context}}
   begin-turn [{:keys [st-memory] :as ctx}]
   ;; what the config files say now, in force from this turn (RFC-013)
   (refresh-config! ctx)
@@ -3091,7 +3108,10 @@
     (swap! st-memory assoc :turn-count n :turn nil :turn-started-at (System/currentTimeMillis)
            ;; who injected this turn over the session channel, if anyone: the
            ;; trajectory records it (RFC-043)
-           :injected-by (some-> (:channel ctx) channel/injected-by))
+           :injected-by (some-> (:channel ctx) channel/injected-by)
+           ;; who started it, when not the person: what their words are, to
+           ;; the profile's gate (byj-2sk7)
+           :asked-by (turn-asked-by ctx))
     ;; the question is not emitted — a front end echoes what was typed into it —
     ;; but a capture without the questions is half a conversation
     (record! ctx :you (or (:command-input @st-memory) (:input @st-memory)))
@@ -3952,7 +3972,11 @@
                                                            :task (:question (channel/asked-of (:config now) from))}
                                                           (assoc now
                                                                  :lm (agent/current-lm now)
+                                                                 ;; who started the turn too: only the
+                                                                 ;; person's words judge for them (byj-2sk7)
                                                                  :st-memory (atom {:question (or (some-> m :turn :question) (:input m))
+                                                                                   :command-input (:command-input m)
+                                                                                   :asked-by (:asked-by m)
                                                                                    :previous-turns (:previous-turns m)}))))))))
                       :approve! (:approve opts)})
     ;; a starting MCP server's sign-in URL, said to the person where it would

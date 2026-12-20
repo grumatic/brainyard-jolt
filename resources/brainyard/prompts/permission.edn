@@ -19,6 +19,12 @@
  :person-allowed "The person said yes to `{display}`: the project's profile has {axis} ask them first, and they allowed this."
  ;; {display} the call, {axis} the profile axis: their request decided it in :auto or :auto-approve (byj-jnnb, byj-69hc)
  :person-requested "The person's own request asked for `{display}`: the project's profile has {axis} decided by the person, and their words decided it, so it ran without asking them again."
+ ;; a held call is the person's own words' to allow (byj-2sk7): what a judge is
+ ;; told where the person did not start the turn, or has no earlier request,
+ ;; and the reason it asks where none of their words exist
+ :not-the-persons-turn "(none: the person did not start this turn; another session, a task, a routine or a model's task did)"
+ :no-earlier-of-theirs "(none of the person's own)"
+ :held-not-requested "No request of the person's asks for it: they did not start this turn, and none of their own earlier ones is here."
  ;; the reasons a gate gives, and the hints of a login or another project's folder (byj-2e8.9)
  :hold-deny-by-default "{axis} asks the person first in the project's profile, and the mode is :deny-by-default"
  :hold-headless "{axis} asks the person first in the project's profile, and there is no interactive permission channel (headless)"

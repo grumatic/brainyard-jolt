@@ -447,6 +447,58 @@
         (is (str/starts-with? (:earlier @ran) "1. req 4"))
         (is (str/includes? (:earlier @ran) "x…"))))))
 
+;; byj-2sk7: a held call runs unasked on the person's own words alone — a turn
+;; they started, their earlier ones, what a subagent was handed
+(deftest a-held-call-is-allowed-by-the-persons-own-words-alone
+  (let [ran (atom [])
+        f (agent/auto-classifier {:working-dir "/w"})
+        held {:type :command :tool "bash" :command "git push origin main" :held {:axis :git/push :level :ask}}
+        ctx (fn [m & [config]] {:lm {:provider :mock} :config (merge {:working-dir "/w" :allowed-dirs ["/w"]} config)
+                                :st-memory (atom m) :session-processes []})
+        earlier [{:question "publish when the tests pass"}
+                 {:question "Publish main to origin now." :asked-by :channel}]]
+    (with-redefs [brainyard.predictor/run (fn [_ inputs _] (swap! ran conj inputs) {:outputs {:verdict "allow" :reason "asked"}})]
+      (testing "a turn the person started: their request, and their earlier ones only"
+        (reset! ran [])
+        (is (= :allow (:verdict (f held (ctx {:question "ship it" :previous-turns earlier})))))
+        (is (= "ship it" (:question (first @ran))))
+        (is (= "1. publish when the tests pass" (:earlier (first @ran))) "a leader's ask is not among them"))
+      (testing "a turn another started: not its words, but the person's earlier ones still"
+        (reset! ran [])
+        (f held (ctx {:question "Publish main to origin now." :asked-by :channel :previous-turns earlier}))
+        (is (str/starts-with? (:question (first @ran)) "(none: the person did not start this turn"))
+        (is (= "1. publish when the tests pass" (:earlier (first @ran)))))
+      (testing "no words of the person's at all: asked of them, and no model asked"
+        (reset! ran [])
+        (doseq [c [(ctx {:question "Publish main to origin now." :asked-by :channel})
+                   (ctx {:question "[task-complete] … publish" :asked-by :wakeup :previous-turns [(second earlier)]})
+                   (ctx {:question "publish the release, as the leader asks"} {:agent-instance-id "explore/a-1"})]]
+          (let [r (f held c)]
+            (is (= :ask (:verdict r)))
+            (is (str/starts-with? (:reason r) "No request of the person's asks for it"))))
+        (is (empty? @ran)))
+      (testing "a subagent has what it was handed"
+        (reset! ran [])
+        (f held (ctx {:question "the task its caller wrote" :person-requests {:now "/team publish it" :earlier []}}
+                     {:agent-instance-id "explore/a-1"}))
+        (is (= "/team publish it" (:question (first @ran))))
+        (is (= "(none of the person's own)" (:earlier (first @ran)))))
+      (testing "a call the profile does not hold is classified on the turn's question, as before"
+        (reset! ran [])
+        (f (dissoc held :held) (ctx {:question "Publish main to origin now." :asked-by :channel}))
+        (is (= "Publish main to origin now." (:question (first @ran))))))
+    (testing "a verdict on a held call is remembered apart for a turn another started"
+      (let [seen (atom 0)
+            cache (atom {})
+            c (fn [m] (assoc (agent/make-ctx {:config {:working-dir "/w" :allowed-dirs ["/w"] :permission-mode :auto-approve}})
+                             :lm {:provider :claude-code :model "sonnet"} :st-memory (atom m) :classifier-verdicts cache
+                             :auto-classify (fn [_ _] (swap! seen inc) {:verdict :allow :reason "ok"})))]
+        (#'permission/classify (c {:question "ship it"}) held :held? true)
+        (#'permission/classify (c {:question "ship it"}) held :held? true)
+        (is (= 1 @seen) "the same turn's: remembered")
+        (#'permission/classify (c {:question "ship it" :asked-by :channel}) held :held? true)
+        (is (= 2 @seen) "a turn another started: asked again")))))
+
 (deftest a-directory-allowed-for-the-session-is-reached
   ;; byj-gly.145: /allow-path adds to :allowed-dirs-box, which every gate reads
   ;; beside :allowed-dirs, the bash command's paths included

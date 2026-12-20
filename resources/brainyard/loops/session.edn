@@ -104,6 +104,10 @@
                     ;; who put the turn in the session over its channel, for
                     ;; the trajectory (RFC-043) — never the prompt
                     :injected-by :injected-by
+                    ;; who started the turn, when not the person: only the
+                    ;; person's own turns are their words to the profile's
+                    ;; gate (byj-2sk7)
+                    :asked-by :asked-by
                     ;; the command it was typed as, when it was one, for the
                     ;; trajectory (byj-gly.350)
                     :command-input :command-input

@@ -468,26 +468,35 @@
   5)
 
 (defn person-requests-for
-  "The person's own words, for a child turn to act on in their place
-  (byj-ed7k): `{:now :earlier}` — the request of the turn that calls it (the
-  line they typed, when it was a command) and the questions of that turn's
-  earlier turns, never their answers nor a compacted turn's summary. A
-  subagent hands on what it was handed, so a child of a child has its
-  person's words and not its caller's task. nil when there are none. A
+  "The person's own words, for what acts in their place (byj-ed7k,
+  byj-2sk7): `{:now :earlier}` — the request of this turn when the person
+  started it (the line they typed, when it was a command; nil for a turn
+  `:asked-by` another: the channel, a wakeup, a routine) and the questions of
+  the earlier turns they started, never their answers nor a compacted turn's
+  summary. A subagent has what it was handed, so a child of a child has its
+  person's words and not its caller's task; one handed none has none. nil
+  when there are none. The profile's gate allows a held call by these alone
+  (`permission/decided-by-request`), and a run's leader answers and judges by
+  them. A
   `/workflow` run is agent$workflow's: its leader answers the judge's ask by
   these, where its own `:question` is the task the session's model wrote."
   [ctx]
   (let [m (some-> (:st-memory ctx) deref)]
     (or (:person-requests m)
-        (let [ci (str/trim (str (:command-input m)))
-              now (str/trim (str (if (str/blank? ci) (:question m) ci)))
-              earlier (->> (:previous-turns m)
-                           (remove #(= :compacted (:terminated-by %)))
-                           (keep #(some-> (:question %) str str/trim not-empty))
-                           (take-last person-requests-kept)
-                           vec)]
-          (when (or (seq now) (seq earlier))
-            {:now now :earlier earlier})))))
+        ;; a subagent handed none has no words of the person's: its own
+        ;; question is the task its caller wrote
+        (when-not (get-in ctx [:config :agent-instance-id])
+          (let [ci (str/trim (str (:command-input m)))
+                now (when-not (:asked-by m)
+                      (not-empty (str/trim (str (if (str/blank? ci) (:question m) ci)))))
+                earlier (->> (:previous-turns m)
+                             (remove #(= :compacted (:terminated-by %)))
+                             (remove :asked-by)
+                             (keep #(some-> (:question %) str str/trim not-empty))
+                             (take-last person-requests-kept)
+                             vec)]
+            (when (or now (seq earlier))
+              {:now now :earlier earlier}))))))
 
 (def provider-fields
   "What belongs to a PROVIDER rather than to a conversation. These are the

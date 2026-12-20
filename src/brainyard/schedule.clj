@@ -325,6 +325,15 @@
     (when (and job (or (nil? question) (= said (str/trim (str question)))))
       (dissoc job :pending :prompt))))
 
+(defn fired?
+  "Is `question` the prompt of a job `ready-turn!` handed `session` and no turn
+  has taken yet: a turn a time started, not the person (byj-2sk7)? Leaves the
+  job for `take-fired!`."
+  [project session question]
+  (let [job (get @fired [(str project) (some-> session str)])
+        said (str/trim (str (or (:pending job) (:prompt job))))]
+    (boolean (and job (= said (str/trim (str question)))))))
+
 (defn local-day
   "The local calendar day of `ms`, as \"YYYY-MM-DD\": what a job's daily cap
   counts in, at the offset a cron is read in (byj-6psj.6)."

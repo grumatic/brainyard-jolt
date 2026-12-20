@@ -32,8 +32,10 @@
  :out "Out of scope: {items}."
  :done "Done when: {items}."
 
- :levels {:act "An agent here does these on its own, and says so when it hands off:"
-          :ask "It does these only with the person's yes. Where a command does it — a commit, a bead filed or closed, a decision record written, a push — it runs the command, and byj asks the person then and waits for their answer; otherwise it asks in its answer and stops:"
+ ;; the levels are what an agent does untold: the person's own words, in a
+ ;; turn they started, are their yes to what they ask for (byj-2sk7)
+ :levels {:act "An agent here does these on its own, untold, and says so when it hands off:"
+          :ask "It does these on its own only with the person's yes. The person asking for one in their own words, in a turn they started, is that yes: it does it then, without asking again. Otherwise, where a command does it — a commit, a bead filed or closed, a decision record written, a push — it runs the command, and byj asks the person then and waits for their answer; elsewhere it asks in its answer and stops:"
           :never "It never does these:"}
 
  :stop "It stops and asks the person after {limits}, whichever comes first."
@@ -45,11 +47,11 @@
  ;; profile outside it is what agents keep to (byj-aww)
  :bd {:team-maintainer "bd's Agent Context Profiles: this project opts in to Team-maintainer, as far as the lists above go and no further. {push}"
       :conservative "bd's Agent Context Profiles: this project keeps the Conservative profile — agents commit and close beads only when the person asks."}
- :push {:ask "It never pushes on its own; it asks first."
+ :push {:ask "It never pushes on its own; it asks first, unless the person asked for the push in a turn they started."
         :never "It never pushes."}
 
  ;; for a profile that keeps its issues out of beads (its :issues names
  ;; trackers, none beads, byj-7k4n): these words in place of the ones
  ;; above, and no :bd line, bd's block being no part of the project
- :elsewhere {:levels {:ask "It does these only with the person's yes. Where a command does it — a commit, an issue filed or closed, a decision record written, a push — it runs the command, and byj asks the person then and waits for their answer; otherwise it asks in its answer and stops:"}
+ :elsewhere {:levels {:ask "It does these on its own only with the person's yes. The person asking for one in their own words, in a turn they started, is that yes: it does it then, without asking again. Otherwise, where a command does it — a commit, an issue filed or closed, a decision record written, a push — it runs the command, and byj asks the person then and waits for their answer; elsewhere it asks in its answer and stops:"}
              :stop-limits {:issues-per-run "{n} issues filed in one run"}}}

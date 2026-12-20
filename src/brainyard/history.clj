@@ -20,13 +20,15 @@
 
 (defn turn-summary
   "What a finished turn contributes to history."
-  [{:keys [question answer trajectory-iterations terminated-by]}]
-  {:question question
-   :answer answer
-   :terminated-by terminated-by
-   :tool-trail (vec (for [{:keys [tool-results]} trajectory-iterations
-                          {:keys [tool-name tool-args]} tool-results]
-                      (str tool-name " " (pr-str tool-args))))})
+  [{:keys [question answer trajectory-iterations terminated-by asked-by]}]
+  (cond-> {:question question
+           :answer answer
+           :terminated-by terminated-by
+           :tool-trail (vec (for [{:keys [tool-results]} trajectory-iterations
+                                  {:keys [tool-name tool-args]} tool-results]
+                              (str tool-name " " (pr-str tool-args))))}
+    ;; who started it, when not the person (byj-2sk7)
+    asked-by (assoc :asked-by asked-by)))
 
 (defn- clip-answer
   "`answer` cut at `n`, saying where the rest is when a tool can read it: a

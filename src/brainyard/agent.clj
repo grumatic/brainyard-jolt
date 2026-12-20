@@ -1611,17 +1611,32 @@
   classifier is shown, newest kept, each cut to `classifier-arg-chars`."
   5)
 
+(defn- person-words
+  "Words `k` of `prompts/permission.edn` (byj-2sk7)."
+  [k]
+  (or (get (words/edn-map "prompts/permission.edn") k)
+      (throw (ex-info (str "no permission words " k) {:words k}))))
+
 (defn- numbered-requests
   "Requests `qs`, the newest `classifier-earlier-requests`, a numbered line
-  each cut to `classifier-arg-chars`; or that there are none."
-  [qs]
+  each cut to `classifier-arg-chars`; or that there are none, as `none` says."
+  [qs & [none]]
   (let [qs (take-last classifier-earlier-requests qs)]
     (if (seq qs)
       (str/join "\n" (map-indexed (fn [i q] (str (inc i) ". " (if (> (count q) classifier-arg-chars)
                                                                 (str (subs q 0 classifier-arg-chars) "…")
                                                                 q)))
                                    qs))
-      "(none: this is the session's first request)")))
+      (or none "(none: this is the session's first request)"))))
+
+(defn- persons-request
+  "The person's words for what acts in their place (`agents/person-requests-for`,
+  byj-2sk7), as a predictor reads them: `[now earlier]`, each a string, or nil
+  where there are none."
+  [ctx]
+  (when-let [{:keys [now earlier]} (agents/person-requests-for ctx)]
+    [(or (some-> now str str/trim not-empty) (person-words :not-the-persons-turn))
+     (numbered-requests earlier (person-words :no-earlier-of-theirs))]))
 
 (defn- classifier-earlier
   "The person's earlier requests in the session, for the auto-mode classifier
@@ -1673,29 +1688,40 @@
       ;; the config in force now, over the one it was built with: a session
       ;; lays an edited config over its ctx without building this again
       (let [config (merge config (:config ctx))
-            question (str (some-> (:st-memory ctx) deref :question))
+            ;; a call the profile holds for the person runs unasked only where
+            ;; THEIR words ask for it: a turn they started, their earlier ones,
+            ;; what a subagent was handed — never a leader's ask, a stage's
+            ;; brief, a wakeup, a routine or a model's task (byj-2sk7)
+            held? (some? (:held request))
+            theirs (when held? (persons-request ctx))
+            question (if held? (first theirs) (str (some-> (:st-memory ctx) deref :question)))
             call (pr-str (cond-> (select-keys request [:type :action :tool :display :path :paths :command :effects :held])
                            (:args request) (assoc :args (into {} (map (fn [[k v]] [k (clip v)])) (:args request)))))
             workspace (str "working directory: " (get-in ctx [:config :working-dir])
                            "\nallowed without asking: "
                            (str/join ", " ((requiring-resolve 'brainyard.permission/allowed-dirs)
                                            ctx (get-in ctx [:config :working-dir] "."))))
-            {:keys [outputs]} (predictor/run @p {:question question :earlier (classifier-earlier ctx)
-                                                 :call call :processes (classifier-processes ctx)
-                                                 :workspace workspace}
-                                             {:lm (:lm ctx)
-                                              ;; a stand-in model — the mock, or a
-                                              ;; CLI a test swapped in — is kept,
-                                              ;; so no test or offline run reaches
-                                              ;; a live one through the classifier
-                                              :lm-override (when-not (or (= :mock (:provider (:lm ctx)))
-                                                                         (:cli-command (:lm ctx)))
-                                                             (:auto-mode-classifier-lm config))
-                                              :lm-tiers (:agent-lm-tiers config)
-                                              :env-fn (:env-fn ctx)
-                                              :params-roots (:params-roots config)
-                                              :dir (llm-dir config)
-                                              :on-event (:on-event ctx)})]
+            {:keys [outputs]} (if (and held? (nil? theirs))
+                                ;; no words of theirs at all: theirs to answer,
+                                ;; and no model asked to guess
+                                {:outputs {:verdict "ask" :reason (person-words :held-not-requested)}}
+                                (predictor/run @p {:question question
+                                                   :earlier (if held? (second theirs) (classifier-earlier ctx))
+                                                   :call call :processes (classifier-processes ctx)
+                                                   :workspace workspace}
+                                               {:lm (:lm ctx)
+                                                ;; a stand-in model — the mock, or a
+                                                ;; CLI a test swapped in — is kept,
+                                                ;; so no test or offline run reaches
+                                                ;; a live one through the classifier
+                                                :lm-override (when-not (or (= :mock (:provider (:lm ctx)))
+                                                                           (:cli-command (:lm ctx)))
+                                                               (:auto-mode-classifier-lm config))
+                                                :lm-tiers (:agent-lm-tiers config)
+                                                :env-fn (:env-fn ctx)
+                                                :params-roots (:params-roots config)
+                                                :dir (llm-dir config)
+                                                :on-event (:on-event ctx)}))]
         ;; what an ask puts to the person, where the classifier wrote it (byj-ik7a)
         (cond-> {:verdict (keyword (str/lower-case (str (:verdict outputs))))
                  :reason (str (:reason outputs))}
@@ -1726,8 +1752,12 @@
       (let [config (merge config (:config ctx))
             call (pr-str (cond-> (select-keys request [:type :action :tool :display :path :paths :command :effects :why])
                            (:args request) (assoc :args (into {} (map (fn [[k v]] [k (clip v)])) (:args request)))))
-            {:keys [outputs]} (predictor/run @p {:question (str (some-> (:st-memory ctx) deref :question))
-                                                 :earlier (classifier-earlier ctx)
+            ;; the person's words only: a turn the leader's person started,
+            ;; and their earlier ones (byj-2sk7)
+            [now before] (or (persons-request ctx)
+                             [(person-words :not-the-persons-turn) (person-words :no-earlier-of-theirs)])
+            {:keys [outputs]} (predictor/run @p {:question now
+                                                 :earlier before
                                                  :member (str member)
                                                  :task (or (some-> task str str/trim not-empty)
                                                            "(not known: this session asked it nothing over its channel)")
@@ -1767,11 +1797,10 @@
       (let [config (merge config (:config ctx))
             ;; the person's own words: those a subagent was handed — a
             ;; /workflow run is agent$workflow's, whose :question is the task
-            ;; the session's model wrote (byj-ed7k) — else this turn's
-            m (some-> (:st-memory ctx) deref)
-            handed (:person-requests m)
-            now (str (if handed (:now handed) (:question m)))
-            before (if handed (numbered-requests (:earlier handed)) (classifier-earlier ctx))
+            ;; the session's model wrote (byj-ed7k) — else this turn's when
+            ;; they started it, and their earlier ones (byj-2sk7)
+            [now before] (or (persons-request ctx)
+                             [(person-words :not-the-persons-turn) (person-words :no-earlier-of-theirs)])
             {:keys [outputs]} (predictor/run @p {:question (str question)
                                                  :request (str "This request: " now "\n\nEarlier requests:\n" before)
                                                  :brief (str brief)

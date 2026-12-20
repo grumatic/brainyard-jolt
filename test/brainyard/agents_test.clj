@@ -1817,6 +1817,13 @@
         "a subagent hands on what it was handed")
     (is (= 5 (count (:earlier (agents/person-requests-for {:st-memory (atom {:question "q" :previous-turns (repeat 9 {:question "x"})})})))))
     (is (nil? (agents/person-requests-for {:st-memory (atom {})})))
+    ;; byj-2sk7: only the turns the person started are their words
+    (is (= {:now nil :earlier ["Name it hello.txt." "Keep it small."]}
+           (agents/person-requests-for {:st-memory (atom {:question "Publish it, as the leader asks." :asked-by :channel
+                                                          :previous-turns (conj turns {:question "a stage's brief" :asked-by :channel})})}))
+        "a turn another started is not theirs, nor are such earlier turns")
+    (is (nil? (agents/person-requests-for {:config {:agent-instance-id "explore/a-1"} :st-memory (atom {:question "the task its caller wrote"})}))
+        "a subagent handed none has none")
     (is (= {:now "Run fix on t-2." :earlier ["Name it hello.txt." "Keep it small."]}
            (:person-requests (#'agents/child-opts {:name "workflow"} {:config {} :st-memory (atom {:question "Run fix on t-2." :previous-turns turns})})))
         "in the child's opts")))

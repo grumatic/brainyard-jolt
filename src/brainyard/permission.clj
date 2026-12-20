@@ -171,7 +171,10 @@
       ;; for the same request costs one model call (byj-gly.285.2); an ask is
       ;; not — the person was asked, and may be asked about it again
       (let [cache (:classifier-verdicts ctx)
-            k (verdict-key request (str (some-> (:st-memory ctx) deref :question)))
+            ;; who started the turn, too: a held call allowed on the person's
+            ;; words is not allowed again in a turn they did not start (byj-2sk7)
+            k (verdict-key request (str (some-> (:st-memory ctx) deref :asked-by name (str ": "))
+                                        (some-> (:st-memory ctx) deref :question)))
             t0 (System/currentTimeMillis)
             r (if-let [hit (some-> cache deref (get k))]
                 (assoc hit :cached? true)
@@ -1056,7 +1059,11 @@
   decided a call the project's profile holds for them at `:ask` (byj-jnnb,
   byj-69hc): the auto-mode classifier is put the call with `:held` — what
   holds it — and asked only that, allowing it only where the person's request,
-  this turn's or an earlier one, asks for this very action. A person who chose
+  this turn's or an earlier one, asks for this very action. Only the person's
+  own words count (`agents/person-requests-for`, byj-2sk7): a turn they
+  started and their earlier ones, or what a subagent was handed — never a
+  leader's ask, a stage's brief, a wakeup, a routine or a model's task, where
+  the person is asked as the profile says. A person who chose
   `:auto-approve` and then said \"push\" was asked twice about one push. Its
   verdict, or nil where it does not run: `:ask-each-time`, where every call is
   the person's, the classifier or `:auto-mode-held-by-request?` off, or what

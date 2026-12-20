@@ -264,7 +264,10 @@ the child's memory with `:person-requests {:now :earlier}`
 (`agents/person-requests-for`). `:now` is the request of the caller's turn: the
 line typed when it was a command, else its question. `:earlier` is the
 questions of that turn's earlier turns, the newest five, never their answers
-nor a compacted turn's summary. A subagent hands on what it was handed, so a
+nor a compacted turn's summary. Only turns the person started count
+(`byj-2sk7`): `:now` is nil in a turn the channel, a wakeup or a routine
+started, and such earlier turns are left out. A subagent handed none has
+none, never its own task. A subagent hands on what it was handed, so a
 child of a child has its person's words, not its caller's task. The child's
 prompt does not show them. They are for what acts in the person's place from
 inside a child: a `/workflow` run is agent$workflow's, and its leader answers

@@ -434,6 +434,13 @@
   []
   (first (str/split (:request (wakeup-templates)) #"\{request\}" 2)))
 
+(defn wakeup-turn?
+  "Is `input` a wake-up message: a turn a finished task started, not the
+  person (byj-2sk7)? Told by the words its message opens with."
+  [input]
+  (let [head (first (str/split (str (:message (wakeup-templates))) #"\{" 2))]
+    (boolean (and (seq head) (str/starts-with? (str input) head)))))
+
 (defn original-request
   "The request a turn is working on, for a wakeup to carry: a person's
   question as it is, or — for a turn that was itself woken — the request its

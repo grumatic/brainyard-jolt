@@ -2104,3 +2104,22 @@
     (testing "signed out"
       (is (str/includes? (session/doctor-report (assoc ctx :claude-usage-fn (fn [] {:logged-in? false})))
                          "Claude Code:\n  not signed in — /login claude")))))
+
+;; byj-2sk7: each turn is marked by who started it, when not the person, and its history keeps it
+(deftest a-turn-is-marked-by-who-started-it
+  (let [dir (.getAbsolutePath (io/file "target/session-test/asked-by"))
+        ctx (fn [input & [extra]] (merge {:st-memory (atom {:input input})
+                                          :config {:project-dir dir :working-dir dir :session-id "1790000000400-asked400"}}
+                                         extra))
+        by #(#'session/turn-asked-by %)]
+    (is (nil? (by (ctx "fix the parser"))) "the person")
+    (is (= :channel (by (ctx "fix the parser" {:channel {:in-flight (atom {:op :ask :text "fix the parser"})}}))) "a request over the channel")
+    (is (= :wakeup (by (ctx (tasks/wakeup-message {:task-id "task-1" :request "fix the parser"} {:status :done})))) "a task that finished")
+    (#'brainyard.schedule/fire! dir "1790000000400-asked400" {:id "j1" :prompt "check the build"})
+    (is (= :routine (by (ctx "check the build"))) "a prompt set to a time")
+    (is (nil? (by (ctx "check the logs"))) "another line, though a routine waits")
+    (is (= :routine (by (ctx "check the build"))) "asked again: the job is kept for take-fired!")
+    (brainyard.schedule/take-fired! dir "1790000000400-asked400")
+    (is (= {:question "q" :answer "a" :terminated-by nil :tool-trail [] :asked-by :channel}
+           (brainyard.history/turn-summary {:question "q" :answer "a" :asked-by :channel})))
+    (is (not (contains? (brainyard.history/turn-summary {:question "q" :answer "a"}) :asked-by)))))
