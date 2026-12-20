@@ -284,22 +284,27 @@
 (defn- ask-loop
   "The workflow loop on the mock model: route answers `route`, the judge
   `judge` (a fn of the messages), a stage's turn `answer` (a fn of its
-  brief); every stage brief kept in `briefs`."
-  [cfg route judge answer briefs]
+  brief); every stage brief kept in `briefs`. `opts`: `:leader`, the run's
+  leader's answer to a master's ask (a fn of the messages, byj-xxsu), and
+  `:on-event`."
+  [cfg route judge answer briefs & [{:keys [leader on-event]}]]
   (agent/ask "Run the fix workflow on t-2."
-             {:lm {:provider :mock :format :mock
-                   :responses (fn [messages]
-                                (let [sys (str (:content (first messages)))
-                                      user (str (:content (second messages)))]
-                                  (cond
-                                    (str/includes? sys "A person asked /workflow for something")
-                                    (json/write-str (merge {:reasoning "r" :intent "manage" :workflow "" :work ""} route))
-                                    (str/includes? sys "You supervise a run of a workflow")
-                                    (json/write-str (merge {:reasoning "r" :question ""} (judge messages)))
-                                    :else (do (swap! briefs conj user)
-                                              (json/write-str {:reasoning "r" :tool-calls [] :answer (answer user)})))))}
-              :tree (agent/load-tree "brainyard/loops/workflow.edn")
-              :config (assoc cfg :workflow-tools? true)}))
+             (cond-> {:lm {:provider :mock :format :mock
+                           :responses (fn [messages]
+                                        (let [sys (str (:content (first messages)))
+                                              user (str (:content (second messages)))]
+                                          (cond
+                                            (str/includes? sys "A person asked /workflow for something")
+                                            (json/write-str (merge {:reasoning "r" :intent "manage" :workflow "" :work ""} route))
+                                            (str/includes? sys "You supervise a run of a workflow")
+                                            (json/write-str (merge {:reasoning "r" :question ""} (judge messages)))
+                                            (str/includes? sys "You lead a run of a workflow for a person")
+                                            (json/write-str (merge {:answer "" :reason ""} (leader messages)))
+                                            :else (do (swap! briefs conj user)
+                                                      (json/write-str {:reasoning "r" :tool-calls [] :answer (answer user)})))))}
+                      :tree (agent/load-tree "brainyard/loops/workflow.edn")
+                      :config (assoc cfg :workflow-tools? true)}
+               on-event (assoc :on-event on-event))))
 
 (deftest a-run-works-each-stage-and-hands-on
   (let [{:keys [bin dir cfg]} (run-setup "loop" {:preset :collaborator :issues [{:tracker :beads}]})
@@ -657,6 +662,81 @@
     (is (str/includes? (:answer r) "? implement — needs a decision"))
     (is (str/includes? (:answer r) "Ended: Stage implement needs you: May the parser drop Python 2?"))
     (is (= "May the parser drop Python 2?" (get-in (workflow/read-run dir 1) [:stages 0 :question])))))
+
+(deftest the-runs-leader-answers-its-masters-ask-in-its-persons-place
+  (let [asked-leader (atom [])
+        leader (fn [verdict] (fn [messages] (swap! asked-leader conj (str (:content (second messages)))) verdict))
+        ;; the master asks after implement's first turn, then is content
+        judge (fn [] (let [n (atom 0)]
+                       (fn [_] (if (= 1 (swap! n inc))
+                                 {:status "ask" :question "May the parser drop Python 2?" :summary "needs a decision"}
+                                 {:status "done" :summary "did its part"}))))]
+    (testing "answered: the stage goes again on the answer, kept in the run and told as an event"
+      (let [{:keys [dir cfg]} (run-setup "loop-answer" {:preset :collaborator :issues [{:tracker :beads}]})
+            briefs (atom [])
+            events (atom [])
+            r (ask-loop (assoc cfg :workflow-leader-answers? true) {:intent "run" :workflow "fix" :work "make it fast"}
+                        (judge) (fn [_] "Should we drop Python 2?") briefs
+                        {:leader (leader {:verdict "answer" :answer "Drop Python 2: the person asked for a fast parser."
+                                          :reason "The request asks for speed and names no old Pythons."})
+                         :on-event (fn [e d] (when (= :workflow/answered e) (swap! events conj d)))})
+            kept (workflow/read-run dir 1)]
+        (is (= 3 (count @briefs)) "implement twice, then review")
+        (is (str/includes? (second @briefs) "Stage implement of run #1 put a question to the person, and the run's leader answered it in their place.\n\nThe question: May the parser drop Python 2?\n\nThe answer: Drop Python 2: the person asked for a fast parser."))
+        (is (str/includes? (second @briefs) "This is turn 2 of the 3 a stage gets. The last turn ended saying:\n\nShould we drop Python 2?"))
+        (is (str/includes? (second @briefs) "The stage, as it was given:\n\nRun #1 of workflow fix"))
+        (is (str/includes? (:answer r) "↪ implement — the leader answered May the parser drop Python 2? → Drop Python 2: the person asked for a fast parser."))
+        (is (str/includes? (:answer r) "Ended: Every stage is done."))
+        (is (= :done (:status kept)))
+        (is (= [{:question "May the parser drop Python 2?" :answer "Drop Python 2: the person asked for a fast parser."
+                 :reason "The request asks for speed and names no old Pythons." :attempt 1}]
+               (map #(dissoc % :at) (get-in kept [:stages 0 :answered]))))
+        (is (= [{:run 1 :stage "implement" :question "May the parser drop Python 2?"
+                 :answer "Drop Python 2: the person asked for a fast parser." :reason "The request asks for speed and names no old Pythons."}]
+               @events))
+        (testing "the leader is shown its person's request, the brief, what the stage said and what the profile holds"
+          (let [shown (first @asked-leader)]
+            (is (str/includes? shown "Run the fix workflow on t-2."))
+            (is (str/includes? shown "Run #1 of workflow fix"))
+            (is (str/includes? shown "Should we drop Python 2?"))
+            (is (str/includes? shown "anything that changes the goal, the scope") "every preset holds the scope for the person")
+            (is (not (str/includes? shown "committing a bead's work")) "collaborator lets the agent commit")))))
+    (testing "left to the person: the run ends with the question, as before, saying why"
+      (reset! asked-leader [])
+      (let [{:keys [dir cfg]} (run-setup "loop-answer-left" {:preset :collaborator :issues [{:tracker :beads}]})
+            r (ask-loop (assoc cfg :workflow-leader-answers? true) {:intent "run" :workflow "fix" :work "make it fast"}
+                        (judge) (fn [_] "Should we drop Python 2?") (atom [])
+                        {:leader (leader {:verdict "ask" :reason "Dropping a Python changes who the parser serves: the scope."})})]
+        (is (= 1 (count @asked-leader)))
+        (is (str/includes? (:answer r) "? implement — needs a decision\n? implement — the leader left it to the person: Dropping a Python changes who the parser serves: the scope."))
+        (is (str/includes? (:answer r) "Ended: Stage implement needs you: May the parser drop Python 2?"))
+        (is (nil? (get-in (workflow/read-run dir 1) [:stages 0 :answered])))))
+    (testing "an answer is never asked for once the stage's turns are spent, nor where the key is off"
+      (reset! asked-leader [])
+      (let [{:keys [cfg]} (run-setup "loop-answer-spent" {:preset :collaborator :issues [{:tracker :beads}]})
+            r (ask-loop (assoc cfg :workflow-leader-answers? true :workflow-stage-attempts 1) {:intent "run" :workflow "fix" :work "x"}
+                        (judge) (fn [_] "?") (atom []) {:leader (leader {:verdict "answer" :answer "yes"})})]
+        (is (empty? @asked-leader))
+        (is (str/includes? (:answer r) "Ended: Stage implement needs you")))
+      (let [{:keys [cfg]} (run-setup "loop-answer-off" {:preset :collaborator :issues [{:tracker :beads}]})
+            r (ask-loop cfg {:intent "run" :workflow "fix" :work "x"}
+                        (judge) (fn [_] "?") (atom []) {:leader (leader {:verdict "answer" :answer "yes"})})]
+        (is (empty? @asked-leader))
+        (is (str/includes? (:answer r) "Ended: Stage implement needs you"))))
+    (testing "a verdict it cannot give, or a leader with no model, leaves it to the person"
+      (let [{:keys [dir cfg]} (run-setup "loop-answer-bad" {:preset :collaborator :issues [{:tracker :beads}]})
+            r (ask-loop (assoc cfg :workflow-leader-answers? true) {:intent "run" :workflow "fix" :work "x"}
+                        (judge) (fn [_] "?") (atom []) {:leader (leader {:verdict "maybe" :answer "yes"})})]
+        (is (str/includes? (:answer r) "Ended: Stage implement needs you"))
+        (is (nil? (get-in (workflow/read-run dir 1) [:stages 0 :answered]))))
+      (let [{:keys [dir cfg]} (run-setup "loop-answer-nolm" {:preset :collaborator :issues [{:tracker :beads}]})
+            {:keys [run]} (workflow/start-run cfg {} {:workflow "fix" :work "x"})
+            out (workflow/settle-stage (assoc cfg :workflow-leader-answers? true
+                                              :brainyard.workflow/answer-ask (agent/leader-answer cfg))
+                                       {} {:run run :status "ask" :question "Q?" :summary "s" :answer "a"})]
+        (is (true? (:stop out)))
+        (is (= "Stage implement needs you: Q?" (:stopped out)))
+        (is (= :stopped (:status (workflow/read-run dir run))))))))
 
 (deftest any-other-request-is-a-turn-over-the-workflow-commands
   (let [{:keys [dir cfg]} (run-setup "loop-manage" {:preset :collaborator})

@@ -46,6 +46,10 @@
  ;; a stage's next turn, after the master's judgement said retry; the stage's
  ;; brief follows it, since each turn starts from a fresh memory
  :retry "Stage {stage} of run #{n} is not finished: {why}\n\nThis is turn {k} of the {max} a stage gets. The last turn ended saying:\n\n{progress}\n\nGo on from where it got to: what it did is in the work tree, so look at what is there rather than doing it again, then do what is missing and check it. If it cannot be done in this turn either, say what stands in the way.\n\nThe stage, as it was given:\n\n{brief}"
+ ;; the run's leader answered the master's ask in its person's place (byj-xxsu)
+ :answered "Stage {stage} of run #{n} put a question to the person, and the run's leader answered it in their place.\n\nThe question: {question}\n\nThe answer: {answer}\n\nGo on with the stage on that answer. This is turn {k} of the {max} a stage gets. The last turn ended saying:\n\n{progress}\n\nWhat it did is in the work tree, so look at what is there rather than doing it again.\n\nThe stage, as it was given:\n\n{brief}"
+ :answered-line "the leader answered {question} → {answer}"
+ :left-line "the leader left it to the person: {reason}"
  :no-progress "(nothing)"
 
  ;; what workflow$check says of a stage's turn, for the master's judgement

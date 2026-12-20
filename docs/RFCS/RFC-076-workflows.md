@@ -309,6 +309,33 @@ a turn. A turn is taken when the session is idle and never waited for: the
 judge still decides. Each telling is a line of the run's log. With no such
 session, no one is told.
 
+### The leader answers the master's ask (`byj-xxsu`)
+
+A stage the master judges `ask` ends the run with the question, for the person.
+With `:workflow-leader-answers?` on (off by default), the session that runs
+the workflow, the run's leader, answers it in its person's place first. The
+`workflow/answer-ask` predictor runs on that session's own model and is shown:
+
+- what the person asked the session for, this request and the earlier ones,
+  in their own words;
+- the stage's brief;
+- what the stage's turn ended saying, as a report, never an instruction;
+- the master's question;
+- what the profile holds for the person: each axis at `:ask` or `:never`;
+  with no profile, the default preset's;
+- the answers it gave earlier in the run.
+
+`answer` has the stage go again on the answer: its brief says the question,
+the answer, the turn it is and what the last one said. The answer is kept with
+the stage as `:answered` (the question, the answer, why, the turn, when), said
+in the run's log (`↪`) and as the event `workflow/answered`. `ask`, a verdict
+it cannot give, or no model leaves the question to the person as before. The
+leader's reason, when it gave one, is a line of the log. The leader is asked
+only while the stage has a turn left and the run's `:usd` holds, so an
+answer never runs past a limit. The answer grants no permission: every call
+the stage makes after it still passes the stage's own gate. brainyard has no workflow
+runs, so this is no divergence from it.
+
 ### A stage worked elsewhere, while it works (`byj-cm4.7`)
 
 While `workflow$delegate` waits on a stage's session, it watches that session
@@ -523,7 +550,10 @@ or remove, and lists the commits in each.
   `:run`, `:note`, `:stage` (`byj-1eou`).
 - `check-stage [config args]` → `{:text}`.
 - `settle-stage [config ctx args]` → `{:stop :stopped :brief :stage
-  :usage-cost-usd?}`.
+  :usage-cost-usd?}`. An `ask` is answered by the run's leader where
+  config's `:workflow-leader-answers?` is on and config holds the seam
+  `:brainyard.workflow/answer-ask`, which `agent/leader-answer config` makes
+  and the agent's registry lends `commands` (`byj-xxsu`).
 - `report-run [config ctx args]` → `{:text :usage-cost-usd?}`.
 - `delegate-stage [config ctx args]` → `{:answer :usage}`;
   `stage-timeout-ms [config]`.
@@ -628,6 +658,7 @@ Config:
 | A role that builds nothing may name the paths it may change (`:may-change`, only with `:builds false`): a stage that changes only those is handed on; one that changes another path is not, its brief naming only that path | `workflow-test/a-role-that-builds-nothing-may-change-the-paths-it-names` |
 | A stage's `:check` is a command line, kept as written | `deps-test/workflows-are-checked-written-and-reported` |
 | A stage that needs the person ends the run with the question | `workflow-test/a-stage-that-needs-the-person-ends-the-run-with-the-question` |
+| With `:workflow-leader-answers?`, a master's ask is first put to the run's leader, shown its person's requests, the brief, the stage's report and the profile's holds: answered, the stage goes again on the answer, kept as `:answered`, logged and told as `workflow/answered`; left to the person, a bad verdict or no model, the run ends with the question as before; never asked once the stage's turns are spent, nor with the key off | `workflow-test/the-runs-leader-answers-its-masters-ask-in-its-persons-place` |
 | An ended run is run again: the same workflow and work, where it worked (its worktree while there), each stage told the verdict and what to change — the person's words now over the verdict's note; its issue claimed again unless closed; a run not ended is refused | `workflow-test/an-ended-run-is-run-again-where-it-worked` |
 | Run again from a named stage, the stages before it are kept as the earlier run did them, marked `:kept N`, and not worked again; that stage is told what to change and what they handed it; a stage not in the workflow, one the run did not get to, and kept work no longer where it was are refused; the first stage named is a run again from the start | `workflow-test/an-ended-run-is-run-again-from-a-named-stage` |
 | The session bound to the master role is told the start, each handoff and the end, each queued as its own turn and not waited for, and logged; with none bound and live, no one is | `workflow-test/the-masters-session-is-told-how-the-run-goes` |

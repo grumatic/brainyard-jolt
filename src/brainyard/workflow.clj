@@ -1045,13 +1045,45 @@
         :else (let [r (drive/close! tl id (str "/workflow run #" (:n run) " of " (id-name (:workflow run)) ": " summary))]
                 (if (:ok? r) (str "✓ " id " closed") (str "• " id " close failed: " (:said r))))))))
 
+(defn- held-for-person
+  "What the project's profile `p` holds for the person, a line an axis: those
+  at `:ask` or `:never`. No profile holds what the default preset does
+  (byj-xxsu)."
+  [p]
+  (let [p (or p (profile/resolve-profile {}))
+        held (for [a (:axes (profile/presets))
+                   :when (#{:ask :never} (profile/level p (:id a)))]
+               (str "- " (:covers a)))]
+    (if (seq held) (str/join "\n" held) "(nothing)")))
+
+(defn- leader-answered
+  "The run's leader's answer to its master's ask (byj-xxsu, RFC-076 \"The
+  leader answers the master's ask\"): `{:verdict :answer|:ask :answer
+  :reason}` from the seam `::answer-ask` the agent lends the commands
+  (`agent/leader-answer`), where the session's config has
+  `:workflow-leader-answers?`; nil when it is off, there is no seam, or it
+  fails, and the person is asked as before."
+  [config ctx m]
+  (let [f (::answer-ask config)]
+    (when (and f (:workflow-leader-answers? (merge config (:config ctx))))
+      (try (let [r (f (update m :earlier (fn [e] (if (seq e)
+                                                   (str/join "\n" (for [x e] (str "- " (:question x) " → " (:answer x))))
+                                                   "(none)")))
+                      ctx)
+                 v (some-> (:verdict r) name str/trim str/lower-case keyword)]
+             (when (#{:answer :ask} v) (assoc r :verdict v)))
+           (catch Throwable _ nil)))))
+
 (defn settle-stage
   "`workflow$settle`: act on the master's judgement of the current stage
   of run `:run`. `done` hands on to the next stage, with its brief, or —
   the last stage done — ends the run, closing its bead or issue as the
   profile says; `retry` has the stage go again, with what was missing and
   what its turn ended saying, until it has had `stage-attempts` turns;
-  `ask` and `stop` end the run with the question or why. A stage whose own
+  `ask` ends the run with the question, unless the run's leader answers it
+  in its person's place (`:workflow-leader-answers?`, byj-xxsu): then the
+  stage goes again with the answer, kept as the stage's `:answered`;
+  `stop` ends it saying why. A stage whose own
   check failed on this turn is not done, whatever the judgement: it goes
   again, the check's last lines in its brief; one whose check was not run
   cannot be called done, and the run stops saying why (byj-ijm7). The
@@ -1187,10 +1219,32 @@
                   (write-run! dir run)
                   {:stop false :stopped "" :brief b :stage sname :elsewhere (elsewhere? (:place st))})))
             :ask
-            (let [q (str/trim (str (:question args)))]
-              (end (update-in run [:stages i] assoc :summary summary :answer answer :question q)
-                   (fill (get-in w [:stops :asks]) {:stage sname :question (if (str/blank? q) summary q)})
-                   (str "? " sname " — " summary)))
+            (let [q (str/trim (str (:question args)))
+                  asked (if (str/blank? q) summary q)
+                  ;; the run's leader answers in its person's place, opt-in
+                  ;; (byj-xxsu): only while the stage has a turn left and the
+                  ;; budget holds, so an answer never runs past a limit
+                  said (when (and (< k (stage-attempts config)) (not usd-hit?))
+                         (leader-answered config ctx {:question asked :stage sname :brief (:brief st) :said answer
+                                                      :held (held-for-person p) :earlier (:answered st)}))
+                  a (when (= :answer (:verdict said)) (some-> (:answer said) str str/trim not-empty))]
+              (if a
+                (let [run (-> run
+                              (update-in [:stages i] assoc :summary summary :answer answer)
+                              (update-in [:stages i :answered] (fnil conj [])
+                                         {:question asked :answer a :reason (str (:reason said)) :attempt k :at (now)})
+                              (line (str "↪ " sname " — " (fill (:answered-line w) {:question asked :answer a}))))
+                      b (fill (:answered w) {:stage sname :n n :question asked :answer a :k (inc k) :max (stage-attempts config)
+                                             :progress (or (not-empty answer) (:no-progress w)) :brief (:brief st)})]
+                  (write-run! dir run)
+                  (events/emit! ctx :workflow/answered {:run n :stage sname :question asked :answer a :reason (str (:reason said))})
+                  {:stop false :stopped "" :brief b :stage sname :elsewhere (elsewhere? (:place st))})
+                (end (-> run
+                         (update-in [:stages i] assoc :summary summary :answer answer :question q)
+                         (line (str "? " sname " — " summary)))
+                     (fill (get-in w [:stops :asks]) {:stage sname :question asked})
+                     (when-let [r (some-> (:reason said) str str/trim not-empty)]
+                       (str "? " sname " — " (fill (:left-line w) {:reason r}))))))
             (end (update-in run [:stages i] assoc :summary summary :answer answer)
                  (fill (get-in w [:stops :cannot]) {:stage sname :why summary})
                  (str "✗ " sname " — " summary)))

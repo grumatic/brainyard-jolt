@@ -400,6 +400,8 @@
                         :doc "How many stage turns — a stage, or another go at one — one /workflow run takes at most, whatever the profile's own limits (RFC-076)."}
    :workflow-stage-attempts {:type "integer" :default 3 :family :agents
                              :doc "How many turns one stage of a /workflow run gets: one its master judges unfinished after its last ends the run, for the person (RFC-076)."}
+   :workflow-leader-answers? {:type "boolean" :default false :family :agents
+                              :doc "A session that runs a /workflow answers its master's ask in its person's place: the predictor workflow/answer-ask, on this session's model, shown what its person asked for, the stage's brief and what the profile holds for the person, answers the question — the stage goes again on the answer, kept in the run — or leaves it to the person. Only while the stage has a turn left and the run's budget holds. Off: an ask ends the run with its question, as before (RFC-076, byj-xxsu)."}
    :workflow-check-timeout-ms {:type "integer" :default 1800000 :family :agents
                                :doc "How long a /workflow stage's own check — the command its workflow names as the stage's :check — runs after the stage's turn before it is stopped and taken as failed (RFC-076, byj-ijm7)."}
    :workflow-stage-timeout-ms {:type "integer" :default 3600000 :family :agents

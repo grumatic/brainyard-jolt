@@ -231,7 +231,7 @@
    "session/refine-skill" "session/rephrase-command"
    "team/judge-permission"
    "todo/eval" "todo/from-plan"
-   "workflow/judge" "workflow/route"])
+   "workflow/answer-ask" "workflow/judge" "workflow/route"])
 
 (defn list-ids
   "Every predictor id reachable here — bundled, plus the `user/…` files in

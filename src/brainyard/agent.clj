@@ -1698,6 +1698,44 @@
           (not (str/blank? (str (:question outputs)))) (assoc :question (str/trim (str (:question outputs))))
           (not (str/blank? (str (:risk outputs)))) (assoc :risk (str/trim (str (:risk outputs)))))))))
 
+(defn leader-answer
+  "The seam a run's leader lends `workflow$settle` (byj-xxsu, RFC-076 \"The
+  leader answers the master's ask\"): `(fn [{:keys [question stage brief said
+  held earlier]} ctx])` → `{:verdict :answer|:ask :answer :reason}` from the
+  `workflow/answer-ask` predictor on the session's own model. It is shown what
+  the person asked for — this turn's request and the earlier ones, their own
+  words — the stage's brief, what its turn ended saying (a report, cut to
+  `classifier-arg-chars`), the master's question, what the profile holds for
+  the person, and the answers given earlier in the run. Not answered where the
+  session has no model: it throws, and the person is asked."
+  [config]
+  (let [p (delay (predictor/load-predictor "workflow/answer-ask" (:predictor-roots config)))
+        clip (fn [v] (let [v (str v)]
+                       (if (> (count v) classifier-arg-chars)
+                         (str (subs v 0 classifier-arg-chars) "…[" (- (count v) classifier-arg-chars) " more chars]")
+                         v)))]
+    (fn [{:keys [question brief said held earlier]} ctx]
+      (when-not (:lm ctx)
+        (throw (ex-info "no model to answer with" {})))
+      (let [config (merge config (:config ctx))
+            now (str (some-> (:st-memory ctx) deref :question))
+            before (classifier-earlier ctx)
+            {:keys [outputs]} (predictor/run @p {:question (str question)
+                                                 :request (str "This request: " now "\n\nEarlier requests:\n" before)
+                                                 :brief (str brief)
+                                                 :said (clip said)
+                                                 :held (str held)
+                                                 :earlier (str earlier)}
+                                             {:lm (:lm ctx)
+                                              :lm-tiers (:agent-lm-tiers config)
+                                              :env-fn (:env-fn ctx)
+                                              :params-roots (:params-roots config)
+                                              :dir (llm-dir config)
+                                              :on-event (:on-event ctx)})]
+        {:verdict (keyword (str/lower-case (str/trim (str (:verdict outputs)))))
+         :answer (str/trim (str (:answer outputs)))
+         :reason (str/trim (str (:reason outputs)))}))))
+
 (defn definitions-stamp
   "What the agents and the project's user tools a ctx is built from look like
   on disk: each file of each agent directory under `agents/roots`, and each
@@ -1915,7 +1953,9 @@
         drive-cmds (when (:drive-tools? config) (drive/commands config))
         _ (swap! reg into (map (juxt :name identity)) drive-cmds)
         ;; keeping and running the project's workflows (RFC-076): agent$workflow's config turns them on
-        workloop-cmds (when (:workflow-tools? config) (workflow/commands config))
+        workloop-cmds (when (:workflow-tools? config)
+                        ;; the leader's answer to a master's ask, lent as a seam (byj-xxsu)
+                        (workflow/commands (assoc config :brainyard.workflow/answer-ask (leader-answer config))))
         _ (swap! reg into (map (juxt :name identity)) workloop-cmds)
         ;; changing the profile as the person asks, on their yes (RFC-073, byj-8b3)
         profile-cmds (when (:profile-tools? config true) (init/profile-commands config))
