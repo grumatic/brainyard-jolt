@@ -313,7 +313,8 @@ question, and a client showed them as the turn before's. A share's viewer's turn
 `:approval :owner` is the client's to allow: `session/request_permission`
 with a `toolCall` titled who asks and what, `_meta.brainyard.injected`,
 options Allow and Reject; unanswered within `:share-inject-approval-ms` it
-has expired, and the viewer is told so. `_byj/share {sessionId args}` runs
+has expired, the request is withdrawn with `$/cancel_request` so the client
+takes its card down (`byj-fxeo`), and the viewer is told so. `_byj/share {sessionId args}` runs
 `/share ARGS` between the session's turns — `start [--target T] [--record]`,
 `stop`, `pause`, `resume`, `kick USER`, `record on|off`, none for who watches
 — and answers `{message}` in its words; the sidecar is a background task of
@@ -779,6 +780,7 @@ Planned:
 | A prompt is the session's turn: its tool calls as `tool_call` and `tool_call_update`, its answer as the agent's message, ended `end_turn`; the session's modes are the permission modes. | `acp-test/a-prompt-streams-its-turn-and-ends` |
 | A permission request reaches the client as `session/request_permission`, naming the call with byj's four answers, and its answer is the gate's; allow-always is remembered for the session. | `acp-test/a-prompt-is-the-clients-to-answer` |
 | A permission request nobody answers within `:permission-ask-timeout-ms` is withdrawn (`$/cancel_request`) and refused with the words the TUI's expiry has; it carries the described question. | `acp-test/an-unanswered-permission-request-is-withdrawn-and-refused` |
+| A share viewer's turn approval nobody answers within `:share-inject-approval-ms` has expired and is withdrawn (`$/cancel_request`). | `acp-test/an-unanswered-share-approval-is-withdrawn` |
 | A subagent's calls reach the client as its own, under the call that started it, and the session's call keeps its result; its answer is not the session's message; a loaded session replays them so | `acp-test/a-subagents-calls-are-its-own`, `session-history-test/a-subagents-turn-is-put-under-the-call-that-ran-it` |
 | A loop's steps reach the client as calls: a tool step's progress its content, its end its result, a predictor's a think call, a failed one failed; a subagent's under its agent$ call; progress with no step running says nothing | `acp-test/a-loops-steps-reach-the-client-as-calls` |
 | A tool call's kind is its tool's effects', and a lookup in byj's tool registry, which has none, is search | `acp-test/a-calls-kind-is-what-its-tool-does` |

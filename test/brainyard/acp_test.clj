@@ -345,6 +345,24 @@
       (acp/receive! conn (json/write-str {:jsonrpc "2.0" :id (:id asked) :result {:outcome {:outcome "selected" :optionId "allow-once"}}}))
       (is (empty? @(:pending conn))))))
 
+(deftest an-unanswered-share-approval-is-withdrawn
+  ;; byj-fxeo: a share viewer's turn the client did not allow or reject within
+  ;; :share-inject-approval-ms has expired, and its request is withdrawn as a
+  ;; permission ask's is, so the client takes its card down
+  (let [sent (atom [])
+        conn (acp/connection #(swap! sent conj (json/read-str %)) {} {})
+        afn (#'acp/approve-fn conn (atom "s1"))
+        r (afn {:text "run the tests" :who "kim" :timeout-ms 200})
+        asked (first (filter #(= "session/request_permission" (:method %)) @sent))]
+    (is (= :expired r))
+    (is (true? (get-in asked [:params :toolCall :_meta :brainyard :injected])))
+    (testing "the request is withdrawn, so the client takes its card down"
+      (is (= (:id asked) (some #(when (= "$/cancel_request" (:method %)) (get-in % [:params :requestId])) @sent)))
+      (is (empty? @(:pending conn))))
+    (testing "an answer that comes late finds nothing waiting"
+      (acp/receive! conn (json/write-str {:jsonrpc "2.0" :id (:id asked) :result {:outcome {:outcome "selected" :optionId "allow-once"}}}))
+      (is (empty? @(:pending conn))))))
+
 (deftest a-cancel-ends-the-turn-cancelled
   (let [dir (fresh-dir "cancel")
         c (client)

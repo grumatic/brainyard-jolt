@@ -392,7 +392,8 @@
   "A session's `:approve` (RFC-043 :approval :owner) as ACP's
   `session/request_permission`: a share's viewer asks to put in a turn, and the
   client allows it once or rejects it; unanswered in the time the channel
-  gives, it has expired (byj-p2q)."
+  gives, it has expired (byj-p2q), and is withdrawn with `$/cancel_request`
+  so the client takes its card down, as a permission ask is (byj-fxeo)."
   [conn sid-box]
   (fn [{:keys [text who timeout-ms]}]
     (let [sid @sid-box
@@ -406,6 +407,7 @@
                        :options [{:optionId "allow-once" :name "Allow" :kind "allow_once"}
                                  {:optionId "reject-once" :name "Reject" :kind "reject_once"}]})
           answer (deref p (or timeout-ms 120000) ::expired)
+          _ (when (= ::expired answer) (cancel-request! conn p))
           outcome (when (map? answer) (get-in answer [:result :outcome]))]
       (cond
         (= ::expired answer) :expired
