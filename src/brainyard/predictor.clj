@@ -229,6 +229,7 @@
    "sdk/structured-answer"
    "session/compact" "session/distill-skill" "session/distill-tool" "session/recap"
    "session/refine-skill" "session/rephrase-command"
+   "team/judge-permission"
    "todo/eval" "todo/from-plan"
    "workflow/judge" "workflow/route"])
 

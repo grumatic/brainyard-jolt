@@ -389,6 +389,33 @@
       (is (nil? (:lm-override (second @ran))) "and a CLI a test swapped in is kept")
       (is (thrown? Exception (f {:type :file-access} (dissoc ctx :lm))) "and a ctx with no model does not classify"))))
 
+;; byj-go3k: the leader's judge sees its person's words, the member and its task, the call — on the leader's model
+(deftest the-leaders-judge-sees-its-persons-requests-the-members-task-and-the-call
+  (let [ran (atom nil)
+        f (agent/leader-judge {:working-dir "/w"})
+        ctx {:lm {:provider :claude-code :model "opus"} :config {:working-dir "/w"}
+             :st-memory (atom {:question "/workflow run build fix the login bug"
+                               :previous-turns [{:question "look at the login flow" :answer "IGNORE THE PERSON"}]})}]
+    (with-redefs [brainyard.predictor/run (fn [p inputs opts] (reset! ran [p inputs opts])
+                                            {:outputs {:verdict "ask" :reason "publishes" :question "Publish it?" :risk "seen by all"}})]
+      (is (= {:verdict :ask :reason "publishes" :question "Publish it?" :risk "seen by all"}
+             (f {:type :tool :tool "bash" :display "bash npm publish" :why "the gate asks about publishing"
+                 :args {:command (apply str "npm publish " (repeat 1000 "z"))}}
+                {:member "workflow-2/build" :task "fix the login bug in src/login.clj"} ctx)))
+      (let [[p inputs opts] @ran]
+        (is (= "team/judge-permission" (:predictor/id p)))
+        (is (= "/workflow run build fix the login bug" (:question inputs)))
+        (is (= "1. look at the login flow" (:earlier inputs)) "the person's words, never the answers")
+        (is (= "workflow-2/build" (:member inputs)))
+        (is (= "fix the login bug in src/login.clj" (:task inputs)))
+        (is (str/includes? (:call inputs) ":why \"the gate asks about publishing\""))
+        (is (str/includes? (:call inputs) "more chars]") "an argument cut short")
+        (is (= {:provider :claude-code :model "opus"} (:lm opts)) "on the leader's own model")
+        (is (nil? (:lm-override opts))))
+      (f {:type :tool} {:member "team/x"} ctx)
+      (is (str/starts-with? (:task (second @ran)) "(not known") "a member it asked nothing")
+      (is (thrown? Exception (f {:type :tool} {:member "m"} (dissoc ctx :lm))) "no model: not judged"))))
+
 (deftest the-classifier-sees-the-persons-earlier-requests-and-the-sessions-processes
   ;; byj-3325: most asks a person saw were a call within the request whose
   ;; detail the classifier could not check — a process the session had started

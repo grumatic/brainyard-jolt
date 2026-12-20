@@ -1657,6 +1657,47 @@
           (not (str/blank? (str (:question outputs)))) (assoc :question (str/trim (str (:question outputs))))
           (not (str/blank? (str (:risk outputs)))) (assoc :risk (str/trim (str (:risk outputs)))))))))
 
+(defn leader-judge
+  "The `:judge-permission` seam a leader's session lends its channel (byj-go3k,
+  RFC-032 \"A leader judges its members' prompts\"): `(fn [request {:keys
+  [member task]} ctx])` → `{:verdict :allow|:ask|:block :reason :question?
+  :risk?}` from the `team/judge-permission` predictor on the leader's own
+  model. It is shown what the leader's person asked for — this turn's request
+  and the earlier ones, their own words — which member asks, what the leader
+  asked that member to do (`channel/asked-of`: an assignment, a stage's
+  brief), and the call, its arguments cut to `classifier-arg-chars`; never a
+  tool's output or the member's reasoning, where an injected instruction
+  would come from. Not judged where the leader has no model (a bare ctx, as a
+  test builds): it throws, and the person is asked. Not brainyard's
+  (divergence `leader-judges-member-prompts`)."
+  [config]
+  (let [p (delay (predictor/load-predictor "team/judge-permission" (:predictor-roots config)))
+        clip (fn [v] (if (and (string? v) (> (count v) classifier-arg-chars))
+                       (str (subs v 0 classifier-arg-chars) "…[" (- (count v) classifier-arg-chars) " more chars]")
+                       v))]
+    (fn [request {:keys [member task]} ctx]
+      (when-not (:lm ctx)
+        (throw (ex-info "no model to judge with" {})))
+      (let [config (merge config (:config ctx))
+            call (pr-str (cond-> (select-keys request [:type :action :tool :display :path :paths :command :effects :why])
+                           (:args request) (assoc :args (into {} (map (fn [[k v]] [k (clip v)])) (:args request)))))
+            {:keys [outputs]} (predictor/run @p {:question (str (some-> (:st-memory ctx) deref :question))
+                                                 :earlier (classifier-earlier ctx)
+                                                 :member (str member)
+                                                 :task (or (some-> task str str/trim not-empty)
+                                                           "(not known: this session asked it nothing over its channel)")
+                                                 :call call}
+                                             {:lm (:lm ctx)
+                                              :lm-tiers (:agent-lm-tiers config)
+                                              :env-fn (:env-fn ctx)
+                                              :params-roots (:params-roots config)
+                                              :dir (llm-dir config)
+                                              :on-event (:on-event ctx)})]
+        (cond-> {:verdict (keyword (str/lower-case (str (:verdict outputs))))
+                 :reason (str (:reason outputs))}
+          (not (str/blank? (str (:question outputs)))) (assoc :question (str/trim (str (:question outputs))))
+          (not (str/blank? (str (:risk outputs)))) (assoc :risk (str/trim (str (:risk outputs)))))))))
+
 (defn definitions-stamp
   "What the agents and the project's user tools a ctx is built from look like
   on disk: each file of each agent directory under `agents/roots`, and each

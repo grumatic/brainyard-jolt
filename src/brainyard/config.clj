@@ -101,6 +101,8 @@
                             :doc "How long a team's assignment waits for its member's turn to end, over the member's :ask-timeout-ms; past it the leader's task fails and the member's turn still runs."}
    :team-permission-timeout-ms {:type "integer" :default 300000 :family :session
                                 :doc "How long a member waits for its leader's person to answer a forwarded permission prompt before it counts as a refusal."}
+   :team-permission-judge? {:type "boolean" :default false :family :session
+                            :doc "A session that leads a team or runs a workflow judges its members' forwarded permission prompts before its person is asked: the predictor team/judge-permission, on this session's model, shown what its person asked for and what it asked the member to do, allows, refuses or puts the prompt to the person. A profile write asked every time and an action the profile holds are always the person's. Off: every forwarded prompt is the person's, as brainyard's (byj-go3k)."}
    :team-close-grace-ms {:type "integer" :default 10000 :family :session
                          :doc "How long team$close waits for a member to close itself before stopping its process."}
    ;; the share sidecar (RFC-043): the port's

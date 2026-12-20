@@ -168,6 +168,8 @@
                       :doc "A gate handed a request to the person's prompt (RFC-043, read only on :subscribe); {:id :tool :summary}."}
    :permission/decided {:level :trace :label "permission decided"
                         :doc "The person's prompt answered it; {:id :tool :decision :allow|:deny}."}
+   :permission/judged {:level :notice :label "permission judged"
+                       :doc "A leader judged a member's forwarded permission prompt (:team-permission-judge?, byj-go3k); {:from :from-label :tool :summary :verdict :allow|:ask|:block :reason :decision :allow|:deny}: the verdict, and what came of it — the person's answer after an ask."}
    :session.share/note {:level :notice :label "note"
                         :doc "A note for people only, sent over the session channel (`:inject :as :note`, RFC-043): shown and recorded, never a turn, never in the model's context; {:text :from}."}
    :session.share/control {:level :quiet

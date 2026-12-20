@@ -210,6 +210,26 @@
              {:status :error :error no-approver})
     {:status :error :error (str "unknown :approval " (pr-str (:approval msg)) " (:owner or :consent)")}))
 
+(defn never-judged?
+  "Is a forwarded prompt one only the person answers, whatever judges the
+  leader's members' prompts (byj-go3k)? A profile write asked every time
+  (`:every-time?`, byj-8b3), and an action the project's profile holds for the
+  person (`:profile/axis`, `:held`): a model does not answer for the person
+  what the person kept for themselves."
+  [request]
+  (boolean (or (:every-time? request) (:profile/axis request) (:held request))))
+
+(defn- judged
+  "A member's forwarded prompt `request`, judged by the session on channel
+  `ch` where it judges them (its `:judge-permission` hook, byj-go3k):
+  `{:verdict :allow|:ask|:block :reason :question? :risk?}`, or nil — no
+  judge, the config off, a prompt only the person answers, a judge that
+  failed — and the person is asked as before."
+  [ch request from member]
+  (when-let [f (and (not (never-judged? request)) (:judge-permission @(:hooks ch)))]
+    (let [v (try (f request {:from (some-> from str) :member member}) (catch Throwable _ nil))]
+      (when (#{:allow :ask :block} (:verdict v)) v))))
+
 (defn handle
   "The reply to one request — `ask-handle-fn`. Blocks, for `:ask` and an
   awaited `:inject`, until the turn it became has ended or the timeout."
@@ -332,12 +352,29 @@
                      (finally (swap! (:subscribers ch) dissoc id))))))
 
     ;; a member's permission prompt, asked of the person at THIS session's gate
-    ;; (the port's: a headless member has no one of its own to ask)
+    ;; (the port's: a headless member has no one of its own to ask). Where the
+    ;; session judges its members' prompts (`:team-permission-judge?`, byj-go3k),
+    ;; its judge decides first: allow and block answer the member, ask — or a
+    ;; judge that fails — puts it to the person with what the judge wrote
     :permission (if-let [pf (:permission-fn ch)]
                   (let [who (or (:from-label msg) (:from msg) "another session")
-                        r (pf (-> (:request msg)
-                                  (update :display #(str "⇠ " who ": " %))))]
-                    (merge {:status :ok} (select-keys r [:allowed :denied :reason])))
+                        req (:request msg)
+                        {:keys [verdict reason question risk]} (judged ch req (:from msg) who)
+                        said! (fn [decision]
+                                ;; the session's bus, which ends in events/emit!
+                                (when-let [emit! (and verdict (:emit! @(:hooks ch)))]
+                                  (try (emit! :permission/judged {:from (some-> (:from msg) str) :from-label who
+                                                              :tool (some-> (or (:tool req) (some-> (:action req) name)) str)
+                                                              :summary (str (:display req)) :verdict verdict
+                                                              :reason reason :decision decision})
+                                       (catch Throwable _ nil))))]
+                    (case verdict
+                      :allow (do (said! :allow) {:status :ok :allowed true})
+                      :block (do (said! :deny) {:status :ok :denied true :reason (str "refused by the leader: " reason)})
+                      (let [r (pf (cond-> (update req :display #(str "⇠ " who ": " %))
+                                    (= :ask verdict) (assoc :explain {:question question :reason reason :risk risk})))]
+                        (said! (if (:allowed r) :allow :deny))
+                        (merge {:status :ok} (select-keys r [:allowed :denied :reason])))))
                   {:status :error :error "this session cannot ask a person for permission"})
 
     ;; brainyard's process-level op, here for the one kind of session that
@@ -410,7 +447,9 @@
   "The session running on this channel lends it what only a session has:
   `:config-rows` (its config, as `config/describe` rows, redacted), `:emit!`
   (its event bus), `:mcp-rows`, `:remember!` (its memory store), `:note!`
-  (a note for people, RFC-043) and —
+  (a note for people, RFC-043), `:judge-permission` (its members' forwarded
+  prompts judged, byj-go3k: `(fn [request {:from :member}])` → a verdict, or
+  nil where it does not judge them) and —
   when a person is there to ask — `:approve!` (an injected turn's approval)."
   [ch hooks]
   (when ch (reset! (:hooks ch) hooks))
@@ -758,14 +797,48 @@
         (swap! mem update :usage #(merge-with + (or % {}) u)))
       (events/emit! ctx :session.member/spent {:session-id session-id :usage u :cost (:cost u 0.0)}))))
 
+(defonce ^:private asked-of-members
+  ;; what each session of this process last asked each other byj session,
+  ;; keyed [asker member] — a team's assignment, a workflow's stage brief —
+  ;; for the asker to judge that member's prompts by (byj-go3k)
+  (atom {}))
+
+(def asked-chars
+  "How much of what a leader asked a member its judge is shown: a stage's
+  brief is long, and its start says what the stage is for."
+  2000)
+
+(def ^:private asked-kept
+  "How many asker-and-member pairs `asked-of` keeps, the newest."
+  500)
+
+(defn asked-of
+  "What session `config` names last asked byj session `member` over its
+  channel (`:ask`), as `{:question :at}`, or nil: the work a member's
+  forwarded prompt is judged against (byj-go3k)."
+  [config member]
+  (get @asked-of-members [(str (:session-id config)) (str member)]))
+
 (defn- ask-over
-  "One request to the session `target` names, from this one."
+  "One request to the session `target` names, from this one. An `:ask` is
+  kept as what this session last asked that one (`asked-of`)."
   [config target msg timeout-ms]
   (let [s (find-other config target)]
     (if (:error s)
       (assoc s :status :error)
-      (try (request! (:ask-socket-path s) (assoc msg :from (:session-id config)) timeout-ms)
-           (catch Throwable e {:status :error :error (ex-message e)})))))
+      (do (when (and (= :ask (:op msg)) (:session-id s))
+            (swap! asked-of-members
+                   (fn [m]
+                     (let [m (assoc m [(str (:session-id config)) (str (:session-id s))]
+                                    {:question (let [q (str (:question msg))]
+                                                 (if (> (count q) asked-chars) (str (subs q 0 asked-chars) "…") q))
+                                     :at (System/currentTimeMillis)})]
+                       ;; a long-lived process (byj acp) asks many stages: the newest kept
+                       (if (> (count m) asked-kept)
+                         (into {} (take asked-kept (sort-by (comp - :at val) m)))
+                         m)))))
+          (try (request! (:ask-socket-path s) (assoc msg :from (:session-id config)) timeout-ms)
+               (catch Throwable e {:status :error :error (ex-message e)}))))))
 
 (defn crosses-project?
   "Does `session` name a live byj session of another project than `config`'s own (`find-session`'s `:elsewhere`)?
@@ -1013,8 +1086,10 @@
 
 (def ^:private forwarded-keys
   ;; :every-time?, so the leader's gate does not answer a profile write from
-  ;; an always given before (byj-8b3)
-  [:type :tool :display :pattern :args :effects :action :path :paths :every-time?])
+  ;; an always given before (byj-8b3); :profile/axis and :held, so a leader
+  ;; that judges its members' prompts leaves the profile's holds to the person
+  ;; (byj-go3k), and :why, why the member's gate asked
+  [:type :tool :display :pattern :args :effects :action :path :paths :every-time? :profile/axis :held :why])
 
 (defn forwarding-permission-fn
   "A headless member's `:permission-fn`: each prompt goes to the session

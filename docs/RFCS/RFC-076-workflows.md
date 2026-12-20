@@ -439,7 +439,9 @@ A stage works in a place.
   if it has not ended within `:team-close-grace-ms`, so it ends as a session
   ends, its lock released (`byj-974`). It is labelled `workflow-<n>/<key>`, runs on its
   stage's model, else this turn's (§"The model and effort a stage asks"), and its permission prompts go to this session's
-  person. `:ask-timeout-ms` is raised to `:workflow-stage-timeout-ms` (an
+  person, or, with `:team-permission-judge?` on, to this session's judge first. The judge sees the stage's brief as
+  what this session asked it, and puts to the person only what it cannot decide (RFC-032 "A leader judges its members'
+  prompts", byj-go3k). `:ask-timeout-ms` is raised to `:workflow-stage-timeout-ms` (an
   hour) so its turn may be the stage's whole work, and each ask names its
   stage (`:stage`, RFC-031), so it waits that long in whatever process holds
   the session: an ACP server that took it over when the person opened it

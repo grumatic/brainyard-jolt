@@ -87,6 +87,9 @@
  {:id "auto-mode-classifier"
   :brainyard "agent/core/config.clj resolve-permission-mode (:auto -> :auto-approve in a container, else :ask-each-time; no classifier)"
   :test "brainyard.permission-test/auto-mode-asks-the-classifier-where-it-would-ask-the-person"}
+ {:id "leader-judges-member-prompts"
+  :brainyard "bases/agent-tui/src/ai/brainyard/agent_tui/permissions.clj make-permission-fn (the person answers every prompt; no member forwards one to a leader)"
+  :test "brainyard.channel-test/a-leader-judges-its-members-prompts-before-its-person-is-asked"}
  {:id "allow-path-is-the-persons"
   :brainyard "bases/agent-tui/src/ai/brainyard/agent_tui/permissions.clj handle-allow-path-command (agent/set-allowed-dirs!, no origin check)"
   :test "brainyard.session-test/allow-path-is-the-persons-and-the-sessions"}

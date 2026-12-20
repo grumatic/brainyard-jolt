@@ -3938,6 +3938,22 @@
                       ;; a note for people (RFC-043), and — only where a person
                       ;; is there to ask — an injected turn's approval
                       :note! (fn [text from] (note! ctx text from))
+                      ;; its members' forwarded prompts judged on its own model, where
+                      ;; :team-permission-judge? is on (byj-go3k): shown what its person
+                      ;; asked — this turn's request, the earlier ones — and what it asked
+                      ;; the member to do; nil where it is off
+                      :judge-permission (let [judge (delay (agent/leader-judge (:config ctx)))]
+                                          (fn [request {:keys [from member]}]
+                                            (let [now (merge ctx @(:ctx-box ctx))]
+                                              (when (get-in now [:config :team-permission-judge?])
+                                                (let [m @(:st-memory ctx)]
+                                                  (@judge request
+                                                          {:member member
+                                                           :task (:question (channel/asked-of (:config now) from))}
+                                                          (assoc now
+                                                                 :lm (agent/current-lm now)
+                                                                 :st-memory (atom {:question (or (some-> m :turn :question) (:input m))
+                                                                                   :previous-turns (:previous-turns m)}))))))))
                       :approve! (:approve opts)})
     ;; a starting MCP server's sign-in URL, said to the person where it would
     ;; have gone unseen on its stderr (byj-6xl.6)

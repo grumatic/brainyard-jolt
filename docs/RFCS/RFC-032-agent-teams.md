@@ -111,6 +111,32 @@ and to RFC-019 as background tasks of the leader's. An assignment is RFC-031's
   (5 min), the prompt is refused. Only a full-screen leader answers: a terminal
   leader's reader and a forwarded prompt would read one stdin at once, so it
   advertises no `:permission`, and its members' prompts refuse.
+- **A leader judges its members' prompts** (`byj-go3k`), where
+  `:team-permission-judge?` is on (off by default). The leader's session lends its
+  channel a judge (`channel/attach!`'s `:judge-permission`, `agent/leader-judge`).
+  The channel's `:permission` op runs it before the person's gate.
+  - **What it runs.** The `team/judge-permission` predictor, on the leader's own
+    model. No turn of the leader's: the leader is in one, waiting on
+    `workflow$delegate` or `team$assign`.
+  - **What it is shown.** The leader's person's requests, this turn's and the
+    earlier ones, in their own words. Which member asks (its label). What the
+    leader last asked that member over its channel: an assignment, or a stage's
+    brief (`channel/asked-of`, its first `channel/asked-chars`). The call, its
+    arguments cut short, and why the member's gate asked. Never a tool's output or
+    the member's reasoning.
+  - **What its verdict does.** `allow` answers the member yes. `block` answers it
+    no, with `refused by the leader: REASON`. `ask`, or a judge that fails, puts
+    the prompt to the person as before, with the judge's question, reason and risk
+    as the ask's `:explain`.
+  - **What it never decides.** A prompt that is a profile write asked every time
+    (`:every-time?`), or an action the project's profile holds for the person
+    (`:profile/axis`, `:held`), goes to the person unjudged
+    (`channel/never-judged?`). The member forwards those keys and `:why` with its
+    prompt.
+  - **What is said.** Each verdict is told on the leader's bus as
+    `:permission/judged {:from :from-label :tool :summary :verdict :reason
+    :decision}`: the verdict, and what came of it, which is the person's answer
+    after an `ask`. Not brainyard's (divergence `leader-judges-member-prompts`).
 - **A member's routines report to its leader.** A prompt set to a time in a
   member's own session (RFC-019) with `:report :leader` is put into the leader
   as a turn of its own from the member when the routine's turn ends, and with
@@ -181,7 +207,9 @@ leader's process), `list-teams` (the project's teams as data), and
 `start-session!` — the headless session a member is,
 started as a background task of the caller's and waited for until live,
 which a workflow run's stages use too (RFC-076). From RFC-031: `channel/forwarding-permission-fn`,
-`channel/spent!`. From RFC-018: `agents/persona-config`, `agents/child-lm`,
+`channel/spent!`, `channel/asked-of`, `channel/never-judged?`. From RFC-012's neighbour in
+`brainyard.agent`: `leader-judge`, the `:judge-permission` seam (predictor
+`team/judge-permission`). From RFC-018: `agents/persona-config`, `agents/child-lm`,
 `agents/loop-path`.
 
 `byj session teams [--json]` (`list-teams`, `byj-6psj.4`) gives the
@@ -203,12 +231,15 @@ turn whose usage walks `prompts/team-lead.md`'s steps with these tools.
 Config (RFC-013): `:team-tools?` (true), `:max-team-members` (4),
 `:team-member-command` (nil: `jolt run:byj`, or the running binary's `run`),
 `:team-spawn-timeout-ms` (60000), `:team-close-grace-ms` (10000),
-`:team-permission-timeout-ms` (300000), `:team-assign-timeout-ms` (3600000).
+`:team-permission-timeout-ms` (300000), `:team-assign-timeout-ms` (3600000),
+`:team-permission-judge?` (false).
 
 ## Invariants
 
 | invariant | enforced by |
 |---|---|
+| With `:team-permission-judge?` on, a leader's judge answers a member's forwarded prompt first. `allow` answers it with no person asked, and `block` refuses it with the judge's reason. `ask`, no verdict or a failing judge puts it to the person with what the judge wrote. A profile write asked every time and an action the profile holds are never judged. Each verdict is told as `:permission/judged` (`byj-go3k`). | `channel-test/a-leader-judges-its-members-prompts-before-its-person-is-asked` |
+| The judge is shown the leader's person's requests (never the answers), the member, what the leader last asked it over its channel, and the call cut short, on the leader's own model. A session with no model does not judge. | `permission-test/the-leaders-judge-sees-its-persons-requests-the-members-task-and-the-call`, `channel-test/what-a-session-asked-another-is-kept-for-its-judge` |
 | A member keeps the session leading it in its snapshot (`:leader`), which `byj session list` and `session/list` say, so a client lists it under its leader (`byj-cm4.13`) | `workflow-test/a-stage-in-a-session-of-its-own-is-asked-there`, `acp-test/saved-sessions-are-listed-for-an-editor-to-import` |
 | A team hands its leader the protocol; a member is a live session found by its team label; an assignment returns at once and lands as the leader's completed task; status shows members, answers and what each spent; a member in a worktree has its own branch; closing stops every member and leaves the worktree. Members are real `--serve` processes on the mock model. | `teams-test/a-leader-runs-a-team-of-live-sessions` |
 | An assignment waits `:team-assign-timeout-ms`, marked `:assignment`, and a member's channel waits such an ask its own timeout over its `:ask-timeout-ms` (`byj-tsd3`). | `teams-test/an-assignment-waits-the-teams-timeout-not-the-channels`, `channel-test/a-teams-assignment-waits-its-own-timeout-over-the-cap` |

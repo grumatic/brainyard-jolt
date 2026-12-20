@@ -152,7 +152,9 @@ Kept as brainyard has it:
   - The permission gate says `:permission/asked {:id :tool :summary}` when it
     hands a request to the person and `:permission/decided {:id :tool
     :decision :allow|:deny}` when they answer, so `:subscribe` sees prompts
-    read only: nothing on the channel answers one.
+    read only: nothing on the channel answers one. A leader that judged a
+    member's forwarded prompt says `:permission/judged {:from :from-label :tool
+    :summary :verdict :reason :decision}` (RFC-032, byj-go3k).
   - The sidecar's own events reach the bus by `:emit`:
     `:session.share/presence {:share :url :participants [{:user :name :role}]
     :paused}`, which the footer and `/share` show; `/share` says
@@ -314,6 +316,12 @@ Port-only, each with its own divergence entry when built:
   (RFC-076), and a session with no one to ask does not advertise it. An
   editor's session (ACP, RFC-053) that listens answers with its own gate,
   `session/request_permission`, as a terminal session does (byj-v4hj).
+  With `:team-permission-judge?` on, the session judges the prompt first with
+  the judge it lent the channel (`attach!`'s `:judge-permission`), and only its
+  `ask` reaches the person. A profile write asked every time and an action the
+  profile holds are never judged. Each verdict is said as `:permission/judged`
+  (RFC-032, byj-go3k). An `:ask` this session sends another is kept as what it
+  last asked that one (`asked-of`), for that judge.
 - **Agent teams** are RFC-032: a leader runs members, which are headless
   sessions of this layer, and hands them work with `session$send`.
 - **An injected turn names its sender** on the screen, from the request's

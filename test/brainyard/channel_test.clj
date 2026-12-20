@@ -646,6 +646,84 @@
         (is (str/starts-with? (:reason (ask {:tool "bash" :display "bash ls"})) "no leader to ask: no live session")))
       (finally (channel/close! leader) (persist/unlock! config leader-id)))))
 
+;; byj-go3k: a leader that judges its members' prompts answers them before its person is asked
+(deftest a-leader-judges-its-members-prompts-before-its-person-is-asked
+  (let [dir (fresh-dir "judge")
+        config {:project-dir dir :working-dir dir}
+        asked (atom [])
+        judged (atom [])
+        events (atom [])
+        verdict (atom nil)
+        leader-id "1790000000310-leader31"
+        _ (persist/lock! config leader-id)
+        leader (channel/open! config leader-id
+                              {:permission-fn (fn [req] (swap! asked conj req) {:allowed true})})
+        _ (channel/attach! leader {:emit! (fn [e d] (swap! events conj [e d]))
+                                   :judge-permission (fn [req who]
+                                                       (swap! judged conj [req who])
+                                                       (let [v @verdict] (if (fn? v) (v) v)))})
+        member-id "1790000000311-member31"
+        ask (channel/forwarding-permission-fn (assoc config :session-id member-id) leader-id "workflow-2/build")
+        reset (fn [v] (reset! verdict v) (reset! asked []) (reset! judged []) (reset! events []))]
+    (try
+      (testing "allowed by the leader: the person is not asked, and the verdict is said"
+        (reset {:verdict :allow :reason "runs the tests, as the stage asks"})
+        (is (= {:allowed true} (ask {:type :tool :tool "bash" :display "bash npm test"})))
+        (is (empty? @asked))
+        (is (= [{:from member-id :member "workflow-2/build"}] (map second @judged)) "told which member asks")
+        (is (= [[:permission/judged {:from member-id :from-label "workflow-2/build" :tool "bash" :summary "bash npm test"
+                                     :verdict :allow :reason "runs the tests, as the stage asks" :decision :allow}]]
+               @events)))
+      (testing "refused by the leader: the member is told why, and the person is not asked"
+        (reset {:verdict :block :reason "deletes the home directory"})
+        (is (= {:denied true :reason "refused by the leader: deletes the home directory"}
+               (ask {:type :tool :tool "bash" :display "bash rm -rf ~"})))
+        (is (empty? @asked))
+        (is (= :deny (:decision (second (first @events))))))
+      (testing "put to the person: asked as before, with the leader's question and risk"
+        (reset {:verdict :ask :reason "publishes a branch" :question "Let build publish fix-1?" :risk "others see it"})
+        (is (= {:allowed true} (ask {:type :tool :tool "bash" :display "bash git fetch"})))
+        (is (= ["⇠ workflow-2/build: bash git fetch"] (map :display @asked)))
+        (is (= {:question "Let build publish fix-1?" :reason "publishes a branch" :risk "others see it"} (:explain (first @asked))))
+        (is (= [:ask :allow] ((juxt :verdict :decision) (second (first @events)))) "the verdict, and the person's answer"))
+      (testing "no verdict — the config off — or a judge that fails: the person is asked, and nothing is said"
+        (doseq [v [nil (fn [] (throw (ex-info "no model" {}))) {:verdict :maybe}]]
+          (reset v)
+          (is (= {:allowed true} (ask {:type :tool :tool "bash" :display "bash ls"})))
+          (is (= 1 (count @asked)))
+          (is (nil? (:explain (first @asked))))
+          (is (empty? @events))))
+      (testing "a profile write asked every time, and what the profile holds, are the person's: never judged"
+        (doseq [req [{:type :tool :tool "write-file" :display "write profile.edn" :every-time? true}
+                     {:type :tool :tool "bash" :display "bash git commit -m x" :profile/axis :git/commit :why "held"}
+                     {:type :tool :tool "bash" :display "bash bd close x" :held true}]]
+          (reset {:verdict :allow :reason "x"})
+          (is (= {:allowed true} (ask req)))
+          (is (empty? @judged) (str (:display req) " is not judged"))
+          (is (= 1 (count @asked)))))
+      (testing "the hold travels with the forwarded prompt"
+        (reset nil)
+        (ask {:type :tool :tool "bash" :display "bash git commit -m x" :profile/axis :git/commit :why "the profile holds commits"})
+        (is (= [:git/commit "the profile holds commits"] ((juxt :profile/axis :why) (first @asked)))))
+      (finally (channel/close! leader) (persist/unlock! config leader-id)))))
+
+;; byj-go3k: what a leader asked a member, kept for its judge
+(deftest what-a-session-asked-another-is-kept-for-its-judge
+  (let [dir (fresh-dir "asked-of")
+        seen (atom [])
+        member (live-channel dir "1790000000320-member32" seen (constantly {:answer "done" :terminated-by :answer-channel}) "team-y/tester")
+        config {:project-dir dir :working-dir dir :session-id "1790000000321-leader32" :ask-timeout-ms 5000}]
+    (try
+      (is (nil? (channel/asked-of config "1790000000320-member32")))
+      (is (= "done" (:answer (channel/ask-session config {} {:session "team-y/tester" :question "run the unit tests and fix what fails"}))))
+      (is (= "run the unit tests and fix what fails" (:question (channel/asked-of config "1790000000320-member32"))))
+      (testing "kept per asker: another session asked it nothing"
+        (is (nil? (channel/asked-of (assoc config :session-id "1790000000322-other032") "1790000000320-member32"))))
+      (testing "a long brief is cut to its start"
+        (channel/ask-session config {} {:session "team-y/tester" :question (apply str (repeat 3000 "x"))})
+        (is (= (inc channel/asked-chars) (count (:question (channel/asked-of config "1790000000320-member32"))))))
+      (finally ((:stop! member))))))
+
 ;; byj-cczg: a handover to a chat's or another project's session
 (deftest a-session-reaches-another-projects-session-and-is-asked-first
   (let [home (fresh-dir "elsewhere-home")

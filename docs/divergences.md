@@ -483,6 +483,19 @@ processes the session started and the call, never a tool's output or the
 agent's words (RFC-012, byj-gly.285).
 `:auto-mode-classifier? false` restores brainyard's behaviour.
 
+<!-- divergence: leader-judges-member-prompts -->
+**A leader may judge its members' prompts before its person is asked.**
+brainyard's person answers every permission prompt at their own front end, and
+its members have no leader to forward one to. Here a member's or a workflow
+stage's prompt is forwarded to its leader (RFC-032), and with
+`:team-permission-judge?` on, the leader runs the `team/judge-permission`
+predictor on its own model first. allow answers the member, block refuses it
+with a reason, and ask puts it to the person with the leader's question and
+risk. The judge sees the person's requests, what the leader asked the member to
+do and the call. A profile write asked every time and an action the profile
+holds stay the person's (byj-go3k). Off, the default, every forwarded prompt is
+the person's.
+
 <!-- divergence: allow-path-is-the-persons -->
 **`/allow-path` is the person's, and lasts the session.** brainyard's adds a
 directory to the agent's `allowed-dirs` whoever sent the line. Here a line the

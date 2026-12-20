@@ -238,6 +238,13 @@ live model to ask, **every** command is classified, whatever the list names
 default on): a stand-in model or none keeps the list, since it could only
 answer unsure and refuse every command where nobody can be asked.
 
+A team member's or a workflow stage's ask goes to its leader's person (RFC-032).
+With `:team-permission-judge?` on, the leader judges that ask first with the
+`team/judge-permission` predictor, on its own model. The predictor answers in
+this classifier's three words, and it is shown what the leader asked the member
+to do. A profile write asked every time and an action the profile holds still
+reach the person (byj-go3k).
+
 ### Auto mode, measured (`byj-gly.285.3`, 2026-10-01)
 
 `dev/brainyard/dev/auto_mode_eval.clj` runs the real `agent/auto-classifier`
