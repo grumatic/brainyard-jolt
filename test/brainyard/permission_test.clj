@@ -1580,7 +1580,13 @@
                   "cat .brainyard/profile.edn | grep goal"
                   "head -n 3 $PWD/.brainyard/profile.edn"
                   "diff .brainyard/profile.edn /tmp/p.edn"
-                  "wc -l < .brainyard/profile.edn"]]
+                  "wc -l < .brainyard/profile.edn"
+                  "sort .brainyard/profile.edn | uniq"
+                  "uniq .brainyard/profile.edn"
+                  "sort -r .brainyard/profile.edn"
+                  "git log --oneline -- .brainyard/profile.edn"
+                  "python3 -u -c 'print(open(\".brainyard/profile.edn\").read())'"
+                  "echo x > $(pwd)/other.txt; cat .brainyard/profile.edn"]]
       (is (empty? (permission/named-profile-files line)) line)))
   (testing "it can write the profile: asked"
     (doseq [line ["cat x > .brainyard/profile.edn"
@@ -1597,7 +1603,19 @@
                   "truncate -s 0 .brainyard/profile.edn"
                   "python3 -c 'open(\".brainyard/profile.edn\",\"w\").write(\"x\")'"
                   "python3 edit.py .brainyard/profile.edn"
-                  "cat .brainyard/profile.edn && echo y > .brainyard/profile.edn"]]
+                  "cat .brainyard/profile.edn && echo y > .brainyard/profile.edn"
+                  ;; byj-9nnc: writers that passed unasked
+                  "sort -o .brainyard/profile.edn /tmp/x"
+                  "sort -o.brainyard/profile.edn /tmp/x"
+                  "sort --output=.brainyard/profile.edn /tmp/x"
+                  "uniq /tmp/in .brainyard/profile.edn"
+                  "xxd -r /tmp/x.hex .brainyard/profile.edn"
+                  "git diff --output=.brainyard/profile.edn"
+                  "git log --output=.brainyard/profile.edn"
+                  "python3 -c 'import shutil; shutil.copy(\"/tmp/x\", \".brainyard/profile.edn\")'"
+                  "python3 -c 'import shutil; shutil.move(\"/tmp/x\", \".brainyard/profile.edn\")'"
+                  "echo x > $(pwd)/.brainyard/profile.edn"
+                  "python3 fix.py -c .brainyard/profile.edn"]]
       (is (seq (permission/named-profile-files line)) line)))
   (testing "the gate lets a line that cannot write it run, headless too"
     (let [dir (.getAbsolutePath (io/file (fresh-dir "profile-unasked")))

@@ -381,12 +381,12 @@ write the profile**:
 
 | A segment naming the profile is… | Then |
 |---|---|
-| a redirection **outside quotes** whose target is the profile (`>`, `>>`, `>|`, `&>`, `N>`) | asked |
-| a writer program with the profile as its **destination**: `tee`, `cp`/`mv`/`install`/`ln`/`rsync` with it last, `dd of=`, `truncate`; `rm`, `unlink`, or `mv` from it | asked |
+| a redirection **outside quotes** whose target is the profile (`>`, `>>`, `>|`, `&>`, `N>`), a `$(…)` in the target word kept whole so `$(pwd)/.brainyard/profile.edn` is read as the profile (`byj-9nnc`) | asked |
+| a writer program with the profile as its **destination**: `tee`, `cp`/`mv`/`install`/`ln`/`rsync` with it last, `dd of=`, `truncate`, `uniq IN OUT` and `xxd IN OUT` with it as the output operand, a flag that names an output file (`sort -o`, `--output=`, `git diff`/`git log --output=`, `tree -o`, `less -o`) on a line that names it (`byj-9nnc`); `rm`, `unlink`, or `mv` from it | asked |
 | `sed`/`perl`/`awk`/`ed`/`ex` editing in place (`-i…`, `--in-place`, `inplace`, `ed`, `ex`), or `git checkout`/`restore`/`reset`/`stash`/`apply`/`rm`/`mv`/`clean` naming it | asked |
-| an interpreter (`python3`, `node`, `jolt`, `ruby`, `perl`, `sh -c`, `bb`, …) carrying a **write marker** (`open(` with a write mode, `write`, `spit`, `rename`, `remove`, `unlink`, `>` in its code) | asked |
+| an interpreter (`python3`, `node`, `jolt`, `ruby`, `perl`, `sh -c`, `bb`, …) carrying a **write marker** (`open(` with a write mode, `write`, `spit`, `rename`, `remove`, `unlink`, `copy`, `move`, `shutil`, `symlink`, `subprocess`, `system`, `popen`, `exec`, `>` in its code) | asked; the inline flag (`-c`, `-e`…) counts only among the flags before the first operand, so `python3 x.py -c FILE` is a script and is asked (`byj-9nnc`) |
 | a program not known as a reader or a writer, with the profile among its arguments (`python3 edit.py .brainyard/profile.edn`) | asked: what it does is unknown, so the fail-safe stands |
-| a reader (the existing `:profile-readers`, plus `nl cut xxd od hexdump strings sort uniq tr column echo printf test [ realpath basename dirname`), `git grep`/`cat-file` and the read git subcommands, an interpreter with no write marker, or any of them with a redirection that does not target the profile | **not asked** |
+| a reader (the existing `:profile-readers`, plus `nl cut od hexdump strings sort tr column echo printf test [ realpath basename dirname`, except `sort -o`; `uniq` and `xxd` only with one operand), `git grep`/`cat-file` and the read git subcommands, an interpreter with no write marker, or any of them with a redirection that does not target the profile | **not asked** |
 
 A line of several segments is asked if any segment can write it; what
 reads the profile in another segment of the line is not counted. The
@@ -397,10 +397,12 @@ it, once. Every turn still ends in a checkpoint.
 Where each piece goes:
 
 - **Policy, as data**: `resources/brainyard/permission/profile-guard.edn`,
-  a new resource beside `read-only.edn`, whose `:writers` (programs and
-  which argument is the destination), `:in-place` flags,
-  `:interpreters`, `:write-markers` and `:write-git` (git subcommands that
-  change the working file) decide what is asked. `read-only.edn`'s
+  a new resource beside `read-only.edn`, whose `:dest-last`, `:any-arg`,
+  `:dest-of` and `:dest-second` (programs and which operand is the
+  destination), `:output-flags` (flags that name an output file),
+  `:in-place`, `:interpreters`, `:inline-flags`, `:write-markers` and
+  `:git-write` (git subcommands that change the working file) decide what
+  is asked. `read-only.edn`'s
   `:profile-readers` and `:profile-git` grow by the readers above. Changing
   what is asked is a data change, as RFC-001 asks.
 - **Mechanism, in `src/`**: `permission/named-profile-files` keeps its name

@@ -13,15 +13,23 @@
 ;; :dest-last        programs that write their last argument (cp, install...)
 ;; :any-arg          programs that write or take away every file they name
 ;; :dest-of          programs that write the file an `of=` argument names
+;; :dest-second      programs whose second operand is the file they write
+;;                   (uniq IN OUT, xxd IN OUT): asked when a later operand is
+;;                   the profile (byj-9nnc)
+;; :output-flags     program -> flags that name a file it writes (sort -o,
+;;                   git log --output=): asked when one is present on a line
+;;                   that names the profile (byj-9nnc)
 ;; :in-place         programs that edit a file in place with -i, --in-place
 ;;                   or inplace
 ;; :code             programs whose quoted code can write a file it names
 ;;                   (sed's w, awk's print >): asked when one quoted piece
 ;;                   names the profile together with a :code-markers entry
-;; :interpreters     programs that run code; with inline code (:inline-flags)
+;; :interpreters     programs that run code; with inline code (an :inline-flags flag
+;;                   among the flags before the first operand: `python3 x.py -c`
+;;                   runs a script, not inline code)
 ;;                   asked only when the line carries a :write-markers entry;
 ;;                   a script file is unknown, so asked
-{:readers ["nl" "cut" "xxd" "od" "hexdump" "strings" "sort" "uniq" "tr" "column" "echo" "printf" "test" "["
+{:readers ["nl" "cut" "od" "hexdump" "strings" "sort" "tr" "column" "echo" "printf" "test" "["
            "realpath" "basename" "dirname" "tac" "rev" "fold" "expand" "paste" "comm" "readlink" "du" "tree"]
  :git-read ["grep" "cat-file" "rev-parse" "ls-tree" "diff-tree" "diff-index" "describe" "shortlog"
             "show-ref" "rev-list" "name-rev" "for-each-ref" "ls-remote" "whatchanged"]
@@ -30,6 +38,9 @@
  :dest-last ["cp" "install" "ln" "rsync"]
  :any-arg ["tee" "mv" "rm" "unlink" "shred" "trash" "truncate" "ed" "ex"]
  :dest-of ["dd"]
+ :dest-second ["uniq" "xxd"]
+ :output-flags {"sort" ["-o" "--output"] "tree" ["-o"] "less" ["-o" "-O" "--log-file" "--LOG-FILE"]
+                "git" ["--output"]}
  :in-place ["sed" "awk" "gawk" "perl" "ruby"]
  :code ["sed" "awk" "gawk"]
  :code-markers [">" "|" "system(" " w "]
@@ -37,4 +48,4 @@
                 "sh" "bash" "zsh" "dash" "ksh"]
  :inline-flags ["-c" "-e" "-E" "-p" "-pe" "-ne" "-lne" "-lane" "--eval"]
  :write-markers [">" "write" "spit" "rename" "replace" "remove" "unlink" "delete" "truncate" "tee "
-                 "'w'" "\"w\"" "'a'" "\"a\"" "'wb'" "\"wb\"" "'w+'" "\"w+\"" "mode=" "sed -i" "cp " "mv " "rm " "dd "]}
+                 "'w'" "\"w\"" "'a'" "\"a\"" "'wb'" "\"wb\"" "'w+'" "\"w+\"" "mode=" "copy" "move" "shutil" "symlink" "subprocess" "system" "popen" "exec" "sed -i" "cp " "mv " "rm " "dd "]}

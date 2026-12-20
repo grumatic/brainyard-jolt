@@ -735,6 +735,22 @@
   [w]
   (some? (re-find profile-word-re (str/replace (str w) #"^[\"']+|[\"']+$" ""))))
 
+(defn- redirect-target
+  "The shell word `s` begins with, where a redirection's target starts: up to
+  whitespace or one of `; | & < > )`, a `$(...)` inside it kept whole, so
+  `$(pwd)/.brainyard/profile.edn` is one word and not `$(pwd` (byj-9nnc)."
+  [s]
+  (let [s (str s) n (count s)]
+    (loop [i 0 depth 0]
+      (if (>= i n)
+        s
+        (let [c (.charAt s i)]
+          (cond
+            (and (= c \$) (< (inc i) n) (= \( (.charAt s (inc i)))) (recur (+ i 2) (inc depth))
+            (and (pos? depth) (= c \))) (recur (inc i) (dec depth))
+            (and (zero? depth) (contains? #{\space \tab \newline \return \; \| \& \< \> \)} c)) (subs s 0 i)
+            :else (recur (inc i) depth)))))))
+
 (defn- redirects-into-profile?
   "Does `segment` redirect output (`>`, `>>`, `>|`, `&>`, `N>`) into the
   profile? Only a `>` outside quotes is a redirection: `grep -c '>' f` is not."
@@ -746,7 +762,7 @@
       (some (fn [i]
               (let [after (subs s (inc i))
                     after (subs after (count (re-find #"^[>|&\s]*" after)))]
-                (profile-word? (re-find #"^[^\s;|&<>)]*" after))))
+                (profile-word? (redirect-target after))))
             (persistent! at)))))
 
 (defn- quoted-text
@@ -767,6 +783,18 @@
             (str/starts-with? w "-") (recur (rest as))
             :else w))))
 
+(defn- output-flag?
+  "Is shell word `arg` the flag `flag`, one that names a file its program
+  writes (`sort -o`, `git log --output=`)? A short flag may sit in a cluster
+  or carry its file on it (`-ro`, `-oFILE`), a long one is matched by its
+  start (`--output=FILE`). Which flags, per program, is
+  permission/profile-guard.edn's :output-flags (byj-9nnc)."
+  [flag arg]
+  (if (str/starts-with? flag "--")
+    (str/starts-with? arg flag)
+    (and (str/starts-with? arg "-") (not (str/starts-with? arg "--"))
+         (str/includes? arg (subs flag 1)))))
+
 (defn- writes-profile?
   "Can shell `segment`, which names the profile, WRITE it (RFC-073 What
   counts as changing the profile, byj-ax9l): a redirection into it outside
@@ -783,9 +811,12 @@
         in? (fn [k] (contains? (set (get g k)) prog))
         reads (into (set (:profile-readers read-only)) (:readers g))
         flag? #(str/starts-with? % "-")
-        marker? (fn [k text] (boolean (some #(str/includes? text %) (get g k))))]
+        marker? (fn [k text] (boolean (some #(str/includes? text %) (get g k))))
+        out-flags (get-in g [:output-flags prog])
+        out-flag? (boolean (some (fn [a] (some #(output-flag? % a) out-flags)) args))]
     (or (redirects-into-profile? segment)
         (cond
+          out-flag? true
           (= "git" prog) (not (contains? (into (set (:profile-git read-only)) (:git-read g))
                                          (git-subcommand args)))
           (and (in? :in-place)
@@ -795,7 +826,8 @@
           (in? :dest-last) (profile-word? (last (remove flag? args)))
           (in? :any-arg) (boolean (some profile-word? args))
           (in? :dest-of) (boolean (some #(and (str/starts-with? % "of=") (profile-word? %)) args))
-          (in? :interpreters) (boolean (or (not (some (set (:inline-flags g)) args))
+          (in? :dest-second) (boolean (some profile-word? (rest (remove flag? args))))
+          (in? :interpreters) (boolean (or (not (some (set (:inline-flags g)) (take-while flag? args)))
                                            (marker? :write-markers t)))
           (contains? reads prog) false
           :else true))))
