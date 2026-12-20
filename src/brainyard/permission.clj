@@ -832,6 +832,35 @@
           (contains? reads prog) false
           :else true))))
 
+(defn- without-heredoc-bodies
+  "A shell `command` with the body of each heredoc dropped, where the body is
+  text and not code (byj-hbmz): a `<<WORD` on a line whose every segment runs
+  a program of permission/profile-guard.edn's :heredoc-data (cat, tee, ...),
+  up to the line that is WORD. The line with the `<<` stays and is judged, so
+  `cat > .brainyard/profile.edn <<EOF` is still asked. A body is kept, and so
+  judged line by line, when the line feeds anything else (`bash <<EOF`,
+  `cat <<EOF | bash`, a `<<<`), or when WORD is unquoted and the body holds a
+  `$(` or a backquote, which the shell runs."
+  [command]
+  (let [data (set (:heredoc-data profile-guard))
+        data-line? (fn [l] (and (not (str/includes? l "<<<"))
+                                (every? #(contains? data (some-> (program-of %) (str/replace #"^.*/" "")))
+                                        (command-segments l))))]
+    (loop [ls (str/split-lines (str command)) out []]
+      (if (empty? ls)
+        (str/join "\n" out)
+        (let [l (first ls)
+              m (re-find #"<<(-?)\s*(?:'([^']+)'|\"([^\"]+)\"|\\?([A-Za-z_][A-Za-z0-9_]*))" l)]
+          (if (and m (data-line? l))
+            (let [word (or (nth m 2) (nth m 3) (nth m 4))
+                  quoted? (boolean (or (nth m 2) (nth m 3) (str/includes? (first m) "\\")))
+                  end? (fn [x] (= word (if (= "-" (nth m 1)) (str/replace x #"^\t+" "") x)))
+                  [body more] (split-with (complement end?) (rest ls))]
+              (if (and (not quoted?) (some #(or (str/includes? % "$(") (str/includes? % "`")) body))
+                (recur (rest ls) (conj out l))
+                (recur (rest more) (conj out l))))
+            (recur (rest ls) (conj out l))))))))
+
 (defn named-profile-files
   "The project profile a shell `command` can write, `.brainyard/profile.edn`,
   as written in it, relative or absolute: a vector of it, empty when no
@@ -841,7 +870,8 @@
   asked of the person, every time (RFC-073, byj-bdd, byj-ax9l): every turn
   ends in a checkpoint, so a change is a step back away, and the person still
   sees each one first. Each segment is judged on its own."
-  [command]
+  [raw-command]
+  (let [command (without-heredoc-bodies raw-command)]
   (vec (distinct (concat
                    (for [seg (command-segments command)
                          :when (re-find #"\.brainyard/profile\.edn(?:$|[\s\"';|&>)])" (str seg))
@@ -850,7 +880,7 @@
                    ;; `byj profile write` writes it without naming it (byj-ph3)
                    (for [seg (command-segments command)
                          :when (re-find profile-writing (segment-text seg))]
-                     ".brainyard/profile.edn")))))
+                     ".brainyard/profile.edn"))))))
 
 (def ^:private agent-installing
   ;; byj's own writers of an agent's spec from what is not its text: a pack, `byj agent install FILE` (byj-vtbj)

@@ -1586,7 +1586,11 @@
                   "sort -r .brainyard/profile.edn"
                   "git log --oneline -- .brainyard/profile.edn"
                   "python3 -u -c 'print(open(\".brainyard/profile.edn\").read())'"
-                  "echo x > $(pwd)/other.txt; cat .brainyard/profile.edn"]]
+                  "echo x > $(pwd)/other.txt; cat .brainyard/profile.edn"
+                  ;; byj-hbmz: a heredoc body that is text
+                  "cat > /tmp/p.sh <<'EOF'\nprint(open('.brainyard/profile.edn').read())\nEOF"
+                  "cat > /tmp/p.sh <<EOF\ncp /tmp/y .brainyard/profile.edn\nEOF"
+                  "cat > /tmp/p.sh <<-'EOF'\n\tcp /tmp/y .brainyard/profile.edn\n\tEOF"]]
       (is (empty? (permission/named-profile-files line)) line)))
   (testing "it can write the profile: asked"
     (doseq [line ["cat x > .brainyard/profile.edn"
@@ -1615,7 +1619,13 @@
                   "python3 -c 'import shutil; shutil.copy(\"/tmp/x\", \".brainyard/profile.edn\")'"
                   "python3 -c 'import shutil; shutil.move(\"/tmp/x\", \".brainyard/profile.edn\")'"
                   "echo x > $(pwd)/.brainyard/profile.edn"
-                  "python3 fix.py -c .brainyard/profile.edn"]]
+                  "python3 fix.py -c .brainyard/profile.edn"
+                  ;; byj-hbmz: a heredoc body that runs, or a head line that writes
+                  "bash <<'EOF'\ncp /tmp/y .brainyard/profile.edn\nEOF"
+                  "cat <<'EOF' | bash\ncp /tmp/y .brainyard/profile.edn\nEOF"
+                  "cat > /tmp/p.sh <<EOF\n$(cp /tmp/y .brainyard/profile.edn)\nEOF"
+                  "cat > .brainyard/profile.edn <<'EOF'\n{}\nEOF"
+                  "cat <<EOF; cp /tmp/y .brainyard/profile.edn\nhi\nEOF"]]
       (is (seq (permission/named-profile-files line)) line)))
   (testing "the gate lets a line that cannot write it run, headless too"
     (let [dir (.getAbsolutePath (io/file (fresh-dir "profile-unasked")))

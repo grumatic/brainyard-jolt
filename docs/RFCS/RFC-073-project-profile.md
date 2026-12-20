@@ -394,13 +394,25 @@ gate's refusals do not change: headless, in `:deny-by-default` and from
 Codex a line that can write it is refused; the person's yes at the ask runs
 it, once. Every turn still ends in a checkpoint.
 
+A heredoc's body is text, not a command line (`byj-hbmz`): `command-segments`
+splits a line at line breaks, so a body that only names the profile (a script
+written with `cat > probe.sh <<'EOF'`) used to be judged as shell lines and
+asked, or refused headless. `permission/named-profile-files` now drops the
+body of a `<<WORD` when every segment of the line that opens it runs a program
+of `profile-guard.edn`'s `:heredoc-data` (`cat`, `tee`, `wc`, ...). The opening
+line stays and is judged, so `cat > .brainyard/profile.edn <<EOF` is asked. A
+body is kept, and judged line by line, when the line feeds anything else
+(`bash <<EOF`, `cat <<EOF | bash`, `<<<`), or when WORD is unquoted and the
+body holds a `$(` or a backquote, which the shell runs.
+
 Where each piece goes:
 
 - **Policy, as data**: `resources/brainyard/permission/profile-guard.edn`,
   a new resource beside `read-only.edn`, whose `:dest-last`, `:any-arg`,
   `:dest-of` and `:dest-second` (programs and which operand is the
   destination), `:output-flags` (flags that name an output file),
-  `:in-place`, `:interpreters`, `:inline-flags`, `:write-markers` and
+  `:in-place`, `:heredoc-data` (programs whose heredoc body is text),
+  `:interpreters`, `:inline-flags`, `:write-markers` and
   `:git-write` (git subcommands that change the working file) decide what
   is asked. `read-only.edn`'s
   `:profile-readers` and `:profile-git` grow by the readers above. Changing

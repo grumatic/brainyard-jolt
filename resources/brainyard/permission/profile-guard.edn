@@ -10,6 +10,9 @@
 ;;                   :profile-git
 ;; :git-write        git subcommands that change the working file (any
 ;;                   subcommand in neither list is asked as well)
+;; :heredoc-data     programs whose heredoc body is text they read, never code: a
+;;                   body on a line of only these is not judged as shell lines
+;;                   (cat > f <<EOF); anything else keeps its body (byj-hbmz)
 ;; :dest-last        programs that write their last argument (cp, install...)
 ;; :any-arg          programs that write or take away every file they name
 ;; :dest-of          programs that write the file an `of=` argument names
@@ -31,6 +34,7 @@
 ;;                   a script file is unknown, so asked
 {:readers ["nl" "cut" "od" "hexdump" "strings" "sort" "tr" "column" "echo" "printf" "test" "["
            "realpath" "basename" "dirname" "tac" "rev" "fold" "expand" "paste" "comm" "readlink" "du" "tree"]
+ :heredoc-data ["cat" "tee" "wc" "head" "tail" "sort" "uniq" "nl" "cut" "tr" "grep" "base64" "od"]
  :git-read ["grep" "cat-file" "rev-parse" "ls-tree" "diff-tree" "diff-index" "describe" "shortlog"
             "show-ref" "rev-list" "name-rev" "for-each-ref" "ls-remote" "whatchanged"]
  :git-write ["checkout" "restore" "reset" "stash" "apply" "rm" "mv" "clean" "merge" "rebase" "pull"
