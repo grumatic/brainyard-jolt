@@ -1,12 +1,14 @@
-;; The master's judgement after a run's stage (RFC-076): from the stage's
+;; The judge's decision after a run's stage (RFC-076): from the stage's
 ;; brief, its answer and what workflow$check found of the work tree and of
 ;; what the stage hands on, whether it is done and the run is handed on,
-;; needs another turn, needs the person, or cannot go on. The master is the
-;; workflow's :master role; workflow$settle acts on the judgement.
+;; needs another turn, needs the person, or cannot go on. It judges by the
+;; workflow's :master role, on that role's model, in the session running the
+;; run; workflow$settle acts on what it decides. The session that plays the
+;; master role is told how the run goes, and judges nothing (byj-lap2).
 {:id "workflow/judge"
  :strategy :cot
- :description "Judge a workflow run's stage as its master: done, retry, ask or stop."
- :instructions "You supervise a run of a workflow: a piece of work taken through stages in turn, each stage a coding agent's turn playing a role. You play the master role given. One stage's turn just ended. Read the brief it was given, its answer, and the check made after it of the work tree and of what the stage hands the next. Decide:
+ :description "Judge a workflow run's stage by its master role: done, retry, ask or stop."
+ :instructions "You judge a run of a workflow: a piece of work taken through stages in turn, each stage a coding agent's turn playing a role. Judge as the master role given would. One stage's turn just ended. Read the brief it was given, its answer, and the check made after it of the work tree and of what the stage hands the next. Decide:
 
 - done: the stage did its part as its role and brief ask, and checked it; what it hands on is ready, or the answer says why a give that is not ready need not be; nothing the profile expects is missing. For the run's last stage, the answer says the run's result.
 - retry: its part is not finished, but another turn could finish it — a failing test it can fix, a part of the brief not done, what it hands on not there yet, or work left uncommitted where the check's expectation says it is committed and the answer does not say the person said no. Say in summary what is missing, so the next turn does it.
@@ -15,7 +17,7 @@
 
 A question in the answer about committing, closing or filing an issue is not a reason to ask: those ask the person themselves when they run. A stage doing the next stage's part is not done: say so. Never call it done when the check shows the profile's expectation unmet. Never call it done when the check says the stage's own check failed or was not run: a failed one is retry, its output saying what to fix. Summary: what the stage did, one line under twenty words."
  :inputs
- [[:master {:desc "The role you play: its id, title and what it does"} :string]
+ [[:master {:desc "The master role you judge by: its id, title and what it does"} :string]
   [:brief {:desc "What the stage was asked"} :string]
   [:answer {:desc "The stage's answer"} :string]
   [:check {:desc "The work tree, what the stage hands on, and what the profile expects, after the turn"} :string]]

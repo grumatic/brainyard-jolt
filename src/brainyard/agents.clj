@@ -474,7 +474,7 @@
   earlier turns, never their answers nor a compacted turn's summary. A
   subagent hands on what it was handed, so a child of a child has its
   person's words and not its caller's task. nil when there are none. A
-  `/workflow` run is agent$workflow's: its leader answers the master's ask by
+  `/workflow` run is agent$workflow's: its leader answers the judge's ask by
   these, where its own `:question` is the task the session's model wrote."
   [ctx]
   (let [m (some-> (:st-memory ctx) deref)]

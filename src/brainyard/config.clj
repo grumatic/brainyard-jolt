@@ -401,14 +401,14 @@
    :workflow-stage-attempts {:type "integer" :default 3 :family :agents
                              :doc "How many turns one stage of a /workflow run gets: one its master judges unfinished after its last ends the run, for the person (RFC-076)."}
    :workflow-leader-answers? {:type "boolean" :default false :family :agents
-                              :doc "A session that runs a /workflow answers its master's ask in its person's place: the predictor workflow/answer-ask, on this session's model, shown what its person asked for, the stage's brief and what the profile holds for the person, answers the question — the stage goes again on the answer, kept in the run — or leaves it to the person. Only while the stage has a turn left and the run's budget holds. Off: an ask ends the run with its question, as before (RFC-076, byj-xxsu)."}
+                              :doc "A session that runs a /workflow answers its judge's ask in its person's place — a stage the judge, by the workflow's master role, decided needs the person: the predictor workflow/answer-ask, on this session's model, shown what its person asked for, the stage's brief and what the profile holds for the person, answers the question — the stage goes again on the answer, kept in the run — or leaves it to the person. Only while the stage has a turn left and the run's budget holds. Off: an ask ends the run with its question, as before (RFC-076, byj-xxsu)."}
    :workflow-check-timeout-ms {:type "integer" :default 1800000 :family :agents
                                :doc "How long a /workflow stage's own check — the command its workflow names as the stage's :check — runs after the stage's turn before it is stopped and taken as failed (RFC-076, byj-ijm7)."}
    :workflow-stage-timeout-ms {:type "integer" :default 3600000 :family :agents
                                :doc "How long a /workflow run waits for a stage worked in a session of its own — a run in a worktree, or a role whose :session is :own — to answer (RFC-076)."}
    :workflow-master-tell {:type "keyword" :default :end :family :agents
                           :enum [:end :note :turn]
-                          :doc "How the session playing a /workflow run's master role is told how the run goes (RFC-076, byj-cm4.8): :end, its start and handoffs as notes for people only and its end as a turn of its own; :note, all as notes, never a turn; :turn, each a turn of its own."}
+                          :doc "How the session playing a /workflow run's master role — the master's session, which is told and never judges; the run's judge decides each stage — is told how the run goes (RFC-076, byj-cm4.8): :end, its start and handoffs as notes for people only and its end as a turn of its own; :note, all as notes, never a turn; :turn, each a turn of its own."}
    :init-tools? {:type "boolean" :default false :family :agents
                  :doc "Register the init$* commands, which check and prepare a project for brainyard (RFC-040). agent$init's own config turns them on for its turn; off elsewhere."}
    :profile-tools? {:type "boolean" :default true :family :agents

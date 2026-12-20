@@ -171,7 +171,7 @@
    :permission/judged {:level :notice :label "permission judged"
                        :doc "A leader judged a member's forwarded permission prompt (:team-permission-judge?, byj-go3k); {:from :from-label :tool :summary :verdict :allow|:ask|:block :reason :decision :allow|:deny}: the verdict, and what came of it — the person's answer after an ask."}
    :workflow/answered {:level :notice :label "answered for the person"
-                       :doc "A run's leader answered its master's ask in its person's place (:workflow-leader-answers?, byj-xxsu); {:run :stage :question :answer :reason}: the stage goes again on the answer."}
+                       :doc "A run's leader answered the judge's ask in its person's place (:workflow-leader-answers?, byj-xxsu); {:run :stage :question :answer :reason}: the stage goes again on the answer."}
    :session.share/note {:level :notice :label "note"
                         :doc "A note for people only, sent over the session channel (`:inject :as :note`, RFC-043): shown and recorded, never a turn, never in the model's context; {:text :from}."}
    :session.share/control {:level :quiet

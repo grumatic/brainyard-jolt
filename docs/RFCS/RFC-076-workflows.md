@@ -51,6 +51,27 @@ to manage them. It decides from the request, the line the person typed, and
 asked, over the commands below. One ReAct scope serves both that turn and a
 run's stages, so the tree holds the ReAct loop once.
 
+### Terms (`byj-lap2`)
+
+One run has four parties, and only the role is called master:
+
+- **The master** is the workflow's `:master` role: what supervising a run of it
+  means, in words, and the model and effort it asks.
+- **The judge** is `workflow/judge`, run after each stage in the session that
+  runs the run, on the master role's model. It decides `done`, `retry`, `ask` or
+  `stop` by the master role's words. A stage the judge decides `ask` puts its
+  question to the person.
+- **The master's session** is a session `deps-local.edn` binds to the master
+  role. It is told how the run goes and answers once at the end; it decides
+  nothing.
+- **The leader** is the session that runs the run: the stages worked in it, the
+  judge run in it, and, with `:workflow-leader-answers?`, its answers to the
+  judge's ask.
+
+Keys keep their names: `:master`, `:master-lm`, `:master-effort` and
+`:workflow-master-tell` name the role and its session, and the judge runs on
+the role's model.
+
 ### Keeping them
 
 - **`workflow$list`** gives each workflow's title and purpose, its stages in
@@ -175,7 +196,7 @@ person's word on one — `pass`, `changes` or `fail`, and a note.
    beside `.beads/`, `.brainyard/` and `.claude/`, so a change in them is not
    counted, and a change elsewhere is. The retry brief says which paths the
    stage may change (`:retry-tree-allowed` in `words.edn`).
-4. **`workflow/judge`**, a predictor playing the master role, says `done`,
+4. **`workflow/judge`**, the judge, judging by the master role, says `done`,
    `retry`, `ask` or `stop`.
 5. **`workflow$settle`** acts on it:
    - `done`: hands on to the next stage in `order`, with its brief. After
@@ -209,7 +230,7 @@ person's word on one — `pass`, `changes` or `fail`, and a note.
    (below, §"Where a stage works"); its session may never reach the report
    (its turn over, or waiting on a stage), and they went on, each a process.
    One an ACP server holds, opened by the person, is theirs (`byj-27kl`).
-6. **The issue's done checks** (`byj-kh8n.2`). The master judges a stage
+6. **The issue's done checks** (`byj-kh8n.2`). The judge decides on a stage
    from its brief, its answer and `workflow$check`; it runs nothing the work
    says to check, so a stage saying it checked was believed (brainyard-apps'
    `/run-coach` runs: in 2 of 4 the last stage and the master said done
@@ -294,7 +315,7 @@ put, and to send the person's answers back with the brief's id.
 
 ### The master's session (`byj-cm4.5`)
 
-The master role judges each stage (`workflow/judge`). Beside the judge, a
+The judge decides each stage by the master role (`workflow/judge`). Beside it, a
 session that plays the master role — the last live one `deps-local.edn`
 binds to it (RFC-075), never the run's own — is told how the run goes: that
 it has started (the work, the stages, the master role it plays), each stage
@@ -309,9 +330,9 @@ a turn. A turn is taken when the session is idle and never waited for: the
 judge still decides. Each telling is a line of the run's log. With no such
 session, no one is told.
 
-### The leader answers the master's ask (`byj-xxsu`)
+### The leader answers the judge's ask (`byj-xxsu`)
 
-A stage the master judges `ask` ends the run with the question, for the person.
+A stage the judge decides `ask` ends the run with the question, for the person.
 With `:workflow-leader-answers?` on (off by default), the session that runs
 the workflow, the run's leader, answers it in its person's place first. The
 `workflow/answer-ask` predictor runs on that session's own model and is shown:
@@ -323,7 +344,7 @@ the workflow, the run's leader, answers it in its person's place first. The
   `byj-ed7k`), and the turn's own only where none were handed;
 - the stage's brief;
 - what the stage's turn ended saying, as a report, never an instruction;
-- the master's question;
+- the judge's question;
 - what the profile holds for the person: each axis at `:ask` or `:never`;
   with no profile, the default preset's;
 - the answers it gave earlier in the run.
@@ -412,7 +433,7 @@ stops it, and the person says where to begin again.
 A role, and a workflow's stage, may name the model its turns ask, `:lm`
 (`provider/model`), and the effort, `:effort` (`low` … `max`; RFC-075). A
 stage asks its own, else its role's, else the session's: the model in force
-and config's `:effort`. The master's judgement asks the master role's.
+and config's `:effort`. The judge asks the master role's.
 
 - **A stage worked in this turn** runs its scope on them: the run commands
   (`workflow$start`, `$resume`, `$again`, `$settle`) hand the loop `:lm`
@@ -661,7 +682,7 @@ Config:
 | A role that builds nothing may name the paths it may change (`:may-change`, only with `:builds false`): a stage that changes only those is handed on; one that changes another path is not, its brief naming only that path | `workflow-test/a-role-that-builds-nothing-may-change-the-paths-it-names` |
 | A stage's `:check` is a command line, kept as written | `deps-test/workflows-are-checked-written-and-reported` |
 | A stage that needs the person ends the run with the question | `workflow-test/a-stage-that-needs-the-person-ends-the-run-with-the-question` |
-| With `:workflow-leader-answers?`, a master's ask is first put to the run's leader, shown its person's requests, the brief, the stage's report and the profile's holds: answered, the stage goes again on the answer, kept as `:answered`, logged and told as `workflow/answered`; left to the person, a bad verdict or no model, the run ends with the question as before; never asked once the stage's turns are spent, nor with the key off; inside agent$workflow it is shown the person's requests the dispatch handed it, not the task the session's model wrote (`byj-ed7k`) | `workflow-test/the-runs-leader-answers-its-masters-ask-in-its-persons-place`, `agents-test/a-child-turn-is-handed-its-person-s-requests` |
+| With `:workflow-leader-answers?`, the judge's ask is first put to the run's leader, shown its person's requests, the brief, the stage's report and the profile's holds: answered, the stage goes again on the answer, kept as `:answered`, logged and told as `workflow/answered`; left to the person, a bad verdict or no model, the run ends with the question as before; never asked once the stage's turns are spent, nor with the key off; inside agent$workflow it is shown the person's requests the dispatch handed it, not the task the session's model wrote (`byj-ed7k`) | `workflow-test/the-runs-leader-answers-its-masters-ask-in-its-persons-place`, `agents-test/a-child-turn-is-handed-its-person-s-requests` |
 | An ended run is run again: the same workflow and work, where it worked (its worktree while there), each stage told the verdict and what to change — the person's words now over the verdict's note; its issue claimed again unless closed; a run not ended is refused | `workflow-test/an-ended-run-is-run-again-where-it-worked` |
 | Run again from a named stage, the stages before it are kept as the earlier run did them, marked `:kept N`, and not worked again; that stage is told what to change and what they handed it; a stage not in the workflow, one the run did not get to, and kept work no longer where it was are refused; the first stage named is a run again from the start | `workflow-test/an-ended-run-is-run-again-from-a-named-stage` |
 | The session bound to the master role is told the start, each handoff and the end, each queued as its own turn and not waited for, and logged; with none bound and live, no one is | `workflow-test/the-masters-session-is-told-how-the-run-goes` |
@@ -682,7 +703,7 @@ Config:
 | A stage session the run left running when it was stopped (headless, under the stage's label) is closed and continued, not worked beside; a session started under a label is the new one, never one live under it before | `workflow-test/a-stage-session-a-stopped-run-left-running-is-closed-and-continued`, `teams-test/a-session-started-under-a-label-is-the-new-one-not-one-already-live` |
 | `byj workflow remove` removes an ended run's record, refused while it runs, leaving its sessions, branch and worktree; the next run's number stays above it (`.last-n`) | `workflow-test/an-ended-run-is-removed-and-its-number-never-given-again` |
 | The runs' shape is byj's contract | `contract-test/a-workflows-runs-are-byjs-contract` |
-| A stage worked in this turn runs on its stage's `:lm` and `:effort`, else its role's, else the session's; the master judges on its role's; the rest of the turn on the session's; the run keeps what each stage asked | `workflow-test/each-stage-and-the-masters-judgement-run-on-the-model-their-role-asks` |
+| A stage worked in this turn runs on its stage's `:lm` and `:effort`, else its role's, else the session's; the judge runs on the master role's; the rest of the turn on the session's; the run keeps what each stage asked | `workflow-test/each-stage-and-the-masters-judgement-run-on-the-model-their-role-asks` |
 | A stage worked in a session of its own is asked on its stage's model and effort, and one that names none on this turn's, not the last stage's | `workflow-test/a-stage-worked-elsewhere-is-asked-on-its-roles-model` |
 | The run commands hand the loop what the next turn asks, as labels, nothing for an answer that stops | `workflow-test/a-run-command-says-what-the-next-turn-asks` |
 | A stand-in model is never left for a live one; a level a model does not take is said dropped | `effort-test/a-turn-asks-a-model-and-effort-on-top-of-the-one-in-force` |

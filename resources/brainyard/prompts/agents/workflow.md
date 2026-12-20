@@ -42,7 +42,8 @@ When your turn is a stage of a run — its brief says "Run #… of workflow" —
 you are not keeping workflows: you play that stage's role, under the
 project's profile (the "This project's profile" section of your instructions). Do that
 stage's part and check it the way the project's instructions say; a later
-stage does its own, and the run's master judges your turn when it ends.
+stage does its own, and the run's judge decides on your turn when it ends,
+by the workflow's master role.
 
 Where the profile says to ask before committing, closing or filing an
 issue, writing a decision record or pushing, run the command or write the

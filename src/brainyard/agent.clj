@@ -318,7 +318,7 @@
 (defn scoped-lm
   "The registry's `:lm/scoped` (byj-1wp1): the LM a `:scope` whose
   `:lm-from` names a model `label` and an `effort` runs its child on — a
-  workflow stage's turn, or its master's judgement, on their role's —
+  workflow stage's turn, or its judge, on their role's —
   `llm/asked-lm` on top of the one in force; nil when both are blank, and
   the child runs on what is in force."
   [ctx label effort]
@@ -1745,14 +1745,14 @@
 
 (defn leader-answer
   "The seam a run's leader lends `workflow$settle` (byj-xxsu, RFC-076 \"The
-  leader answers the master's ask\"): `(fn [{:keys [question stage brief said
+  leader answers the judge's ask\"): `(fn [{:keys [question stage brief said
   held earlier]} ctx])` → `{:verdict :answer|:ask :answer :reason}` from the
   `workflow/answer-ask` predictor on the session's own model. It is shown what
   the person asked for — this turn's request and the earlier ones, their own
   words, the ones `agents/person-requests-for` handed a subagent first, since
   a `/workflow` run is agent$workflow's (byj-ed7k) — the stage's brief, what
   its turn ended saying (a report, cut to `classifier-arg-chars`), the
-  master's question, what the profile holds for
+  judge's question, what the profile holds for
   the person, and the answers given earlier in the run. Not answered where the
   session has no model: it throws, and the person is asked."
   [config]
@@ -2006,7 +2006,7 @@
         _ (swap! reg into (map (juxt :name identity)) drive-cmds)
         ;; keeping and running the project's workflows (RFC-076): agent$workflow's config turns them on
         workloop-cmds (when (:workflow-tools? config)
-                        ;; the leader's answer to a master's ask, lent as a seam (byj-xxsu)
+                        ;; the leader's answer to the judge's ask, lent as a seam (byj-xxsu)
                         (workflow/commands (assoc config :brainyard.workflow/answer-ask (leader-answer config))))
         _ (swap! reg into (map (juxt :name identity)) workloop-cmds)
         ;; changing the profile as the person asks, on their yes (RFC-073, byj-8b3)

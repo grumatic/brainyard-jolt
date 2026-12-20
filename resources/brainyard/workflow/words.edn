@@ -43,16 +43,16 @@
  :end-on "what stage {to} should do next and what you hand it"
  :end-last "the run's result: what was done, and whether the work passes or what should change"
 
- ;; a stage's next turn, after the master's judgement said retry; the stage's
+ ;; a stage's next turn, after the judge said retry; the stage's
  ;; brief follows it, since each turn starts from a fresh memory
  :retry "Stage {stage} of run #{n} is not finished: {why}\n\nThis is turn {k} of the {max} a stage gets. The last turn ended saying:\n\n{progress}\n\nGo on from where it got to: what it did is in the work tree, so look at what is there rather than doing it again, then do what is missing and check it. If it cannot be done in this turn either, say what stands in the way.\n\nThe stage, as it was given:\n\n{brief}"
- ;; the run's leader answered the master's ask in its person's place (byj-xxsu)
+ ;; the run's leader answered the judge's ask in its person's place (byj-xxsu)
  :answered "Stage {stage} of run #{n} put a question to the person, and the run's leader answered it in their place.\n\nThe question: {question}\n\nThe answer: {answer}\n\nGo on with the stage on that answer. This is turn {k} of the {max} a stage gets. The last turn ended saying:\n\n{progress}\n\nWhat it did is in the work tree, so look at what is there rather than doing it again.\n\nThe stage, as it was given:\n\n{brief}"
  :answered-line "the leader answered {question} → {answer}"
  :left-line "the leader left it to the person: {reason}"
  :no-progress "(nothing)"
 
- ;; what workflow$check says of a stage's turn, for the master's judgement
+ ;; what workflow$check says of a stage's turn, for the judge
  :check-head "Stage {stage} ({role}) of run #{n}, turn {k} of {max}."
  :check-gives "Hands to stage {to}: {gives}"
  :check-last "It is the run's last stage: nothing is handed on; judge the run's result."
@@ -76,7 +76,7 @@
           :ask "the profile has the person decide each commit: a finished stage's turn runs git commit for its work, and byj asks the person then; its work is left uncommitted only when the person said no"
           :never "the profile has no agent commit: uncommitted work is expected"}
 
- ;; the master, for the judgement, when the workflow names none
+ ;; the master role, for the judge, when the workflow names none
  :no-master "no master role is named: judge as the person who asked for the run would"
 
  :ask-close "/workflow: close {id} ({title}) — run #{n} of {workflow} is done: {summary}?"
@@ -134,7 +134,7 @@
 
  ;; the session playing the master role, told how a run goes (byj-cm4.5):
  ;; each a turn of its own, not waited for
- :tell-start "Run #{n} of workflow {workflow}{title} has started, on: {work}\n\nIts stages: {flow}. You play its master, {master}: you are told as each stage is handed on, and how the run ends. Nothing is asked of you now; say what the person should know, when it matters."
+ :tell-start "Run #{n} of workflow {workflow}{title} has started, on: {work}\n\nIts stages: {flow}. You play its master role, {master}: you are told as each stage is handed on, and how the run ends; the run's judge decides each stage, not you. Nothing is asked of you now; say what the person should know, when it matters."
  :tell-handed "Run #{n}: stage {stage} is done ({summary}) and handed on to stage {next}. It ended saying:\n\n{answer}"
  :tell-waits "Run #{n}: stage {stage} is done ({summary}); the run waits for the person before stage {next}. It ended saying:\n\n{answer}"
  :tell-end "Run #{n} of workflow {workflow} has ended: {stopped}\n\n{log}\n\nSay what the person should know of it: what was done, what is left, and whether it passes."

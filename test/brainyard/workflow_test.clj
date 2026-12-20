@@ -285,7 +285,7 @@
   "The workflow loop on the mock model: route answers `route`, the judge
   `judge` (a fn of the messages), a stage's turn `answer` (a fn of its
   brief); every stage brief kept in `briefs`. `opts`: `:leader`, the run's
-  leader's answer to a master's ask (a fn of the messages, byj-xxsu),
+  leader's answer to the judge's ask (a fn of the messages, byj-xxsu),
   `:on-event`, and `:person-requests`, what agent$workflow is handed of its
   person's words (byj-ed7k)."
   [cfg route judge answer briefs & [{:keys [leader on-event person-requests]}]]
@@ -297,7 +297,7 @@
                                           (cond
                                             (str/includes? sys "A person asked /workflow for something")
                                             (json/write-str (merge {:reasoning "r" :intent "manage" :workflow "" :work ""} route))
-                                            (str/includes? sys "You supervise a run of a workflow")
+                                            (str/includes? sys "You judge a run of a workflow")
                                             (json/write-str (merge {:reasoning "r" :question ""} (judge messages)))
                                             (str/includes? sys "You lead a run of a workflow for a person")
                                             (json/write-str (merge {:answer "" :reason ""} (leader messages)))
@@ -469,7 +469,7 @@
     (with-redefs [llm/chat (fn [lm messages & more]
                              (let [sys (str (:content (first messages)))]
                                (swap! calls conj [(cond (str/includes? sys "A person asked /workflow") :route
-                                                        (str/includes? sys "You supervise a run") :judge
+                                                        (str/includes? sys "You judge a run") :judge
                                                         :else :turn)
                                                   ;; the mock takes no level: said dropped
                                                   (:model lm) (or (:effort lm) (get-in lm [:ignored-params :effort]))]))
@@ -1261,7 +1261,7 @@
         (is (every? #(= "/nowhere/s-master.sock" (first %)) @told))
         (is (every? #(and (= :inject (:op %)) (= :turn (:as %)) (false? (:await? %))) msgs) "queued, not waited for")
         (is (str/includes? (:text (first msgs)) "Run #2 of workflow fix (Fix) has started, on: make it fast"))
-        (is (str/includes? (:text (first msgs)) "You play its master, ci (CI) — Supervises runs."))
+        (is (str/includes? (:text (first msgs)) "You play its master role, ci (CI) — Supervises runs.: you are told as each stage is handed on, and how the run ends; the run's judge decides each stage, not you."))
         (is (str/includes? (:text (second msgs)) "Run #2: stage implement is done (did its part) and handed on to stage review. It ended saying:\n\nDone it."))
         (is (str/includes? (:text (nth msgs 2)) "Run #2 of workflow fix has ended: Every stage is done."))
         (is (= 3 (count (filter #(= "→ lead (the master) told" %) (:log (workflow/read-run dir 2))))))

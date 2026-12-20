@@ -1057,8 +1057,8 @@
     (if (seq held) (str/join "\n" held) "(nothing)")))
 
 (defn- leader-answered
-  "The run's leader's answer to its master's ask (byj-xxsu, RFC-076 \"The
-  leader answers the master's ask\"): `{:verdict :answer|:ask :answer
+  "The run's leader's answer to the judge's ask (byj-xxsu, RFC-076 \"The
+  leader answers the judge's ask\"): `{:verdict :answer|:ask :answer
   :reason}` from the seam `::answer-ask` the agent lends the commands
   (`agent/leader-answer`), where the session's config has
   `:workflow-leader-answers?`; nil when it is off, there is no seam, or it
@@ -1075,7 +1075,7 @@
            (catch Throwable _ nil)))))
 
 (defn settle-stage
-  "`workflow$settle`: act on the master's judgement of the current stage
+  "`workflow$settle`: act on the judge's decision on the current stage
   of run `:run`. `done` hands on to the next stage, with its brief, or —
   the last stage done — ends the run, closing its bead or issue as the
   profile says; `retry` has the stage go again, with what was missing and
