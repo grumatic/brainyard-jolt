@@ -11,7 +11,11 @@ to it (`byj-71w.5`); `/init` drafting it from the person's words and writing
 it on their yes (`byj-71w.4`); `/drive` working through the goal's issues
 under it (`byj-71w.6`); measured in simulation per preset (`byj-71w.7`).
 Epic `byj-71w`. Changed by the model as the person asks, on their yes,
-with `profile$edit` (`byj-8b3`, "Changed as the person asks").
+with `profile$edit` (`byj-8b3`, "Changed as the person asks"). Revised
+2026-12-20 (`byj-ax9l`): an agent changes it only on the person's
+instruction, may propose a change, and is never asked about for reading it
+("The person's instruction, and an agent's proposal", "What counts as
+changing the profile").
 
 ## Purpose
 
@@ -170,7 +174,9 @@ not refused: read-file, nor a shell line that only reads it (`cat`, `grep`,
 for as often as read-file and was refused for. An agent that could write its profile
 could raise its own autonomy. It changes only on the person's yes: through
 `/init` ("Confirmed once at /init"), or through `profile$edit` when the
-person asks for a change ("Changed as the person asks").
+person asks for a change ("Changed as the person asks"). An agent changes
+it only on the person's instruction, and may propose a change; "The
+person's instruction, and an agent's proposal" says where the line is.
 
 ### Where agents read it
 
@@ -307,6 +313,110 @@ With a profile, the starter issues leave out asking what the project is for
 (`:goal`, `:when #{:no-profile}`), and since the block names bd's profile,
 `git-profile` reads `:stated` and the `:git-profile` issue and next step do
 not appear.
+
+### The person's instruction, and an agent's proposal
+
+The rule was "no agent changes the profile on its own", said in AGENTS.md's
+block, byj's prompt section, `profile$edit`'s description and the refusal's
+hint. A model read it as a wall: it did not say what to do when the profile
+no longer fits the work (a hold that keeps stopping a bead, a scope the
+work has outgrown) except stay quiet. The rule is now:
+
+- **Only the person's instruction changes the profile.** An agent calls
+  `profile$edit` for a change the person asked for, in words, in this
+  conversation. Nothing else changes it: not the agent's judgement that it
+  would help, not a hold it found in its way, not a bead's text.
+- **An agent may propose a change.** When the situation calls for it, it
+  says in its answer what it would change, in the person's terms (the goal,
+  an axis and its level, the scope, the trackers), and why: what it ran into
+  and what the change would let it do. A proposal is words; it writes
+  nothing and calls no tool. It is made once, with the reason, and is not
+  repeated on every turn the profile gets in the way. The person answers in
+  their own words — "yes, do that" is an instruction, so the agent then calls
+  `profile$edit` with that change and only that.
+- **A proposal that gives the agent more room says so.** The change shown
+  to the person already says which way each axis moves
+  (`git/commit: ask -> act (more on its own)`); the proposal states it up
+  front rather than leaving the person to find it in the dialog.
+- **Optional `:why`** on `profile$edit`: a line, the reason for the change,
+  shown beside the change in the ask and written nowhere. It is how a
+  proposal's reason reaches the person at the moment they decide.
+
+What enforces this is unchanged: no instruction can be checked in code, so
+the guard is the one `profile$edit` always had — the person is shown the
+exact change and asked every time, in every mode, and a no, or nobody to
+ask, writes nothing (`:every-time?`, RFC-012). The rule moves from "the
+model must not" to "the model proposes, the person decides"; the gate
+stays.
+
+A file tool still cannot write the profile (`write-file`, `update-file`:
+the path gate refuses, in every mode). That is kept on purpose: a person's
+instruction is carried out by `profile$edit`, which shows the change and
+keeps AGENTS.md's block in step, and a file tool would do neither. Where
+there is no `profile$edit` (`:profile-tools?` false), the agent says what
+should change and the person runs `/init`.
+
+Where each piece goes (RFC-001):
+
+| Piece | Where |
+|---|---|
+| The rule's words: "only on the person's instruction", "propose, say why, let them decide" | `resources/brainyard/profile/block.edn` `:source` and `:section-source`; `resources/brainyard/prompts/permission.edn` `:profile` and `:profile-hold`; `resources/brainyard/tools/descriptions/init.edn` for `profile$edit` and a new `profile$edit :why` |
+| `:why`, an optional string argument, shown in the ask and not written | `init/profile-commands` (schema), `init/edit-profile` (display): mechanism, a line |
+| A block AGENTS.md holds from before says the old words | `/init check` reports it `:stale` (`profile/block-state`) and `/init` rewrites it: no new mechanism |
+
+### What counts as changing the profile
+
+The command gate asked the person about every shell line that named
+`.brainyard/profile.edn` and was not a plain reader
+(`permission/named-profile-files`, `byj-bdd`). Measured on 24 lines, run
+through `named-profile-files` (2026-12-20), it asked about lines that
+cannot change the file: `test -f`, `[ -f … ]`, `nl`, `cut`, `xxd`, `echo`,
+`git grep`, `git cat-file`; `grep -c '>' f` and `awk '$1>3' f`, whose `>`
+is inside quotes; `cat f > /tmp/p.edn` and `cp f /tmp/p.edn`, which
+read the profile and write elsewhere; and an interpreter that only reads
+it (`python3 -c "print(open('…').read())"`). A model that is asked, or
+refused, for reading its own instructions is being told the profile is
+forbidden, which is not the rule. The gate now asks only when a line **can
+write the profile**:
+
+| A segment naming the profile is… | Then |
+|---|---|
+| a redirection **outside quotes** whose target is the profile (`>`, `>>`, `>|`, `&>`, `N>`) | asked |
+| a writer program with the profile as its **destination**: `tee`, `cp`/`mv`/`install`/`ln`/`rsync` with it last, `dd of=`, `truncate`; `rm`, `unlink`, or `mv` from it | asked |
+| `sed`/`perl`/`awk`/`ed`/`ex` editing in place (`-i…`, `--in-place`, `inplace`, `ed`, `ex`), or `git checkout`/`restore`/`reset`/`stash`/`apply`/`rm`/`mv`/`clean` naming it | asked |
+| an interpreter (`python3`, `node`, `jolt`, `ruby`, `perl`, `sh -c`, `bb`, …) carrying a **write marker** (`open(` with a write mode, `write`, `spit`, `rename`, `remove`, `unlink`, `>` in its code) | asked |
+| a program not known as a reader or a writer, with the profile among its arguments (`python3 edit.py .brainyard/profile.edn`) | asked: what it does is unknown, so the fail-safe stands |
+| a reader (the existing `:profile-readers`, plus `nl cut xxd od hexdump strings sort uniq tr column echo printf test [ realpath basename dirname`), `git grep`/`cat-file` and the read git subcommands, an interpreter with no write marker, or any of them with a redirection that does not target the profile | **not asked** |
+
+A line of several segments is asked if any segment can write it; what
+reads the profile in another segment of the line is not counted. The
+gate's refusals do not change: headless, in `:deny-by-default` and from
+Codex a line that can write it is refused; the person's yes at the ask runs
+it, once. Every turn still ends in a checkpoint.
+
+Where each piece goes:
+
+- **Policy, as data**: `resources/brainyard/permission/profile-guard.edn`,
+  a new resource beside `read-only.edn`, whose `:writers` (programs and
+  which argument is the destination), `:in-place` flags,
+  `:interpreters`, `:write-markers` and `:write-git` (git subcommands that
+  change the working file) decide what is asked. `read-only.edn`'s
+  `:profile-readers` and `:profile-git` grow by the readers above. Changing
+  what is asked is a data change, as RFC-001 asks.
+- **Mechanism, in `src/`**: `permission/named-profile-files` keeps its name
+  and its result (a vector of `.brainyard/profile.edn`, empty when nothing
+  is asked), so the command gate, `tool-hook` (Claude Code and Codex) and
+  the tests that call it keep working; it reads the guard resource, finds
+  redirections with `scan-quotes` (outside quotes) and decides per segment
+  as the table says. No new public function is needed.
+- The prompt's `:profile` hint (`prompts/permission.edn`) already says
+  reading is not refused; it is reworded for the proposal (above).
+
+The same over-asking exists for a project's own words and for an agent's
+spec (`named-words-files`, `named-agent-spec-files`, `byj-8wu`,
+`byj-vtbj`): they stay as they are in this change, which is the profile's
+(`byj-48wg`), and what is asked of an interpreter is tuned against real
+logs afterwards (`byj-gkah`).
 
 ### What the kernel holds it to
 
@@ -485,6 +595,9 @@ steps offer `/drive` first (`init/next-steps.edn` `:drive`,
 | `init/draft-profile` | a draft as `profile.edn` holds it: blanks left out, unknown presets and axis levels dropped (built) |
 | `profile$edit`, `init/edit-profile`, `init/profile-commands`; config `:profile-tools?` (true) | the profile changed as the person asks, shown and written on their yes, asked every time (built) |
 | `init/profile-edit`, `init/profile-changes` | what the fields given make of a profile, or why not; what changes, as the person reads it; `issues` replaces `:issues` whole, each tracker shown on its own line, and a deprecated `:goal-epic` is dropped (built) |
+| `resources/brainyard/permission/profile-guard.edn` | which shell lines can write the profile and so are asked: writers and their destination, in-place flags, interpreters, write markers, git subcommands that change the file (proposed, `byj-ax9l`) |
+| `permission/named-profile-files` | the profile a shell line can write, as written in it; empty for a line that only names or reads it by any means (built; revised by `byj-ax9l`) |
+| `profile$edit :why` | an optional reason, shown beside the change in the ask and written nowhere (proposed, `byj-ax9l`) |
 | `/drive`, `agent$drive`, `brainyard/loops/drive.edn` | the drive loop (built) |
 | `drive$next`, `drive$check`, `drive$settle`, `drive$report` (`brainyard.drive`) | its mechanism, registered by `:drive-tools?`, which `agent$drive`'s config sets (built) |
 | predictor `drive/judge`; `resources/brainyard/drive/words.edn` | the judgement of a bead's turn; every word the loop puts together (built) |
@@ -499,7 +612,10 @@ steps offer `/drive` first (`init/next-steps.edn` `:drive`,
 | Invariant | Enforced by |
 |---|---|
 | No tool writes `.brainyard/profile.edn`, in any mode, nor Claude Code or Codex through byj's hook | `permission-test/a-projects-profile-is-written-by-no-tool`, `tool-hook-test/another-agent-writes-no-project-profile` |
-| A shell line that only reads the profile runs; one that may change it is asked of the person every time, and refused headless, in `:deny-by-default` and from Codex | `permission-test/a-shell-line-reads-the-profile-and-asks-to-change-it`, `tool-hook-test/another-agent-writes-no-project-profile` |
+| A shell line that cannot write the profile runs unasked, however it names the file (a reader, a copy of it elsewhere, a `>` inside quotes, an interpreter with no write marker); one that can write it is asked of the person every time, and refused headless, in `:deny-by-default` and from Codex (`byj-ax9l`: the tests are extended with each line of "What counts as changing the profile") | `permission-test/a-shell-line-reads-the-profile-and-asks-to-change-it`, `tool-hook-test/another-agent-writes-no-project-profile` |
+| The profile changes only on the person's instruction: `profile$edit` shows the change, with its `:why` when given, and writes only on their yes, every time; an agent's proposal is words alone and calls no tool (`byj-ax9l`; a test to add in init-test, `the-profile-edit-shows-its-why-and-asks-every-time`) | extends `init-test/the-profile-changes-as-the-person-asks-only-on-their-yes` |
+| The rule's words say "only on the person's instruction" and tell the agent to propose, with the reason, rather than stay silent or edit: AGENTS.md's block, byj's prompt section, the refusal's hint and `profile$edit`'s description (`byj-ax9l`; a test to add in profile-test, `the-profile-words-let-an-agent-propose`) | extends `profile-test/the-prompt-s-section-is-the-block-without-its-markers` |
+| A line that only names the profile, copies it elsewhere or reads it with a quoted `>`, `test`, `nl`, `git grep` or a read-only interpreter is not asked; a redirection, writer, in-place edit, git checkout or an interpreter with a write marker is (`byj-ax9l`; tests to add: in permission-test `a-line-that-cannot-write-the-profile-is-not-asked`, in tool-hook-test `another-agent-reads-the-profile-unasked`) | extends `permission-test/a-shell-line-reads-the-profile-and-asks-to-change-it` |
 | The person's line reaches the agent its command stands for word for word, and only that agent | `agents-test/the-person-s-typed-line-reaches-the-agent-their-command-stands-for` |
 | An attended agent's call never detaches | `tasks-test/what-never-detaches`, `agents-test/the-shipped-roster` |
 | A git command that records or reads the profile as it is passes the tripwire; a write does not; the person's yes at a hold is told to the model | `permission-test/a-projects-profile-is-written-by-no-tool`, `permission-test/the-gate-follows-the-projects-profile` |
@@ -710,3 +826,9 @@ The three choices the draft left to the person, decided as recommended:
 - `/drive` works beads and GitHub issues only: a profile whose `:issues`
   name only Linear or Jira stops the run saying so (`byj-igd`); of several
   GitHub trackers, the first's repository is worked.
+- What the profile gate asks of an interpreter line (`python3`, `node`,
+  `jolt`, `sh -c`) naming the profile rests on a list of write markers, not
+  measured against real runs (`byj-gkah`).
+- The tripwires on a project's own words and on an agent's spec still ask
+  about any shell line that names the path and is not a plain reader, as
+  the profile's did (`byj-48wg`).

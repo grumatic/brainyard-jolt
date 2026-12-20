@@ -474,7 +474,12 @@ committing the profile `/init` staged is the person's next step
 is asked of the person, `:every-time?`, before the rest of the command gate,
 which their yes then does not ask again; it is refused in
 `:deny-by-default`, headless, and from Codex, and Claude Code asks. Every
-turn ends in a checkpoint, so such a change is a step back away.
+turn ends in a checkpoint, so such a change is a step back away. Which
+lines count as able to change it is RFC-073's "What counts as changing the
+profile" (`byj-ax9l`): a line that only names it, or reads it by any means,
+is never asked about, and an agent changes the profile only on the
+person's instruction (it may propose one; "The person's instruction, and an
+agent's proposal").
 `permission-test/a-projects-profile-is-written-by-no-tool`,
 `permission-test/a-shell-line-reads-the-profile-and-asks-to-change-it`,
 `tool-hook-test/another-agent-writes-no-project-profile`.
@@ -1015,7 +1020,7 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | The argv is `sandbox-exec -p <profile>`, or `-f` with brainyard's `-D` parameters. | `permission-test/sandbox-argv` |
 | `--sandbox-allow-write` expands `~`, resolves relatives and dedupes. | `permission-test/sandbox-allow-writes` |
 | A write to a project's loop — `.brainyard/loops/<name>.edn`, its `history.edn`, the directory, and anything under `ext/` (RFC-072) — is refused for every tool in every mode, `loop$patch` included; a shell line naming one is refused as a tripwire; Claude Code's and Codex's through byj's hook alike (RFC-071) | `permission-test/a-projects-loop-is-written-by-no-tool`, `tool-hook-test/another-agent-writes-no-project-loop` |
-| A write to a project's profile, `.brainyard/profile.edn`, is refused for every tool in every mode, and a shell line naming it as a tripwire; Claude Code's and Codex's through byj's hook alike (RFC-073) | `permission-test/a-projects-profile-is-written-by-no-tool`, `tool-hook-test/another-agent-writes-no-project-profile` |
+| A write to a project's profile, `.brainyard/profile.edn`, is refused for every tool in every mode, and a shell line that can write it is asked of the person every time (a line that only names or reads it is not); Claude Code's and Codex's through byj's hook alike (RFC-073) | `permission-test/a-projects-profile-is-written-by-no-tool`, `tool-hook-test/another-agent-writes-no-project-profile` |
 | A write to a project's own words, `.brainyard/words/` and anything under it, is refused for every tool in every mode; a shell line that may change them is refused, one that only reads them is not (byj-8wu) | `permission-test/a-projects-own-words-are-written-by-no-tool` |
 | A shell line removing or moving `.brainyard`, `.brainyard/loops`, `.brainyard/words` or all in one, while it holds a loop, the profile or the project's words, is refused in every mode | `permission-test/the-directory-holding-a-loop-or-the-profile-is-not-taken-away-whole`, `permission-test/a-projects-own-words-are-written-by-no-tool` |
 | What a project's profile governs (RFC-073 `:gates`) is held as its axis says: `:never` refused unasked, `:ask` asked of the person in every mode — in `:auto` and `:auto-approve` but where the person's own request asked for this very action, as the classifier judges (byj-jnnb, byj-69hc) — refused headless and in `:deny-by-default`, `:act` left to the rest of the gate; through byj's hook Claude Code asks and Codex is refused; an `:ask` is about the whole line, and a yes to it is not asked again by `:bash-ask-commands` or the classifier | `permission-test/the-gate-follows-the-projects-profile`, `tool-hook-test/another-agent-is-held-to-the-projects-profile`, `permission-test/a-yes-the-profile-asked-for-is-not-asked-again`, `permission-test/a-held-call-the-person-asked-for-runs-unasked-in-auto` |
