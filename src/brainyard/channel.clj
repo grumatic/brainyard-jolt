@@ -219,6 +219,16 @@
   [request]
   (boolean (or (:every-time? request) (:profile/axis request) (:held request))))
 
+(defn judged-summary
+  "What a judged prompt is about, in a line, for `:permission/judged`: its
+  display, and a command it runs when the display does not say it — an
+  approval pattern's display is the tool's name alone (`bash`)."
+  [{:keys [display args]}]
+  (let [d (str/trim (str display))
+        c (some-> (:command args) str str/trim (str/replace #"\s+" " ") not-empty)
+        c (when c (if (> (count c) 200) (str (subs c 0 200) "…") c))]
+    (if (and c (not (str/includes? d c))) (str/trim (str d " " c)) d)))
+
 (defn- judged
   "A member's forwarded prompt `request`, judged by the session on channel
   `ch` where it judges them (its `:judge-permission` hook, byj-go3k):
@@ -365,7 +375,7 @@
                                 (when-let [emit! (and verdict (:emit! @(:hooks ch)))]
                                   (try (emit! :permission/judged {:from (some-> (:from msg) str) :from-label who
                                                               :tool (some-> (or (:tool req) (some-> (:action req) name)) str)
-                                                              :summary (str (:display req)) :verdict verdict
+                                                              :summary (judged-summary req) :verdict verdict
                                                               :reason reason :decision decision})
                                        (catch Throwable _ nil))))]
                     (case verdict

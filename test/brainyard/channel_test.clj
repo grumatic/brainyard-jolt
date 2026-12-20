@@ -701,6 +701,11 @@
           (is (= {:allowed true} (ask req)))
           (is (empty? @judged) (str (:display req) " is not judged"))
           (is (= 1 (count @asked)))))
+      (testing "the verdict says the command where the display is the tool's name alone"
+        (reset {:verdict :allow :reason "ok"})
+        (ask {:type :tool-use :tool "bash" :display "bash" :args {:command "npm  test\n--silent"}})
+        (is (= "bash npm test --silent" (:summary (second (first @events)))))
+        (is (= "bash rm -rf x" (channel/judged-summary {:display "bash rm -rf x" :args {:command "rm -rf x"}})) "not twice"))
       (testing "the hold travels with the forwarded prompt"
         (reset nil)
         (ask {:type :tool :tool "bash" :display "bash git commit -m x" :profile/axis :git/commit :why "the profile holds commits"})
