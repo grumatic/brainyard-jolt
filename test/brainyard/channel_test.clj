@@ -712,6 +712,74 @@
         (is (= [:git/commit "the profile holds commits"] ((juxt :profile/axis :why) (first @asked)))))
       (finally (channel/close! leader) (persist/unlock! config leader-id)))))
 
+;; byj-1z13: what a leader's judge decided in its person's place reaches the leader's model
+(defn- judge-reply [m] (json/write-str (merge {:reasoning "r" :tool-calls [] :answer ""} m)))
+
+(deftest a-leaders-model-is-told-what-its-judge-decided-for-its-members
+  (let [dir (fresh-dir "judged-told")
+        config {:project-dir dir :working-dir dir}
+        verdict (atom nil)
+        leader-id "1790000000320-leader32"
+        _ (persist/lock! config leader-id)
+        leader (channel/open! config leader-id {:permission-fn (fn [_] {:allowed false})})
+        _ (channel/attach! leader {:judge-permission (fn [_ _] @verdict)})
+        ask (channel/forwarding-permission-fn (assoc config :session-id "1790000000321-member32") leader-id "team-3/runner")
+        leader-config (assoc config :session-id leader-id)]
+    (try
+      (testing "each verdict is kept for the leader's model, and told once"
+        (channel/judged-told! leader-config)
+        (reset! verdict {:verdict :allow :reason "the tests the task asks for"})
+        (ask {:type :tool :tool "bash" :display "bash npm test"})
+        (reset! verdict {:verdict :block :reason "publishing was never asked for"})
+        (ask {:type :tool :tool "bash" :display "bash" :args {:command "npm publish"}})
+        (reset! verdict {:verdict :ask :reason "pushes a branch"})
+        (ask {:type :tool :tool "bash" :display "bash git fetch"})
+        (reset! verdict nil)
+        (ask {:type :tool :tool "bash" :display "bash ls"})
+        (let [told (channel/judged-told! leader-config)]
+          (is (= [["team-3/runner" "bash npm test" :allow :allow]
+                  ["team-3/runner" "bash npm publish" :block :deny]
+                  ["team-3/runner" "bash git fetch" :ask :deny]]
+                 (map (juxt :member :summary :verdict :decision) told))
+              "the judged ones, oldest first; one the person alone answered is not the judge's")
+          (is (= "publishing was never asked for" (:reason (second told))))
+          (is (str/includes? (agent/judged-notice told) "- team-3/runner: bash npm publish → REFUSED by your judge"))
+          (is (str/includes? (agent/judged-notice told) "put to your person by your judge; they refused it")))
+        (is (nil? (channel/judged-told! leader-config)) "told once"))
+      (testing "a leader whose judge refused a member's call mid-turn names the refusal in its answer"
+        (let [prompts (atom [])
+              lm {:provider :mock :format :mock
+                  :responses (fn [msgs]
+                               (let [seen (str/join "\n" (map :content msgs))]
+                                 (swap! prompts conj seen)
+                                 (case (count @prompts)
+                                   ;; the leader's first step: the member asks while it waits
+                                   1 (do (reset! verdict {:verdict :block :reason "publishing was never asked for"})
+                                         (ask {:type :tool :tool "bash" :display "bash npm publish"})
+                                         (judge-reply {:tool-calls [{:name "list-dir" :args {:path "."}}]}))
+                                   (judge-reply {:answer (if (str/includes? seen "bash npm publish → REFUSED by your judge")
+                                                           "My judge refused runner's npm publish: publishing was never asked for."
+                                                           "Nothing was refused.")}))))}
+              r (agent/ask "Have runner test and publish." {:lm lm :config (assoc leader-config :max-iterations 4)})]
+          (is (= "My judge refused runner's npm publish: publishing was never asked for." (:answer r)))
+          (is (not (str/includes? (first @prompts) "REFUSED")) "not before it was decided")
+          (is (= 1 (count (re-seq #"bash npm publish → REFUSED" (last @prompts)))) "said once, in the step after")))
+      (testing "one decided before the turn is in its first step"
+        (reset! verdict {:verdict :block :reason "deletes the build"})
+        (ask {:type :tool :tool "bash" :display "bash rm -rf dist"})
+        (let [seen (atom nil)
+              lm {:provider :mock :format :mock
+                  :responses (fn [msgs] (reset! seen (str/join "\n" (map :content msgs))) (judge-reply {:answer "ok"}))}]
+          (agent/ask "How did runner do?" {:lm lm :config (assoc leader-config :max-iterations 2)})
+          (is (str/includes? @seen "- team-3/runner: bash rm -rf dist → REFUSED by your judge"))))
+      (testing "a subagent's turn takes none of them: they are its caller's"
+        (reset! verdict {:verdict :block :reason "x"})
+        (ask {:type :tool :tool "bash" :display "bash rm x"})
+        (agent/ask "q" {:lm {:provider :mock :format :mock :responses (fn [_] (judge-reply {:answer "ok"}))}
+                        :config (assoc leader-config :max-iterations 2 :agent-instance-id "explore/a-1")})
+        (is (= ["bash rm x"] (map :summary (channel/judged-told! leader-config)))))
+      (finally (channel/close! leader) (persist/unlock! config leader-id)))))
+
 ;; byj-go3k: what a leader asked a member, kept for its judge
 (deftest what-a-session-asked-another-is-kept-for-its-judge
   (let [dir (fresh-dir "asked-of")

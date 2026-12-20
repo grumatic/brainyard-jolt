@@ -24,4 +24,14 @@
  :refused-self-next "You reported the goal was not achieved. Your own next step: {next}. Do it, then answer again."
  :refused-self "You reported the goal was not achieved. Find the remaining gap, get what is missing, then answer again."
  :hallucinated "Your previous answer contained data no tool returned. {detail} Use ONLY what the tool results actually show — run them again and check before answering."
- :incomplete "Your previous answer was incomplete. {detail} Close the gap, then answer again."}
+ :incomplete "Your previous answer was incomplete. {detail} Close the gap, then answer again."
+ ;; what the session's judge decided in its person's place while it worked
+ ;; (byj-1z13): {lines} a :judged-line each, oldest first; {member} the member
+ ;; that asked, {summary} its call, {outcome} one of :judged-*, {reason} " — "
+ ;; and the judge's reason, or nothing
+ :judged "YOUR JUDGE DECIDED FOR YOUR PERSON: :team-permission-judge? judged these permission prompts of your members in your person's place, outside your own steps. Each is what happened to that call: take it into what you do next, and tell your person what was refused rather than guessing.\n{lines}"
+ :judged-line "- {member}: {summary} → {outcome}{reason}"
+ :judged-allowed "allowed by your judge"
+ :judged-refused "REFUSED by your judge; the member was told \"refused by the leader\""
+ :judged-asked-allowed "put to your person by your judge; they allowed it"
+ :judged-asked-refused "put to your person by your judge; they refused it"}

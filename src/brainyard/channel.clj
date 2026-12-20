@@ -240,6 +240,34 @@
     (let [v (try (f request {:from (some-> from str) :member member}) (catch Throwable _ nil))]
       (when (#{:allow :ask :block} (:verdict v)) v))))
 
+(def ^:private judged-kept
+  "How many verdicts a leader's model has not yet been told `judged-for`
+  keeps, the newest: a member that floods its leader with prompts does not
+  grow the leader's next notice without end."
+  50)
+
+(defonce ^:private judged-for
+  ;; the verdicts each session of this process judged in its person's place
+  ;; and its model has not yet been told, keyed by that session's id (byj-1z13)
+  (atom {}))
+
+(defn- keep-judged!
+  [session-id v]
+  (swap! judged-for update (str session-id)
+         #(let [kept (conj (vec %) v)]
+            (if (> (count kept) judged-kept) (subvec kept (- (count kept) judged-kept)) kept))))
+
+(defn judged-told!
+  "The verdicts session `config` names judged in its person's place since its
+  model was last told — `{:member :summary :verdict :reason :decision :at}`,
+  oldest first — and forgotten, so each is told once (byj-1z13). The judge
+  runs in the session's channel handler, outside its turn: the turn takes
+  these at its next step, as it takes a background task that landed."
+  [config]
+  (let [k (str (:session-id config))
+        [before] (swap-vals! judged-for dissoc k)]
+    (get before k)))
+
 (defn handle
   "The reply to one request — `ask-handle-fn`. Blocks, for `:ask` and an
   awaited `:inject`, until the turn it became has ended or the timeout."
@@ -371,6 +399,12 @@
                         req (:request msg)
                         {:keys [verdict reason question risk]} (judged ch req (:from msg) who)
                         said! (fn [decision]
+                                ;; kept for the leader's model, which the judge
+                                ;; decided for outside its turn (byj-1z13)
+                                (when verdict
+                                  (keep-judged! session-id {:member (str who) :summary (judged-summary req)
+                                                            :verdict verdict :reason reason :decision decision
+                                                            :at (System/currentTimeMillis)}))
                                 ;; the session's bus, which ends in events/emit!
                                 (when-let [emit! (and verdict (:emit! @(:hooks ch)))]
                                   (try (emit! :permission/judged {:from (some-> (:from msg) str) :from-label who

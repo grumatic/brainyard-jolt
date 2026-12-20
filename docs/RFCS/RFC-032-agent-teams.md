@@ -137,6 +137,17 @@ and to RFC-019 as background tasks of the leader's. An assignment is RFC-031's
     `:permission/judged {:from :from-label :tool :summary :verdict :reason
     :decision}`: the verdict, and what came of it, which is the person's answer
     after an `ask`. Not brainyard's (divergence `leader-judges-member-prompts`).
+  - **What the leader's model is told** (`byj-1z13`). The judge decides outside the
+    leader's steps, so each verdict is also kept for the leader's model
+    (`channel/judged-told!`, the newest 50). Its turn takes them at its next step,
+    where it folds back a background task that landed (`agent/harvest-tasks-action`),
+    and tells each once (`agent/judged-notice`, `prompts/loop-notices.edn`
+    `:judged`): the member, the call, allowed, refused, or the person's answer after
+    an `ask`, and the reason. The verdicts go where the model reads them in that
+    step's prompt: the turn's user-context on its first step, otherwise the notices
+    of the last iteration's record. A notice queued as usual would reach it a step
+    later, after it may have answered. It is never a turn of its own: verdicts given
+    while the leader is idle wait for its next turn. A subagent's turn takes none.
 - **A member's routines report to its leader.** A prompt set to a time in a
   member's own session (RFC-019) with `:report :leader` is put into the leader
   as a turn of its own from the member when the routine's turn ends, and with
@@ -239,6 +250,7 @@ Config (RFC-013): `:team-tools?` (true), `:max-team-members` (4),
 | invariant | enforced by |
 |---|---|
 | With `:team-permission-judge?` on, a leader's judge answers a member's forwarded prompt first. `allow` answers it with no person asked, and `block` refuses it with the judge's reason. `ask`, no verdict or a failing judge puts it to the person with what the judge wrote. A profile write asked every time and an action the profile holds are never judged. Each verdict is told as `:permission/judged` (`byj-go3k`). | `channel-test/a-leader-judges-its-members-prompts-before-its-person-is-asked` |
+| The verdicts a leader's judge gave reach the leader's model in the step after they were given, each once: on a turn's first step in its user-context, after that in the last iteration's notices. A subagent's turn takes none of them (`byj-1z13`). | `channel-test/a-leaders-model-is-told-what-its-judge-decided-for-its-members` |
 | The judge is shown the leader's person's requests (never the answers), the member, what the leader last asked it over its channel, and the call cut short, on the leader's own model. A session with no model does not judge. | `permission-test/the-leaders-judge-sees-its-persons-requests-the-members-task-and-the-call`, `channel-test/what-a-session-asked-another-is-kept-for-its-judge` |
 | A member keeps the session leading it in its snapshot (`:leader`), which `byj session list` and `session/list` say, so a client lists it under its leader (`byj-cm4.13`) | `workflow-test/a-stage-in-a-session-of-its-own-is-asked-there`, `acp-test/saved-sessions-are-listed-for-an-editor-to-import` |
 | A team hands its leader the protocol; a member is a live session found by its team label; an assignment returns at once and lands as the leader's completed task; status shows members, answers and what each spent; a member in a worktree has its own branch; closing stops every member and leaves the worktree. Members are real `--serve` processes on the mock model. | `teams-test/a-leader-runs-a-team-of-live-sessions` |

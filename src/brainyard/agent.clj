@@ -220,7 +220,38 @@
               (dissoc :bt/error)))
   (emit! ctx :agent.iteration/start {:iteration (:iteration-count (mem ctx))}))
 
-(defn ^{:reads #{:iterations} :writes #{:iterations :pending-notices}}
+(defn judged-notice
+  "What a leader's model is told of the verdicts its judge gave in its
+  person's place (`channel/judged-told!`, byj-1z13): one line each, the
+  member, the call, what came of it and why — `prompts/loop-notices.edn`."
+  [verdicts]
+  (notice :judged
+          {:lines (str/join "\n"
+                            (for [{:keys [member summary verdict reason decision]} verdicts]
+                              (notice :judged-line
+                                      {:member member :summary summary
+                                       :outcome (notice (case verdict
+                                                          :allow :judged-allowed
+                                                          :block :judged-refused
+                                                          (if (= :allow decision) :judged-asked-allowed :judged-asked-refused)))
+                                       :reason (if (str/blank? (str reason)) "" (str " — " (str/trim (str reason))))})))}))
+
+(defn- tell-now
+  "`m` with `text` where the model reads it in THIS step's prompt: a queued
+  notice joins the record of the iteration that queued it, so the model sees
+  it a step later — after an answer it may already have given. On a turn's
+  first step, in its user-context zone; after, in the notices of the last
+  iteration's record, the prompt's and the trajectory's alike (byj-1z13)."
+  [m text]
+  (let [add (fn [its] (if (seq its)
+                        (update (vec its) (dec (count its))
+                                #(update % :notices (fn [n] (if (str/blank? (str n)) text (str n "\n\n" text)))))
+                        its))]
+    (if (seq (:iterations m))
+      (-> m (update :iterations add) (update :trajectory-iterations add))
+      (update m :user-context #(str % "\n\n" text)))))
+
+(defn ^{:reads #{:iterations :trajectory-iterations :user-context} :writes #{:iterations :pending-notices :trajectory-iterations :user-context}}
   harvest-tasks-action
   "Fold background work back into the turn that started it (RFC-019).
 
@@ -229,8 +260,17 @@
   lying; and anything that finished — or is still going — is queued as a notice
   for this iteration. Without it a detached task is only ever seen by a model
   that remembers to `task$wait`, and the marker's own advice is what it would
-  have to remember."
+  have to remember.
+
+  And what was decided in its place outside the turn: the verdicts its judge
+  gave its members' forwarded prompts (`:team-permission-judge?`), each told
+  once, as a notice of its own (byj-1z13). The judge runs in the session's
+  channel handler, so without this the model reasons on without them and
+  tells its person what never happened. A subagent's turn takes none: they
+  are its caller's."
   [{:keys [st-memory config] :as ctx}]
+  (when-let [vs (and (not (:agent-instance-id config)) (seq (channel/judged-told! config)))]
+    (swap! st-memory tell-now (judged-notice vs)))
   (when-let [reg (:task-registry ctx)]
     (when (seq @reg)
       (let [harvest (tasks/harvest! reg (tasks/owner-of config))
