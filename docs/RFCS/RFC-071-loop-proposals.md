@@ -199,7 +199,8 @@ never a loop on a project's own work.
   took (`:checks-from`: `:given`, `:plan`, `:set`, `:config`).
 - **A judge's verdict** (`byj-ng7.8`) is asked only with `--judge LM` — of
   `loops/judge`, an evaluator predictor read as bundled whatever words the
-  project or a candidate overlays (RFC-005, `byj-60wn.3`):
+  project or a candidate overlays, and whatever params are kept for it
+  (RFC-005, `byj-60wn.3`, `byj-60wn.6`):
   the `loops/judge` predictor (`:predict`, the `:light` tier, or the
   `provider/model` given) reads the turn's question, its answer and the
   files it changed and says `pass`, `fail` or `unsure` with why, kept on the

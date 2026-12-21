@@ -305,12 +305,29 @@
 
 ;; --- params ------------------------------------------------------------------------
 
+(defn- evaluator-params
+  "`resolve-params` for an evaluator predictor: its spec's own `:params`, and
+  no other layer. A record another layer holds for it is passed over and
+  reported under :skipped (byj-60wn.6)."
+  [{id :predictor/id :keys [default-params]} {:keys [params params-roots]}]
+  (let [why ["an evaluator predictor reads no params but its spec's"]
+        skipped (vec (concat (when (contains? params id) [{:file "dynamic params" :problems why}])
+                             (for [root params-roots
+                                   :let [f (io/file root (str id ".edn"))]
+                                   :when (.isFile f)]
+                               {:file (.getPath f) :problems why})))]
+    (cond-> (if default-params {:params default-params :source :default} {})
+      (seq skipped) (assoc :skipped skipped))))
+
 (defn resolve-params
   "{:params p :source s} — s is :dynamic, a file path or :default — or {} when
   no layer has a record. An invalid params file is skipped, reported under
-  :skipped, never fatal: params are a hint."
-  [{id :predictor/id :keys [default-params]} {:keys [params params-roots]}]
-  (or (when (contains? params id)
+  :skipped, never fatal: params are a hint. An evaluator predictor
+  (`:evaluator? true`) takes its spec's params alone, so nothing a project
+  or a candidate installs changes what grades it (byj-60wn.6)."
+  [{id :predictor/id :keys [default-params evaluator?] :as p} {:keys [params params-roots] :as opts}]
+  (or (when evaluator? (evaluator-params p opts))
+      (when (contains? params id)
         (when-let [problems (validate-params (get params id))]
           (throw (ex-info (str "invalid dynamic params for " id ": " (str/join "; " problems))
                           {:id id :problems problems})))

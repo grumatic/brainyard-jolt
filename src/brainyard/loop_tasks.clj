@@ -335,7 +335,7 @@
 
 (defn judge-fn
   "A `turn-tasks` judge: the `loops/judge` predictor on `lm` (its `:light`
-  tier unless params say otherwise), spending at most `max-cost` USD in all —
+  tier; no params file changes it, byj-60wn.6), spending at most `max-cost` USD in all —
   once the verdicts so far cost that, it judges no more, and says nil. A
   verdict is `{:verdict :pass|:fail|:unsure :why :cost}`; a call that fails
   is nil. `model`, a \"provider/model\" label, overrides the tier;

@@ -374,6 +374,13 @@
 
 ;; --- what the model may and may not reach -----------------------------------------------
 
+(deftest an-evaluator-predictor-is-not-compiled
+  ;; byj-60wn.6: no params reach one, so a proposal of them could change nothing
+  (let [config {:project-dir (fresh-dir "evaluator")}]
+    (is (thrown-with-msg? Exception #"evaluator predictor"
+                          (programs/compile-predictor config "loops/judge" "d" {})))
+    (is (empty? (programs/list-proposals config "loops/judge")))))
+
 (deftest accepting-a-proposal-is-not-a-tool
   (let [dir (fresh-dir "tools")
         ctx (agent/make-ctx {:config {:working-dir dir :project-dir dir}})

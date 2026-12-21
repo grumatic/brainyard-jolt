@@ -142,6 +142,15 @@ overlay of one changes nothing. Only `loops/judge` is one: a drive's,
 a workflow's or the answer gate's judgement is behaviour, a project's to
 word.
 
+Nor does it read any params but its spec's (`byj-60wn.6`). A params record
+changes a predictor's instructions, demos and model, so a file that a project
+or a person keeps for an evaluator, and a dynamic record, are passed over by
+`resolve-params`, each reported as an invalid file is
+(`:predictor/params-skipped`). The price is that an evaluator cannot be tuned
+per project: it changes in its bundled spec, for everyone. Its model is still
+the choice of whoever runs the evaluation, by an explicit override
+(`--judge LM`) or the tier table. `compile-predictor` refuses one (RFC-021).
+
 ### Which model a call runs on
 
 A params record may also choose the model, as brainyard's may:
@@ -399,6 +408,7 @@ mem-key}`, `:out {mem-key field}`, `:zones`).
 | A user predictor's id is its path under `user/`, at any depth: `list-ids` lists `user/<agent>/<name>` and it loads by that id. | `predictor-test/an-agents-predictor-id-is-named-for-it-and-listed-at-any-depth` |
 | A spec is validated with every problem reported; ids cannot escape a root. | `predictor-test/spec-validation` |
 | An evaluator predictor (`:evaluator? true`, `loops/judge`) is compiled and run with the bundled words: no project's or agent's overlay of its fields, its instructions or what frames its call reaches it, while another predictor's overlay still does; an overlay of one is said to change nothing (byj-60wn.3). | `words-test/an-evaluator-predictor-reads-no-overlay` |
+| An evaluator predictor takes its spec's `:params` alone: a project's or a person's params file and a dynamic record for it are passed over and reported, and its request is the one made without them (byj-60wn.6). | `predictor-test/an-evaluator-predictor-reads-no-params-but-its-specs` |
 | Built-ins win; disk predictors are `user/` only, project root first; a file's `:id` matches its path. | `predictor-test/loading` |
 | First layer wins whole; invalid files are skipped and reported; invalid dynamic params throw. | `predictor-test/params-resolution` |
 | Instructions, field descriptions and demos come only from params; demos sit before the instructions; `:predict` asks for no reasoning. | `predictor-test/params-shape-the-prompt` |

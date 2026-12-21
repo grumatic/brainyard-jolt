@@ -104,6 +104,44 @@
     (is (thrown-with-msg? Exception #"invalid dynamic params"
                           (resolve {:params {"user/summarize" {:bogus 1}}})))))
 
+;; byj-60wn.6: what scores a task is the evaluation's: a params file or a
+;; dynamic record changes a predictor's instructions, demos and model, so none
+;; reaches an evaluator but its own spec's
+(deftest an-evaluator-predictor-reads-no-params-but-its-specs
+  (clean!)
+  (let [judge (predictor/load-predictor "loops/judge" [])
+        record {:instructions "OVERRIDDEN" :field-descs {:verdict "OVERRIDDEN"}
+                :demos [{:inputs {:question "OVERRIDDEN"} :outputs {:verdict "pass"}}]}
+        project (write-edn! "project/programs/loops/judge.edn" record)
+        home (write-edn! "home/programs/loops/judge.edn" record)
+        roots [(str tmp "/project/programs") (str tmp "/home/programs")]
+        layers {:params-roots roots :params {"loops/judge" record}}
+        asked (fn [opts]
+                (let [seen (atom nil) events (atom [])]
+                  (predictor/run judge {:question "q" :answer "a" :files "f"}
+                                 (merge {:lm (mock-lm (fn [messages]
+                                                        (reset! seen messages)
+                                                        (json/write-str {:verdict "pass" :why "w"})))
+                                         :on-event (fn [e d] (swap! events conj [e d]))}
+                                        opts))
+                  {:messages @seen :events @events}))]
+    (testing "each layer's record is passed over, and named"
+      (let [r (predictor/resolve-params judge layers)]
+        (is (nil? (:params r)))
+        (is (nil? (:source r)))
+        (is (= ["dynamic params" project home] (mapv :file (:skipped r))))))
+    (testing "its spec's own still apply"
+      (is (= {:params {:instructions "spec's"} :source :default}
+             (dissoc (predictor/resolve-params (assoc judge :default-params {:instructions "spec's"}) layers) :skipped))))
+    (testing "the request is the one made with no record anywhere, and the skip is reported"
+      (let [with (asked layers)]
+        (is (seq (:messages with)))
+        (is (= (:messages (asked {})) (:messages with)))
+        (is (not (str/includes? (pr-str (:messages with)) "OVERRIDDEN")))
+        (is (some #(= :predictor/params-skipped (first %)) (:events with)))))
+    (testing "with nothing to pass over it says nothing"
+      (is (= {} (predictor/resolve-params judge {}))))))
+
 (deftest the-signature-words-are-a-prompt
   ;; byj-2e8.4: the words around a predictor's fields are a resource, and
   ;; filling them reads a filled-in value for names never

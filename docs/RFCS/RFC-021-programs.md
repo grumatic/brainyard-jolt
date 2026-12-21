@@ -210,6 +210,8 @@ example starts, so `:parallel n` overshoots by at most n−1.
 ### A proposal
 
 `compile-predictor` bootstraps on train, selects on val, and never touches test.
+It refuses an evaluator predictor (`loops/judge`): no params reach one but its
+spec's (RFC-005), so a proposal could change nothing (`byj-60wn.6`).
 Three rows are always scored, so every dossier answers the same question:
 
 | row | what it is |
@@ -294,6 +296,7 @@ CLI: `by programs list|build-dataset|eval|compile|proposals|accept|reject`;
 | An optimizer proposes and applies nothing; the teacher runs once per example, and every teacher score is reported. | `programs-test/optimizers-propose-demos-and-apply-nothing` |
 | Demos win only by beating zero-shot; `params.edn` is always the winner. | `programs-test/demos-are-proposed-only-when-they-beat-no-demos`, `programs-test/zero-shot-winning-is-a-result-not-a-failure` |
 | Accepting writes the params file RFC-005 reads, keeps the replaced one, and happens once. | `programs-test/a-proposal-is-installed-by-a-person-and-the-runtime-then-reads-it` |
+| An evaluator predictor is not compiled, and nothing is staged for it (byj-60wn.6). | `programs-test/an-evaluator-predictor-is-not-compiled` |
 | **No tool can accept or reject a proposal**, and `:programs? false` removes the family. | `programs-test/accepting-a-proposal-is-not-a-tool` |
 | No tool writes a params file, a predictor's datasets, evals or proposals, or a user predictor, in any mode (RFC-012, byj-60wn.1). | `permission-test/what-scores-a-candidate-is-written-by-no-tool` |
 | `byj predictor` (`brainyard.catalog`) lists `program$list`'s predictors, each `builtin` or, for a `user/…` id, the scope of the file it is read from (an agent's own, the project's, the person's); `--name` gives its instructions and fields (byj-2ijm). | `catalog-test/each-is-said-to-be-the-projects-the-persons-or-byjs` |

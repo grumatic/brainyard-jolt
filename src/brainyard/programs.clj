@@ -385,6 +385,11 @@
                            :as opts}]
   (let [roots (predictor-roots config)
         p (predictor/load-predictor id roots)
+        ;; no params reach one, so every candidate would score as zero-shot
+        ;; and none could be installed (RFC-005, byj-60wn.6)
+        _ (when (:evaluator? p)
+            (throw (ex-info (str id " is an evaluator predictor: it takes no params")
+                            {:id id})))
         metric-fn (resolve-metric metric)
         ds (load-dataset config id dataset-name)
         {:keys [train val]} (ev/split (:examples ds))
