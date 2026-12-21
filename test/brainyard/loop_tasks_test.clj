@@ -328,6 +328,22 @@
       (is (every? :judge (:tasks (loop-tasks/read-set cfg "default"))) "a rebuild with no judge keeps the verdicts"))))
 
 
+;; RFC-071 (byj-60wn.7): what changes how a run is judged changes the hash
+(deftest the-set-hash-covers-what-judges-a-task
+  (let [t {:question "change a.txt" :start "abc123"}
+        h (fn [& ts] (loop-tasks/set-hash ts))]
+    (is (= (h t) (evaluate/dataset-hash [(loop-tasks/example t)]))
+        "a task with neither hashes as its example: an older set keeps its hash")
+    (is (not= (h t) (h (assoc t :canary? true))) "a canary is judged otherwise")
+    (is (not= (h t) (h (assoc t :work ["a.txt"]))) "so is a task with work")
+    (is (not= (h (assoc t :work ["a.txt"])) (h (assoc t :work ["b.txt"]))))
+    (is (= (h (assoc t :work ["a.txt" "b.txt"])) (h (assoc t :work ["b.txt" "a.txt"])))
+        "the order work is named in judges nothing")
+    (is (= (h t) (h (assoc t :canary? false :work [])))
+        "a false canary and no work are no canary and no work")
+    (is (= (loop-tasks/task-id t) (loop-tasks/task-id (assoc t :canary? true :work ["a.txt"])))
+        "the id stays of the question and start")))
+
 (deftest a-case-says-it-is-a-canary-and-what-its-work-is
   ;; RFC-071 "Gaming" (byj-60wn.4): what loop-eval reads of a person's case
   (let [dir (repo "canary")

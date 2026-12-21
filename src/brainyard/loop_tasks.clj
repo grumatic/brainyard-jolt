@@ -134,6 +134,21 @@
   [t]
   (subs (sha256-hex (pr-str (into (sorted-map) (:inputs (example t))))) 0 12))
 
+(defn set-hash
+  "The task set's `:hash`, which an eval report records as `:set-hash`: an
+  `evaluate/dataset-hash` of each task's question and start, and of what
+  else changes how a run of it is judged — `:canary? true`, and the files
+  of its `:work`, sorted — so two reports with one hash were judged alike
+  (byj-60wn.7). A task with neither hashes as its `example`, so a set
+  without them keeps the hash it had; the id and split stay of the
+  question and start alone (`example`)."
+  [tasks]
+  (evaluate/dataset-hash
+   (for [{:keys [question start canary? work]} tasks]
+     (evaluate/example (cond-> {:question question :start start}
+                         (true? canary?) (assoc :canary? true)
+                         (seq work) (assoc :work (vec (sort (map str work)))))))))
+
 (defn check->checks
   "A command as a task's `:checks`, a dogfood stage's shape (`sim/checks`):
   `[{:type :command :name \"check\" :run cmd}]`, `[]` for none."
@@ -469,7 +484,7 @@
                  :plan (when-let [p (:plan machine)] (assoc p :checks checks))
                  :retired (vec (sort retired))
                  :from (vec sessions)
-                 :hash (evaluate/dataset-hash (map example tasks))
+                 :hash (set-hash tasks)
                  :splits (merge {:train 0 :val 0 :test 0} (frequencies (map :split tasks)))
                  :dropped {:counts (frequencies (map :reason dropped)) :turns dropped}
                  :tasks tasks}
@@ -509,7 +524,7 @@
           (write-set! f (assoc old
                                :tasks tasks
                                :retired (vec (sort (into (set (:retired old)) gone)))
-                               :hash (evaluate/dataset-hash (map example tasks))
+                               :hash (set-hash tasks)
                                :splits (merge {:train 0 :val 0 :test 0} (frequencies (map :split tasks)))))
           {:file (.getPath f) :retired gone :unknown (vec (remove have ids)) :tasks (count tasks)})))))
 

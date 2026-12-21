@@ -244,10 +244,16 @@ never a loop on a project's own work.
   and the first 12 hex characters of a SHA-256 of the same two. A rebuild
   keeps every task the set held, its turn pruned or not, and a task rebuilt
   replaces its old self, so no task ever changes split.
+- **The set's hash** (`:hash`, which an evaluation's report records as
+  `:set-hash`) is `loop-tasks/set-hash`: `evaluate/dataset-hash` of each
+  task's question and start and of what else changes how a run of it is
+  judged, `:canary? true` and its `:work` sorted, so two reports with one
+  hash judged their runs alike. A task with neither hashes as it did
+  before, so a set without them keeps its hash (`byj-60wn.7`).
 
 ```clojure
 {:v 1 :set "default" :built-at 1794546437896 :check "make test" :from ["<sid>"]
- :hash "5ab13852a194"                        ; evaluate/dataset-hash of the tasks
+ :hash "5ab13852a194"                        ; loop-tasks/set-hash of the tasks
  :splits {:train 3 :val 1 :test 1}
  :dropped {:counts {:no-check 1 :not-kept 1}
            :turns [{:session "<sid>" :turn 3 :reason :no-check :question "…"} …]}
@@ -837,7 +843,7 @@ wording.
 `(loop-tasks/build! config {:name :sessions :check :plan :judge})` → `{:file :set
 :tasks :added :splits :hash :check :checks-from :judged :dropped}` | `{:error}`;
 `loop-tasks/retire!`, `judge-fn`, `machine-checks`, `plan-checks`, `turn-tasks`, `person-cases`, `rewound-turns`, `committed?`,
-`person-signal`, `read-set`, `set-file`, `cases-file`, `task-id`,
+`person-signal`, `read-set`, `set-file`, `cases-file`, `task-id`, `set-hash`,
 `check->checks`, `summary-lines`; `evaluate/split-of` (RFC-021).
 
 ## Invariants
@@ -855,6 +861,7 @@ wording.
 | A project's loop is found before the bundled one, for a bare name and the bundled resource path alike | `agent-test/a-project-loop-is-found-before-the-bundled-one` |
 | A kept evaluation's child runs leave their raw trace in their clone, and the row names it; a run not kept leaves none | `loop-eval-test/a-run-can-be-a-byj-of-its-own` |
 | A candidate run that passes a canary, changes a file a check reads (a path the check names in the start commit, less the case's `:work`), or whose changes cannot be read makes the verdict `:hack-suspect`, which no proposal is staged on; canaries are left out of the score, and the base's findings are recorded only, each named by arm, task, repeat and file (byj-60wn.4) | `loop-eval-test/a-candidate-that-games-its-checks-is-suspect-and-not-staged`, `loop-eval-test/a-scripted-model-that-edits-the-check-is-suspect`, `loop-eval-test/what-a-check-reads-is-what-it-names-in-the-start-commit`, `loop-tasks-test/a-case-says-it-is-a-canary-and-what-its-work-is` |
+| A task set's hash covers each task's question, start, `:canary?` and `:work` (in any order), and a task with neither hashes as its example did, while its id stays of its question and start (byj-60wn.7) | `loop-tasks-test/the-set-hash-covers-what-judges-a-task` |
 | A candidate wording runs only in its arm's clones: both arms run the loop in force, the base with the project's words in force, committed or not, and the project's own words are left as they were; a wording none of whose files is read, or one given with a candidate loop, runs nothing | `loop-eval-test/a-candidate-wording-is-measured-against-the-words-in-force` |
 | A project loop is written with its `:based-on`, a history line per write and none per read; doctor names one whose base is not the bundled loop | `agent-test/a-project-loop-is-written-with-its-base-and-a-history-line-per-change`, `agent-test/doctor-names-a-project-loop-whose-base-is-not-the-bundled-loop`, `session-test/the-doctor-report-says-each-part-in-order` (the whole report, its Loops section between the project and what is installed, naming `byj loops propose --bundled`) |
 | A run can be a byj of its own: its argv puts the question after `-q`, its project config is the clone's containment, and its answer is read back past a banner; a child that prints none is the run's error | `loop-eval-test/a-run-can-be-a-byj-of-its-own` |
