@@ -53,7 +53,7 @@
 
 (defn- open [dir & [config]]
   (channel/open! (merge {:project-dir dir :working-dir dir :ask-timeout-ms 5000} config)
-                 (str "s-" (System/currentTimeMillis)) {:cancel! (constantly true)}))
+                 (str "s-" (random-uuid)) {:cancel! (constantly true)}))
 
 (def kim {:user "usr_kim" :name "Kim" :role :coach})
 

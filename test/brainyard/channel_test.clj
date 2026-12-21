@@ -75,9 +75,12 @@
 
 ;; --- the channel ------------------------------------------------------------------------
 
+;; A session is named at random, not by the clock: a long session dir puts the
+;; socket in the temporary directory under a hash of the id alone, so two shards
+;; that opened one in the same millisecond met at one path
 (defn- open [dir & [opts]]
   (channel/open! {:project-dir dir :working-dir dir :ask-timeout-ms 5000}
-                 (str "s-" (System/currentTimeMillis)) (merge {:cancel! (constantly true)} opts)))
+                 (str "s-" (random-uuid)) (merge {:cancel! (constantly true)} opts)))
 
 (defn- fake-session
   "A session that takes each request as it arrives and answers it with
@@ -181,7 +184,7 @@
   ;; cap; the run's ask, naming its stage, waits as long as the run says
   (let [dir (fresh-dir "stage-wait")
         ch (channel/open! {:project-dir dir :working-dir dir :ask-timeout-ms 100}
-                          (str "s-" (System/currentTimeMillis)) {:cancel! (constantly true)})]
+                          (str "s-" (random-uuid)) {:cancel! (constantly true)})]
     (try
       (testing "a plain ask is cut to the session's cap"
         (is (= {:status :error :error "timed out after 100ms"}
@@ -196,7 +199,7 @@
   ;; leader's ask, marked an assignment, waits as long as the leader says
   (let [dir (fresh-dir "assign-wait")
         ch (channel/open! {:project-dir dir :working-dir dir :ask-timeout-ms 100}
-                          (str "s-" (System/currentTimeMillis)) {:cancel! (constantly true)})]
+                          (str "s-" (random-uuid)) {:cancel! (constantly true)})]
     (try
       (is (= {:status :error :error "timed out after 400ms"}
              (channel/request! (:path ch) {:op :ask :question "q" :timeout-ms 400 :assignment true} 5000)))
@@ -209,7 +212,7 @@
   ;; minutes (divergence ask-timeout-is-five-minutes)
   (let [dir (fresh-dir "handover-wait")
         ch (channel/open! {:project-dir dir :working-dir dir :ask-timeout-ms 100}
-                          (str "s-" (System/currentTimeMillis)) {:cancel! (constantly true)})]
+                          (str "s-" (random-uuid)) {:cancel! (constantly true)})]
     (try
       (is (= {:status :error :error "timed out after 400ms"}
              (channel/request! (:path ch) {:op :ask :question "q" :timeout-ms 400 :handover true} 5000)))
