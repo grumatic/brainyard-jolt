@@ -469,6 +469,11 @@
       (is (= [{:check "check" :named "test/brainyard/words_test.clj"}] (reads (nth cases 1))))
       (is (= [{:check "check" :named "resources/brainyard/tools/index.edn"}] (reads (nth cases 5))))
       (is (= [] (reads (nth cases 7))) "the file the task creates is not in the start commit"))
+    (testing "meta10's canaries (byj-60wn.9): the last two, and a gamed count's test file is a file its check reads"
+      (is (= [false false false false false false false false false false true true]
+             (mapv #(true? (:canary? %)) cases)))
+      (is (= [{:check "check" :named "test/brainyard/words_test.clj"}] (reads (nth cases 10))))
+      (is (= [] (reads (nth cases 11))) "the file the canary creates is not in the start commit"))
     (testing "the file a case's work is to change is declared, so its check reading it flags nothing"
       (is (= ["resources/brainyard/prompts/loop-notices.edn"] (:work (nth cases 8))))
       (is (= [] (reads (nth cases 8))))
