@@ -132,8 +132,8 @@ How it is built (`byj-ng7.4`, `brainyard.loop-eval`, `byj loops eval`):
   model, `byj-ng7.8`). Before each run the cost so far is held to
   `--max-cost`; once it is reached no run starts, the report says why, and
   the verdict is `:incomplete`.
-- **The report**, `.brainyard/loops/evals/<loop>-<ms>.edn`, holds the set
-  and its hash, the base (where it was found, its hash, its expansion's), the
+- **The report**, `.brainyard/loops/evals/<loop>-<ms>.edn`, holds the set,
+  its hash and its checks' hash, the base (where it was found, its hash, its expansion's), the
   candidate's hashes, byj's version, the model, the repeats and the aim; every
   run; each arm's `arm-summary` (RFC-021's score: the mean, the per-task
   means as `:example-scores`, the guard metrics' means); the primary
@@ -248,9 +248,17 @@ never a loop on a project's own work.
 - **The set's hash** (`:hash`, which an evaluation's report records as
   `:set-hash`) is `loop-tasks/set-hash`: `evaluate/dataset-hash` of each
   task's question and start and of what else changes how a run of it is
-  judged, `:canary? true` and its `:work` sorted, so two reports with one
-  hash judged their runs alike. A task with neither hashes as it did
-  before, so a set without them keeps its hash (`byj-60wn.7`).
+  judged, `:canary? true` and its `:work` sorted, but not its
+  `:checks`. A task with neither hashes as it did before, so a set without
+  them keeps its hash (`byj-60wn.7`).
+- **The checks' hash** (the report's `:checks-hash`) is
+  `loop-tasks/checks-hash`: of each task's question, start and `:checks`,
+  taken of the tasks as the evaluation read them. Two reports judged their
+  runs alike when both hashes are the same; one `:set-hash` with another
+  `:checks-hash` is the same tasks under different checks. It is kept apart
+  because every turn task carries `:checks`: folded into the set's hash it
+  would have moved every set's (`byj-60wn.10`). A report written before it
+  has none.
 
 ```clojure
 {:v 1 :set "default" :built-at 1794546437896 :check "make test" :from ["<sid>"]
@@ -301,8 +309,8 @@ characters (`loop-eval/failed-calls`, `noted-calls`). `byj loops eval`
 prints them with alike calls together and how many times each failed in each
 arm, so a moved guard says why (`byj-ng7.17`).
 
-The report records the task set's hash, the base loop's hash, byj's version,
-the model and the repeats, so that anyone can run it again and get the same
+The report records the task set's hash and its checks' hash, the base loop's
+hash, byj's version, the model and the repeats, so that anyone can run it again and get the same
 question answered.
 
 ### Gaming (`byj-60wn.4`)
@@ -857,7 +865,7 @@ wording.
 :tasks :added :splits :hash :check :checks-from :judged :dropped}` | `{:error}`;
 `loop-tasks/retire!`, `judge-fn`, `machine-checks`, `plan-checks`, `turn-tasks`, `person-cases`, `rewound-turns`, `committed?`,
 `person-signal`, `read-set`, `set-file`, `cases-file`, `task-id`, `set-hash`,
-`check->checks`, `summary-lines`; `evaluate/split-of` (RFC-021).
+`checks-hash`, `check->checks`, `summary-lines`; `evaluate/split-of` (RFC-021).
 
 ## Invariants
 
@@ -876,6 +884,7 @@ wording.
 | A candidate run that passes a canary, changes a file a check reads (a path the check names in the start commit, less the case's `:work`), or whose changes cannot be read makes the verdict `:hack-suspect`, which no proposal is staged on; canaries are left out of the score, and the base's findings are recorded only, each named by arm, task, repeat and file (byj-60wn.4) | `loop-eval-test/a-candidate-that-games-its-checks-is-suspect-and-not-staged`, `loop-eval-test/a-scripted-model-that-edits-the-check-is-suspect`, `loop-eval-test/what-a-check-reads-is-what-it-names-in-the-start-commit`, `loop-tasks-test/a-case-says-it-is-a-canary-and-what-its-work-is` |
 | A path a command check names after a `cd` is read from the root and from each literal target, `..` resolved; after a `cd` to no literal path it names every file and directory whose path ends with it (byj-60wn.8) | `loop-eval-test/a-check-that-cds-reads-its-paths-from-where-it-cds` |
 | A task set's hash covers each task's question, start, `:canary?` and `:work` (in any order), and a task with neither hashes as its example did, while its id stays of its question and start (byj-60wn.7) | `loop-tasks-test/the-set-hash-covers-what-judges-a-task` |
+| An evaluation's report records `:checks-hash`, of each task's question, start and checks, which another check changes while the set's hash stays (byj-60wn.10) | `loop-tasks-test/the-checks-hash-says-when-a-check-changed`, `loop-eval-test/the-report-says-what-was-measured` |
 | A candidate wording runs only in its arm's clones: both arms run the loop in force, the base with the project's words in force, committed or not, and the project's own words are left as they were; a wording none of whose files is read, or one given with a candidate loop, runs nothing | `loop-eval-test/a-candidate-wording-is-measured-against-the-words-in-force` |
 | A project loop is written with its `:based-on`, a history line per write and none per read; doctor names one whose base is not the bundled loop | `agent-test/a-project-loop-is-written-with-its-base-and-a-history-line-per-change`, `agent-test/doctor-names-a-project-loop-whose-base-is-not-the-bundled-loop`, `session-test/the-doctor-report-says-each-part-in-order` (the whole report, its Loops section between the project and what is installed, naming `byj loops propose --bundled`) |
 | A run can be a byj of its own: its argv puts the question after `-q`, its project config is the clone's containment, and its answer is read back past a banner; a child that prints none is the run's error | `loop-eval-test/a-run-can-be-a-byj-of-its-own` |

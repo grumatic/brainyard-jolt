@@ -615,7 +615,7 @@
   (`containment`; in process when none), `:work` (where clones go: a temp
   dir), `:check-opts` (`loops check`'s), `:keep?` (keep the clones).
 
-  The report: `{:set :set-hash :loop :base :candidate :byj :model :repeats
+  The report: `{:set :set-hash :checks-hash :loop :base :candidate :byj :model :repeats
   :aim :tasks :canaries :unscored :runs :arms :primary :guards :verdict
   :suspicions :spent :stopped}`. A canary task (`:canary? true`) runs in both
   arms and is left out of `:arms` and `:primary`; a candidate run that
@@ -681,6 +681,9 @@
             ;; else the comparison says
             v (if (some #(= :candidate (:arm %)) sus) (assoc v :verdict :hack-suspect) v)
             report (merge {:set (or tasks loop-tasks/default-set) :set-hash (:hash set-data)
+                           ;; of the tasks as they were read to run, so a set
+                           ;; written before there was one has it too
+                           :checks-hash (loop-tasks/checks-hash (:tasks set-data))
                            :loop ln
                            :base (cond-> (assoc (loop-proposals/in-force config ln) :expanded-hash (loop-author/tree-hash base-tree))
                                    (words-of in-force) (assoc :words (words-of in-force)))

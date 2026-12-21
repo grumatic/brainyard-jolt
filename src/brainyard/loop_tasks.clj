@@ -30,6 +30,7 @@
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
+            [clojure.walk :as walk]
             [brainyard.changes :as changes]
             [brainyard.cost :as cost]
             [brainyard.effect :as fx]
@@ -138,8 +139,8 @@
   "The task set's `:hash`, which an eval report records as `:set-hash`: an
   `evaluate/dataset-hash` of each task's question and start, and of what
   else changes how a run of it is judged — `:canary? true`, and the files
-  of its `:work`, sorted — so two reports with one hash were judged alike
-  (byj-60wn.7). A task with neither hashes as its `example`, so a set
+  of its `:work`, sorted (byj-60wn.7). Its `:checks` are not in it:
+  `checks-hash` is of those. A task with neither hashes as its `example`, so a set
   without them keeps the hash it had; the id and split stay of the
   question and start alone (`example`)."
   [tasks]
@@ -148,6 +149,20 @@
      (evaluate/example (cond-> {:question question :start start}
                          (true? canary?) (assoc :canary? true)
                          (seq work) (assoc :work (vec (sort (map str work)))))))))
+
+(defn checks-hash
+  "What `tasks` are checked by, which an eval report records as
+  `:checks-hash` beside `:set-hash`: an `evaluate/dataset-hash` of each
+  task's question, start and `:checks`, whatever order a check's keys are
+  in. Two reports with one `:set-hash` and another of these ran the same
+  tasks under different checks. Apart from `set-hash`, so that no set's
+  hash moved when it came (byj-60wn.10)."
+  [tasks]
+  (let [by-name #(compare (pr-str %1) (pr-str %2))
+        ordered (fn [x] (walk/postwalk #(if (map? %) (into (sorted-map-by by-name) %) %) x))]
+    (evaluate/dataset-hash
+     (for [{:keys [question start checks]} tasks]
+       (evaluate/example {:question question :start start :checks (ordered (vec checks))})))))
 
 (defn check->checks
   "A command as a task's `:checks`, a dogfood stage's shape (`sim/checks`):

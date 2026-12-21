@@ -106,6 +106,8 @@
         {:keys [report]} (le/evaluate! config {:lm mock :candidate does-nothing})]
     (is (= {:set "default" :set-hash "fixture" :loop "react" :repeats 1 :tasks 2 :unscored 0 :aim :checks}
            (select-keys report [:set :set-hash :loop :repeats :tasks :unscored :aim])))
+    (is (= (loop-tasks/checks-hash (:tasks (loop-tasks/read-set config "default"))) (:checks-hash report))
+        "and what the tasks were checked by (byj-60wn.10)")
     (is (= :project (get-in report [:base :from])) "the loop in force, the project's own")
     (is (string? (get-in report [:candidate :hash])))
     (is (string? (:byj report)))

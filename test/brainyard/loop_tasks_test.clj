@@ -344,6 +344,24 @@
     (is (= (loop-tasks/task-id t) (loop-tasks/task-id (assoc t :canary? true :work ["a.txt"])))
         "the id stays of the question and start")))
 
+;; RFC-071 (byj-60wn.10): the set's hash leaves the checks out, so a hash of
+;; their own says when two reports ran different ones
+(deftest the-checks-hash-says-when-a-check-changed
+  (let [t {:question "change a.txt" :start "abc123" :checks (loop-tasks/check->checks "make test")}
+        u {:question "change b.txt" :start "abc123" :checks []}
+        h (fn [& ts] (loop-tasks/checks-hash ts))
+        other (assoc t :checks (loop-tasks/check->checks "true"))]
+    (is (not= (h t) (h other)) "another check, another hash")
+    (is (= (loop-tasks/set-hash [t]) (loop-tasks/set-hash [other])) "while the set's own stays")
+    (is (not= (h t) (h (assoc t :checks []))) "no check is not a check")
+    (is (= (h (assoc t :checks nil)) (h (assoc t :checks []))))
+    (is (= (h t u) (h u t)) "in whatever order the tasks are")
+    (is (not= (h t u) (h (assoc t :checks []) (assoc u :checks (:checks t))))
+        "a check moved to another task is a change")
+    (is (= (h (assoc t :checks [(array-map :type :file :path "a" :contains "x")]))
+           (h (assoc t :checks [(array-map :contains "x" :path "a" :type :file)])))
+        "a check's keys are in no order")))
+
 (deftest a-case-says-it-is-a-canary-and-what-its-work-is
   ;; RFC-071 "Gaming" (byj-60wn.4): what loop-eval reads of a person's case
   (let [dir (repo "canary")
