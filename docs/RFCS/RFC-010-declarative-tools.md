@@ -723,7 +723,11 @@ costs nothing, a judge, a staged proposal, a person's decision at `/proposals`.
 - **Accepting** — `/proposals accept tool/<name>` writes it where `tool$create`
   writes (`toolbox/persist!`), and the rebuilt session loads it as
   `user$tool$<name>`, compiling it against everything then bound. A user tool
-  of that name is never replaced from here.
+  of that name is never replaced from here. It is refused when its
+  `proposal.edn` — score, rationale, proof, sources — is not what it hashed
+  of itself when staged (`:staged-hashes`), or hashed nothing, to be staged
+  again; and when its `tool.edn` and `body.clj`, which a person may edit,
+  do not compile against the session's tools (byj-60wn.5, RFC-017).
 
 ### Is a distilled tool used? (`byj-gly.249.4`, 2026-09-27)
 
@@ -920,6 +924,7 @@ language anyway — and then the pipeline is `let` with extra syntax.
 
 | invariant | enforced by |
 |---|---|
+| A tool proposal is accepted only with the `proposal.edn` it was staged with, and refused, to be staged again, when it hashed none; a body a person edited is what is written, one that does not compile against the session's tools is refused, and with no tools to compile against none is accepted (byj-60wn.5) | `proposals-test/a-tool-proposal-is-accepted-with-its-evidence-and-a-draft-that-compiles` |
 | A user tool names its records with `stamp$new-id` and writes them `:create-only`: two calls with one summary keep two records, the second never replaces the first; its effects declare `:random` and `:clock`; `stamp$now` gives the time. | `toolbox-test/a-user-tool-names-its-records-uniquely-and-never-replaces-one` |
 | Every built-in tool's description, and its arguments' and result's, is a resource: no tool map in `src/` holds its own, no `:desc` in `src/` is a string, every one a tool asks for is in `tools/descriptions/`, and every one there is asked for; the index names every file. | `tool-words-test/every-tool-description-is-a-resource`, `tool-words-test/no-desc-in-src-is-a-string`, `tool-words-test/every-description-is-asked-for-and-every-one-asked-for-is-there`, `tool-words-test/every-descriptions-file-is-in-the-index` |
 | A spec's `:arg-aliases` are renamed before its schema is checked; an alias and its canonical name with different values are refused, naming both; a missing argument's problem names its aliases; a turn records the call as sent. | `agent-test/update-file-takes-the-names-models-send`, `agents-test/ask-takes-the-name-the-dispatch-result-gives` |

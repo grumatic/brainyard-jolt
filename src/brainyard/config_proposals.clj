@@ -31,6 +31,7 @@
             [clojure.string :as str]
             [brainyard.config :as config]
             [brainyard.configbox :as configbox]
+            [brainyard.proposal-evidence :as evidence]
             [brainyard.projects :as projects]))
 
 (defn- project-dir [config]
@@ -68,6 +69,26 @@
 
 ;; --- staging ------------------------------------------------------------------------
 
+(def evidence-keys
+  "What the session's record showed of a proposal, which a machine wrote: its
+  hashes are the proposal's `:staged-hashes`. `:key` and `:value` are the
+  draft, which a person may edit, checked again at accept (byj-60wn.5)."
+  [:signal :count :evidence :why])
+
+(defn value-refusal
+  "Why `value` may not be written to `key` — not a declared config key, a key
+  no proposal writes, a value not of its type, a secret, or the value in
+  force — as `{:error}` whose words begin with `verb`, or nil."
+  [config key value verb]
+  (let [k (key-of key)]
+    (cond
+      (nil? k) {:error (str "a config proposal names a config key, not " (pr-str key))}
+      (configbox/unwritable k) {:error (str verb ": " (configbox/unwritable k))}
+      (not (config/valid? k value))
+      {:error (str verb ": " (config/value-problem k value) "; got " (pr-str (configbox/shown k value)))}
+      (seq (configbox/secrets-in value)) {:error (str verb ": the value looks like a secret")}
+      (= value (get config k)) {:error (str verb ": " k " is " (pr-str (configbox/shown k value)) " already")})))
+
 (defn refusal
   "Why `stage!` would not stage `value` for `key` now — `{:error}`, with
   `:rejected? true` when a person rejected that value for that key before —
@@ -75,14 +96,8 @@
   on a candidate (byj-kre5.3)."
   [config key value]
   (let [k (key-of key)]
-    (cond
-      (nil? k) {:error (str "a config proposal names a config key, not " (pr-str key))}
-      (configbox/unwritable k) {:error (str "not staged: " (configbox/unwritable k))}
-      (not (config/valid? k value))
-      {:error (str "not staged: " (config/value-problem k value) "; got " (pr-str (configbox/shown k value)))}
-      (seq (configbox/secrets-in value)) {:error "not staged: the value looks like a secret"}
-      (= value (get config k)) {:error (str "not staged: " k " is " (pr-str (configbox/shown k value)) " already")}
-      :else
+    (or
+      (value-refusal config key value "not staged")
       (let [old (read-edn (file-of config k))]
         (cond
           (contains? (set (:rejected old)) value)
@@ -108,12 +123,14 @@
       (let [k (key-of key)
             f (file-of config k)
             old (read-edn f)]
-        (spit-edn f (cond-> {:key k :value value :status "pending" :created-ts (System/currentTimeMillis)}
-                      signal (assoc :signal signal)
-                      n (assoc :count n)
-                      (seq evidence) (assoc :evidence (vec evidence))
-                      (not (str/blank? (str why))) (assoc :why (str/trim (str why)))
-                      (seq (:rejected old)) (assoc :rejected (set (:rejected old)))))
+        (spit-edn f (let [p (cond-> {:key k :value value :status "pending" :created-ts (System/currentTimeMillis)}
+                              signal (assoc :signal signal)
+                              n (assoc :count n)
+                              (seq evidence) (assoc :evidence (vec evidence))
+                              (not (str/blank? (str why))) (assoc :why (str/trim (str why)))
+                              (seq (:rejected old)) (assoc :rejected (set (:rejected old))))]
+                      ;; what the record showed, hashed as staged (byj-60wn.5)
+                      (assoc p :staged-hashes (evidence/value-hashes (edn/read-string (pr-str p)) evidence-keys))))
         {:id (str "config/" (name k)) :path (.getPath f)})))
 
 ;; --- reading ------------------------------------------------------------------------
@@ -163,12 +180,22 @@
   tool calls it. `opts` `:scope` `user` writes the person's own file, anything
   else the project's. `configbox/set-key!`'s result with `:said`, or
   `{:error}`; `:in-force :next-session` for a key read only as a session
-  starts."
+  starts. Refused when what the record showed (`evidence-keys`) is not what
+  it hashed when staged, or it hashed nothing; and when its value, which a
+  person may have edited, is one `value-refusal` refuses (byj-60wn.5)."
   [config nm {:keys [scope]}]
-  (let [p (proposal config nm)]
+  (let [p (proposal config nm)
+        moved (when p (evidence/problems (:staged-hashes p) (evidence/value-hashes p evidence-keys)
+                                         #(str "its " %) "its file"))
+        bad (when (and p (not moved)) (value-refusal config (:key p) (:value p) "not written"))]
     (cond
       (nil? p) {:error (str "no config proposal named '" nm "'")}
       (not= "pending" (:status p)) {:error (str "config/" (:name p) " is " (:status p) ", not pending")}
+      moved {:error (str "config/" (:name p) " is not as it was staged: " (evidence/joined moved)
+                         " — its evidence is what a person accepts; it must be staged again to be accepted here."
+                         " Reject it, and the session stages it again when its record shows the need;"
+                         " a value rejected is not staged again, so set it yourself in .brainyard/config.edn if you want it")}
+      bad bad
       :else
       (let [k (:key p)
             sc (if (= "user" (some-> scope str str/trim str/lower-case)) :user :project)

@@ -411,7 +411,7 @@
         (or (:error p) (str (line p) "\n\n" (:body p))))
 
       "accept"
-      (let [r (proposals/accept! config arg {:scope scope})]
+      (let [r (proposals/accept! config arg {:scope scope :tools (:tools ctx)})]
         (if-let [e (:error r)]
           e
           (do (when-let [box (:ctx-box ctx)]

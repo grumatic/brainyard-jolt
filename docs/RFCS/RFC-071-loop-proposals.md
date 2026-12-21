@@ -846,7 +846,8 @@ wording.
 :check-opts})` → `{:id :dir}` | `{:error :problems}`; `list-proposals`,
 `read-proposal`, `(accept! config id {:check-opts}?)` → the history line with `:in-force
 :next-session :said` | `{:error :problems?}`, `reject!`, `stage-revert!`, `problems`,
-`evidence-files`, `evidence-hashes`, `evidence-problems` (byj-60wn.2),
+`evidence-files`, `evidence-hashes`, `evidence-problems` (byj-60wn.2; hashed by
+`proposal-evidence`, which every proposal kind shares, byj-60wn.5),
 `permission-keys-in`, `in-force`, `tree-diff`; files
 `.brainyard/loops/proposals/<id>/` (`meta.edn`, `loop.edn`, `report.edn`,
 `why.md`, `replaced.edn`).

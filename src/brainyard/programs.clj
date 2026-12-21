@@ -33,6 +33,7 @@
             [brainyard.secrets :as secrets]
             [brainyard.agents :as agents]
             [brainyard.predictor :as predictor]
+            [brainyard.proposal-evidence :as evidence]
             [brainyard.signature :as sig]))
 
 (declare render-review)
@@ -69,6 +70,19 @@
 (defn dataset-file [config id nm] (io/file (runs-root config) (check-id! id) "datasets" (str (check-name! "dataset name" nm) ".edn")))
 (defn evals-dir [config id] (io/file (runs-root config) (check-id! id) "evals"))
 (defn proposals-dir [config id] (io/file (runs-root config) (check-id! id) "proposals"))
+
+(def evidence-files
+  "What a proposal's optimizer made and a person weighs, kept beside its
+  params: the report, the review and the candidate it did not adopt. Their
+  hashes are `status.edn`'s `:staged-hashes`; `params.edn` is the draft a
+  person may edit, checked again at accept (byj-60wn.5)."
+  {:report "report.edn" :review "REVIEW.md" :candidate "candidate.edn"})
+
+(defn evidence-hashes
+  "Each of `evidence-files` in proposal directory `dir` by its key, as its
+  SHA-256, nil for one that is not there."
+  [dir]
+  (evidence/file-hashes dir evidence-files))
 
 (defn list-datasets [config id]
   (let [d (io/file (runs-root config) (check-id! id) "datasets")]
@@ -469,8 +483,8 @@
     (when (and no-winner? (seq (:demos candidate)))
       (write-edn! (io/file dir "candidate.edn") (secrets/redact candidate)))
     (write-edn! (io/file dir "report.edn") full-report)
-    (write-edn! (io/file dir "status.edn") {:status :pending :ts ts})
     (spit (io/file dir "REVIEW.md") (render-review config p id pid-params full-report))
+    (write-edn! (io/file dir "status.edn") {:status :pending :ts ts :staged-hashes (evidence-hashes dir)})
     {:proposal-id (str ts)
      :review (.getPath (io/file dir "REVIEW.md"))
      :best (some-> (:candidate best) name)
@@ -590,6 +604,10 @@
 (defn accept-proposal!
   "Install a proposal's params as `<id>.edn`, keeping the replaced file as
   `previous.edn`. **Not reachable from any tool** — only `by programs accept`.
+  Refused when its evidence — `report.edn`, `REVIEW.md`, `candidate.edn` — is
+  not what `status.edn` recorded when it was staged, or when it recorded
+  none; and when its params, which a person may have edited, are not valid
+  params (byj-60wn.5).
 
   Redacts on the way in (`byj-gly.58`): this is the file every later turn's
   system message is built from."
@@ -601,6 +619,10 @@
                    (throw (ex-info "proposal has no params.edn" {:id id})))]
     (when-not (= :pending (:status status))
       (throw (ex-info (str "Proposal " proposal-id " is " (name (:status status))) {:status (:status status)})))
+    (when-let [moved (evidence/problems (:staged-hashes status) (evidence-hashes dir) evidence-files "its status.edn")]
+      (throw (ex-info (str "Proposal " proposal-id " is not as it was staged: " (evidence/joined moved)
+                           (evidence/restage "compile it"))
+                      {:problems (vec moved)})))
     (when-let [problems (predictor/validate-params params)]
       (throw (ex-info (str "proposal params are invalid: " (str/join "; " problems)) {:problems problems})))
     (let [target (params-file-for config id)

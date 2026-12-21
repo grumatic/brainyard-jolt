@@ -134,7 +134,7 @@
       (si/write-proposal! config {:name "count-entries" :skill-md "# x" :score 0.9})
       (is (str/includes? (:error (proposals/resolve-id config "count-entries")) "skill/count-entries, tool/count-entries")))
     (testing "accepted, it is written where tool$create writes, and loads as a user tool"
-      (is (nil? (:error (proposals/accept! config "tool/count-entries" {}))))
+      (is (nil? (:error (proposals/accept! config "tool/count-entries" {:tools (toolbox/registry tools/builtin-tools)}))))
       (let [reg (toolbox/registry tools/builtin-tools)
             {:keys [loaded]} (toolbox/load-user-tools! reg (toolbox/tools-dir dir))]
         (spit-in dir "docs/a.md" "a")
@@ -143,7 +143,7 @@
     (testing "and it is no longer pending; a second with that name does not replace it"
       (is (= ["skill/count-entries"] (map :id (proposals/list-all config))))
       (td/write-proposal! config {:record record :score 0.9 :proof {:status :verified}})
-      (is (str/includes? (:error (proposals/accept! config "tool/count-entries" {})) "exists")))))
+      (is (str/includes? (:error (proposals/accept! config "tool/count-entries" {:tools (toolbox/registry tools/builtin-tools)})) "exists")))))
 
 ;; --- the session runs it --------------------------------------------------------------
 

@@ -29,6 +29,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.history :as history]
+            [brainyard.proposal-evidence :as evidence]
             [brainyard.skills :as skills]
             [brainyard.trajectory :as trajectory]))
 
@@ -261,11 +262,14 @@
       (let [dir (io/file (proposals-dir config) name)]
         (.mkdirs dir)
         (spit (io/file dir "SKILL.md") skill-md)
+        ;; what the machine said of it, hashed as staged (byj-60wn.5);
+        ;; SKILL.md is the draft a person may edit before accepting
         (spit (io/file dir "proposal.edn")
               (pr-str (-> proposal
-                          (dissoc :skill-md)
+                          (dissoc :skill-md :staged-hashes)
                           (update :kind #(or % :distillation))
-                          (assoc :created-ts (System/currentTimeMillis)))))
+                          (assoc :created-ts (System/currentTimeMillis))
+                          evidence/with-record-hashes)))
         {:name name :path (.getPath dir)})
       (catch Throwable e {:error (str "could not stage proposal " name ": " (ex-message e))}))))
 
@@ -305,11 +309,20 @@
   "brainyard's `accept-proposal!`: a refinement UPDATES the skill it revises,
   wherever it lives; a distillation CREATES one, in the project unless
   `scope` says otherwise. The proposal is dropped only once the write
-  succeeded — a failed one stays staged to try again."
+  succeeded — a failed one stays staged to try again. Refused when its
+  `proposal.edn` — its kind, score, rationale and evidence — is not what it
+  recorded of itself when staged, or records nothing (byj-60wn.5); its
+  `SKILL.md`, which a person may edit, is checked as any skill's write is."
   [config reg run-turn name & [scope]]
-  (let [p (read-proposal config name)]
+  (let [p (read-proposal config name)
+        moved (when p
+                (evidence/record-problems
+                 (try (edn/read-string (slurp (io/file (:path p) "proposal.edn"))) (catch Throwable _ nil))
+                 "proposal.edn"))]
     (cond
       (nil? p) {:error (str "no staged proposal named '" name "'")}
+      moved {:error (str "proposal '" name "' is not as it was staged: " (evidence/joined moved)
+                         (evidence/restage "propose it"))}
       (str/blank? (str (:skill-md p))) {:error (str "proposal '" name "' has no SKILL.md content")}
       :else
       (let [op (if (= :refinement (:kind p)) "update" "create")

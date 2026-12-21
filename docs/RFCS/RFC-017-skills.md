@@ -396,6 +396,25 @@ A loop's accept differs in one way: it is in force from the **next session**,
 not the next turn, as a session expands its tree when it starts, and the
 session says so (RFC-071).
 
+**What a person accepts is the evidence that staged it** (`byj-60wn.5`, as
+loops got in `byj-60wn.2`). Every kind records, as it stages, the SHA-256 of
+what a machine made of the proposal — a report, a score, a rationale, a
+proof — and its accept refuses evidence that changed, went or was added
+since, or a proposal that recorded none (staged before byj kept them, or
+not by byj), saying why and that it must be staged again. The draft a
+person may edit before accepting is not evidence: it is checked again at
+accept, as the kind checks it. `brainyard.proposal-evidence` hashes for
+every kind: a file by its text, a field of a record by its value printed
+with its maps' keys in order.
+
+| kind | evidence, hashed where | the draft, checked at accept by |
+|---|---|---|
+| skill | every field of `proposal.edn` (kind, score, rationale, `:evidence`, …), in its `:staged-hashes` | `SKILL.md`: what a skill's write checks — not blank, and `skills$write`'s refusals |
+| tool | every field of `proposal.edn` (score, rationale, proof, sources), in its `:staged-hashes` | `tool.edn` and `body.clj`: compiled against the session's tools (`/proposals accept` passes them as `:tools`) |
+| program | `report.edn`, `REVIEW.md`, `candidate.edn`, in `status.edn`'s `:staged-hashes` | `params.edn`: `predictor/validate-params`, and redacted (RFC-021) |
+| config | `:signal :count :evidence :why`, in the file's `:staged-hashes` | `:value`: `config-proposals/value-refusal` (RFC-013) |
+| loop | `loop.edn`, `report.edn`, `why.md`, in `meta.edn`'s `:evidence` | its tree is the evidence; staging's checks run again (RFC-071) |
+
 An `ID` is `KIND/NAME`, or a bare name only one kind has. brainyard's
 `skill-proposal$accept`/`$reject` are commands, bound only on its skill-agent.
 Here there is no tool for either, by the rule that keeps `program$accept` from
@@ -418,8 +437,11 @@ writing: `sanitize-skill-name`, `skills-dir`, `create-skill!`, `update-skill!`,
 `failure-evidence`, `proposals-dir`, `write-proposal!`, `read-proposal`,
 `procedure-shape`, `auto-signal`, `list-proposals`, `accept-proposal!`, `reject-proposal!`.
 `brainyard.proposals` (the gate every kind shares): `kinds`, `list-all`, `resolve-id`,
-`read-one`, `accept!`, `reject!`, `commands`
-(list and read only).
+`read-one`, `(accept! config id {:scope :tools})` (`:tools` the session's registry,
+which a tool proposal is compiled against), `reject!`, `commands`
+(list and read only). `brainyard.proposal-evidence` (byj-60wn.5): `sha256-hex`,
+`file-hash`, `value-hash`, `file-hashes`, `value-hashes`, `problems`,
+`record-problems`, `with-record-hashes`, `restage`, `joined`.
 The session leaves are `brainyard.session`'s: `:session/note-skill-candidate`,
 `distill-window?`/`distill-leftover?`/`distill-window`,
 `refine?`/`refine`.
@@ -464,6 +486,7 @@ family, brainyard's keys and defaults: `:enable-skill-distillation` (false),
 | Only a turn that answered in two or more steps is a distillation candidate, and nothing about the others reaches a model. | `self-improve-test/only-a-successful-multi-step-turn-is-a-candidate` |
 | A verdict stages only a confident, reusable, well-named, non-empty draft (brainyard's matrix at 0.7); a refinement only a revision of a document at fault. | `self-improve-test/a-verdict-stages-only-a-confident-well-named-draft` |
 | A proposal is not a skill until accepted; accepting creates or updates by kind and drops the staging only on success; rejecting drops it. | `self-improve-test/a-proposal-is-staged-and-goes-live-only-when-accepted` |
+| A skill proposal's `proposal.edn` hashes its own fields under `:staged-hashes`, its `:evidence` left as it was; accept refuses one whose fields changed since, or that hashed none, saying to stage it again, and writes a `SKILL.md` a person edited, refusing one edited blank (byj-60wn.5) | `proposals-test/a-skill-proposal-is-accepted-with-its-evidence-and-an-edited-draft` |
 | Refinement judges a failed skill call always, and a loaded skill when the turn failed — not cancelled — and only a brainyard skill. | `self-improve-test/a-failed-turn-names-the-skills-it-used` |
 | With the gates off (the default) no judge is called. | `self-improve-test/distillation-is-off-until-asked-for` |
 | A window of one judges each candidate turn as it ends, stages the draft, says so, reports the verdict as an event, and counts the call. | `self-improve-test/a-window-of-one-judges-each-turn-as-it-ends` |

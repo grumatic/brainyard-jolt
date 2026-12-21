@@ -453,6 +453,13 @@ it was seen and the evidence a person is shown.
   of `config/next-session-keys`. No tool accepts (RFC-017's rule).
 - **A rejection is kept.** `/proposals reject config/<key>` records the
   value as rejected for the key, and staging that value again is refused.
+- **What the record showed is what is accepted** (`byj-60wn.5`, RFC-017).
+  Staging hashes `:signal :count :evidence :why` (`evidence-keys`) into the
+  file's `:staged-hashes`; accept refuses a proposal whose evidence changed
+  since, or that hashed none, saying it must be staged again — and, since a
+  value rejected is not staged again, that a person who wants it sets it
+  in `.brainyard/config.edn`. `:value` is the draft a person may edit,
+  checked again by `value-refusal`, staging's checks of the value.
 
 Enforced by `proposals-test/a-proposed-setting-goes-live-through-config-set-and-reverts`
 and `proposals-test/a-rejected-setting-is-not-proposed-again`. What stages
@@ -552,6 +559,7 @@ a config map by hand cannot store a relative path either.
 
 | invariant | enforced by |
 |---|---|
+| A config proposal is accepted only with the evidence it was staged with, and refused, to be staged again, when it hashed none; a value a person edited is what is written, and one `value-refusal` refuses is not (byj-60wn.5) | `proposals-test/a-config-proposal-is-accepted-with-its-evidence-and-a-value-it-may-write` |
 | A test reads no config of the person's: the user layer is the run's own home's, carried to what it starts. | `config-test/a-test-reads-no-config-of-the-persons`, `effect-test/a-process-started-keeps-off-the-persons-stores-as-this-one-does` |
 | A key another program declares under `~/.brainyard/config-keys` draws no "unknown" problem and is not read; an unreadable declaration declares nothing | `config-test/a-key-another-program-declares-is-not-called-unknown` |
 | `:working-dir` and `:project-dir` are absolute and canonical wherever config is resolved, and whatever is written to a snapshot is absolute. | `persist-test/a-stored-directory-is-absolute` |

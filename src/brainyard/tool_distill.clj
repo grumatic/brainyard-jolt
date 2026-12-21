@@ -28,6 +28,7 @@
             [clojure.string :as str]
             [clojure.walk :as walk]
             [brainyard.history :as history]
+            [brainyard.proposal-evidence :as evidence]
             [brainyard.schema :as schema]
             [brainyard.self-improve :as self-improve]
             [brainyard.tool-lisp :as tl]
@@ -268,12 +269,15 @@
           (.mkdirs dir)
           (spit (io/file dir "body.clj") (tl/format-body (:body record)))
           (spit (io/file dir "tool.edn") (with-out-str (pprint/pprint (dissoc record :body))))
+          ;; what the machine said of it, hashed as staged (byj-60wn.5);
+          ;; tool.edn and body.clj are the draft a person may edit
           (spit (io/file dir "proposal.edn")
                 (pr-str (-> proposal
-                            (dissoc :record)
+                            (dissoc :record :staged-hashes)
                             ;; the compiled tool holds a fn: what is kept is the verdict
                             (update :proof dissoc :tool)
-                            (assoc :created-ts (System/currentTimeMillis)))))
+                            (assoc :created-ts (System/currentTimeMillis))
+                            evidence/with-record-hashes)))
           {:name nm :path (.getPath dir)})
         (catch Throwable e {:error (str "could not stage proposal " nm ": " (ex-message e))})))))
 
@@ -311,12 +315,28 @@
   as `user$tool$<name>` once the session's tools are built again — which
   loads it, checking it against everything then bound. It was compiled and
   replayed when staged. A user tool of that name already there is not
-  replaced: that is `tool$create`'s decision, with the old one in view."
-  [config nm]
+  replaced: that is `tool$create`'s decision, with the old one in view.
+  Refused when its `proposal.edn` — its score, rationale, proof and sources
+  — is not what it recorded of itself when staged, or records nothing; and
+  when its draft, `tool.edn` and `body.clj`, which a person may edit, does
+  not compile against `reg`, the session's tools (byj-60wn.5)."
+  [config nm reg]
   (let [p (read-proposal config nm)
-        dir (toolbox/tools-dir (:project-dir config))]
+        dir (toolbox/tools-dir (:project-dir config))
+        moved (when p
+                (evidence/record-problems
+                 (try (edn/read-string (slurp (io/file (:path p) "proposal.edn"))) (catch Throwable _ nil))
+                 "proposal.edn"))
+        unfit (when (and p (not moved))
+                (if reg
+                  (:problems (toolbox/compile-tool reg (:record p)))
+                  ["no tools to compile it against: a tool proposal is accepted in a session"]))]
     (cond
       (nil? p) {:error (str "no staged tool proposal named '" nm "'")}
+      moved {:error (str "tool proposal '" nm "' is not as it was staged: " (evidence/joined moved)
+                         (evidence/restage "propose it"))}
+      (seq unfit) {:error (str "tool proposal '" nm "' does not compile: " (str/join "; " unfit)
+                               " — edit its tool.edn or body.clj, or reject it")}
       (.isFile (io/file dir (str nm ".edn"))) {:error (str "a user tool named '" nm "' exists — reject this, or remove that one first")}
       :else (let [path (toolbox/persist! dir (:record p))]
               (drop-proposal! config nm)

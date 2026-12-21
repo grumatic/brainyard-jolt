@@ -479,7 +479,7 @@
         config {:project-dir dir :working-dir dir}
         pdir (io/file (programs/proposals-dir config "user/x") "123")]
     (.mkdirs pdir)
-    (spit (io/file pdir "status.edn") (pr-str {:status :pending :ts 123}))
+    (spit (io/file pdir "status.edn") (pr-str {:status :pending :ts 123 :staged-hashes (programs/evidence-hashes pdir)}))
     (spit (io/file pdir "params.edn")
           (pr-str {:instructions "call it with ghp_abcdefghijklmnopqrstuvwxyz01"
                    :demos [{:inputs {:a "1"} :outputs {:b "2"}}]}))

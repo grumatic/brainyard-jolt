@@ -226,7 +226,7 @@ be sent. Written to `proposals/<ts>/`:
 params.edn      the WINNER — so accepting does what the leaderboard says
 candidate.edn   the losing candidate, when zero-shot won
 report.edn      leaderboard, teacher scores, :meta
-status.edn      {:status :pending|:accepted|:rejected}
+status.edn      {:status :pending|:accepted|:rejected :staged-hashes {…}}
 REVIEW.md       the dossier
 previous.edn    written on accept: the params file that was replaced
 ```
@@ -257,7 +257,14 @@ RFC-071), `select-split`,
 `list-datasets`, `load-dataset`, `records->examples`, `build-dataset`,
 `metrics`, `resolve-metric`, `predictor-program`, `eval-predictor`,
 `compile-predictor`, `render-review`, `list-proposals`, `accept-proposal!`,
-`reject-proposal!`, `commands`.
+`reject-proposal!`, `evidence-files`, `evidence-hashes`, `commands`.
+
+`status.edn`'s `:staged-hashes` are the SHA-256 of `report.edn`, `REVIEW.md`
+and `candidate.edn` as `compile-predictor` wrote them (nil for one it did
+not). `accept-proposal!` refuses a proposal whose evidence changed, went or
+was added since, or whose status recorded none, saying to compile it again;
+`params.edn` is the draft a person may edit, and is checked by
+`predictor/validate-params` and redacted (byj-60wn.5, RFC-017).
 
 `brainyard.predictor`: `bundled-ids`, `list-ids` (new — a binary has no
 directory to walk).
@@ -273,6 +280,7 @@ CLI: `by programs list|build-dataset|eval|compile|proposals|accept|reject`;
 
 | invariant | enforced by |
 |---|---|
+| A program proposal is accepted only with the `report.edn`, `REVIEW.md` and `candidate.edn` it was staged with, as `status.edn`'s `:staged-hashes` say, and refused, to be compiled again, when it recorded none; the `params.edn` a person edited is what is installed, and params edited into invalid ones are refused (byj-60wn.5) | `proposals-test/a-program-proposal-is-accepted-with-its-evidence-and-valid-params` |
 | **A secret never reaches a demo**: every example is redacted, and so are the params a proposal writes and the params accepting one installs. | `programs-test/a-secret-never-reaches-a-demo`, `programs-test/the-params-a-proposal-writes-are-redacted-too` |
 | A dataset that was not changed does not claim it was. | `programs-test/a-clean-dataset-does-not-claim-to-be-redacted` |
 | A split is order-insensitive and survives the dataset growing; a dataset hash names content. | `programs-test/a-split-is-content-addressed-so-it-survives-the-dataset-growing` |

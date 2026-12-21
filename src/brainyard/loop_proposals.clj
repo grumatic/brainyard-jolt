@@ -42,6 +42,7 @@
             [brainyard.bt :as bt]
             [brainyard.config :as config]
             [brainyard.loop-author :as loop-author]
+            [brainyard.proposal-evidence :as evidence]
             [brainyard.project-loops :as project-loops]))
 
 (defn project-dir
@@ -127,37 +128,21 @@
   the evaluation it won and why it is proposed (byj-60wn.2)."
   {:loop "loop.edn" :report "report.edn" :why "why.md"})
 
-(defn- sha256-of
-  "The SHA-256 of file `f`'s text, as hex, or nil when it is not there."
-  [f]
-  (when (.isFile (io/file f))
-    (let [d (.digest (java.security.MessageDigest/getInstance "SHA-256")
-                     (.getBytes (slurp f) "UTF-8"))]
-      (apply str (map #(format "%02x" (bit-and % 0xff)) d)))))
-
 (defn evidence-hashes
   "Each of `evidence-files` in proposal directory `d` by its key, as its
   SHA-256, nil for one that is not there: what `stage!` records in
-  `meta.edn` as `:evidence`."
+  `meta.edn` as `:evidence` (`proposal-evidence/file-hashes`)."
   [d]
-  (into {} (for [[k n] evidence-files] [k (sha256-of (io/file d n))])))
+  (evidence/file-hashes d evidence-files))
 
 (defn evidence-problems
   "Why proposal `p`'s evidence is not the evidence it was staged with, as
   `[string]`, or nil: a file changed, gone or added since, or a `meta.edn`
   that records no hashes at all — staged before byj-60wn.2, or not by byj.
   What a person accepts is the evaluation that staged it, so evidence that
-  moved is no evidence (byj-60wn.2)."
+  moved is no evidence (byj-60wn.2, `proposal-evidence/problems`)."
   [p]
-  (let [rec (:evidence p)]
-    (if-not (map? rec)
-      ["its meta.edn records no hashes of its evidence: it was not staged by this byj"]
-      (seq (for [[k n] evidence-files
-                 :let [now (sha256-of (io/file (:dir p) n))
-                       then (get rec k)]
-                 :when (not= then now)]
-             (str n (cond (nil? now) " is gone" (nil? then) " was added" :else " has changed")
-                  " since it was staged"))))))
+  (evidence/problems (:evidence p) (evidence-hashes (:dir p)) evidence-files "its meta.edn"))
 
 ;; --- staging --------------------------------------------------------------------
 

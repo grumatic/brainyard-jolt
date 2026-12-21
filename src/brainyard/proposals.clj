@@ -116,8 +116,9 @@
    :read (fn [config name]
            (when-let [p (tool-distill/read-proposal config name)]
              (assoc p :body (tool-distill/proposal-text p))))
-   :accept (fn [config name _]
-             (let [r (tool-distill/accept-proposal! config name)]
+   ;; compiled against the session's tools, `opts`' `:tools` (byj-60wn.5)
+   :accept (fn [config name {:keys [tools]}]
+             (let [r (tool-distill/accept-proposal! config name tools)]
                (cond-> r
                  (not (:error r)) (assoc :said (str "created user tool `user$tool$" name "` at " (:path r))))))
    :reject (fn [config name] (tool-distill/reject-proposal! config name))})
