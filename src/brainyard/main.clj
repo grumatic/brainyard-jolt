@@ -2562,7 +2562,7 @@
    :permissionModes permission/modes})
 
 (defn- config-command
-  "`byj config [--json]`, `byj config set KEY VALUE [--scope project|user]`
+  "`byj config [--json]`, `byj config set KEY VALUE [--scope project|local|user]`
   and `byj config unset KEY [--scope …]` (byj-d9q): the settings as data, for
   a client's settings page, and a key written through `configbox/set-key!`
   with every check a session's /config makes — writable (never a permission
