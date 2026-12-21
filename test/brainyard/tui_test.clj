@@ -2722,11 +2722,14 @@
   ;; sources on the loop thread when their memos ran out: 57-1037 ms to open,
   ;; and every key waited behind it
   (let [gate (promise)
+        ;; the read of "a" waits on a gate of its own: with `gate` open by then it
+        ;; could land before the ask that started it answered (byj-y8g1)
+        gate-a (promise)
         calls (atom [])
         asking (Thread/currentThread)
         {ask :get stale! :stale!} (tui/kept-fresh (fn [& args]
                                                     (swap! calls conj [(vec args) (Thread/currentThread)])
-                                                    @gate
+                                                    @(if (= ["a"] (vec args)) gate-a gate)
                                                     (str "read " (vec args)))
                                                   60000 :init :none)]
     (testing "the first ask answers at once, with init, while the read is held"
@@ -2747,6 +2750,7 @@
       (is (awaited #(= 2 (count @calls)))))
     (testing "each set of arguments is kept on its own"
       (is (= :none (ask "a")))
+      (deliver gate-a true)
       (is (awaited #(= "read [\"a\"]" (ask "a"))))))
   (testing "a read that throws keeps what it had"
     (let [n (atom 0)
