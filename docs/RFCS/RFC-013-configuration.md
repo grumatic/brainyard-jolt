@@ -464,6 +464,49 @@ force times its signal's `:grow` (`config-hints/proposed-value`). Enforced by
 `config-hints-test/a-session-stages-one-setting-its-record-shows-it-lacks` and
 `config-hints-test/config-suggestions-are-off-until-asked-for`.
 
+#### Measured: the thresholds (`byj-kre5.4`)
+
+The four signals were replayed, at no model cost, over the trajectories
+already on disk: 97 sessions of 95 past simulation runs
+(`~/Projects/byj-sim`, every plan of RFC-041, RFC-072 and RFC-073), and this
+repository's own 15 sessions. `dev/brainyard/dev/config_hints_spike.clj`
+reproduces it (`jolt -A:dev -m brainyard.dev.config-hints-spike DIR …`). It
+counts each signal per session, and the first record after which the session
+tree would have judged.
+
+| Signal | Sim sessions passing, as built (`byj-kre5.3`) | Now | This repository's sessions, as built | Now |
+|---|---|---|---|---|
+| `:unbound-tool` | 0 | 0 | 0 | 0 |
+| `:cut-result` | 0 | 0 | 2 | 0 |
+| `:repeated-procedure` | 32 | 3 | 2 | 2 |
+| `:repeated-body` | 0 | 0 | 0 | 0 |
+
+- **A repeated edit cycle is no procedure.** All 32 sim sessions that passed
+  did so on shapes of the tools every turn uses: `bash → write-file →
+  update-file → bash` in 15 of them, `bash → write-file → bash` in 8. A
+  shape made only of the signal's `:plain-tools` (bash, the file tools,
+  grep, discovery) is no longer counted. The three sim sessions still
+  passing repeated `bash → agent$claude → … → bash`. This repository's two
+  repeated `get-tool-info → read-file → profile$edit` and `task$detail →
+  bash`.
+- **A cut is evidence only when it was read back.** The sims never had a
+  result over `:max-output-chars` (16,000). This repository had 30, in two
+  sessions (3 and 27). Each was spilled, and no later call of the model
+  named its spill: a cap twice as large would have spared no call. So
+  `:cut-result` counts a cut only when a later model call names its spill
+  (`:read-back?`, `config-hints/read-back?`).
+- **The counts are kept.** At two repeats or three read-back cuts, a
+  session passes only where the signal is real. `:unbound-tool` and
+  `:repeated-body` were never seen, so nothing measured moves theirs.
+
+An on/off pair of live simulation runs was not made. The signals as they are
+now pass in none of the existing plans' stages but the three agent$claude
+sessions, so such a pair would differ only by those sessions' judge calls.
+A plan that provokes a signal is what would measure what a proposal spares.
+`:enable-config-suggestions` stays off by default. Enforced by
+`config-hints-test/results-the-prompt-cut-and-the-model-read-back-point-at-the-cap`
+and `config-hints-test/turns-that-answered-by-one-procedure-point-at-skill-distillation`.
+
 ## API
 
 `brainyard.config`: `config-items`, `config-keys`, `next-session-keys`, `defaults`, `coerce`, `valid?`,

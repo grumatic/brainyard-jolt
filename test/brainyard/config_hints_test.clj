@@ -59,26 +59,36 @@
       (is (nil? (get (found {:claude-tools? true} rs) :claude-tools?)))
       (is (nil? (get (found {} (take 1 rs)) :claude-tools?))))))
 
-(deftest results-the-prompt-cut-point-at-the-cap
-  (let [big {:name "bash" :result "…" :full-chars 40000}
-        rs [(turn :tools [big big]) (turn :tools [big {:name "read-file" :full-chars 5000}])]
+(deftest results-the-prompt-cut-and-the-model-read-back-point-at-the-cap
+  (let [big (fn [i] {:name "bash" :result "…" :full-chars 40000 :spilled (str "/t/it" i "-bash.txt")})
+        back (fn [i] {:name "read-file" :args {:path (str "/t/it" i "-bash.txt")}})
+        rs [(turn :tools [(big 1) (back 1) (big 2)])
+            (turn :tools [(back 2) (big 3) (back 3) {:name "read-file" :full-chars 5000}])]
         c (get (found {:max-output-chars 16000} rs) :max-output-chars)]
     (is (= :cut-result (:signal c)))
     (is (= 3 (:count c)) "a result the record cut but the prompt kept whole is not counted")
     (is (= ["bash 40000 chars"] (:evidence c)))
+    (testing "a cut the model never read back spared nothing (byj-kre5.4)"
+      (is (nil? (get (found {:max-output-chars 16000} [(turn :tools [(big 1) (big 2) (big 3)])]) :max-output-chars))))
     (testing "a tree's own call is not the model's"
-      (let [tree (assoc big :node :x/y)]
-        (is (nil? (get (found {:max-output-chars 16000} [(turn :tools [tree tree tree])]) :max-output-chars)))))
+      (let [tree (fn [i] (assoc (big i) :node :x/y))]
+        (is (nil? (get (found {:max-output-chars 16000}
+                              [(turn :tools [(tree 1) (back 1) (tree 2) (back 2) (tree 3) (back 3)])])
+                       :max-output-chars)))))
     (testing "under the threshold"
       (is (nil? (get (found {:max-output-chars 16000} (take 1 rs)) :max-output-chars))))))
 
 (deftest turns-that-answered-by-one-procedure-point-at-skill-distillation
-  (let [proc [{:name "grep"} {:name "read-file"} {:name "read-file"}]
+  (let [proc [{:name "bash"} {:name "agent$claude"} {:name "agent$claude"} {:name "bash"}]
         rs [(turn :tools proc) (turn :tools proc) (turn :ok false :tools proc)]
         c (get (found {} rs) :enable-skill-distillation)]
     (is (= :repeated-procedure (:signal c)))
     (is (= 2 (:count c)))
-    (is (= ["grep → read-file ×2"] (:evidence c)))
+    (is (= ["bash → agent$claude → bash ×2"] (:evidence c)))
+    (testing "an edit cycle of the plain tools is no procedure (byj-kre5.4)"
+      (let [edit [{:name "bash"} {:name "write-file"} {:name "update-file"} {:name "bash"}]]
+        (is (nil? (get (found {} [(turn :tools edit) (turn :tools edit) (turn :tools edit)])
+                       :enable-skill-distillation)))))
     (testing "a turn that failed is no evidence"
       (is (nil? (get (found {} [(first rs) (last rs)]) :enable-skill-distillation))))
     (testing "one tool is no procedure"
@@ -113,7 +123,8 @@
 
 (defn- cutting-session
   "Two turns: the first reads three long files, each result past a small
-  :max-output-chars; the second answers at once. The judge, asked, picks
+  :max-output-chars, then reads back each whole the prompt cut (byj-kre5.4);
+  the second answers at once. The judge, asked, picks
   :max-output-chars."
   [dir config]
   (let [calls (atom []) step (atom 0) out (atom []) events (atom []) sid (context/session-id)
@@ -122,10 +133,18 @@
               (if (judge? messages)
                 (json/write-str {:reasoning "r" :propose true :key ":max-output-chars"
                                  :why "Three reads were cut."})
-                (if (= 1 (swap! step inc))
-                  (json/write-str {:reasoning "r" :answer ""
-                                   :tool-calls (vec (for [i [1 2 3]]
-                                                      {:tool-name "read-file" :tool-args {:path (str "big" i ".txt")}}))})
+                (case (swap! step inc)
+                  1 (json/write-str {:reasoning "r" :answer ""
+                                     :tool-calls (vec (for [i [1 2 3]]
+                                                        {:tool-name "read-file" :tool-args {:path (str "big" i ".txt")}}))})
+                  ;; read back what the prompt cut, by the spill each cut names:
+                  ;; the calls a larger cap would have spared (byj-kre5.4)
+                  2 (let [ps (distinct (re-seq #"/[A-Za-z0-9_./-]*/transcripts/[A-Za-z0-9_./-]+\.txt"
+                                               (str/join "\n" (map :content messages))))]
+                      (if (seq ps)
+                        (json/write-str {:reasoning "r" :answer ""
+                                         :tool-calls (vec (for [p ps] {:tool-name "read-file" :tool-args {:path p}}))})
+                        (json/write-str {:reasoning "r" :tool-calls [] :answer "read"})))
                   (json/write-str {:reasoning "r" :tool-calls [] :answer "read"}))))]
     (doseq [i [1 2 3]] (spit (io/file dir (str "big" i ".txt")) (apply str (repeat 5000 (str i)))))
     (let [queue (atom ["read the big files" "again"])]

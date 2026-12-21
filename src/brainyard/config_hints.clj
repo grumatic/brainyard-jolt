@@ -88,12 +88,21 @@
   [records cap]
   (for [r records, c (model-calls r)
         :when (and (number? (:full-chars c)) (> (:full-chars c) cap))]
-    {:tool (:name c) :full-chars (:full-chars c) :turn (:turn r)}))
+    {:tool (:name c) :full-chars (:full-chars c) :turn (:turn r) :spilled (:spilled c)}))
+
+(defn read-back?
+  "Does a model call in `records` name `cut`'s spilled whole in its args? That
+  call read back what the prompt cut: one a larger cap would have spared.
+  Replayed over this repository's sessions, none of 30 cuts was read back
+  (byj-kre5.4), so a cut alone is no evidence the cap is too small."
+  [records {:keys [spilled]}]
+  (boolean (and (string? spilled) (not (str/blank? spilled))
+                (some #(str/includes? (pr-str (:args %)) spilled) (mapcat model-calls records)))))
 
 (defn- cut-candidates [config records hints]
-  (let [{k :key n :at-least :or {k :max-output-chars n 3}} (get-in hints [:signals :cut-result])
+  (let [{k :key n :at-least back? :read-back? :or {k :max-output-chars n 3}} (get-in hints [:signals :cut-result])
         cap (get config k)
-        cuts (when (number? cap) (cut-results records cap))]
+        cuts (when (number? cap) (cond->> (cut-results records cap) back? (filter #(read-back? records %))))]
     (when (>= (count cuts) n)
       [{:key k :signal :cut-result :count (count cuts)
         :evidence (evidence (map #(str (:tool %) " " (:full-chars %) " chars") cuts))}])))
@@ -107,12 +116,16 @@
   (vec (dedupe (map :name (model-calls record)))))
 
 (defn- procedure-candidates [config records hints]
-  (let [{k :key :keys [repeats min-shape] :or {k :enable-skill-distillation repeats 2 min-shape 2}}
-        (get-in hints [:signals :repeated-procedure])]
+  (let [{k :key :keys [repeats min-shape plain-tools] :or {k :enable-skill-distillation repeats 2 min-shape 2}}
+        (get-in hints [:signals :repeated-procedure])
+        plain? (set plain-tools)]
     (when-not (get config k)
       (let [reps (->> (answered records)
                       (map procedure-shape)
                       (filter #(>= (count %) min-shape))
+                      ;; an edit cycle of the tools every turn reaches for is no
+                      ;; procedure: 32 of 97 past sim sessions passed on one (byj-kre5.4)
+                      (filter #(some (complement plain?) %))
                       frequencies
                       (filter (fn [[_ c]] (>= c repeats))))]
         (when (seq reps)

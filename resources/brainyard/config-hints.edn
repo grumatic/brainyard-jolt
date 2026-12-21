@@ -11,6 +11,14 @@
 ;;                  the family's) and how often it must be seen first; a
 ;;                  number's :grow is what the value in force is multiplied
 ;;                  by to propose one (2 when none, byj-kre5.3)
+;; :read-back?      (:cut-result) count only a cut whose spilled whole a later
+;;                  call of the model named: the call a larger cap spares.
+;;                  Replayed over this repository's sessions, 30 cuts, none
+;;                  read back (byj-kre5.4)
+;; :plain-tools     (:repeated-procedure) the tools every turn reaches for: a
+;;                  shape made only of them is an edit cycle, not a procedure,
+;;                  and is not counted -- replayed over 97 past sim sessions,
+;;                  32 passed on one, 3 without them (byj-kre5.4)
 {:unbound-notice "UNBOUND TOOL: .*: (.+)"
  :tool-families {"claude$" :claude-tools?
                  "codex$" :codex-tools?
@@ -18,6 +26,8 @@
                  "drive$" :drive-tools?
                  "workflow$" :workflow-tools?}
  :signals {:unbound-tool {:at-least 2}
-           :cut-result {:key :max-output-chars :at-least 3 :grow 2}
-           :repeated-procedure {:key :enable-skill-distillation :repeats 2 :min-shape 2}
+           :cut-result {:key :max-output-chars :at-least 3 :grow 2 :read-back? true}
+           :repeated-procedure {:key :enable-skill-distillation :repeats 2 :min-shape 2
+                                :plain-tools ["bash" "read-file" "write-file" "update-file" "grep" "list-dir"
+                                              "list-tools" "get-tool-info" "search"]}
            :repeated-body {:key :enable-tool-distillation :repeats 2}}}
