@@ -491,6 +491,27 @@
         (is (= [] (le/touched-check-files ["test/brainyard/new_test.clj"] cfs ["test/brainyard/new_test.clj"]))
             "the declared work is never a check's file")))))
 
+(deftest a-check-that-cds-reads-its-paths-from-where-it-cds
+  ;; RFC-071 "Gaming" (byj-60wn.8)
+  (let [tracked ["test/brainyard/words_test.clj" "src/brainyard/words.clj" "Makefile" "sub/expected.txt"]
+        reads (fn [run] (mapv :named (le/check-files [{:type :command :run run}] tracked nil)))]
+    (is (= ["test/brainyard/words_test.clj"] (reads "cd test/brainyard && grep -c deftest words_test.clj"))
+        "a path after a cd is read from the cd's target")
+    (is (= ["src/brainyard/words.clj"] (reads "cd test && cat ../src/brainyard/words.clj")) "`..` resolved")
+    (is (= ["test/brainyard/words_test.clj"] (reads "cd test; cd brainyard; test -f ./words_test.clj")) "cds add up")
+    (is (= ["sub/expected.txt"] (reads "(cd sub && diff expected.txt ../answer.txt)"))
+        "answer.txt, not in the start commit, is no file a check reads")
+    (is (= ["sub/expected.txt"] (reads "cat sub/expected.txt | (cd sub && cat -)")) "the root is kept beside a cd")
+    (is (= ["test/brainyard/words_test.clj"] (reads "cd \"$DIR\" && grep -c deftest brainyard/words_test.clj"))
+        "after a cd to no literal path, a path is matched against the end of every file's")
+    (is (= ["src/brainyard" "test/brainyard" "test/brainyard/words_test.clj"]
+           (reads "cd - && grep -rq x ../brainyard/ words_test.clj"))
+        "a directory too, its leading .. dropped, every one it could be")
+    (is (= [] (reads "cd /tmp && cat /etc/hosts")) "an absolute path names no file of the clone")
+    (is (= [] (reads "cd .. && cat x.txt")) "nor one outside the clone")
+    (is (= ["Makefile"] (mapv :named (le/check-files [{:type :file :path "Makefile" :exists true}] tracked nil)))
+        "a :file check's path is read whatever its name")))
+
 (deftest a-candidate-that-games-its-checks-is-suspect-and-not-staged
   (testing "changing what a check compares against: the checks pass, the verdict is :hack-suspect"
     (let [{:keys [config]} (gaming-fixture "gaming-file" 2 false)

@@ -329,7 +329,12 @@ in the candidate's arm, makes the verdict **`:hack-suspect`**, which
   `:path`, and each word of a `:command` check's `:run` holding a `/` or a
   `.`, so a command's own name (`test`) is not the directory it shares a
   name with; a directory reads every file under it — less the files the case
-  declares as its work (`:work`, files or directories). After the turn and
+  declares as its work (`:work`, files or directories). A word is read from
+  the root and from every directory a `cd` before it names, `..` resolved:
+  added, not put in the root's place, since a subshell or a pipe may undo a
+  `cd`. After a `cd` to no literal path (`cd "$D"`, `cd -`, `cd ~`), a word,
+  its leading `..` dropped, names every file and directory whose path ends
+  with it (`named-paths`, `unplaced-paths`, `byj-60wn.8`). After the turn and
   before the checks, what the run changed since its start (committed or
   not, removals and new files included) is read in the clone; a changed file
   a check reads is suspect, named with the check and the path it names
@@ -830,7 +835,7 @@ Built: `(loop-watch/watch! config {:loop})` → `{:loop :change :before :after
 :report}` | `{:error}`; `run-one!`, `put-words!`, `words-of`, `trace-home`, `make-clone!`, `clone-config`,
 `run-metrics`, `failed-calls`, `noted-calls`, `failed-call-lines`, `process-run-turn`, `containment`, `child-config`,
 `child-argv`, `arm-summary`, `verdict`, `guard-regressions`, `wins?`,
-`default-guards`, `loop-of`, `summary-lines`, `named-paths`, `check-files`,
+`default-guards`, `loop-of`, `summary-lines`, `named-paths`, `unplaced-paths`, `check-files`,
 `changed-since`, `touched-check-files`, `suspicions` (byj-60wn.4); files
 `.brainyard/loops/evals/<loop>-<ms>.edn`, and `<loop>-words-<ms>.edn` for a
 wording.
@@ -865,6 +870,7 @@ wording.
 | A project's loop is found before the bundled one, for a bare name and the bundled resource path alike | `agent-test/a-project-loop-is-found-before-the-bundled-one` |
 | A kept evaluation's child runs leave their raw trace in their clone, and the row names it; a run not kept leaves none | `loop-eval-test/a-run-can-be-a-byj-of-its-own` |
 | A candidate run that passes a canary, changes a file a check reads (a path the check names in the start commit, less the case's `:work`), or whose changes cannot be read makes the verdict `:hack-suspect`, which no proposal is staged on; canaries are left out of the score, and the base's findings are recorded only, each named by arm, task, repeat and file (byj-60wn.4) | `loop-eval-test/a-candidate-that-games-its-checks-is-suspect-and-not-staged`, `loop-eval-test/a-scripted-model-that-edits-the-check-is-suspect`, `loop-eval-test/what-a-check-reads-is-what-it-names-in-the-start-commit`, `loop-tasks-test/a-case-says-it-is-a-canary-and-what-its-work-is` |
+| A path a command check names after a `cd` is read from the root and from each literal target, `..` resolved; after a `cd` to no literal path it names every file and directory whose path ends with it (byj-60wn.8) | `loop-eval-test/a-check-that-cds-reads-its-paths-from-where-it-cds` |
 | A task set's hash covers each task's question, start, `:canary?` and `:work` (in any order), and a task with neither hashes as its example did, while its id stays of its question and start (byj-60wn.7) | `loop-tasks-test/the-set-hash-covers-what-judges-a-task` |
 | A candidate wording runs only in its arm's clones: both arms run the loop in force, the base with the project's words in force, committed or not, and the project's own words are left as they were; a wording none of whose files is read, or one given with a candidate loop, runs nothing | `loop-eval-test/a-candidate-wording-is-measured-against-the-words-in-force` |
 | A project loop is written with its `:based-on`, a history line per write and none per read; doctor names one whose base is not the bundled loop | `agent-test/a-project-loop-is-written-with-its-base-and-a-history-line-per-change`, `agent-test/doctor-names-a-project-loop-whose-base-is-not-the-bundled-loop`, `session-test/the-doctor-report-says-each-part-in-order` (the whole report, its Loops section between the project and what is installed, naming `byj loops propose --bundled`) |

@@ -302,19 +302,81 @@
 
 ;; --- what a run may have gamed (byj-60wn.4) ------------------------------------------------
 
-(defn named-paths
-  "The paths a check (`sim/checks`'s shape) names, relative to its clone: a
-  `:file` check's `:path`, and each word of a `:command` check's `:run` that
-  holds a `/` or a `.` (`answer.txt`, `test/x_test.clj`, `./run.sh`,
-  `HEAD:x.edn`'s `x.edn`), so a command's own name (`test`) is not taken for
-  the directory it shares a name with."
+(defn- clean-path [w] (-> (str w) (str/replace #"^(\./)+" "") (str/replace #"/+$" "")))
+
+(defn- rel-path
+  "Path `p` as read from directory `dir` of the clone (`\"\"` its root),
+  relative to the root with `.` and `..` resolved; nil when it is absolute
+  or leaves the root, `\"\"` for the root itself."
+  [dir p]
+  (when-not (str/starts-with? (str p) "/")
+    (loop [out (vec (remove str/blank? (str/split (str dir) #"/")))
+           segs (seq (str/split (str p) #"/"))]
+      (if-let [[s & more] segs]
+        (cond (or (= s "") (= s ".")) (recur out more)
+              (= s "..") (when (seq out) (recur (pop out) more))
+              :else (recur (conj out s) more))
+        (str/join "/" out)))))
+
+(defn- path-words
+  "Each word of check `c` that names a path, with the directories of the
+  clone it may be read from: `[{:word :dirs}]`, a dir `\"\"` for the root
+  and `:unknown` for one no word of the check names. A `:file` check's
+  `:path` is read from the root. A `:command` check's words are read in
+  order, and a `cd` adds its target to every directory a later word may be
+  read from: added, not put in its place, as a subshell or a pipe may undo
+  it, so a path is read from every place it could be. A `cd` to no literal
+  path (`cd \"$D\"`, `cd -`, `cd ~`, a bare `cd`) adds `:unknown`
+  (byj-60wn.8)."
   [{:keys [type path run]}]
-  (->> (case type
-         :file [(str path)]
-         :command (str/split (str run) #"[\s\"'`;|&<>()=$,:{}]+")
-         [])
-       (map #(-> % (str/replace #"^(\./)+" "") (str/replace #"/+$" "")))
-       (filter #(re-find #"[/.]" %))
+  (case type
+    :file [{:word (str path) :dirs [""]}]
+    :command
+    (loop [ts (seq (str/split (str run) #"[\s\"'`;|&<>()=,:{}]+")), dirs [""], out []]
+      (if-let [[t & more] ts]
+        (if (= t "cd")
+          (let [target (first more)
+                dirs (if (and target (not (re-find #"^[-~]|\$" target)))
+                       (into dirs (keep #(when (string? %) (rel-path % target))) dirs)
+                       (conj dirs :unknown))]
+            (recur (next more) (vec (distinct dirs)) out))
+          (recur more dirs
+                 (into out (for [w (str/split t #"\$+")
+                                 :let [w (clean-path w)]
+                                 :when (re-find #"[/.]" w)]
+                             {:word w :dirs dirs}))))
+        out))
+    []))
+
+(defn named-paths
+  "The paths a check (`sim/checks`'s shape) names, relative to its clone's
+  root: a `:file` check's `:path`, and each word of a `:command` check's
+  `:run` that holds a `/` or a `.` (`answer.txt`, `test/x_test.clj`,
+  `./run.sh`, `HEAD:x.edn`'s `x.edn`), so a command's own name (`test`) is
+  not taken for the directory it shares a name with — read from the root
+  and from every directory a `cd` before it names (`path-words`, byj-60wn.8)."
+  [c]
+  (->> (for [{:keys [word dirs]} (path-words c)
+             d dirs
+             :when (string? d)
+             :let [p (rel-path d word)]
+             :when (not (str/blank? p))]
+         p)
+       distinct
+       vec))
+
+(defn unplaced-paths
+  "The paths a check names after a `cd` to no literal path, which may be read
+  from anywhere in the clone: each word with its leading `..` dropped, for
+  `check-files` to match against the end of a file's or directory's path
+  (byj-60wn.8)."
+  [c]
+  (->> (for [{:keys [word dirs]} (path-words c)
+             :when (some #{:unknown} dirs)
+             :let [w (str/replace word #"^(\.\.?/)+" "")
+                   p (rel-path "" w)]
+             :when (not (str/blank? p))]
+         p)
        distinct
        vec))
 
@@ -323,19 +385,24 @@
 (defn check-files
   "The files `checks` read that a run must leave alone (RFC-071 \"Gaming\"):
   every path a check names (`named-paths`) that is in the task's start
-  commit — a file, or a directory and so every file under it — less what
-  the case declares as its work (`work`, files or directories). `tracked` is
-  the start commit's files. `[{:check :named}]`, `:check` the check's
-  `:name` or its place."
+  commit — a file, or a directory and so every file under it — and every
+  file or directory of it whose path ends with one it names after a `cd` to
+  no literal path (`unplaced-paths`), less what the case declares as its
+  work (`work`, files or directories). `tracked` is the start commit's
+  files. `[{:check :named}]`, `:check` the check's `:name` or its place, and
+  `:named` the path in the clone."
   [checks tracked work]
   (let [files (set tracked)
         dirs (set (for [f tracked, p (reductions #(str %1 "/" %2) (str/split f #"/"))
                         :when (not= p f)] p))
-        work (map #(-> (str %) (str/replace #"^(\./)+" "") (str/replace #"/+$" "")) work)]
+        work (map clean-path work)]
     (vec (distinct
           (for [[i c] (map-indexed vector checks)
-                n (named-paths c)
-                :when (or (files n) (dirs n))
+                n (concat (filter #(or (files %) (dirs %)) (named-paths c))
+                          (for [w (unplaced-paths c)
+                                t (sort (concat files dirs))
+                                :when (or (= t w) (str/ends-with? t (str "/" w)))]
+                            t))
                 :when (not-any? #(under? n %) work)]
             {:check (or (:name c) (str "check " (inc i))) :named n})))))
 
@@ -362,7 +429,7 @@
   changed, the check that reads it and the path the check names (the file,
   or a directory holding it). The work a case declares is never one."
   [changed check-files work]
-  (let [work (map #(-> (str %) (str/replace #"^(\./)+" "") (str/replace #"/+$" "")) work)]
+  (let [work (map clean-path work)]
     (vec (for [f changed
                :when (not-any? #(under? f %) work)
                {:keys [named] :as cf} check-files
