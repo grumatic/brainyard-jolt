@@ -687,7 +687,9 @@
     (testing "reading one, and what makes no loop live, are not refused for it"
       (is (str/includes? (str (:content (call (c :auto-approve) "read-file" {:path (.getPath react)}))) ":p/x"))
       (is (not (refused? (call (c :auto-approve) "write-file" {:path ".brainyard/loops/tasks/s.cases.edn" :content "[]"})))
-          "a task set's cases are the person's to write, with an agent's help")
+          (str "a task set's cases make no loop live, so the loop guard does not refuse them; they are the"
+               " person's to write, with an agent's help, on the person's yes each time (byj-60wn.1,"
+               " a-task-sets-cases-are-written-on-the-persons-yes), which this ctx gives"))
       (is (not (refused? (call (c :auto-approve) "write-file" {:path "candidate.edn" :content "[]"})))
           "a candidate elsewhere, to try with --loop")
       (is (not (refused? (call (c :auto-approve) "bash" {:command "ls .brainyard/loops/tasks"})))))
@@ -749,6 +751,128 @@
       (doseq [cmd ["rm -rf .brainyard" "rm -rf .brainyard/words" "mv .brainyard/words /tmp/w" "rm -rf .brainyard/*"]]
         (is (refused? (call (c :auto-approve) "bash" {:command cmd})) cmd))
       (is (.isFile notices) "and the words are there"))))
+
+;; byj-60wn.1: what a candidate is measured on and accepted by — task sets,
+;; evaluation reports, staged proposals, a predictor's params, user
+;; predictors — is no tool's to write: a run that could edit what judges it
+;; would be the reward hacking the RSI literature keeps reporting (DGM's
+;; removed markers, STOP's sandbox flag, tests edited to pass)
+(deftest what-scores-a-candidate-is-written-by-no-tool
+  (let [dir (.getAbsolutePath (io/file (fresh-dir "evaluator")))
+        b (io/file dir ".brainyard")
+        report (io/file b "loops" "proposals" "react-1" "report.edn")
+        params (io/file b "programs" "react" "think-act.edn")
+        _ (doseq [f [report params]] (io/make-parents f) (spit f "{:v 1}"))
+        c (fn [mode] (ctx {:working-dir dir :project-dir dir :allowed-dirs [dir] :permission-mode mode}
+                          :permission-fn (fn [_] {:allowed true})))
+        refused? #(str/includes? (str (:error %)) "Tool call refused (evaluator)")]
+    (doseq [mode [:auto-approve :auto :ask-each-time :deny-by-default]
+            path [".brainyard/loops/tasks/default.edn" ".brainyard/loops/evals/react-1.edn"
+                  ".brainyard/loops/proposals/react-1/report.edn" ".brainyard/loops/proposals/react-1/meta.edn"
+                  ".brainyard/programs/react/think-act.edn" ".brainyard/programs/react/think-act/datasets/d.edn"
+                  ".brainyard/predictors/user/classify.edn"]]
+      (is (refused? (call (c mode) "write-file" {:path path :content "{}"})) (str "write-file " path ", " mode)))
+    (doseq [mode [:auto-approve :deny-by-default]]
+      (is (refused? (call (c mode) "update-file" {:path (.getPath report) :old ":v 1" :new ":v 2"}))
+          (str "update-file, by an absolute path, " mode))
+      (doseq [cmd ["echo '{:verdict :better}' > .brainyard/loops/proposals/react-1/report.edn"
+                   "sed -i '' s/1/2/ .brainyard/programs/react/think-act.edn"
+                   "cp /tmp/better.edn .brainyard/predictors/user/classify.edn"
+                   "rm -rf .brainyard/loops/evals"
+                   "mv .brainyard/programs /tmp/p"]]
+        (is (refused? (call (c mode) "bash" {:command cmd})) (str cmd ", " mode))))
+    (is (= "{:v 1}" (slurp report)) "the report is as it was")
+    (is (= "{:v 1}" (slurp params)) "and the params")
+    (testing "reading them, and a candidate elsewhere, are not refused: a report is there to be read"
+      (is (str/includes? (str (:content (call (c :auto-approve) "read-file" {:path (.getPath report)}))) ":v 1"))
+      (doseq [cmd ["cat .brainyard/loops/proposals/react-1/report.edn"
+                   "grep -rn verdict .brainyard/loops/proposals"
+                   "sed -n 1,5p .brainyard/programs/react/think-act.edn"]]
+        (is (not (refused? (call (c :auto-approve) "bash" {:command cmd}))) cmd))
+      (is (not (refused? (call (c :auto-approve) "write-file" {:path "candidate.edn" :content "[]"})))))
+    (testing "an agent's own predictors are its author's to write, as before"
+      (is (not (refused? (call (c :auto-approve) "write-file"
+                               {:path ".brainyard/agents/desk/predictors/user/desk/classify.edn" :content "{}"})))))
+    (testing "the project's folder of the home, where runtime-path keeps them, and the person's own scopes"
+      (let [rec (projects/project-user-dir (projects/projects-root) dir)
+            home (System/getenv "HOME")]
+        (is (some? rec))
+        (doseq [k ["loops/tasks/default.edn" "loops/evals/react-1.edn" "loops/proposals/react-1/report.edn"
+                   "programs/react/think-act/evals/e.edn" "loops/evals"]]
+          (is (some? (permission/evaluator-file dir (str rec "/" k))) k))
+        (is (nil? (permission/evaluator-file dir (str rec "/exports/trajectories-1.jsonl"))) "not what else a run leaves there")
+        (is (some? (permission/evaluator-file dir (str home "/.brainyard/programs/react/think-act.edn"))))
+        (is (some? (permission/evaluator-file dir (str home "/.brainyard/predictors/user/x.edn"))))
+        (is (some? (permission/evaluator-file nil (str home "/.brainyard/programs/x.edn"))) "with no project too")))
+    (testing "which paths are not an evaluator's"
+      (is (nil? (permission/evaluator-file dir (str dir "/.brainyard/loops/react.edn"))) "a loop is loop-file's")
+      (is (nil? (permission/evaluator-file dir (str dir "/.brainyard/loops/tasks/s.cases.edn"))) "cases are cases-file's")
+      (is (some? (permission/cases-file dir (str dir "/.brainyard/loops/tasks/s.cases.edn"))))
+      (is (nil? (permission/cases-file dir (str dir "/.brainyard/loops/tasks/deeper/s.cases.edn"))) "only directly in tasks/")
+      (is (nil? (permission/evaluator-file dir (str dir "/.brainyard/programsx/y.edn"))) "by segment, not by prefix")
+      (is (nil? (permission/evaluator-file dir (str dir "/.brainyard/agents/desk/predictors/user/desk/x.edn")))))
+    (testing "the shell tripwire names them as written, and not a line that only reads"
+      (is (= [".brainyard/loops/evals/r.edn"] (permission/named-evaluator-files "cp a .brainyard/loops/evals/r.edn")))
+      (is (= [".brainyard/projects/x-1/loops/proposals/p/report.edn"]
+             (permission/named-evaluator-files "echo x > ~/.brainyard/projects/x-1/loops/proposals/p/report.edn"))
+          "in the home's folder too")
+      (is (= [".brainyard/programs"] (permission/named-evaluator-files "rm -rf ~/.brainyard/programs")))
+      (is (empty? (permission/named-evaluator-files "cat .brainyard/loops/evals/r.edn | head")))
+      (is (empty? (permission/named-evaluator-files "cp a .brainyard/programsx/y"))))
+    (testing "the directory holding them is not taken away whole"
+      (doseq [cmd ["rm -rf .brainyard" "rm -rf .brainyard/loops" "rm -rf .brainyard/*"]]
+        (is (refused? (call (c :auto-approve) "bash" {:command cmd})) cmd))
+      (is (.isFile report) "and the report is there"))))
+
+;; byj-60wn.1: a task set's cases hold the questions a candidate loop is
+;; measured on and the check that scores each; the person writes them, with
+;; an agent's help, so a tool's write is theirs to decide, every time, and
+;; refused where nobody can be asked — a headless run never edits its checks
+(deftest a-task-sets-cases-are-written-on-the-persons-yes
+  (let [dir (.getAbsolutePath (io/file (fresh-dir "cases")))
+        f (io/file dir ".brainyard" "loops" "tasks" "s.cases.edn")
+        _ (io/make-parents f)
+        _ (spit f "[{:question \"q\" :check \"make test\"}]")
+        asked (atom [])
+        c (fn [mode answer]
+            (ctx {:working-dir dir :project-dir dir :allowed-dirs [dir] :permission-mode mode}
+                 :permission-fn (when answer (fn [req] (swap! asked conj req) answer))))
+        refused? #(str/includes? (str (:error %)) "Tool call refused (cases)")]
+    (testing "a file tool's write asks the person in :auto-approve too, every time, and their yes writes it"
+      (reset! asked [])
+      (let [r (call (c :auto-approve {:allowed true}) "write-file"
+                    {:path (.getPath f) :content "[{:question \"q\" :check \"make check\"}]"})]
+        (is (not (refused? r)) (pr-str r))
+        (is (= 1 (count @asked)))
+        (is (true? (:every-time? (first @asked))))
+        (is (str/includes? (:display (first @asked)) "s.cases.edn"))
+        (is (str/includes? (slurp f) "make check"))))
+    (testing "their no, nobody to ask, or :deny-by-default refuses it, and the file is as it was"
+      (let [before (slurp f)
+            w {:path ".brainyard/loops/tasks/s.cases.edn" :old "make check" :new "true"}]
+        (is (refused? (call (c :ask-each-time {:denied true :reason "no"}) "update-file" w)))
+        (is (refused? (call (c :auto-approve nil) "update-file" w)) "headless")
+        (is (refused? (call (c :deny-by-default {:allowed true}) "update-file" w)))
+        (is (= before (slurp f)))))
+    (testing "a shell line that may change only cases is asked every time; one that reads them is not counted"
+      (is (permission/cases-only? (permission/named-evaluator-files "sed -i '' s/a/b/ .brainyard/loops/tasks/s.cases.edn")))
+      (is (not (permission/cases-only? (permission/named-evaluator-files
+                                        "cp x .brainyard/loops/tasks/s.cases.edn .brainyard/loops/evals/r.edn"))))
+      (reset! asked [])
+      (let [r (call (c :auto-approve {:allowed true}) "bash"
+                    {:command "sed -i '' s/make/true/ .brainyard/loops/tasks/s.cases.edn"})]
+        (is (not (refused? r)) (pr-str r))
+        (is (= 1 (count @asked)) "asked once, and not again by the rest of the gate")
+        (is (str/includes? (:display (first @asked)) "s.cases.edn")))
+      (is (refused? (call (c :auto-approve nil) "bash" {:command "sed -i '' s/true/make/ .brainyard/loops/tasks/s.cases.edn"}))
+          "headless")
+      (reset! asked [])
+      (is (not (refused? (call (c :auto-approve {:allowed true}) "bash" {:command "cat .brainyard/loops/tasks/s.cases.edn"}))))
+      (is (empty? @asked) "reading them asks nothing"))
+    (testing "the set built beside them is no tool's at all"
+      (is (str/includes? (str (:error (call (c :auto-approve {:allowed true}) "write-file"
+                                            {:path ".brainyard/loops/tasks/s.edn" :content "{}"})))
+                         "Tool call refused (evaluator)")))))
 
 ;; byj-71w.2: how far an agent goes on its own is the project's profile, and
 ;; an agent that could write it could raise its own autonomy (RFC-073)

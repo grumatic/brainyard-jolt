@@ -162,8 +162,12 @@ held out.
 writes `loops/tasks/<set>.edn` in the project's folder of the home (RFC-016, `byj-3p0`) (`default` unless
 `--name`): a set is built from the project's sessions — what was asked, how
 it went, local session ids — and its tasks start from turn snapshots this
-clone alone pins, so it is no repository's. The cases a person writes,
-`<project>/.brainyard/loops/tasks/<set>.cases.edn`, are: a question, a start
+clone alone pins, so it is no repository's. No tool writes a set, an
+evaluation's report or a proposal, in the project or in the home (RFC-012,
+`byj-60wn.1`): they are what a candidate is judged by. The cases a person writes,
+`<project>/.brainyard/loops/tasks/<set>.cases.edn` — written by a tool only
+on the person's yes, asked each time and refused headless, so no clone's
+run writes its own checks (RFC-012, `byj-60wn.1`) — are: a question, a start
 the repository has and a check, which any clone can run. Not in brainyard, which measures predictors on datasets and
 never a loop on a project's own work.
 

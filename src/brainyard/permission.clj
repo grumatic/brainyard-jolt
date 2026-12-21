@@ -617,10 +617,13 @@
   `agent/resolve-tree` finds before the bundled one, or `history.edn` — or
   that directory itself. `project-loops/loops-dir` says where it is; this
   namespace cannot require that one, which `hookbox` would reach through
-  `loop-author`. What is under it in a directory of its own — `tasks/`,
-  `proposals/` — makes no loop live (RFC-071, byj-ng7.12), but for `ext/`,
-  whose every file is a tree attached to a slot or the list of them, and is
-  guarded whole (RFC-072)."
+  `loop-author`. What is under it in a directory of its own makes no loop
+  live (RFC-071, byj-ng7.12), but for `ext/`, whose every file is a tree
+  attached to a slot or the list of them, and is guarded whole (RFC-072).
+  `tasks/`, `evals/` and `proposals/` make none live either, but they are
+  what scores a candidate and what argues for one, and are guarded as such:
+  `evaluator-file`, and `cases-file` for the cases a person writes into
+  `tasks/` (byj-60wn.1)."
   [project-dir path]
   (when (and project-dir (not (str/blank? (str project-dir))) path)
     (let [dir (canonical (io/file (str project-dir) ".brainyard" "loops"))
@@ -685,6 +688,62 @@
                       [project-dir (System/getenv "HOME")])]
       (when (and (= "agent.edn" (.getName (io/file p)))
                  (some #(= % (some-> (io/file p) .getParentFile .getParentFile .getPath)) roots))
+        p))))
+
+(defn cases-file
+  "The cases of a task set a write to `path` would change, or nil:
+  `<project-dir>/.brainyard/loops/tasks/<set>.cases.edn`, where a person
+  writes the questions a candidate loop is measured on and the check that
+  scores each (RFC-071 \"Tasks\"). The person's, with an agent's help: a
+  tool's write of one is asked of them every time, and refused where nobody
+  can be asked, so a headless run never edits what scores it (byj-60wn.1)."
+  [project-dir path]
+  (when (and project-dir (not (str/blank? (str project-dir))) path)
+    (let [dir (canonical (io/file (str project-dir) ".brainyard" "loops" "tasks"))
+          p (canonical path)]
+      (when (and (str/ends-with? p ".cases.edn")
+                 (= dir (some-> (io/file p) .getParentFile .getPath)))
+        p))))
+
+(def ^:private evaluator-kinds
+  ;; as projects/runtime-kinds and partial-kinds name them, found under the
+  ;; project's folder of the home and its .brainyard/ alike
+  ;; (projects/runtime-locations): the task sets a candidate is measured on,
+  ;; the reports that measured it, the proposals that argue for it, and a
+  ;; predictor's params with its datasets, evals and proposals
+  ["loops/tasks" "loops/evals" "loops/proposals" "programs"])
+
+(defn evaluator-roots
+  "The directories `evaluator-file` guards for the project at `project-dir`:
+  `evaluator-kinds` under its `.brainyard/` and under its folder of the
+  home (`projects/runtime-locations`, computed, nothing created), its
+  `.brainyard/predictors/user`, and the person's own `~/.brainyard/programs`
+  and `~/.brainyard/predictors/user`, the second scope a predictor and its
+  params are read from (`predictor/default-roots`)."
+  [project-dir]
+  (let [home (System/getenv "HOME")
+        project? (and project-dir (not (str/blank? (str project-dir))))
+        b (when project? (io/file (str project-dir) ".brainyard"))]
+    (mapv canonical
+          (concat (when project? (mapcat #(projects/runtime-locations project-dir %) evaluator-kinds))
+                  (when b [(io/file b "predictors" "user")])
+                  (when (and home (not (str/blank? home)))
+                    [(io/file home ".brainyard" "programs")
+                     (io/file home ".brainyard" "predictors" "user")])))))
+
+(defn evaluator-file
+  "What scores a candidate, or argues for one, that a write to `path` would
+  change, or nil: anything in `evaluator-roots` — a task set and its checks,
+  an evaluation's report, a staged proposal and its evidence, a predictor's
+  params (every later turn's system message) or a user predictor — or one
+  of those directories itself. No tool's to write, in any mode, so a run
+  that is being measured can never edit what judges it (byj-60wn.1). A
+  set's cases are not: they are `cases-file`'s, the person's to decide."
+  [project-dir path]
+  (when path
+    (let [p (canonical path)]
+      (when (and (nil? (cases-file project-dir path))
+                 (some #(under? % p) (evaluator-roots project-dir)))
         p))))
 
 (declare command-segments segment-text)
@@ -918,6 +977,28 @@
                        [_ f] (re-seq #"(\.brainyard/words(?:/[^\s\"';|&>)]*)?)(?:$|[\s\"';|&>)])" (str seg))]
                    f))))
 
+(defn named-evaluator-files
+  "What scores a candidate a shell `command` names, in a segment that may
+  change it — `.brainyard/loops/{tasks,evals,proposals}`, `.brainyard/programs`
+  or `.brainyard/predictors/user`, in a project or the home's
+  `.brainyard/projects/<slug>/`, or anything under one — as written in it.
+  One that only reads (cat, grep, sed -n, …, no redirection into a file) is
+  not counted: a report is there to be read (byj-60wn.1). A tripwire, as
+  `named-words-files` is."
+  [command]
+  (vec (distinct (for [seg (command-segments command)
+                       :when (not (reads-profile-only? seg))
+                       [_ f] (re-seq #"(\.brainyard/(?:projects/[^\s\"';|&>)/]+/)?(?:loops/(?:tasks|evals|proposals)|programs|predictors/user)(?:/[^\s\"';|&>)]*)?)(?:$|[\s\"';|&>)])" (str seg))]
+                   f))))
+
+(defn cases-only?
+  "Do the evaluator files a shell line names (`named-evaluator-files`) all
+  name a task set's cases, `<set>.cases.edn` directly in `loops/tasks/` of a
+  project: a line the person is asked about, not one refused (byj-60wn.1)."
+  [named]
+  (and (seq named)
+       (every? #(re-find #"(?:^|/)\.brainyard/loops/tasks/[^/]+\.cases\.edn$" %) named)))
+
 (def ^:private removing
   ;; the commands that take a directory away whole, or move it
   #"^(?:sudo )?(?:rm|rmdir|mv|unlink|trash)(?:\s|$)")
@@ -931,19 +1012,25 @@
   (let [loops? (fn [l] (and (.isDirectory l)
                             (or (.exists (io/file l "ext"))
                                 (some #(str/ends-with? (.getName %) ".edn") (.listFiles l)))))
-        words? (fn [w] (and (.isDirectory w) (some #(.isFile %) (file-seq w))))]
+        words? (fn [w] (and (.isDirectory w) (some #(.isFile %) (file-seq w))))
+        evaluator? (fn [b] (some #(words? (io/file b %)) (conj evaluator-kinds "predictors/user")))]
     (cond
       (.isFile (io/file d "profile.edn")) :profile
       (or (loops? (io/file d "loops"))
           (and (= "loops" (.getName (io/file d))) (loops? (io/file d)))) :loop
       (or (words? (io/file d "words"))
-          (and (= "words" (.getName (io/file d))) (words? (io/file d)))) :words)))
+          (and (= "words" (.getName (io/file d))) (words? (io/file d)))) :words
+      ;; what scores a candidate (byj-60wn.1): in .brainyard/, or in the
+      ;; loops/ that holds tasks/, evals/ or proposals/
+      (or (evaluator? (io/file d))
+          (and (= "loops" (.getName (io/file d))) (evaluator? (.getParentFile (io/file d))))) :evaluator)))
 
 (defn removed-guarded-dirs
   "The directories a shell `command` removes or moves whole — `.brainyard`,
   `.brainyard/loops`, `.brainyard/words`, or everything in one
-  (`.brainyard/*`) — that hold a project's loop, profile or own words, as
-  `[word what]`, `what` being `:profile`, `:loop` or `:words`. The tripwires on the files name neither the directory nor the
+  (`.brainyard/*`) — that hold a project's loop, profile or own words, or
+  what scores a candidate (byj-60wn.1), as `[word what]`, `what` being
+  `:profile`, `:loop`, `:words` or `:evaluator`. The tripwires on the files name neither the directory nor the
   glob, and `rm -rf .brainyard` took the loop, its attachments and the
   profile at once (byj-cst). A word is read against `working-dir`; a
   directory that holds neither is nobody's to guard."
@@ -1123,6 +1210,28 @@
                  :error-prefix "Tool call refused (words)"
                  :hint (said :words)}))
 
+(defn- evaluator-refusal [by display reason]
+  (deny-replace {:by by :display display :reason reason
+                 :reason-prefix "Evaluator write refused"
+                 :error-prefix "Tool call refused (evaluator)"
+                 :hint (said :evaluator)}))
+
+(defn- cases-hold
+  "What a gate does with a write of a task set's cases (`cases-file`, a
+  shell line naming only those): the person decides it, in every mode, every
+  time (`:every-time?`), as `spec-hold` decides an agent's spec; refused
+  under `:deny-by-default` and where nobody can be asked (byj-60wn.1)."
+  [ctx by display request]
+  (let [refuse #(deny-replace {:by by :display display :reason %
+                               :reason-prefix "Cases write refused"
+                               :error-prefix "Tool call refused (cases)"
+                               :hint (said :cases)})]
+    (if (= :deny-by-default (resolve-mode (mode ctx)))
+      (refuse (said :refused-cases-deny-by-default))
+      (ask-person ctx (assoc request :every-time? true :why (said :why-cases))
+                  refuse
+                  (said :refused-cases-headless)))))
+
 (defn- loop-refusal [by display reason]
   (deny-replace {:by by :display display :reason reason
                  :reason-prefix "Loop write refused"
@@ -1155,6 +1264,18 @@
              ;; (byj-8wu)
              (when-let [p (first (keep #(words-file project-dir %) paths))]
                (words-refusal "path-permission-gate" p (said :refused-words-path)))
+             ;; and what scores a candidate or argues for one — task sets,
+             ;; evaluations, proposals, params, user predictors: no tool's,
+             ;; so a run never edits what judges it (byj-60wn.1)
+             (when-let [p (first (keep #(evaluator-file project-dir %) paths))]
+               (evaluator-refusal "path-permission-gate" p (said :refused-evaluator-path)))
+             ;; but a task set's cases, the person's with an agent's help:
+             ;; asked every time, never headless (byj-60wn.1)
+             (when-let [p (first (keep #(cases-file project-dir %) paths))]
+               (cases-hold ctx "path-permission-gate" p
+                           {:type :file-access :action :write :tool tool-name :path p
+                            :display (str "change a task set's cases, which score a candidate loop: " p)
+                            :args args}))
              ;; and its profile: how far an agent goes on its own, which an
              ;; agent that could write it could raise (RFC-073, byj-71w.2)
              (when-let [p (first (keep #(profile-file project-dir %) paths))]
@@ -1450,6 +1571,11 @@
         ;; the line, when it may change an agent's spec (byj-vtbj)
         spec-line (when (seq (mapcat named-agent-spec-files commands))
                     (str/trim (str (first commands))))
+        ;; what scores a candidate it names, and the line when all of it is
+        ;; a task set's cases, which the person is asked about (byj-60wn.1)
+        evaluator-named (vec (mapcat named-evaluator-files commands))
+        cases-line (when (cases-only? evaluator-named)
+                     (str/trim (str (first commands))))
         ;; what the project's profile holds in it, at :ask or :never, and
         ;; the whole line the person is then asked about: their yes is to
         ;; all of it, so it is not asked again below (byj-nzfd)
@@ -1478,6 +1604,10 @@
        ;; and its own words, in a line that may change them (byj-8wu)
        (when-let [f (first (mapcat named-words-files commands))]
          (words-refusal "bash-command-gate" f (said :refused-words-command)))
+       ;; and what scores a candidate, in a line that may change it
+       ;; (byj-60wn.1); a line naming only a task set's cases is asked below
+       (when (and (seq evaluator-named) (not cases-line))
+         (evaluator-refusal "bash-command-gate" (first evaluator-named) (said :refused-evaluator-command)))
        ;; a line that may change the project's profile: the person's, asked
        ;; every time and never in :deny-by-default or headless; what only
        ;; reads it passes (RFC-073, byj-bdd)
@@ -1497,11 +1627,18 @@
          (spec-hold ctx "bash-command-gate" spec-line
                     {:type :command :action :run :tool tool-name
                      :display (str "change an agent's spec (agent.edn) with:\n" spec-line)}))
+       ;; a line that may change a task set's cases: the person's, asked
+       ;; every time, never in :deny-by-default or headless (byj-60wn.1)
+       (when (and cases-line (not profile-line) (not spec-line))
+         (cases-hold ctx "bash-command-gate" cases-line
+                     {:type :command :action :run :tool tool-name
+                      :display (str "change a task set's cases, which score a candidate loop, with:\n" cases-line)}))
        ;; and the directory holding either, taken away whole (byj-cst)
        (when-let [[w what] (first (mapcat #(removed-guarded-dirs % (config ctx :working-dir ".")) commands))]
          (case what
            :profile (profile-refusal "bash-command-gate" w (said :refused-profile-dir))
            :words (words-refusal "bash-command-gate" w (said :refused-words-dir))
+           :evaluator (evaluator-refusal "bash-command-gate" w (said :refused-evaluator-dir))
            (loop-refusal "bash-command-gate" w (said :refused-loop-dir))))
        ;; what the project's profile governs — a commit, a push, a bead
        ;; filed or closed — as its axis says, before the rest of the gate:
@@ -1515,7 +1652,7 @@
        ;; the person said yes to the whole line just above — its profile
        ;; file, or what its profile holds: not asked twice, nor put to the
        ;; classifier the profile says is not the one to decide (byj-nzfd)
-       (when-let [[seg glob] (when-not (or profile-line spec-line profile-rule)
+       (when-let [[seg glob] (when-not (or profile-line spec-line cases-line profile-rule)
                               (or (first (keep #(asked-command cfg %) commands))
                                  ;; in :auto with a live model, every command
                                  ;; goes to the classifier (byj-gly.285.3) —

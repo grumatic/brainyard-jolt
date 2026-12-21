@@ -442,10 +442,11 @@ from the next session, ahead of the bundled one, and `history.edn` beside it
 says how it came to be; a tool that wrote either would make a loop live with
 no person accepting it. So the path gate refuses a write to one, or to that
 directory, in every mode and first of all (`permission/loop-file`); reading
-one, and writing what sits in a directory under it (`tasks/`, `proposals/`),
-it leaves to the rest of the gate — but for `ext/`, which holds the trees a
-project attached to a loop's slots and the list of them (RFC-072), and is
-refused whole. `loop$patch` declares its `:path`, so its file meets the path
+one it leaves to the rest of the gate. What sits in a directory under it
+makes no loop live, but for `ext/`, which holds the trees a project attached
+to a loop's slots and the list of them (RFC-072), and is refused whole;
+`tasks/`, `evals/` and `proposals/` are what scores a candidate and argues
+for one, guarded below (`byj-60wn.1`). `loop$patch` declares its `:path`, so its file meets the path
 gate as `write-file`'s does. The command gate refuses a line naming
 `.brainyard/loops/<name>.edn` or `.brainyard/loops/ext`, before anything is
 asked — a tripwire, as for a login. byj's hook gives Claude Code and Codex the same
@@ -465,6 +466,44 @@ removing `.brainyard` or `.brainyard/words` while it holds a file. The
 refusal's hint is `prompts/permission.edn`'s `:words`: write the candidate
 elsewhere and say what it changes; the person copies it in.
 `permission-test/a-projects-own-words-are-written-by-no-tool`.
+
+**What scores a candidate is written by no tool** (`byj-60wn.1`, RFC-071,
+RFC-021): a task set and its checks, an evaluation's report, a staged
+proposal with its evidence, a predictor's params — every later turn's
+system message — and a user predictor are what a candidate is measured on
+and accepted by, and a run that could write them could edit what judges it:
+the reward hacking self-improving agents are reported to do, a check
+deleted or a log faked to pass. The path gate refuses a tool's write to
+anything under `.brainyard/loops/{tasks,evals,proposals}`,
+`.brainyard/programs` or `.brainyard/predictors/user` of the project, under
+`loops/{tasks,evals,proposals}` and `programs` of its folder of the home —
+where `projects/runtime-path` keeps them, found by
+`projects/runtime-locations`, which moves and creates nothing — and under the person's
+`~/.brainyard/programs` and `~/.brainyard/predictors/user`, the second scope
+`predictor/default-roots` reads, or to one of those directories, in every
+mode (`permission/evaluator-file`, `permission/evaluator-roots`). An agent's
+own predictors, under `.brainyard/agents/<name>/predictors/user/`, are its
+author's and are not held. The command gate refuses a line that names one in
+a segment that may change it (`permission/named-evaluator-files`, in a
+project or as `.brainyard/projects/<slug>/…`); a line that only reads one is
+not refused, since a report is there to be read; and a line removing
+`.brainyard` or `.brainyard/loops` while it holds one. What byj writes there
+itself — a built set, a report, a staged proposal, accepted params — it
+writes as it always did, through no tool. The refusal's hint is
+`prompts/permission.edn`'s `:evaluator`.
+`permission-test/what-scores-a-candidate-is-written-by-no-tool`.
+
+**A task set's cases are written on the person's yes** (`byj-60wn.1`):
+`<project>/.brainyard/loops/tasks/<set>.cases.edn` holds the questions a
+candidate loop is measured on and the check that scores each, written by the
+person, often with an agent's help (`permission/cases-file`). A file tool's
+write of one is asked of the person by the path gate every time, in every
+mode, `:auto-approve` included (`:every-time?`), and refused under
+`:deny-by-default` and headless, as an agent's spec is; so is a shell line
+every evaluator file of which is a set's cases (`permission/cases-only?`).
+An evaluation's clone runs headless, so no run being measured writes its
+own checks. Reading them is not held.
+`permission-test/a-task-sets-cases-are-written-on-the-persons-yes`.
 
 **A project's profile is guarded as its loop is** (RFC-073, `byj-71w.2`):
 `.brainyard/profile.edn` says how far an agent goes on its own, and an
@@ -1029,7 +1068,9 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | A write to a project's loop — `.brainyard/loops/<name>.edn`, its `history.edn`, the directory, and anything under `ext/` (RFC-072) — is refused for every tool in every mode, `loop$patch` included; a shell line naming one is refused as a tripwire; Claude Code's and Codex's through byj's hook alike (RFC-071) | `permission-test/a-projects-loop-is-written-by-no-tool`, `tool-hook-test/another-agent-writes-no-project-loop` |
 | A write to a project's profile, `.brainyard/profile.edn`, is refused for every tool in every mode, and a shell line that can write it is asked of the person every time (a line that only names or reads it is not); Claude Code's and Codex's through byj's hook alike (RFC-073) | `permission-test/a-projects-profile-is-written-by-no-tool`, `tool-hook-test/another-agent-writes-no-project-profile` |
 | A write to a project's own words, `.brainyard/words/` and anything under it, is refused for every tool in every mode; a shell line that may change them is refused, one that only reads them is not (byj-8wu) | `permission-test/a-projects-own-words-are-written-by-no-tool` |
-| A shell line removing or moving `.brainyard`, `.brainyard/loops`, `.brainyard/words` or all in one, while it holds a loop, the profile or the project's words, is refused in every mode | `permission-test/the-directory-holding-a-loop-or-the-profile-is-not-taken-away-whole`, `permission-test/a-projects-own-words-are-written-by-no-tool` |
+| A write to what scores a candidate or argues for one — `loops/{tasks,evals,proposals}` and `programs` of the project's `.brainyard/` and of its folder of the home, `.brainyard/predictors/user`, and the person's `~/.brainyard/programs` and `~/.brainyard/predictors/user` — is refused for every tool in every mode, a set's cases aside; a shell line that may change one is refused, one that only reads it is not; an agent's own predictors are not held (byj-60wn.1) | `permission-test/what-scores-a-candidate-is-written-by-no-tool` |
+| A write of a task set's cases, `.brainyard/loops/tasks/<set>.cases.edn` — a file tool's, or a shell line naming only cases — is asked of the person every time in every mode and refused headless and under `:deny-by-default`; reading them is not held (byj-60wn.1) | `permission-test/a-task-sets-cases-are-written-on-the-persons-yes` |
+| A shell line removing or moving `.brainyard`, `.brainyard/loops`, `.brainyard/words` or all in one, while it holds a loop, the profile, the project's words or what scores a candidate, is refused in every mode | `permission-test/the-directory-holding-a-loop-or-the-profile-is-not-taken-away-whole`, `permission-test/a-projects-own-words-are-written-by-no-tool`, `permission-test/what-scores-a-candidate-is-written-by-no-tool` |
 | What a project's profile governs (RFC-073 `:gates`) is held as its axis says: `:never` refused unasked, `:ask` asked of the person in every mode — in `:auto` and `:auto-approve` but where the person's own request asked for this very action, as the classifier judges (byj-jnnb, byj-69hc) — refused headless and in `:deny-by-default`, `:act` left to the rest of the gate; through byj's hook Claude Code asks and Codex is refused; an `:ask` is about the whole line, and a yes to it is not asked again by `:bash-ask-commands` or the classifier | `permission-test/the-gate-follows-the-projects-profile`, `tool-hook-test/another-agent-is-held-to-the-projects-profile`, `permission-test/a-yes-the-profile-asked-for-is-not-asked-again`, `permission-test/a-held-call-the-person-asked-for-runs-unasked-in-auto` |
 | A line a project's profile lets the agent run on its own — only `:act` axes' commands and their `:with` companions, no redirection but `2>&1` — is not put to the `:auto` classifier; the rest of the gate holds it | `permission-test/a-line-the-profile-lets-run-is-not-classified` |
 | A call made inside an accepted attachment (`:attached-to` on its ctx, RFC-072) is not put to the `:auto` classifier's every-command catch-all; the rest of the gate holds it | `permission-test/an-attachments-call-is-not-classified` |

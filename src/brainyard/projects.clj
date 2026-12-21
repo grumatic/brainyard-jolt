@@ -584,6 +584,18 @@
         (apply io/file to more))
       (apply io/file cp ".brainyard" kind more))))
 
+(defn runtime-locations
+  "Every place `kind` of what the project at `project` leaves may be found:
+  its folder of the home, where `runtime-path` puts it, and the project's
+  own `.brainyard/<kind>`, where an older byj left it and where it is kept
+  when there is no home. Computed only — nothing moved, nothing created — so
+  a gate may ask it on every call (`permission/evaluator-roots`, byj-60wn.1)."
+  [project kind]
+  (let [cp (or (canonical-path (str (or project "."))) ".")
+        dir (project-user-dir (projects-root) cp)]
+    (vec (distinct (concat (when dir [(str (io/file dir kind))])
+                           [(str (io/file cp ".brainyard" kind))])))))
+
 (defn project-path-for-slug
   "The path `slug`'s record names, or nil when it names none. Read from the
   record, never the index, which knows nothing the records do not."

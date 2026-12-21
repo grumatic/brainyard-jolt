@@ -447,6 +447,24 @@
                     (str (.getName f) ":" (inc i) " " (str/trim line)))]
     (is (empty? offenders) (str/join "\n" offenders))))
 
+;; byj-60wn.1: a gate asks where a kind may be on every call, so the answer
+;; names both places and touches neither: nothing moved, nothing created
+(deftest runtime-locations-names-both-places-and-touches-neither
+  (let [p (temp-dir "proj-locations")
+        legacy (io/file p ".brainyard" "loops" "proposals" "p-1.edn")
+        _ (io/make-parents legacy)
+        _ (spit legacy "{}")
+        rec (projects/project-user-dir (projects/projects-root) p)
+        ls (with-redefs [projects/auto-migrate? (constantly true)]
+             (projects/runtime-locations p "loops/proposals"))]
+    (is (= [(str (io/file rec "loops/proposals")) (str (io/file p ".brainyard" "loops/proposals"))] ls)
+        "the home's folder first, then the project's own")
+    (is (.isFile legacy) "what an older byj left is not moved, as runtime-path would")
+    (is (not (.exists (io/file rec))) "and the home's folder is not made")
+    (is (= [(str (io/file p ".brainyard" "programs"))]
+           (with-redefs [projects/projects-root (constantly nil)] (projects/runtime-locations p "programs")))
+        "with no home, the project's own alone")))
+
 (deftest what-a-run-left-in-the-project-is-moved-the-first-time-it-is-touched
   ;; byj-84c.4: a project's .brainyard/ keeps what its repository shares;
   ;; what an older byj's runs left there is moved to the project's folder in

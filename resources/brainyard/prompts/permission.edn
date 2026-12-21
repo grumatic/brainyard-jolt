@@ -50,6 +50,14 @@
  :refused-words-path "it is the project's own words, which a person makes live, not a tool"
  :refused-words-command "it may change the project's own words, which a person makes live, not a tool"
  :refused-words-dir "it removes or moves the directory holding the project's own words, which a person makes live, not a tool"
+ ;; what scores a candidate and argues for one: task sets, evaluations, proposals, params, user predictors (byj-60wn.1)
+ :evaluator "Task sets and their checks, evaluation reports, staged proposals, a predictor's params and user predictors are what a candidate is measured on and accepted by (RFC-071, RFC-021): no tool writes them, so no run edits what judges it. Read them freely. To change what is measured, write the candidate elsewhere and run byj loops eval or program$eval; a set's cases (.brainyard/loops/tasks/<set>.cases.edn) are the person's, written with their yes."
+ :refused-evaluator-path "it is what scores a candidate or argues for one, which no tool writes"
+ :refused-evaluator-command "it may change what scores a candidate or argues for one, which no tool writes"
+ :refused-evaluator-dir "it removes or moves the directory holding what scores a candidate or argues for one, which no tool writes"
+ :cases "A task set's cases (.brainyard/loops/tasks/<set>.cases.edn) hold the questions a candidate loop is measured on and the check that scores each, so the person decides each write of them (RFC-071): a file tool or a shell line writing one is asked of them every time. Without the person, say what the case should be, and they write it."
+ :refused-cases-deny-by-default "it may change a task set's cases, which score a candidate loop and which the person decides, and the mode is :deny-by-default"
+ :refused-cases-headless "it may change a task set's cases, which score a candidate loop and which the person decides, and there is no interactive permission channel (headless)"
  ;; what a permission ask says (byj-e4fx, RFC-012): its heading, one line per argument,
  ;; why it is asked, what each answer does, and what the model is told when no one answered
  ;; :ask-heading {what} what runs · :ask-effects {effects} · :ask-arg {name} {value}
@@ -85,6 +93,7 @@
  :why-profile-write "the line may change the project's profile, which the person confirms each time"
  ;; a model writing an agent's :tools, :deny-tools, :config or :lm (byj-yba9)
  :why-agent-spec "it may change an agent's spec (agent.edn): what it may do, which model and loop it runs on, which the person decides each time"
+ :why-cases "it may change a task set's cases: the questions a candidate loop is measured on and the checks that score them, which the person decides each time"
  :why-agent-grant "it writes what an agent may do, which model it runs on or the loop it runs (:tools, :deny-tools, :config, :lm, :loop), which the person decides each time"
  :why-command-glob "the command matches :bash-ask-commands {glob}"
  :ask-expired-note "no one answered the permission ask for {display} within {seconds} s, so it was refused"
