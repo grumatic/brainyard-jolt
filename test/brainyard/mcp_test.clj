@@ -833,6 +833,11 @@
       (is (not (contains? data :rows)) "only the registry changed, so only it is sent")
       (is (= "filesystem-mcp" (:name (first (filter #(= "io.github.domdomegg/filesystem-mcp" (:registry-name %)) (:registry data)))))))))
 
+(def ^:private real-disconnect!
+  "`mcp/disconnect!` itself, for a test that records disconnects: a server an
+  earlier test left starting may arrive, and be stopped, while it is redefined."
+  mcp/disconnect!)
+
 (deftest a-server-that-is-starting-is-not-started-twice
   ;; a start during another's slow handshake spawned a second process, and the
   ;; one whose client was overwritten was never stopped; stop and disable were
@@ -848,7 +853,7 @@
         wait-for #(loop [k 0] (when (and (not (%)) (< k 200)) (Thread/sleep 10) (recur (inc k))))]
     (with-redefs [mcp/connect! slow-connect
                   mcp/server-tools (fn [_] {:tools [{:name "echo"}]})
-                  mcp/disconnect! (fn [c] (swap! disconnected conj (:args c)))]
+                  mcp/disconnect! (fn [c] (if (:args c) (swap! disconnected conj (:args c)) (real-disconnect! c)))]
       (testing "a second start while one is in flight is refused, not spawned"
         (let [b (mcp/box)
               t (started b #(mcp/start-server! b "s" {:args ["one"]}))]
@@ -938,7 +943,7 @@
   (let [disconnected (atom []) gate (promise) entered (promise)]
     (with-redefs [mcp/connect! (fn [n spec & _] (when (= "slow" n) (deliver entered true) @gate) {:name n})
                   mcp/server-tools (fn [_] {:tools [{:name "echo"}]})
-                  mcp/disconnect! (fn [c] (swap! disconnected conj (:name c)))]
+                  mcp/disconnect! (fn [c] (if (#{"up" "slow"} (:name c)) (swap! disconnected conj (:name c)) (real-disconnect! c)))]
       (let [b (mcp/box)
             _ (mcp/start-server! b "up" {})
             t (Thread. ^Runnable (fn [] (mcp/start-server! b "slow" {})))]
