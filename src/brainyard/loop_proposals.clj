@@ -120,6 +120,45 @@
       {:from :project :hash (some-> (read-edn f) loop-author/tree-hash)}
       {:from :bundled :hash (project-loops/bundled-hash ln)})))
 
+;; --- the evidence, as it was staged ------------------------------------------------
+
+(def evidence-files
+  "What a staged proposal argues with, kept beside its `meta.edn`: the tree,
+  the evaluation it won and why it is proposed (byj-60wn.2)."
+  {:loop "loop.edn" :report "report.edn" :why "why.md"})
+
+(defn- sha256-of
+  "The SHA-256 of file `f`'s text, as hex, or nil when it is not there."
+  [f]
+  (when (.isFile (io/file f))
+    (let [d (.digest (java.security.MessageDigest/getInstance "SHA-256")
+                     (.getBytes (slurp f) "UTF-8"))]
+      (apply str (map #(format "%02x" (bit-and % 0xff)) d)))))
+
+(defn evidence-hashes
+  "Each of `evidence-files` in proposal directory `d` by its key, as its
+  SHA-256, nil for one that is not there: what `stage!` records in
+  `meta.edn` as `:evidence`."
+  [d]
+  (into {} (for [[k n] evidence-files] [k (sha256-of (io/file d n))])))
+
+(defn evidence-problems
+  "Why proposal `p`'s evidence is not the evidence it was staged with, as
+  `[string]`, or nil: a file changed, gone or added since, or a `meta.edn`
+  that records no hashes at all — staged before byj-60wn.2, or not by byj.
+  What a person accepts is the evaluation that staged it, so evidence that
+  moved is no evidence (byj-60wn.2)."
+  [p]
+  (let [rec (:evidence p)]
+    (if-not (map? rec)
+      ["its meta.edn records no hashes of its evidence: it was not staged by this byj"]
+      (seq (for [[k n] evidence-files
+                 :let [now (sha256-of (io/file (:dir p) n))
+                       then (get rec k)]
+                 :when (not= then now)]
+             (str n (cond (nil? now) " is gone" (nil? then) " was added" :else " has changed")
+                  " since it was staged"))))))
+
 ;; --- staging --------------------------------------------------------------------
 
 (defn- new-id [dir ln]
@@ -162,7 +201,8 @@
           (when-not (str/blank? (str why)) (spit (io/file d "why.md") (str (str/trim (str why)) "\n")))
           (spit-edn (io/file d "meta.edn")
                     {:loop ln :action action :status "pending" :created-ts (System/currentTimeMillis)
-                     :base (in-force config ln)})
+                     :base (in-force config ln)
+                     :evidence (evidence-hashes d)})
           {:id id :dir (.getPath d)})))))
 
 ;; --- reading ------------------------------------------------------------------------
@@ -347,7 +387,8 @@
         (spit-edn (io/file d "meta.edn")
                   (cond-> {:kind :attach :loop "react" :slot slot :name name
                            :action (if tree :attach :detach) :status "pending"
-                           :created-ts (System/currentTimeMillis) :base (attached-in-force config)}
+                           :created-ts (System/currentTimeMillis) :base (attached-in-force config)
+                           :evidence (evidence-hashes d)}
                     revert? (assoc :revert? true)))
         {:id id :dir (.getPath d)}))))
 
@@ -374,7 +415,7 @@
 
 (defn- set-status! [p status]
   (spit-edn (io/file (:dir p) "meta.edn")
-            (assoc (select-keys p [:loop :action :created-ts :base :kind :slot :name :revert?]) :status status
+            (assoc (select-keys p [:loop :action :created-ts :base :kind :slot :name :revert? :evidence]) :status status
                    :decided-ts (System/currentTimeMillis))))
 
 (defn accept!
@@ -382,30 +423,47 @@
   accept`; no tool calls it. The project file is written with its
   `:based-on` and a history line (`project-loops/write-loop!`); the file it
   replaced is kept as the proposal's `replaced.edn`, which a revert puts
-  back. Refused when the loop in force is not the one it was staged against.
+  back. Refused when the loop in force is not the one it was staged against;
+  when its evidence — `loop.edn`, `report.edn`, `why.md` — is not what
+  `meta.edn` recorded at staging (`evidence-problems`); and when its tree no
+  longer passes what staging checked (`problems`, `attachment-problems`),
+  checked again now, with `opts`' `:check-opts` (byj-60wn.2).
   `{:said :in-force :next-session …the history line}` or `{:error}`."
-  [config id]
-  (let [p (proposal config id)]
-    (cond
-      (nil? p) {:error (str "no loop proposal named '" id "'")}
-      (not= "pending" (:status p)) {:error (str "loop/" id " is " (:status p) ", not pending")}
-      (= :attach (:kind p)) (accept-attachment! config p)
-      (not= (:hash (:base p)) (:hash (in-force config (:loop p))))
-      {:error (str "the " (:loop p) " loop in force has changed since loop/" id " was proposed ("
-                   (:hash (:base p)) " then, " (:hash (in-force config (:loop p))) " now) — its evidence"
-                   " was about the loop then; reject it and propose it again")}
-      :else
-      (let [pd (project-dir config)
-            old (project-loops/project-loop-file pd (:loop p))]
-        (when old (spit (io/file (:dir p) "replaced.edn") (slurp old)))
-        (let [line (project-loops/write-loop! pd (:loop p) (:tree p)
-                                              {:action (:action p) :proposal (str "loop/" id)})]
-          (set-status! p "accepted")
-          (assoc line :in-force :next-session
-                 :said (str (if (:tree p)
-                              (str "the project's " (:loop p) " loop is now .brainyard/loops/" (:loop p) ".edn")
-                              (str "the project's " (:loop p) " loop is removed; the bundled one is back"))
-                            " (" (or (:hash line) "bundled") ", history.edn)")))))))
+  ([config id] (accept! config id nil))
+  ([config id {:keys [check-opts]}]
+   (let [p (proposal config id)
+         moved (when (and p (= "pending" (:status p))) (evidence-problems p))
+         unfit (when (and p (= "pending" (:status p)) (not moved) (:tree p))
+                 (if (= :attach (:kind p))
+                   (attachment-problems config (:slot p) (:name p) (:tree p) check-opts)
+                   (problems config (:tree p) check-opts)))]
+     (cond
+       (nil? p) {:error (str "no loop proposal named '" id "'")}
+       (not= "pending" (:status p)) {:error (str "loop/" id " is " (:status p) ", not pending")}
+       moved {:error (str "loop/" id " is not as it was staged: " (str/join "; " moved)
+                          " — its evidence is what a person accepts; reject it and propose it again")
+              :problems (vec (for [m moved] {:node :evidence :problem m}))}
+       unfit {:error (str "loop/" id " no longer passes what staging checked: " (:problem (first unfit))
+                          (when (next unfit) (str " (and " (dec (count unfit)) " more)"))
+                          "; reject it and propose it again")
+              :problems (vec unfit)}
+       (= :attach (:kind p)) (accept-attachment! config p)
+       (not= (:hash (:base p)) (:hash (in-force config (:loop p))))
+       {:error (str "the " (:loop p) " loop in force has changed since loop/" id " was proposed ("
+                    (:hash (:base p)) " then, " (:hash (in-force config (:loop p))) " now) — its evidence"
+                    " was about the loop then; reject it and propose it again")}
+       :else
+       (let [pd (project-dir config)
+             old (project-loops/project-loop-file pd (:loop p))]
+         (when old (spit (io/file (:dir p) "replaced.edn") (slurp old)))
+         (let [line (project-loops/write-loop! pd (:loop p) (:tree p)
+                                               {:action (:action p) :proposal (str "loop/" id)})]
+           (set-status! p "accepted")
+           (assoc line :in-force :next-session
+                  :said (str (if (:tree p)
+                               (str "the project's " (:loop p) " loop is now .brainyard/loops/" (:loop p) ".edn")
+                               (str "the project's " (:loop p) " loop is removed; the bundled one is back"))
+                             " (" (or (:hash line) "bundled") ", history.edn)"))))))))
 
 (defn reject!
   "Drop proposal `id`: its directory stays, marked rejected."

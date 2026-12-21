@@ -76,6 +76,69 @@
     (is (empty? (lp/list-proposals c)) "accepted, it is no longer pending")
     (is (str/includes? (:error (lp/accept! c id)) "accepted, not pending"))))
 
+;; byj-60wn.2: what a person accepts is the evaluation that staged a loop,
+;; so a proposal whose tree, report or why moved since it was staged — or
+;; whose meta records no hashes, as one not staged by byj — is not accepted,
+;; and a tree is checked again as staging checked it before it is adopted
+(deftest a-proposal-whose-evidence-moved-is-not-accepted
+  (let [dir (fresh-dir "evidence")
+        c (config dir)
+        stage #(lp/stage! c {:loop "react" :tree (candidate %) :why "Cheaper." :report {:verdict :cheaper}})
+        file #(io/file (:dir %1) %2)
+        moved? #(str/includes? (str (:error %)) "is not as it was staged")]
+    (testing "staging records each evidence file's hash, and a decision keeps them"
+      (let [{:keys [dir] :as r} (stage "a")
+            meta (edn/read-string (slurp (io/file dir "meta.edn")))]
+        (is (= #{:loop :report :why} (set (keys (:evidence meta)))))
+        (is (every? #(re-matches #"[0-9a-f]{64}" %) (vals (:evidence meta))))
+        (is (= (:evidence meta) (lp/evidence-hashes dir)))
+        (lp/reject! c (:id r))
+        (is (= (:evidence meta) (:evidence (edn/read-string (slurp (io/file dir "meta.edn"))))) "rejected, still recorded")))
+    (doseq [[what change] [["a report made better" #(spit (file % "report.edn") "{:verdict :better}")]
+                           ["a tree swapped" #(spit (file % "loop.edn") (pr-str (candidate "swapped")))]
+                           ["a why rewritten" #(spit (file % "why.md") "It is much better.\n")]
+                           ["a report removed" #(.delete (file % "report.edn"))]]]
+      (let [r (stage what)]
+        (change r)
+        (let [a (lp/accept! c (:id r))]
+          (is (moved? a) (str what ": " (pr-str a)))
+          (is (some #(= :evidence (:node %)) (:problems a)) what))
+        (is (nil? (loop-file dir)) (str what ": nothing was written"))
+        (is (= "pending" (:status (edn/read-string (slurp (file r "meta.edn"))))) (str what ": it stays pending"))
+        (lp/reject! c (:id r))))
+    (testing "a file the staging did not write, added since, is evidence moved too"
+      (let [r (lp/stage! c {:loop "react" :tree (candidate "no-why")})]
+        (spit (file r "why.md") "It verifies.\n")
+        (is (str/includes? (:error (lp/accept! c (:id r))) "why.md was added"))
+        (lp/reject! c (:id r))))
+    (testing "a meta.edn with no hashes, as a proposal not staged by byj, is not accepted"
+      (let [r (stage "forged")
+            mf (file r "meta.edn")]
+        (spit mf (pr-str (dissoc (edn/read-string (slurp mf)) :evidence)))
+        (is (str/includes? (:error (lp/accept! c (:id r))) "records no hashes"))
+        (is (nil? (loop-file dir)))
+        (lp/reject! c (:id r))))
+    (testing "the tree is checked again before it is adopted, as staging checked it"
+      (let [r (stage "refit")
+            narrow (update (lp/check-opts c) :registry dissoc :react/init)
+            a (lp/accept! c (:id r) {:check-opts narrow})]
+        (is (str/includes? (str (:error a)) "no longer passes what staging checked") (pr-str a))
+        (is (some #(str/includes? (:problem %) "unregistered fn :react/init") (:problems a))
+            "a fn the tree names that is no longer registered")
+        (is (nil? (loop-file dir)) "nothing was written")
+        (lp/reject! c (:id r))))
+    (testing "an attachment's evidence is held as a loop's is (RFC-072)"
+      (let [r (lp/stage-attachment! c {:slot :react/ext-after-tools :name "evidence"
+                                       :tree [:action {:id :ev/note :fn :mem/set :set {:ext/notices "x"}}]})]
+        (is (some? (:id r)) (pr-str r))
+        (spit (file r "loop.edn") (pr-str [:action {:id :ev/note :fn :mem/set :set {:ext/notices "y"}}]))
+        (is (moved? (lp/accept! c (:id r))))
+        (is (empty? (project-loops/attached dir)) "nothing was attached")
+        (lp/reject! c (:id r))))
+    (testing "evidence as it was staged is accepted"
+      (let [r (stage "b")]
+        (is (nil? (:error (lp/accept! c (:id r)))))))))
+
 (deftest a-proposal-made-against-another-loop-is-not-accepted
   (let [dir (fresh-dir "stale")
         c (config dir)

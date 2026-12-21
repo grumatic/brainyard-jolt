@@ -343,8 +343,10 @@ How a proposal is staged, read and decided (`byj-ng7.2`,
 
 - **Staged** by `stage!` — `byj loops propose` (`byj-ng7.5`) and a revert;
   no tool — in `.brainyard/loops/proposals/<loop>-<ms>/`: `meta.edn` (`{:loop
-  :action :status :created-ts :base}`, `:base` the loop in force then: the
-  project's file, else the bundled loop, and its hash), `loop.edn`,
+  :action :status :created-ts :base :evidence}`, `:base` the loop in force
+  then: the project's file, else the bundled loop, and its hash;
+  `:evidence` the SHA-256 of each of `loop.edn`, `report.edn` and `why.md`
+  as staging wrote them, nil for one it did not, `byj-60wn.2`), `loop.edn`,
   `report.edn` and `why.md`. Refused, nothing written, when the tree does not
   expand, when its expansion fails `loops check` with `byj loops check`'s
   options, or when it names a key of the permissions family
@@ -353,7 +355,14 @@ How a proposal is staged, read and decided (`byj-ng7.2`,
   `proposal$read`: what it does, why, the report, and the diff of the
   expanded candidate against the expanded loop in force now
   (`loop-proposals/tree-diff`, a line diff of the two pretty-printed trees).
-- **Accepted** by a person at `/proposals accept loop/<id>`: refused when the
+- **Accepted** by a person at `/proposals accept loop/<id>`: refused when its
+  evidence is not what staging wrote — `loop.edn`, `report.edn` or `why.md`
+  changed, gone or added since, or a `meta.edn` with no `:evidence`, as a
+  proposal not staged by byj (`loop-proposals/evidence-problems`,
+  `byj-60wn.2`) — since what a person accepts is the evaluation that staged
+  it; refused when its tree no longer passes what staging checked
+  (`problems`, or `attachment-problems` for an attachment), checked again;
+  refused when the
   loop in force is not the one it was staged against — another was accepted,
   or byj upgraded the bundled one — since its evidence was about that loop;
   else the file it replaces is kept as the proposal's `replaced.edn`,
@@ -772,8 +781,9 @@ wording.
 
 `(loop-proposals/stage! config {:loop :tree :action :report :why
 :check-opts})` → `{:id :dir}` | `{:error :problems}`; `list-proposals`,
-`read-proposal`, `accept!` → the history line with `:in-force
-:next-session :said` | `{:error}`, `reject!`, `stage-revert!`, `problems`,
+`read-proposal`, `(accept! config id {:check-opts}?)` → the history line with `:in-force
+:next-session :said` | `{:error :problems?}`, `reject!`, `stage-revert!`, `problems`,
+`evidence-files`, `evidence-hashes`, `evidence-problems` (byj-60wn.2),
 `permission-keys-in`, `in-force`, `tree-diff`; files
 `.brainyard/loops/proposals/<id>/` (`meta.edn`, `loop.edn`, `report.edn`,
 `why.md`, `replaced.edn`).
@@ -792,6 +802,7 @@ wording.
 | A loop proposal carries no config key of the permissions family, and the gates run in `tools/call-tool` (`:agent.tool-use/pre`) whatever the tree, so no candidate weakens them | `loop-proposals-test/staging-refuses-what-may-not-be-a-loop` |
 | No tool reaches a loop's accept; only a person, at `/proposals` | `loop-proposals-test/no-tool-reaches-a-loops-accept` |
 | A proposal staged against a loop no longer in force is not accepted | `loop-proposals-test/a-proposal-made-against-another-loop-is-not-accepted` |
+| Staging records the SHA-256 of a proposal's `loop.edn`, `report.edn` and `why.md` in its `meta.edn`, and a decision keeps them; a proposal whose evidence changed, went or was added since, or whose `meta.edn` records none, is not accepted, nor one whose tree no longer passes what staging checked — a loop's and an attachment's alike (byj-60wn.2) | `loop-proposals-test/a-proposal-whose-evidence-moved-is-not-accepted` |
 | A revert is a proposal: the file the last change replaced, or the bundled loop when it replaced none | `loop-proposals-test/a-revert-is-a-proposal-that-puts-back-the-loop-before`, `loop-proposals-test/byj-loops-revert-stages-a-proposal` |
 | No tool writes a project's loop, its history or the directory, in any mode — `loop$patch` and another agent through byj's hook included; a shell line naming one is refused as a tripwire (RFC-012) | `permission-test/a-projects-loop-is-written-by-no-tool`, `tool-hook-test/another-agent-writes-no-project-loop` |
 | An accepted loop is in force from the next session, and every accept and revert is a history line | `loop-proposals-test/a-person-accepts-a-loop-and-it-is-in-force-from-the-next-session`, `loop-proposals-test/the-session-says-an-accepted-loop-waits-for-the-next-session` |
