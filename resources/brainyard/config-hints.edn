@@ -1,0 +1,21 @@
+;; Which setting a signal in a session's own record points at (byj-kre5.1).
+;; brainyard.config-hints reads it and counts the signals at no model cost. A
+;; project overlays it key by key at .brainyard/config-hints.edn.
+;;
+;; :unbound-notice  the regex that finds, on one line of an iteration's
+;;                  :notices, the names of tools the model called that were
+;;                  not bound (prompts/loop-notices.edn's :unbound-tool);
+;;                  group 1 is the names, comma-separated
+;; :tool-families   a called name's prefix → the setting that registers it
+;; :signals         per signal: the setting it points at (:unbound-tool's is
+;;                  the family's) and how often it must be seen first
+{:unbound-notice "UNBOUND TOOL: .*: (.+)"
+ :tool-families {"claude$" :claude-tools?
+                 "codex$" :codex-tools?
+                 "init$" :init-tools?
+                 "drive$" :drive-tools?
+                 "workflow$" :workflow-tools?}
+ :signals {:unbound-tool {:at-least 2}
+           :cut-result {:key :max-output-chars :at-least 3}
+           :repeated-procedure {:key :enable-skill-distillation :repeats 2 :min-shape 2}
+           :repeated-body {:key :enable-tool-distillation :repeats 2}}}

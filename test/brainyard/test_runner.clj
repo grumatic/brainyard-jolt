@@ -59,6 +59,7 @@
             [brainyard.self-improve-test]
             [brainyard.proposals-test]
             [brainyard.tool-distill-test]
+            [brainyard.config-hints-test]
             [brainyard.skills-test]
             [brainyard.structured-output-test]
             [brainyard.tasks-test]
@@ -175,6 +176,7 @@
     brainyard.self-improve-test
     brainyard.proposals-test
     brainyard.tool-distill-test
+    brainyard.config-hints-test
     brainyard.skills-test
     brainyard.structured-output-test
     brainyard.tasks-test
