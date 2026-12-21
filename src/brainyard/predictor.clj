@@ -140,7 +140,11 @@
               [:fn {:error/message "declares :reasoning, which is reserved — :strategy :cot adds it"}
                #(not-any? #{:reasoning} (map first %))]]]
    [:params {:optional true} params-schema]
-   [:tier {:optional true} (into [:enum] tiers)]])
+   [:tier {:optional true} (into [:enum] tiers)]
+   ;; a predictor the evaluation scores with — a task's judge (RFC-071) —
+   ;; read as bundled, never as a project's or an agent's words overlay it,
+   ;; so a candidate wording cannot change what grades it (byj-60wn.3)
+   [:evaluator? {:optional true} :boolean]])
 
 (defn validate-params
   "Nil when a params record is well formed, else a vector of problems."
@@ -193,7 +197,8 @@
        ;; a predictor may declare the tier its work belongs to; params may
        ;; override it, and the table decides what that costs (RFC-005)
        (:tier spec) (assoc :tier (:tier spec))
-       (:params spec) (assoc :default-params (:params spec))))))
+       (:params spec) (assoc :default-params (:params spec))
+       (:evaluator? spec) (assoc :evaluator? true)))))
 
 ;; --- loading ---------------------------------------------------------------------
 
@@ -262,17 +267,29 @@
       (-> spec (update :inputs #(mapv field %)) (update :outputs #(mapv field %))))
     spec))
 
+(defmacro ^:private bundled-words
+  "`body` with the words read as bundled: no project's overlay, no agent's
+  own (`brainyard.words`). What an evaluator predictor is compiled and run
+  under (byj-60wn.3)."
+  [& body]
+  `(binding [words/*project-dir* nil words/*agent-dir* nil] ~@body))
+
 (defn load-predictor
   "Resolve and compile a predictor by id. A built-in resource always wins; a
-  file under a predictor root is consulted only for `user/` ids."
+  file under a predictor root is consulted only for `user/` ids. A built-in
+  that declares `:evaluator? true` is compiled as bundled: no overlay of its
+  fields' words, and its instructions' resource unoverlaid (byj-60wn.3)."
   [id predictor-roots]
   (when-not (valid-id? id)
     (throw (ex-info (str "invalid predictor id " (pr-str id)) {:id id})))
   (if-let [r (bundled-resource id)]
-    (let [spec (worded (edn/read-string (slurp r)) id)]
+    (let [raw (edn/read-string (slurp r))
+          spec (if (:evaluator? raw) raw (worded raw id))]
       (when (not= id (:id spec))
         (throw (ex-info (str "predictor resource " id " declares :id " (pr-str (:id spec))) {:id id})))
-      (compile-spec spec {:source :builtin}))
+      (if (:evaluator? spec)
+        (bundled-words (compile-spec spec {:source :builtin}))
+        (compile-spec spec {:source :builtin})))
     (if-not (user-id? id)
       (throw (ex-info (str "no built-in predictor " id
                            " (predictors defined on disk must use the user/ namespace)")
@@ -387,7 +404,20 @@
               (do (emit :predictor/tier-unresolved {:predictor-id id :tier tier}) nil)))
         lm)))
 
+(declare run-predictor)
+
 (defn run
+  "Run a predictor on inputs — `run-predictor`, which says what it takes and
+  gives. An evaluator predictor (`:evaluator? true`) runs with the words
+  bundled: what frames its call (`prompts/signature.edn`,
+  `prompts/structured-output.md`) is not read from any overlay, so a
+  candidate wording cannot change how it is asked (byj-60wn.3)."
+  [p inputs opts]
+  (if (:evaluator? p)
+    (bundled-words (run-predictor p inputs opts))
+    (run-predictor p inputs opts)))
+
+(defn- run-predictor
   "Run a predictor on inputs.
 
   opts:

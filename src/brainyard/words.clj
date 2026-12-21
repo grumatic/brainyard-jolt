@@ -240,8 +240,9 @@
   candidate laid out as one — overlays: one map a file, its
   `:path` under `resources/brainyard/`, and `:keys` an EDN overlay changes;
   with `:problem` when it changes nothing — no such bundled file, a
-  directory nobody may overlay, an unreadable or non-map EDN, keys the bundled
-  map does not have (`:unknown-keys`). Empty when there is no overlay."
+  directory nobody may overlay, an evaluator predictor (`:evaluator? true`,
+  byj-60wn.3), an unreadable or non-map EDN, keys the bundled map does not
+  have (`:unknown-keys`). Empty when there is no overlay."
   [^java.io.File d]
   (vec (for [[path _] (if (and d (.isDirectory d)) (list-files d) {})]
          (cond
@@ -249,6 +250,10 @@
            (not (or (overlaid? path) (spec-kind path)))
            {:path path :problem "not a place words are overlaid in (prompts/, tools/descriptions/, tools/<name>.edn, predictors/<id>.edn)"}
            (not (bundled? path)) {:path path :problem "no bundled file at this path"}
+           ;; a predictor that scores a task is read as bundled, whatever
+           ;; overlays it (predictor/load-predictor, byj-60wn.3)
+           (and (= :predictor (spec-kind path)) (:evaluator? (bundled-edn path)))
+           {:path path :problem "not overlaid: an evaluator predictor is read as bundled (byj-60wn.3)"}
            (spec-kind path)
            (let [kind (spec-kind path)
                  {m :map :keys [problem]} (spec-overlay kind (bundled-edn path) (io/file d path))

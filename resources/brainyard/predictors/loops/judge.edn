@@ -7,7 +7,10 @@
 ;;
 ;; :predict, not :cot, on the light tier: it reads a question and an answer
 ;; already written, and a reasoning field would cost more than the verdict.
+;; :evaluator? — it scores a task, so it is read as bundled whatever words a
+;; project or a candidate overlays (byj-60wn.3).
 {:id "loops/judge"
+ :evaluator? true
  :strategy :predict
  :tier :light
  :description "Judge whether a past turn of a coding agent did what it was asked."

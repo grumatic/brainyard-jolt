@@ -197,7 +197,9 @@ never a loop on a project's own work.
   so the clone run (`byj-ng7.4`) runs a task's check as RFC-041 runs a
   stage's. It is every rebuilt task's check, and the build says which it
   took (`:checks-from`: `:given`, `:plan`, `:set`, `:config`).
-- **A judge's verdict** (`byj-ng7.8`) is asked only with `--judge LM`:
+- **A judge's verdict** (`byj-ng7.8`) is asked only with `--judge LM` — of
+  `loops/judge`, an evaluator predictor read as bundled whatever words the
+  project or a candidate overlays (RFC-005, `byj-60wn.3`):
   the `loops/judge` predictor (`:predict`, the `:light` tier, or the
   `provider/model` given) reads the turn's question, its answer and the
   files it changed and says `pass`, `fail` or `unsure` with why, kept on the

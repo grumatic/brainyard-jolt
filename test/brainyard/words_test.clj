@@ -147,6 +147,48 @@
         "the predictor is the bundled one: its instructions are prompts/'s")
     (is (= (field (load nil) :tool-calls) (field (load dir) :tool-calls)) "a field it does not name is as it was")))
 
+;; byj-60wn.3: a predictor that scores a task is the evaluation's, not the
+;; behaviour under test: a candidate wording (`byj loops eval --words`) or a
+;; project's words must not change what grades it, nor how its call is framed
+(deftest an-evaluator-predictor-reads-no-overlay
+  (let [dir (project)
+        field (fn [p k] (first (filter #(= k (first %)) (get-in p [:signature :outputs]))))
+        load (fn [id d] (binding [words/*project-dir* d] (predictor/load-predictor id [])))
+        system (fn [id d]
+                 (let [seen (atom nil)
+                       p (load id d)]
+                   (binding [words/*project-dir* d]
+                     (predictor/run p {:question "q" :answer "a" :files "f" :brief "b" :check "c"}
+                                    {:lm {:provider :mock :format :mock
+                                          :responses (fn [[m]] (reset! seen (:content m))
+                                                       (pr-str {}))}}))
+                   @seen))]
+    (put dir "predictors/loops/judge.edn" "{:desc {:verdict \"OVERLAID VERDICT\"}}")
+    (put dir "predictors/drive/judge.edn" "{:desc {:status \"OVERLAID STATUS\"}}")
+    (put dir "prompts/signature.edn" "{:objective \"OVERLAID OBJECTIVE {instructions}\"}")
+    (testing "what the overlay holds says the judge's file changes nothing, so a candidate of it alone runs nothing"
+      (let [by-path (into {} (map (juxt :path identity)) (words/overlays-in (words/root dir)))]
+        (is (str/includes? (str (:problem (by-path "predictors/loops/judge.edn"))) "evaluator predictor"))
+        (is (nil? (:problem (by-path "predictors/drive/judge.edn"))))))
+    (testing "the judge says it is one, and no other bundled predictor of the evaluation's needs to"
+      (is (true? (:evaluator? (load "loops/judge" nil))))
+      (is (nil? (:evaluator? (load "drive/judge" nil))) "a drive's judge is behaviour, a project's to word"))
+    (testing "its fields are described as bundled, whatever the project overlays"
+      (is (= (field (load "loops/judge" nil) :verdict) (field (load "loops/judge" dir) :verdict)))
+      (is (not (str/includes? (pr-str (load "loops/judge" dir)) "OVERLAID"))))
+    (testing "another predictor still takes the project's words, so the overlay is read"
+      (is (= "OVERLAID STATUS" (get-in (field (load "drive/judge" dir) :status) [1 :desc])))
+      (is (str/includes? (str (system "drive/judge" dir)) "OVERLAID OBJECTIVE") "and its call is framed by them"))
+    (testing "its call is framed by the bundled words, an agent's own overlay included"
+      (let [judged (system "loops/judge" dir)]
+        (is (string? judged))
+        (is (not (str/includes? judged "OVERLAID")) judged)
+        (is (= judged (system "loops/judge" nil)) "the same request as with no overlay at all"))
+      (let [agent-dir (io/file dir "agent")]
+        (io/make-parents (io/file agent-dir "words" "prompts" "signature.edn"))
+        (spit (io/file agent-dir "words" "prompts" "signature.edn") "{:objective \"AGENT OBJECTIVE {instructions}\"}")
+        (is (not (str/includes? (str (binding [words/*agent-dir* (.getPath agent-dir)] (system "loops/judge" dir))) "AGENT")))))))
+
 (deftest the-shared-schemas-words-reach-no-request
   ;; byj-2e8.9 moved prompts/schemas.edn out of src believing think-act's
   ;; tool-calls field sent one. It does not: the field's line is the
