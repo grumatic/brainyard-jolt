@@ -14,7 +14,7 @@
     queued, as typing is, while a turn runs. The row flips at once; the config
     files are read again when the rail opens and when a turn ends.
   - **The proposals** are every pending one, of every kind — skills, tools,
-    predictor params — newest first, with its score, under a `Proposals`
+    predictor params, loops, settings — newest first, with its score, under a `Proposals`
     heading with their count that Enter folds and unfolds. Enter on one shows the draft
     whole, with the `/proposals accept ID` and `reject ID` that decide it;
     `@` puts its id into the input. Accepting stays a command a person types:

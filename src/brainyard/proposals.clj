@@ -7,7 +7,8 @@
   Self-improvement drafts; a person decides. Skill distillation and refinement
   stage `SKILL.md` drafts (RFC-017), a compiled program stages predictor
   params (RFC-021), tool distillation stages user tools (RFC-010), and a
-  candidate loop that won its evaluation stages a tree (RFC-071). Each
+  candidate loop that won its evaluation stages a tree (RFC-071), and a session's own record stages a setting
+  (byj-kre5.2). Each
   kind keeps its drafts where it always did and knows how to make one live.
   This namespace puts them behind one list, one id scheme and one
   accept/reject, so the session has a single `/proposals` and the model a
@@ -30,6 +31,7 @@
   (:require [brainyard.tool-words :as tool-words]
             [clojure.java.io :as io]
             [clojure.string :as str]
+            [brainyard.config-proposals :as config-proposals]
             [brainyard.loop-proposals :as loop-proposals]
             [brainyard.programs :as programs]
             [brainyard.self-improve :as self-improve]
@@ -127,10 +129,18 @@
    :accept (fn [config name _] (loop-proposals/accept! config name))
    :reject loop-proposals/reject!})
 
+(def ^:private config-kind
+  ;; byj-kre5.2: a setting the session's own record shows it lacks, written
+  ;; through configbox/set-key! as config$set writes, so config$revert undoes it
+  {:list config-proposals/list-proposals
+   :read config-proposals/read-proposal
+   :accept config-proposals/accept!
+   :reject config-proposals/reject!})
+
 (defn kinds
   "Every kind of proposal, in the order they are listed."
   []
-  (array-map :skill skill-kind :tool tool-kind :program program-kind :loop loop-kind))
+  (array-map :skill skill-kind :tool tool-kind :program program-kind :loop loop-kind :config config-kind))
 
 ;; --- one gate ------------------------------------------------------------------------
 

@@ -465,7 +465,7 @@
   before it: a folder, or a file where it names one."
   ["logs" "claude-agents" "codex-agents" "workflow-runs" "deps-snapshots"
    "config-snapshots" "init/snapshots" "captures" "exports" "drive/claims.edn"
-   "store.edn" "todos" "rails.edn" "schedule" "loops/proposals" "loops/evals"
+   "store.edn" "todos" "rails.edn" "schedule" "loops/proposals" "loops/evals" "config/proposals"
    "deps-local.edn" "worktrees" "tools/proposals" "skills/proposals" "teams"])
 
 (def partial-kinds

@@ -414,7 +414,7 @@
               ;; now is not the procedure of this session (RFC-071)
               (str (or (:said r) (str "accepted " (:id r)))
                    (if (= :next-session (:in-force r))
-(str " — in force from the next session; this one keeps the loop it started with"
+(str " — in force from the next session; this one keeps what it started with"
                           (when (:restart! ctx) " (/restart brings it in now)"))
                      " — in force from the next turn")))))
 

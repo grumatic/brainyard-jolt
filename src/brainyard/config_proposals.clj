@@ -1,0 +1,184 @@
+;; Copyright (c) 2026 Grumatic, Inc. and byj contributors
+;; SPDX-License-Identifier: MIT
+
+(ns brainyard.config-proposals
+  "`config/` proposals (byj-kre5.2, epic byj-kre5): a setting a session's own
+  record shows it lacks (`brainyard.config-hints`), staged for a person to
+  decide in `/proposals`, beside a skill, a user tool, predictor params and
+  a loop.
+
+    <project's folder of the home>/config/proposals/<key>.edn
+      {:key :value :signal :count :evidence :why
+       :status \"pending\"|\"accepted\"|\"rejected\"
+       :created-ts :decided-ts :rejected #{value …} :scope :snapshot}
+
+  One file per key, so a key has at most one proposal waiting. Staging
+  refuses what `configbox/unwritable` refuses — a key of the permissions
+  family, `:builtin-hooks?`, a per-run key, an undeclared one — a value the
+  schema refuses or that looks like a secret, the value already in force,
+  and a value a person has rejected for that key before: the rejection is
+  kept in the file, so the same proposal is not made again.
+
+  Accepting writes through `configbox/set-key!` at the project's scope (the
+  person's own with `user`), the path `config$set` takes: snapshot first,
+  read back, and `config$revert` puts it back. Nothing here is a tool; only
+  a person accepts (RFC-017's rule, RFC-021's).
+
+  brainyard suggests no settings; this is the port's own."
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.pprint :as pp]
+            [clojure.string :as str]
+            [brainyard.config :as config]
+            [brainyard.configbox :as configbox]
+            [brainyard.projects :as projects]))
+
+(defn- project-dir [config]
+  (str (or (:project-dir config) (:working-dir config) ".")))
+
+(defn proposals-dir
+  "Where a project's config proposals wait: its folder of the home
+  (`projects/runtime-path`), as every other proposal a run leaves."
+  [config]
+  (projects/runtime-path (project-dir config) "config/proposals"))
+
+(defn- read-edn [f] (when (.isFile f) (try (edn/read-string (slurp f)) (catch Throwable _ nil))))
+
+(defn- spit-edn [f x]
+  (.mkdirs (.getParentFile f))
+  (spit f (with-out-str (pp/pprint x))))
+
+(defn- key-of
+  "A proposal's name — `claude-tools?`, `:claude-tools?` — as the config key."
+  [nm]
+  (when-let [s (some-> nm str str/trim (str/replace #"^:" "") not-empty)]
+    (when (re-matches #"[A-Za-z0-9?!*+_.-]+" s) (keyword s))))
+
+(defn- declared? [k] (boolean (and k (contains? config/config-keys k))))
+
+(defn- file-of [config k] (io/file (proposals-dir config) (str (name k) ".edn")))
+
+(defn- proposal [config nm]
+  (let [k (key-of nm)]
+    (when (declared? k)
+      (some-> (read-edn (file-of config k)) (assoc :name (name k))))))
+
+(defn- next-session? [k]
+  (try (contains? (set config/next-session-keys) k) (catch Throwable _ false)))
+
+;; --- staging ------------------------------------------------------------------------
+
+(defn stage!
+  "Stage a setting: `{:id :path}`, or `{:error}` — with `:rejected? true` when
+  a person rejected that value for that key before.
+
+  `:key`       the config key
+  `:value`     the value, already of the key's type
+  `:signal`    what the record showed (`config-hints`' `:signal`)
+  `:count`     how often
+  `:evidence`  what a person is shown of it
+  `:why`       why it is proposed, in words
+
+  Nothing a tool calls: the session tree stages one (byj-kre5.3), a person
+  decides it."
+  [config {:keys [key value signal evidence why] n :count}]
+  (let [k (key-of key)]
+    (cond
+      (nil? k) {:error (str "a config proposal names a config key, not " (pr-str key))}
+      (configbox/unwritable k) {:error (str "not staged: " (configbox/unwritable k))}
+      (not (config/valid? k value))
+      {:error (str "not staged: " (config/value-problem k value) "; got " (pr-str (configbox/shown k value)))}
+      (seq (configbox/secrets-in value)) {:error "not staged: the value looks like a secret"}
+      (= value (get config k)) {:error (str "not staged: " k " is " (pr-str (configbox/shown k value)) " already")}
+      :else
+      (let [f (file-of config k)
+            old (read-edn f)]
+        (cond
+          (contains? (set (:rejected old)) value)
+          {:error (str "not staged: a person rejected " k " " (pr-str (configbox/shown k value)) " before")
+           :rejected? true}
+          (= "pending" (:status old))
+          {:error (str "config/" (name k) " is waiting for a person already") :id (str "config/" (name k))}
+          :else
+          (do (spit-edn f (cond-> {:key k :value value :status "pending" :created-ts (System/currentTimeMillis)}
+                            signal (assoc :signal signal)
+                            n (assoc :count n)
+                            (seq evidence) (assoc :evidence (vec evidence))
+                            (not (str/blank? (str why))) (assoc :why (str/trim (str why)))
+                            (seq (:rejected old)) (assoc :rejected (set (:rejected old)))))
+              {:id (str "config/" (name k)) :path (.getPath f)}))))))
+
+;; --- reading ------------------------------------------------------------------------
+
+(defn summary
+  "One line of what a proposal would do."
+  [config {:keys [key value signal] n :count}]
+  (str "set " key " to " (pr-str (configbox/shown key value))
+       " (now " (pr-str (configbox/shown key (get config key))) ")"
+       (when signal (str " — " (name signal) (when n (str " ×" n))))))
+
+(defn list-proposals
+  "Pending config proposals: `[{:name :summary :created-ts}]`."
+  [config]
+  (let [d (proposals-dir config)]
+    (vec (for [f (sort-by #(.getName %) (or (seq (.listFiles d)) []))
+               :when (str/ends-with? (.getName f) ".edn")
+               :let [p (proposal config (str/replace (.getName f) #"\.edn$" ""))]
+               :when (= "pending" (:status p))]
+           {:name (:name p) :created-ts (:created-ts p) :summary (summary config p)}))))
+
+(defn read-proposal
+  "One proposal with its `:body`: what it sets, what the key does, why, and
+  what the record showed."
+  [config nm]
+  (when-let [{:keys [key why evidence signal] :as p} (proposal config nm)]
+    (assoc p :body
+           (str (summary config p)
+                "\n\n" key ": " (get-in config/config-items [key :doc])
+                (when why (str "\n\nWhy:\n" why))
+                (when (seq evidence)
+                  (str "\n\nWhat this session's record shows" (when signal (str " (" (name signal) ")")) ":\n"
+                       (str/join "\n" (map #(str "  - " %) evidence))))
+                "\n\nAccepted, it is written to the project's .brainyard/config.edn, a snapshot first."
+                " `/proposals accept config/" (name key) " user` writes your own ~/.brainyard/config.edn instead."
+                " config$revert puts it back. In force from the next "
+                (if (next-session? key) "session" "turn") "."))))
+
+;; --- a person's decision -----------------------------------------------------------
+
+(defn- set-status! [config p status extra]
+  (spit-edn (file-of config (:key p))
+            (merge (dissoc p :name :body) {:status status :decided-ts (System/currentTimeMillis)} extra)))
+
+(defn accept!
+  "Write proposal `nm`'s value — a person's only, at `/proposals accept`; no
+  tool calls it. `opts` `:scope` `user` writes the person's own file, anything
+  else the project's. `configbox/set-key!`'s result with `:said`, or
+  `{:error}`; `:in-force :next-session` for a key read only as a session
+  starts."
+  [config nm {:keys [scope]}]
+  (let [p (proposal config nm)]
+    (cond
+      (nil? p) {:error (str "no config proposal named '" nm "'")}
+      (not= "pending" (:status p)) {:error (str "config/" (:name p) " is " (:status p) ", not pending")}
+      :else
+      (let [k (:key p)
+            sc (if (= "user" (some-> scope str str/trim str/lower-case)) :user :project)
+            r (configbox/set-key! config sc k (:value p) {:reason (str "proposal config/" (name k))})]
+        (if-not (:ok? r)
+          {:error (str "config/" (name k) " was not written (" (some-> (:stage r) name) "): " (:error r))}
+          (do (set-status! config p "accepted" {:scope (:scope r) :snapshot (:snapshot r)})
+              (cond-> (assoc r :said (str k " is " (pr-str (:now r)) " in " (:path r)
+                                          " (was " (pr-str (:was r)) "; config$revert puts it back)"))
+                (next-session? k) (assoc :in-force :next-session))))))))
+
+(defn reject!
+  "Drop proposal `nm`, and keep its value as rejected for its key, so it is
+  not staged again."
+  [config nm]
+  (let [p (proposal config nm)]
+    (cond
+      (nil? p) {:error (str "no config proposal named '" nm "'")}
+      (not= "pending" (:status p)) {:error (str "config/" (:name p) " is " (:status p) ", not pending")}
+      :else (do (set-status! config p "rejected" {:rejected (conj (set (:rejected p)) (:value p))})
+                {:rejected (str "config/" (:name p))}))))

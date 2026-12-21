@@ -433,6 +433,31 @@ keys edited in the file that a flag or the environment still outranks
 Enforced by `session-test/an-edited-config-applies-from-the-next-turn` and
 `session-test/a-config-edit-rebuilds-what-the-next-turn-is-shown`.
 
+### Proposed settings (`byj-kre5.2`)
+
+A setting a session's own record shows it lacks (`brainyard.config-hints`,
+byj-kre5.1) waits for a person in `/proposals` as `config/<key>`, beside
+skills, tools, predictor params and loops (divergence `one-proposals-gate`).
+`brainyard.config-proposals` keeps one file per key in the project's folder
+of the home, `config/proposals/<key>.edn`: the value, the signal, how often
+it was seen and the evidence a person is shown.
+
+- **Staging refuses what no write may do.** A key `configbox/unwritable`
+  refuses — the permissions family, `:builtin-hooks?`, a per-run key, an
+  undeclared one — is never proposed; nor a value the schema refuses or that
+  looks like a secret, nor the value already in force.
+- **A person writes it, by `config$set`'s path.** `/proposals accept
+  config/<key>` calls `configbox/set-key!` at the project's scope (`user`
+  for the person's own file): snapshot first, read back, so `config$revert`
+  puts it back. In force from the next turn, or the next session for a key
+  of `config/next-session-keys`. No tool accepts (RFC-017's rule).
+- **A rejection is kept.** `/proposals reject config/<key>` records the
+  value as rejected for the key, and staging that value again is refused.
+
+Enforced by `proposals-test/a-proposed-setting-goes-live-through-config-set-and-reverts`
+and `proposals-test/a-rejected-setting-is-not-proposed-again`. What stages
+one, and when, is the session tree's (`byj-kre5.3`).
+
 ## API
 
 `brainyard.config`: `config-items`, `config-keys`, `next-session-keys`, `defaults`, `coerce`, `valid?`,
