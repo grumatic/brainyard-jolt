@@ -81,9 +81,11 @@
                               ;; where the whole of a result the prompt cut went,
                               ;; or the record's own cut (byj-5bgr)
                               spilled (assoc :spilled spilled)
-                              ;; how long the whole of a result cut here was, so a
-                              ;; client shown it again says how much it was not shown
-                              (> (count (str tool-result)) max-field-chars)
+                              ;; how long the whole of a result cut here, or cut by
+                              ;; the prompt and spilled, was: a client shown it again
+                              ;; says how much it was not shown, and config hints
+                              ;; count a cut the prompt made (byj-kre5.3)
+                              (or full-chars (> (count (str tool-result)) max-field-chars))
                               (assoc :full-chars (or full-chars (count (str tool-result))))
                               ;; when the call began (epoch ms) and how long it
                               ;; ran, for a client that shows the turn again

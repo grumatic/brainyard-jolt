@@ -255,6 +255,9 @@
                               :doc "When a tool$run body repeats or composes tools in turns that answered, have a model generalise it into a user tool, prove it by replaying what it did, and stage it at /proposals for a person to accept."}
    :tool-distill-threshold {:type "number" :default 0.7 :family :tools
                             :doc "The score (0..1) a distilled tool must reach to be proved and staged."}
+   ;; config suggestions (byj-kre5): the port's own, off until asked for
+   :enable-config-suggestions {:type "boolean" :default false :family :session
+                               :doc "After a turn, count what this session's own record shows a setting would have spared it (tools a setting leaves unregistered, results the prompt cut, procedures or tool$run bodies repeated while distillation is off), and when one passes its threshold have a model stage at most one setting a session at /proposals for a person to accept (byj-kre5)."}
    ;; which model a predictor or a tier runs on (RFC-005)
    :agent-lm-tiers {:family :agents :type "object"
                     :default {:light nil :standard nil :deep nil}

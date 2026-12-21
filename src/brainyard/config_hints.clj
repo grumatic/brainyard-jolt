@@ -27,6 +27,7 @@
   signals are counted, and whether a model then drafts a proposal, is the
   session tree's (byj-kre5.3); this namespace only counts."
   (:require [clojure.string :as str]
+            [brainyard.config :as config]
             [brainyard.tool-distill :as tool-distill]
             [brainyard.trajectory :as trajectory]
             [brainyard.words :as words]))
@@ -150,3 +151,17 @@
                 (cut-candidates config records hints)
                 (procedure-candidates config records hints)
                 (body-candidates config records hints)))))
+
+(defn proposed-value
+  "The value a candidate would set its key to: true for a switch, and for a
+  number the value in force times its signal's `:grow` in `hints` (2 when
+  none is given). nil for a key of another type, or a number not set
+  (byj-kre5.3)."
+  [config hints {k :key :keys [signal]}]
+  (let [now (get config k)
+        grow (get-in hints [:signals signal :grow] 2)]
+    (case (get-in config/config-items [k :type])
+      "boolean" true
+      "integer" (when (number? now) (long (* now grow)))
+      "number" (when (number? now) (double (* now grow)))
+      nil)))

@@ -456,7 +456,13 @@ it was seen and the evidence a person is shown.
 
 Enforced by `proposals-test/a-proposed-setting-goes-live-through-config-set-and-reverts`
 and `proposals-test/a-rejected-setting-is-not-proposed-again`. What stages
-one, and when, is the session tree's (`byj-kre5.3`).
+one, and when, is the session tree's (`byj-kre5.3`, RFC-004): with
+`:enable-config-suggestions` on, after a turn whose trajectory shows a
+candidate past its threshold, a judge picks at most one a session, and the
+next turn's user-context names it once. A number is proposed as the value in
+force times its signal's `:grow` (`config-hints/proposed-value`). Enforced by
+`config-hints-test/a-session-stages-one-setting-its-record-shows-it-lacks` and
+`config-hints-test/config-suggestions-are-off-until-asked-for`.
 
 ## API
 

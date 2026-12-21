@@ -263,7 +263,8 @@ cut is for readability), and tier 1 eliding the result later points at that
 spill rather than overwriting the whole text with the cut one. A result the
 prompt keeps whole but the trajectory cuts (past 4,000 characters, within the
 cap) is spilled too, whole and as it came, and the trajectory keeps that
-`:spilled` and the whole's length, `:full-chars`, of any result it cuts: so a
+`:spilled` and the whole's length, `:full-chars`, of any result it or the prompt cuts (config hints count the
+prompt's cuts, byj-kre5.3): so a
 client shown the turn again can say how much it was not shown and read the
 rest (RFC-053's `_byj/tool/output`, byj-5bgr); the prompt's text is as it was. Two calls of one
 tool in an iteration spill to separate files. **A spill is readable in

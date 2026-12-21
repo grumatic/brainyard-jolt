@@ -584,4 +584,7 @@
  {:id "an-unpinned-reference-never-decides-what-is-destroyed"
   :brainyard "agent/common/coact_agent.clj coact-instructions-template (\"need user clarification (ask in the answer)\", no word on acting on a guess)"
   :test "brainyard.prompt-golden-test/a-react-turn"}
+ {:id "config-suggestions"
+  :brainyard "none: brainyard suggests no settings"
+  :test "brainyard.config-hints-test/a-session-stages-one-setting-its-record-shows-it-lacks"}
 ]

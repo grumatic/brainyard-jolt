@@ -2238,3 +2238,15 @@ instructions (`prompts/react-instructions.md`) say that where the target of
 read back (`memory$history` with `turn`), nothing that cannot be undone —
 deleting, overwriting, pushing, sending — runs on its reading: it asks which
 is meant, and says what it would do.
+
+<!-- divergence: config-suggestions -->
+**A session proposes a setting its own record shows it lacks.** brainyard
+suggests no settings. Here, with `:enable-config-suggestions` on (off by
+default), the session counts after every turn, at no model cost, what its own
+trajectory shows a setting would have spared it: tools a `*-tools?` setting
+leaves unregistered, results the prompt cut, procedures or `tool$run` bodies
+repeated while distillation is off (`brainyard.config-hints`,
+`config-hints.edn`). When one passes its threshold, a judge
+(`session/suggest-config`) picks at most one, staged at `/proposals` as
+`config/<key>` and named once in the next turn's user-context. At most one a
+session; only a person accepts it (RFC-013 "Proposed settings", `byj-kre5`).

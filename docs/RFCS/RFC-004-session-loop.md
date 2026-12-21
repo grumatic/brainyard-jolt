@@ -196,6 +196,17 @@ tools — the node's `:auto` opts). `tool-distill` asks `session/distill-tool` f
 a user tool, proves it by replay, and stages it at `/proposals`; each verdict is
 `:session.tool/judged`. It has no cadence and no session-end flush.
 
+**Config suggestions** (`byj-kre5.3`), off unless `:enable-config-suggestions`,
+come after tool distillation. `config-suggest?` reads the session's own
+trajectory and counts, at no model cost, the settings it shows the session
+lacks (`config-hints/candidates`), less a key already judged this session and
+what `config-proposals/refusal` would not stage. `config-suggest` asks
+`session/suggest-config` off the turn to pick at most one, stages it at
+`/proposals` as `config/<key>`, and reports each verdict as
+`:session.config/suggested`. One staged ends the session's suggestions. The
+next turn's `config-hint` names it once in user-context
+(`prompts/config-hint.edn`).
+
 A run is not scored in the session: whoever scores runs reads the
 trajectory after it (RFC-025; RFC-070 "Standing alone").
 

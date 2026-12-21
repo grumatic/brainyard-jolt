@@ -74,6 +74,9 @@
      ;; least half the best match's
      [:action {:id :session/memory-hint :fn :session/memory-hint
                :min-terms 1 :min-score 4.5 :min-share 0.5 :max 3 :line-chars 120 :refresh-ms 300000}]
+     ;; a setting a judge staged after the last turn (byj-kre5.3), named once
+     ;; in this turn's user-context
+     [:action {:id :session/config-hint :fn :session/config-hint}]
      ;; what the person is looking at in their editor, when the question
      ;; mentions :mention (byj-gly.453): read from a running editor of the
      ;; project's as the turn begins, worded by prompts/editor-context.edn,
@@ -99,6 +102,7 @@
                     ;; for the ReAct loop's extension slots (RFC-072)
                     :turn-start :turn-start
                     :memory-hint :memory-hint
+                    :config-hint :config-hint
                     :editor-context :editor-context
                     :coach-context :coach-context
                     ;; who put the turn in the session over its channel, for
@@ -169,7 +173,19 @@
        [:condition {:id :session/tool-distill? :fn :session/tool-distill? :auto {:repeats 2 :multi-tools 2}}]
        [:action {:id :session/tool-distill :fn :session/tool-distill :predictor "session/distill-tool"
                  :auto {:repeats 2 :multi-tools 2}}]]
-      [:sequence {:id :session/no-tool-distill}]]]]]]
+      [:sequence {:id :session/no-tool-distill}]]
+     ;; config suggestions (byj-kre5.3), off unless :enable-config-suggestions.
+     ;; What this session's own trajectory shows a setting would have spared
+     ;; it is counted after every turn at no model cost
+     ;; (resources/brainyard/config-hints.edn); when a candidate passes its
+     ;; threshold a judge picks at most one, staged at /proposals as
+     ;; config/<key> and named once in the next turn's user-context. At most
+     ;; one a session; a person accepts it
+     [:fallback {:id :session/config-suggest-guard}
+      [:sequence {:id :session/config-suggest-path}
+       [:condition {:id :session/config-suggest? :fn :session/config-suggest?}]
+       [:action {:id :session/config-suggest :fn :session/config-suggest :predictor "session/suggest-config"}]]
+      [:sequence {:id :session/no-config-suggest}]]]]]]
  ;; the judges still running off the turn get a
  ;; short grace to finish
  ;; (brainyard's await-background-jobs!) before close cancels what is left

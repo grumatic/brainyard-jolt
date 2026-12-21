@@ -1,0 +1,10 @@
+;; A setting a judge staged after an earlier turn (byj-kre5.3): what the next
+;; turn's model is told of it, once, in its user-context (:hint), and what the
+;; person is shown when it is staged (:said). {id} is the proposal's id
+;; (config/<key>), {summary} what it would set, {why} the judge's reason.
+{:hint
+ "## A setting is proposed
+
+After the last turn, this session's own record showed a setting it lacks. It was staged for the person to decide: {summary}. Why: {why}
+It is theirs to decide with `/proposals show {id}`, `/proposals accept {id}` or `/proposals reject {id}`; you cannot accept it. Mention it in your answer only when it bears on the question."
+ :said "setting proposal staged: `{id}` — {summary}. {why} It is not in force until you accept it: /proposals show {id}, /proposals accept {id}, or /proposals reject {id}."}

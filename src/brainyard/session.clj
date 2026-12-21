@@ -37,6 +37,8 @@
             [brainyard.todo :as todo]
             [brainyard.config :as config]
             [brainyard.configbox :as configbox]
+            [brainyard.config-hints :as config-hints]
+            [brainyard.config-proposals :as config-proposals]
             [brainyard.context :as context]
             [brainyard.effect :as fx]
             [brainyard.env-files :as env-files]
@@ -200,7 +202,8 @@
 (declare restore-or-start! snapshot! with-effort-in-force put-effort! rename-command)
 
 (defn ^{:reads #{} :writes #{:ended :history-context :previous-turns :transcript :turn-count :usage
-                              :skill-distill-tally :skill-distill-candidates :console-activity :resumed-from}}
+                              :skill-distill-tally :skill-distill-candidates :console-activity :resumed-from
+                              :config-suggestion :config-suggested :config-judged}}
   init
   "Start empty, or from the snapshot `:resume` names (RFC-016), then tell the
   hooks which it was (byj-gly.334)."
@@ -232,7 +235,10 @@
           ;; is a candidate, kept, until a window is judged
           :skill-distill-tally 0 :skill-distill-candidates []
           ;; the tools the person called directly since the last turn (byj-gly.273.3)
-          :console-activity []})
+          :console-activity []
+          ;; config suggestions (byj-kre5.3): none staged yet, none to name,
+          ;; no key judged
+          :config-suggestion nil :config-suggested false :config-judged #{}})
   ;; a new session on the mock a run fell back to, no provider being ready:
   ;; said as it opens, before its first question, and not recorded (byj-1uqz)
   (when-not (:resume config)
@@ -3648,6 +3654,110 @@
           nil))))))
   :success)
 
+;; --- config suggestions (byj-kre5.3) -------------------------------------------------
+;;
+;; The port's own (divergence `config-suggestions`): after a turn, what this
+;; session's own trajectory shows a setting would have spared it is counted at
+;; no model cost (brainyard.config-hints); a candidate past its threshold goes
+;; to a judge, and what it picks waits at /proposals as config/<key>.
+
+(defn- config-hint-words
+  "`prompts/config-hint.edn`, as the project's overlay has it."
+  []
+  (words/edn-map "prompts/config-hint.edn"))
+
+(defn- open-config-candidates
+  "The settings this session's trajectory shows it lacks
+  (`config-hints/candidates`), each with the `:value` it would propose, less
+  a key in `judged` and what `config-proposals/refusal` would not stage."
+  [config judged]
+  (let [hints (config-hints/hints (:project-dir config))
+        records (trajectory/read-trajectories config (:session-id config))]
+    (vec (for [c (config-hints/candidates config records hints)
+               :when (not (contains? judged (:key c)))
+               :let [v (config-hints/proposed-value config hints c)]
+               :when (and (some? v) (nil? (config-proposals/refusal config (:key c) v)))]
+           (assoc c :value v)))))
+
+(defn- config-candidates-text
+  "The candidates as the judge reads them: each key, the value it would be
+  set to and the value now, the signal and how often, what the key does, and
+  what was seen."
+  [config cands]
+  (str/join "\n\n"
+            (for [[i {k :key :keys [signal value evidence] n :count}] (map-indexed vector cands)]
+              (str (inc i) ". " k " → " (pr-str (configbox/shown k value))
+                   " (now " (pr-str (configbox/shown k (get config k))) ")"
+                   "\n   signal: " (name signal) " ×" n
+                   "\n   what it does: " (get-in config/config-items [k :doc])
+                   (when (seq evidence)
+                     (str "\n   seen: " (str/join " | " evidence)))))))
+
+(defn ^{:reads #{:config-suggestion} :writes #{:config-hint :config-suggestion}}
+  config-hint
+  "Action `:session/config-hint` — the setting a judge staged after an
+  earlier turn, named once in this turn's user-context
+  (`prompts/config-hint.edn`'s `:hint`), so the model can tell the person it
+  waits; nil in every turn after. The model cannot accept it."
+  [{:keys [st-memory]}]
+  (let [m (:config-suggestion @st-memory)]
+    (swap! st-memory #(-> % (assoc :config-hint (when m (fill-once (:hint (config-hint-words)) m)))
+                          (dissoc :config-suggestion)))
+    :success))
+
+(defn ^{:reads #{:config-suggested :config-judged} :writes #{}}
+  config-suggest?
+  "Condition `:session/config-suggest?` — `:enable-config-suggestions` is on,
+  no setting was staged this session yet, no judge of one is running, and the
+  session's trajectory shows a setting it lacks that has not been judged and
+  could be staged. Costs no model call: a read of the trajectory and a count."
+  [{:keys [st-memory config] :as ctx}]
+  (let [{:keys [config-suggested config-judged]} @st-memory]
+    (boolean (and (:enable-config-suggestions config)
+                  (:session-id config)
+                  (not config-suggested)
+                  (not (off-turn-busy? ctx :config-suggest (:session-id config)))
+                  (seq (open-config-candidates config (set config-judged)))))))
+
+(defn ^{:reads #{:config-judged :turn-count} :writes #{:config-judged :config-suggested :config-suggestion :usage :usage-calls :transcript}}
+  config-suggest
+  "Action `:session/config-suggest` — ask the node's predictor
+  (session/suggest-config) which of the open candidates, if any, to put to
+  the person, and stage its pick at /proposals as `config/<key>`. Off the
+  turn, as every judge is. A candidate is judged once a session, and one
+  staged ends the session's suggestions: at most one proposal a session.
+  Each verdict is `:session.config/suggested`."
+  [{:keys [st-memory config] :as ctx}]
+  (let [cands (open-config-candidates config (set (:config-judged @st-memory)))
+        turn (:turn-count @st-memory)
+        report {:turn turn :candidates (mapv :key cands)}
+        said (fn [r] (events/emit! ctx :session.config/suggested r))]
+    (when (seq cands)
+      (swap! st-memory update :config-judged (fnil into #{}) (map :key cands))
+      (off-turn! ctx :config-suggest (:session-id config) (str "self-improve: suggest a setting after turn " turn)
+       (fn []
+         (try
+           (let [[outputs cost] (judge! ctx {:candidates (config-candidates-text config cands)
+                                             :candidate-count (str (count cands))})
+                 report (assoc report :cost cost)
+                 pick (some-> (:key outputs) str str/trim (str/replace #"^:" "") not-empty keyword)
+                 c (when (true? (:propose outputs)) (first (filter #(= pick (:key %)) cands)))
+                 why (str/trim (str (:why outputs)))]
+             (if-not c
+               (said (assoc report :outcome :none))
+               (let [r (config-proposals/stage! config (assoc c :why why))]
+                 (if (:error r)
+                   (said (assoc report :outcome :error :key (:key c) :error (:error r)))
+                   (let [m {:id (:id r) :summary (config-proposals/summary config c) :why why}]
+                     (swap! st-memory assoc :config-suggested true :config-suggestion m)
+                     (emit ctx :info (fill-once (:said (config-hint-words)) m))
+                     (said (assoc report :outcome :staged :key (:key c) :id (:id r))))))))
+           (catch Throwable e
+             (when (fx/cancelled? e) (throw e))
+             (said (assoc report :outcome :error :error (or (ex-message e) (str e))))
+             nil))))))
+  :success)
+
 (defn ^{:reads #{:turn} :writes #{}}
   refine?
   "Condition `:session/refine?` — refinement is on and the turn that just
@@ -3811,6 +3921,9 @@
    :session/note-tool-candidate #'note-tool-candidate
    :session/tool-distill? #'tool-distill?
    :session/tool-distill #'tool-distill
+   :session/config-hint #'config-hint
+   :session/config-suggest? #'config-suggest?
+   :session/config-suggest #'config-suggest
    :session/drain-self-improve #'drain-self-improve
    :session/refine? #'refine?
    :session/refine #'refine

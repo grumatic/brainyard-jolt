@@ -4,9 +4,14 @@
 (ns brainyard.config-hints-test
   "Config suggestions' signals (byj-kre5.1): what a session's own record
   shows a setting would have spared it, counted at no model cost."
-  (:require [clojure.string :as str]
+  (:require [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [brainyard.config :as config]
+            [brainyard.context :as context]
+            [brainyard.json :as json]
+            [brainyard.proposals :as proposals]
+            [brainyard.session :as session]
             [brainyard.config-hints :as ch]
             [brainyard.words :as words]))
 
@@ -95,3 +100,73 @@
       (is (nil? (get (found {} [(first rs) (turn :tools [(assoc (run "b") :error? true)])]) :enable-tool-distillation))))
     (testing "nothing when tool distillation is on"
       (is (nil? (get (found {:enable-tool-distillation true} rs) :enable-tool-distillation))))))
+
+;; --- the session runs it (byj-kre5.3) ----------------------------------------------
+
+(defn- fresh-dir [name]
+  (let [d (io/file "target/config-hints-test" name)]
+    (doseq [f (reverse (file-seq d))] (.delete f))
+    (.mkdirs d)
+    (.getCanonicalPath d)))
+
+(defn- judge? [messages] (some #(str/includes? (str (:content %)) "propose ONE setting") messages))
+
+(defn- cutting-session
+  "Two turns: the first reads three long files, each result past a small
+  :max-output-chars; the second answers at once. The judge, asked, picks
+  :max-output-chars."
+  [dir config]
+  (let [calls (atom []) step (atom 0) out (atom []) events (atom []) sid (context/session-id)
+        llm (fn [messages]
+              (swap! calls conj (str/join "\n" (map :content messages)))
+              (if (judge? messages)
+                (json/write-str {:reasoning "r" :propose true :key ":max-output-chars"
+                                 :why "Three reads were cut."})
+                (if (= 1 (swap! step inc))
+                  (json/write-str {:reasoning "r" :answer ""
+                                   :tool-calls (vec (for [i [1 2 3]]
+                                                      {:tool-name "read-file" :tool-args {:path (str "big" i ".txt")}}))})
+                  (json/write-str {:reasoning "r" :tool-calls [] :answer "read"}))))]
+    (doseq [i [1 2 3]] (spit (io/file dir (str "big" i ".txt")) (apply str (repeat 5000 (str i)))))
+    (let [queue (atom ["read the big files" "again"])]
+      (session/run {:lm {:provider :mock :format :mock :responses llm}
+                    ;; a session id, as main gives a run: the trajectory the
+                    ;; signals are counted from is kept under it
+                    :config (merge {:working-dir dir :project-dir dir :max-iterations 4
+                                    :session-id sid
+                                    :recap? false :max-output-chars 1000}
+                                   config)
+                    :read-input (fn [_] (let [[l] @queue] (swap! queue #(vec (rest %))) l))
+                    :emit (fn [kind text] (swap! out conj [kind text]))
+                    :on-event (fn [ev data] (swap! events conj [ev data]))}))
+    {:calls @calls :out @out
+     :suggested (map second (filter #(= :session.config/suggested (first %)) @events))}))
+
+(deftest config-suggestions-are-off-until-asked-for
+  (let [dir (fresh-dir "session-off")
+        {:keys [calls suggested]} (cutting-session dir {})]
+    (is (not-any? #(str/includes? % "propose ONE setting") calls))
+    (is (empty? suggested))
+    (is (empty? (proposals/list-all {:project-dir dir} "config")))))
+
+(deftest a-session-stages-one-setting-its-record-shows-it-lacks
+  (let [dir (fresh-dir "session-on")
+        {:keys [calls out suggested]} (cutting-session dir {:enable-config-suggestions true})]
+    (testing "one judge, which read the candidate, its value and what the key does"
+      (let [judged (filter #(str/includes? % "propose ONE setting") calls)]
+        (is (= 1 (count judged)))
+        (is (str/includes? (first judged) ":max-output-chars → 2000 (now 1000)"))
+        (is (str/includes? (first judged) "signal: cut-result ×3"))
+        (is (str/includes? (first judged) "Cap on a tool result in the prompt."))))
+    (testing "staged at /proposals, said to the person, reported"
+      (is (= ["config/max-output-chars"] (map :id (proposals/list-all {:project-dir dir} "config"))))
+      (is (some #(and (= :info (first %)) (str/includes? (second %) "setting proposal staged: `config/max-output-chars`")) out))
+      (is (= [{:outcome :staged :key :max-output-chars}] (map #(select-keys % [:outcome :key]) suggested))))))
+
+(deftest a-staged-setting-is-named-once-in-the-next-turn
+  (let [m (atom {:config-suggestion {:id "config/x" :summary "set :x to true" :why "W."}})]
+    (session/config-hint {:st-memory m})
+    (is (str/includes? (:config-hint @m) "/proposals accept config/x"))
+    (is (str/includes? (:config-hint @m) "set :x to true"))
+    (session/config-hint {:st-memory m})
+    (is (nil? (:config-hint @m)))))

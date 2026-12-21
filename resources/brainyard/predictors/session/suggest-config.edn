@@ -1,0 +1,28 @@
+;; Config suggestions' judge (byj-kre5.3, epic byj-kre5): given the settings a
+;; session's own trajectory shows it lacks (brainyard.config-hints counts them
+;; at no model cost), pick at most one to put to the person. What it picks is
+;; staged at /proposals as config/<key>; only a person accepts it. Not a
+;; brainyard predictor: brainyard suggests no settings (divergence
+;; `config-suggestions`).
+;;
+;; The session tree runs it (loops/session.edn, :session/config-suggest) off
+;; the turn, when :enable-config-suggestions is on and a candidate passed its
+;; threshold. :tier :light, as the recap: it weighs a short list.
+{:id "session/suggest-config"
+ :strategy :predict
+ :tier :light
+ :description "Pick at most one setting a session's own record shows it lacks, to put to the person."
+ :instructions "You decide whether to propose ONE setting to the person running this coding session. Each candidate is a config key this session's own record shows it lacks: the value it would be set to and the value now, the signal that was counted and how often, what the key does, and examples of what was seen.
+
+Propose a candidate only when its evidence shows the setting would have spared the session real work or a real failure. A signal that could be an accident is not enough. When in doubt, propose none: a needless suggestion is noise the person has to dismiss.
+
+- :propose  true to propose one candidate, false for none
+- :key      the chosen candidate's key exactly as listed, like :claude-tools? (empty when none)
+- :why      for the person, one or two plain sentences: what the session kept running into and what the setting changes. Name the evidence. Empty when none."
+ :inputs
+ [[:candidates {:desc "The candidates, numbered: key, proposed value and value now, signal and count, what the key does, what was seen"} :string]
+  [:candidate-count {:desc "How many candidates there are"} :string]]
+ :outputs
+ [[:propose {:desc "True only when one candidate is worth putting to the person"} :boolean]
+  [:key {:desc "The chosen candidate's key as listed (empty when none)"} :string]
+  [:why {:desc "One or two sentences for the person: the evidence and what the setting changes (empty when none)"} :string]]}

@@ -228,7 +228,7 @@
    "react/compact" "react/evaluate-answer" "react/think-act"
    "sdk/structured-answer"
    "session/compact" "session/distill-skill" "session/distill-tool" "session/recap"
-   "session/refine-skill" "session/rephrase-command"
+   "session/refine-skill" "session/rephrase-command" "session/suggest-config"
    "team/judge-permission"
    "todo/eval" "todo/from-plan"
    "workflow/answer-ask" "workflow/judge" "workflow/route"])

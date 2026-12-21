@@ -203,6 +203,10 @@
                       ;; cached prefix is untouched
                       (when-let [h (not-empty (:memory-hint %))]
                         (str "\n\n" h))
+                      ;; a setting a judge staged after the last turn, named
+                      ;; once (byj-kre5.3)
+                      (when-let [h (not-empty (:config-hint %))]
+                        (str "\n\n" h))
                       ;; what the person is looking at, when the question
                       ;; said @here (byj-gly.453)
                       (when-let [e (not-empty (:editor-context %))]
