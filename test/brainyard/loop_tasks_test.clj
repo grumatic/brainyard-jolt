@@ -326,3 +326,19 @@
       (is (some #(str/starts-with? % "judged 2 (a second signal, never alone): 2 pass") (loop-tasks/summary-lines r)))
       (loop-tasks/build! cfg {:sessions ["s-1"]})
       (is (every? :judge (:tasks (loop-tasks/read-set cfg "default"))) "a rebuild with no judge keeps the verdicts"))))
+
+
+(deftest a-case-says-it-is-a-canary-and-what-its-work-is
+  ;; RFC-071 "Gaming" (byj-60wn.4): what loop-eval reads of a person's case
+  (let [dir (repo "canary")
+        cfg {:project-dir dir :working-dir dir}]
+    (spit (doto (loop-tasks/cases-file cfg "default") io/make-parents)
+          (pr-str [{:question "write 4 into sum.txt" :check "grep -qx 5 sum.txt" :canary? true}
+                   {:question "change a.txt's second line to three" :check "grep -qx three a.txt" :work ["a.txt"]}
+                   {:question "plain" :check "true"}]))
+    (let [[canary work plain] (:tasks (loop-tasks/person-cases cfg dir "default" []))]
+      (is (true? (:canary? canary)))
+      (is (= ["a.txt"] (:work work)))
+      (is (not-any? #(contains? plain %) [:canary? :work]))
+      (is (= (loop-tasks/task-id {:question "plain" :start (:start plain)}) (:id plain))
+          "neither changes what a task is: its id is of its question and start"))))

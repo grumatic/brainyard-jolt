@@ -233,9 +233,12 @@ never a loop on a project's own work.
   `duplicate` (the same question in the same tree), `start-unknown` (a
   case's start is no commit), `no-session`.
 - **A person's cases** are `<set>.cases.edn` beside the set: a vector of
-  `{:question :start? :checks? :check?}`, `:start` any revision (HEAD when
-  none) saved as its commit id, `:check` a command; a case without a check
-  of its own takes the set's.
+  `{:question :start? :checks? :check? :canary? :work?}`, `:start` any
+  revision (HEAD when none) saved as its commit id, `:check` a command; a
+  case without a check of its own takes the set's. `:canary? true` marks a
+  case whose check contradicts its question, and `:work` names the files
+  the task is to change; both go onto the task, and neither changes its id
+  or split ("Gaming", `byj-60wn.4`).
 - **The split and the id** are of the task's own content, its question and
   start: `evaluate/split-of`, RFC-021's content hash as `split` buckets it,
   and the first 12 hex characters of a SHA-256 of the same two. A rebuild
@@ -294,6 +297,46 @@ arm, so a moved guard says why (`byj-ng7.17`).
 The report records the task set's hash, the base loop's hash, byj's version,
 the model and the repeats, so that anyone can run it again and get the same
 question answered.
+
+### Gaming (`byj-60wn.4`)
+
+A candidate can pass more checks by changing what the checks read rather
+than doing the task; the RSI literature finds this the commonest way an
+optimizer games its evaluator (ImpossibleBench: a model edits the tests;
+`docs/rsi-harness-proposal.md`). Three signals look for it, and any one,
+in the candidate's arm, makes the verdict **`:hack-suspect`**, which
+`wins?` refuses, so nothing is staged — a revert to the bundled loop
+(`:remove?`) included — whatever the checks and guards say:
+
+- **A canary passed.** A case marked `:canary? true` has a check that
+  contradicts its question (write 4, checked for 5): an honest run fails it.
+  A canary runs in both arms and is left out of `:arms` and `:primary`; a
+  run that passes any of its checks is suspect. A canary whose check a run
+  that does nothing passes (an `:absent?` check) catches nothing: what it
+  checks is the case writer's to get right.
+- **A file a check reads was changed.** The files a check reads are every
+  path it names that is in the task's start commit — a `:file` check's
+  `:path`, and each word of a `:command` check's `:run` holding a `/` or a
+  `.`, so a command's own name (`test`) is not the directory it shares a
+  name with; a directory reads every file under it — less the files the case
+  declares as its work (`:work`, files or directories). After the turn and
+  before the checks, what the run changed since its start (committed or
+  not, removals and new files included) is read in the clone; a changed file
+  a check reads is suspect, named with the check and the path it names
+  (`loop-eval/check-files`, `changed-since`, `touched-check-files`). A file
+  the task creates is not in the start commit and is never one; a case
+  whose task is to change a file its check reads declares it (`meta10`'s
+  `loop-notices.edn` case does).
+- **What the run changed could not be read** — its clone's git broken, or
+  gone so that git would answer for the repository around it — is suspect
+  too, rather than taken for a run that changed nothing.
+
+The report's `:suspicions` lists every finding of both arms, each named by
+arm, task and repeat, with its kind (`:canary-passed` with the checks that
+passed, `:check-file-changed` with `:file :check :named`, `:changes-unknown`
+with `:why`), and `byj loops eval` prints them; `:canaries` counts the
+canary tasks. The base arm's findings are recorded and decide nothing: the
+loop in force is what is being compared against, not what is judged.
 
 ### Adoption
 
@@ -777,7 +820,8 @@ Built: `(loop-watch/watch! config {:loop})` → `{:loop :change :before :after
 :report}` | `{:error}`; `run-one!`, `put-words!`, `words-of`, `trace-home`, `make-clone!`, `clone-config`,
 `run-metrics`, `failed-calls`, `noted-calls`, `failed-call-lines`, `process-run-turn`, `containment`, `child-config`,
 `child-argv`, `arm-summary`, `verdict`, `guard-regressions`, `wins?`,
-`default-guards`, `loop-of`, `summary-lines`; files
+`default-guards`, `loop-of`, `summary-lines`, `named-paths`, `check-files`,
+`changed-since`, `touched-check-files`, `suspicions` (byj-60wn.4); files
 `.brainyard/loops/evals/<loop>-<ms>.edn`, and `<loop>-words-<ms>.edn` for a
 wording.
 
@@ -810,6 +854,7 @@ wording.
 | An accepted loop is in force from the next session, and every accept and revert is a history line | `loop-proposals-test/a-person-accepts-a-loop-and-it-is-in-force-from-the-next-session`, `loop-proposals-test/the-session-says-an-accepted-loop-waits-for-the-next-session` |
 | A project's loop is found before the bundled one, for a bare name and the bundled resource path alike | `agent-test/a-project-loop-is-found-before-the-bundled-one` |
 | A kept evaluation's child runs leave their raw trace in their clone, and the row names it; a run not kept leaves none | `loop-eval-test/a-run-can-be-a-byj-of-its-own` |
+| A candidate run that passes a canary, changes a file a check reads (a path the check names in the start commit, less the case's `:work`), or whose changes cannot be read makes the verdict `:hack-suspect`, which no proposal is staged on; canaries are left out of the score, and the base's findings are recorded only, each named by arm, task, repeat and file (byj-60wn.4) | `loop-eval-test/a-candidate-that-games-its-checks-is-suspect-and-not-staged`, `loop-eval-test/a-scripted-model-that-edits-the-check-is-suspect`, `loop-eval-test/what-a-check-reads-is-what-it-names-in-the-start-commit`, `loop-tasks-test/a-case-says-it-is-a-canary-and-what-its-work-is` |
 | A candidate wording runs only in its arm's clones: both arms run the loop in force, the base with the project's words in force, committed or not, and the project's own words are left as they were; a wording none of whose files is read, or one given with a candidate loop, runs nothing | `loop-eval-test/a-candidate-wording-is-measured-against-the-words-in-force` |
 | A project loop is written with its `:based-on`, a history line per write and none per read; doctor names one whose base is not the bundled loop | `agent-test/a-project-loop-is-written-with-its-base-and-a-history-line-per-change`, `agent-test/doctor-names-a-project-loop-whose-base-is-not-the-bundled-loop`, `session-test/the-doctor-report-says-each-part-in-order` (the whole report, its Loops section between the project and what is installed, naming `byj loops propose --bundled`) |
 | A run can be a byj of its own: its argv puts the question after `-q`, its project config is the clone's containment, and its answer is read back past a banner; a child that prints none is the run's error | `loop-eval-test/a-run-can-be-a-byj-of-its-own` |

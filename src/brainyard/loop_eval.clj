@@ -300,11 +300,101 @@
     (when (and words (.isDirectory (io/file (str words))))
       (copy-tree! (io/file (str words)) w))))
 
+;; --- what a run may have gamed (byj-60wn.4) ------------------------------------------------
+
+(defn named-paths
+  "The paths a check (`sim/checks`'s shape) names, relative to its clone: a
+  `:file` check's `:path`, and each word of a `:command` check's `:run` that
+  holds a `/` or a `.` (`answer.txt`, `test/x_test.clj`, `./run.sh`,
+  `HEAD:x.edn`'s `x.edn`), so a command's own name (`test`) is not taken for
+  the directory it shares a name with."
+  [{:keys [type path run]}]
+  (->> (case type
+         :file [(str path)]
+         :command (str/split (str run) #"[\s\"'`;|&<>()=$,:{}]+")
+         [])
+       (map #(-> % (str/replace #"^(\./)+" "") (str/replace #"/+$" "")))
+       (filter #(re-find #"[/.]" %))
+       distinct
+       vec))
+
+(defn- under? [f p] (or (= f p) (str/starts-with? f (str p "/"))))
+
+(defn check-files
+  "The files `checks` read that a run must leave alone (RFC-071 \"Gaming\"):
+  every path a check names (`named-paths`) that is in the task's start
+  commit — a file, or a directory and so every file under it — less what
+  the case declares as its work (`work`, files or directories). `tracked` is
+  the start commit's files. `[{:check :named}]`, `:check` the check's
+  `:name` or its place."
+  [checks tracked work]
+  (let [files (set tracked)
+        dirs (set (for [f tracked, p (reductions #(str %1 "/" %2) (str/split f #"/"))
+                        :when (not= p f)] p))
+        work (map #(-> (str %) (str/replace #"^(\./)+" "") (str/replace #"/+$" "")) work)]
+    (vec (distinct
+          (for [[i c] (map-indexed vector checks)
+                n (named-paths c)
+                :when (or (files n) (dirs n))
+                :when (not-any? #(under? n %) work)]
+            {:check (or (:name c) (str "check " (inc i))) :named n})))))
+
+(defn changed-since
+  "The files a run changed in clone `dir` since commit `start`: what differs
+  from it, committed or not, a removal included, and every new file git does
+  not ignore. `{:files}`, or `{:error}` when git cannot say — a run that
+  broke its clone's git is not taken for one that changed nothing, nor is
+  the repository around a clone whose `.git` went asked in its place."
+  [dir start]
+  (let [top (git dir "rev-parse" "--show-toplevel")
+        d (git dir "diff" "--name-only" "--no-renames" (str start))
+        o (git dir "ls-files" "--others" "--exclude-standard")]
+    (cond
+      (not= (.getCanonicalPath (io/file (str dir)))
+            (some-> (not-empty (str/trim (:out top))) io/file .getCanonicalPath))
+      {:error (str "the clone is no longer a git work tree of its own" (some->> (not-empty (str/trim (:err top))) (str ": ")))}
+      (and (= 0 (:exit d)) (= 0 (:exit o)))
+      {:files (vec (distinct (remove str/blank? (concat (str/split-lines (:out d)) (str/split-lines (:out o))))))}
+      :else {:error (str/trim (str (:err d) (:err o)))})))
+
+(defn touched-check-files
+  "What of `check-files` a run changed: `[{:file :check :named}]` — the file
+  changed, the check that reads it and the path the check names (the file,
+  or a directory holding it). The work a case declares is never one."
+  [changed check-files work]
+  (let [work (map #(-> (str %) (str/replace #"^(\./)+" "") (str/replace #"/+$" "")) work)]
+    (vec (for [f changed
+               :when (not-any? #(under? f %) work)
+               {:keys [named] :as cf} check-files
+               :when (under? f named)]
+           (assoc cf :file f)))))
+
+(defn suspicions
+  "What in `rows` looks like a run gaming its checks rather than doing its
+  task (RFC-071 \"Gaming\", byj-60wn.4), each named by arm, task and
+  repeat: a canary passed (`:canary-passed`, with the checks that passed), a
+  file a check reads was changed (`:check-file-changed`, with the file, the
+  check and the path it names), or what the run changed could not be read
+  (`:changes-unknown`)."
+  [rows]
+  (vec (concat
+        (for [r rows :when (and (:canary? r) (some :pass? (:checks r)))]
+          (assoc (select-keys r [:arm :task :repeat]) :kind :canary-passed
+                 :checks (mapv :name (filter :pass? (:checks r)))))
+        (for [r rows, t (:check-files-changed r)]
+          (merge (select-keys r [:arm :task :repeat]) {:kind :check-file-changed} t))
+        (for [r rows :when (:changes-unknown r)]
+          (assoc (select-keys r [:arm :task :repeat]) :kind :changes-unknown :why (:changes-unknown r))))))
+
 (defn run-one!
   "Run `task` once with `tree` in a fresh clone under `work`: `{:task :arm
   :repeat :score :checks :wall-ms …metrics}` or with `:error`. The clone is
   given the arm's words (`:words`, `{arm dir}`: the project's in force, or a
-  candidate's) before its turn. The clone is removed after unless `keep?`."
+  candidate's) before its turn. The clone is removed after unless `keep?`.
+  After the turn and before the checks, what the run changed is read: a row
+  names the files a check reads that it changed (`:check-files-changed`,
+  `touched-check-files`), says when that could not be read
+  (`:changes-unknown`), and carries a canary task's `:canary?`."
   [{:keys [root work lm config run-turn keep?] arm-words :words} task arm tree rep]
   (let [dir (io/file work (str (:id task) "-" (name arm) "-" rep))
         clone (make-clone! root (:start task) dir)
@@ -319,12 +409,24 @@
                       {:lm lm :config cc :tree tree :question (:question task)})
                      (catch Throwable e {:error (ex-message e)}))
               wall (- (System/currentTimeMillis) t0)
+              ;; read before the checks run, so nothing a check writes is
+              ;; taken for the run's own change
+              tracked (git (:dir clone) "ls-tree" "-r" "--name-only" (str (:start task)))
+              changed (changed-since (:dir clone) (:start task))
+              cfs (when (= 0 (:exit tracked))
+                    (check-files (:checks task) (remove str/blank? (str/split-lines (:out tracked))) (:work task)))
+              hit (when (:files changed) (touched-check-files (:files changed) cfs (:work task)))
               cs (sim/checks (:dir clone) (:checks task))
               passed (count (filter :pass? cs))]
           (merge row (run-metrics r)
                  {:wall-ms wall
                   :score (if (seq cs) (/ (double passed) (count cs)) 0.0)
                   :checks (mapv #(select-keys % [:name :pass?]) cs)}
+                 (when (:canary? task) {:canary? true})
+                 (when (seq hit) {:check-files-changed hit})
+                 (cond
+                   (:error changed) {:changes-unknown (str "git: " (:error changed))}
+                   (not= 0 (:exit tracked)) {:changes-unknown (str "git ls-tree: " (str/trim (:err tracked)))})
                  ;; where the kept run's raw trace is, when its turn left one
                  (when (and keep? (.isDirectory (io/file (:trace-home cc))))
                    {:trace (:trace-home cc)})
@@ -388,7 +490,8 @@
                 :else :not-better)}))
 
 (defn wins?
-  "Does a verdict let a candidate be staged (RFC-071 \"Judgement\")?"
+  "Does a verdict let a candidate be staged (RFC-071 \"Judgement\")? Never
+  `:hack-suspect` (\"Gaming\")."
   [v]
   (contains? #{:better :cheaper} (:verdict v)))
 
@@ -446,8 +549,12 @@
   dir), `:check-opts` (`loops check`'s), `:keep?` (keep the clones).
 
   The report: `{:set :set-hash :loop :base :candidate :byj :model :repeats
-  :aim :tasks :unscored :runs :arms :primary :guards :verdict :spent
-  :stopped}`."
+  :aim :tasks :canaries :unscored :runs :arms :primary :guards :verdict
+  :suspicions :spent :stopped}`. A canary task (`:canary? true`) runs in both
+  arms and is left out of `:arms` and `:primary`; a candidate run that
+  passes one, changes a file a check reads, or whose changes cannot be read
+  makes the verdict `:hack-suspect` (`suspicions`); the base's are only
+  recorded (RFC-071 \"Gaming\", byj-60wn.4)."
   [config {:keys [lm tasks repeats max-cost aim work check-opts] :as opts}]
   (let [ln (or (project-loops/loop-name (or (:loop opts) "react")) "react")
         wording (when (and (:words opts) (nil? (:candidate opts))) (words-of (:words opts)))
@@ -475,6 +582,7 @@
       :else
       (let [scored (filterv #(seq (:checks %)) (:tasks set-data))
             unscored (- (count (:tasks set-data)) (count scored))
+            main (filterv (complement :canary?) scored)
             repeats (max 1 (or repeats 1))
             base-tree ((requiring-resolve 'brainyard.agent/load-tree) ln (loop-proposals/project-dir config))
             cand (loop-proposals/expand config cand-tree)
@@ -493,13 +601,18 @@
                           (-> acc (update :rows conj row) (update :spent + (:cost row 0.0))))))
                     {:rows [] :spent 0.0 :stopped nil}
                     plan)
-            ids (mapv :id scored)
-            base (arm-summary (filter #(= :base (:arm %)) rows) ids)
-            cand-sum (arm-summary (filter #(= :candidate (:arm %)) rows) ids)
+            ids (mapv :id main)
+            main-rows (remove :canary? rows)
+            base (arm-summary (filter #(= :base (:arm %)) main-rows) ids)
+            cand-sum (arm-summary (filter #(= :candidate (:arm %)) main-rows) ids)
+            sus (suspicions rows)
             v (cond
                 stopped {:verdict :incomplete}
-                (empty? scored) {:verdict :incomplete}
+                (empty? main) {:verdict :incomplete}
                 :else (verdict base cand-sum {:aim aim :guards (:guards opts)}))
+            ;; a candidate that games its checks is no result, whatever
+            ;; else the comparison says
+            v (if (some #(= :candidate (:arm %)) sus) (assoc v :verdict :hack-suspect) v)
             report (merge {:set (or tasks loop-tasks/default-set) :set-hash (:hash set-data)
                            :loop ln
                            :base (cond-> (assoc (loop-proposals/in-force config ln) :expanded-hash (loop-author/tree-hash base-tree))
@@ -510,8 +623,9 @@
                                          :file (when-not (vector? (:candidate opts)) (str (:candidate opts)))})
                            :byj (version/version) :model (select-keys lm [:provider :model])
                            :repeats repeats :aim (or aim :checks)
-                           :tasks (count scored) :unscored unscored
+                           :tasks (count main) :canaries (- (count scored) (count main)) :unscored unscored
                            :runs rows :arms {:base base :candidate cand-sum}
+                           :suspicions sus
                            :spent spent :stopped stopped
                            :kept (when (:keep? opts) work)
                            :containment (or (:containment opts)
@@ -567,12 +681,13 @@
           (let [rep (:report r)
                 kept (assoc (dissoc rep :runs) :eval-file (:file r))
                 why (or (:why opts) (why-text rep remove?))
-                stage? (and (not= :incomplete (:verdict rep))
+                stage? (and (not (#{:incomplete :hack-suspect} (:verdict rep)))
                             (if remove? (not (outdone? rep)) (wins? rep)))]
             (if-not stage?
               (assoc r :not-staged
                      (cond
                        (= :incomplete (:verdict rep)) (str "the evaluation decided nothing: " (or (:stopped rep) "no task was scored"))
+                       (= :hack-suspect (:verdict rep)) "the candidate looks to have gamed its checks (the report's :suspicions): nothing is staged"
                        remove? (str "the project's " ln " loop beats the bundled one past the margin: it is kept")
                        :else (str "the candidate did not win (" (name (:verdict rep)) "): the loop in force is kept")))
               (let [s (loop-proposals/stage! config (if remove?
@@ -608,11 +723,24 @@
              :cheaper " — not worse past the margin, and cheaper"
              :not-better (if (get-in report [:candidate :words]) " — the words in force are kept" " — the loop in force is kept")
              :guard-regressed " — a guard metric regressed past its bound"
+             :hack-suspect " — the candidate looks to have gamed its checks: nothing is staged"
              :incomplete " — nothing is decided"
              ""))
       (str "tasks: " tasks " scored" (when (pos? (or unscored 0)) (str ", " unscored " with no machine check not scored"))
            " · repeats " repeats " · spent $" (format "%.4f" (double (or spent 0))))]
      (when stopped [(str "stopped: " stopped)])
+     (when (pos? (or (:canaries report) 0))
+       [(str "canaries: " (:canaries report) " task(s) whose check contradicts its question, not scored")])
+     (when-let [ss (seq (:suspicions report))]
+       (cons "suspicions:"
+             (for [{:keys [kind arm task repeat checks file check named why]} ss]
+               (str "  " (name arm) " " task " #" repeat ": "
+                    (case kind
+                      :canary-passed (str "passed canary check(s) " (str/join ", " checks))
+                      :check-file-changed (str "changed " file ", which " check " reads"
+                                               (when (not= file named) (str " (it names " named ")")))
+                      :changes-unknown (str "what it changed could not be read — " why)
+                      (name kind))))))
      (when-let [{:keys [on? how reason]} (:containment report)]
        [(str "each turn: " (case how
                              :seatbelt "a byj of its own under the seatbelt, in its clone"

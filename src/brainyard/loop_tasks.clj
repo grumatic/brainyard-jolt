@@ -347,9 +347,13 @@
 
 (defn person-cases
   "The cases a person wrote for set `set-name` (`cases-file`): a vector of
-  `{:question :start? :checks? :check?}` — `:start` any revision, HEAD when
-  none, saved as its commit id; `:check` a command, short for `:checks`; a
-  case without checks of its own takes `checks`. `{:tasks :dropped}`."
+  `{:question :start? :checks? :check? :canary? :work?}` — `:start` any
+  revision, HEAD when none, saved as its commit id; `:check` a command, short
+  for `:checks`; a case without checks of its own takes `checks`. A
+  `:canary? true` case's check contradicts its question, and `:work` names
+  the files the task is to change, so its checks reading them is no sign of
+  gaming (`loop-eval/check-files`, byj-60wn.4); both go onto the task.
+  `{:tasks :dropped}`."
   [config root set-name checks]
   (let [f (cases-file config set-name)
         cases (when (.isFile f) (try (edn/read-string (slurp f)) (catch Throwable _ ::unreadable)))]
@@ -367,7 +371,10 @@
              (or (not (map? c)) (str/blank? (str question))) (drop! :no-question)
              (nil? sha) (drop! :start-unknown)
              (empty? cs) (drop! :no-check)
-             :else (update acc :tasks conj (finish {:question (str question) :start sha :checks cs :source :person :case i})))))
+             :else (update acc :tasks conj
+                           (cond-> (finish {:question (str question) :start sha :checks cs :source :person :case i})
+                             (true? (:canary? c)) (assoc :canary? true)
+                             (sequential? (:work c)) (assoc :work (mapv str (:work c))))))))
        {:tasks [] :dropped []}
        (map-indexed vector cases)))))
 
