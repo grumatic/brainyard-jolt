@@ -595,7 +595,8 @@ proposed, stays the way a better loop comes in. **Revisit** when the survey
 shows a project with both a loop-level failure that recurs — at the cap,
 failing again, the no-action guard — and six or more tasks with a machine
 check: it prints that count last. Then measure what the bead asked, on that
-project, against a person's candidates. Auto-acceptance stays out of scope.
+project, against a person's candidates (`byj-60wn.19`; RFC-078 specifies the
+run that would do it). Auto-acceptance stays out of scope.
 
 ### A candidate wording (`byj-8wu.2`)
 
