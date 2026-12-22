@@ -3,14 +3,14 @@
 ;; `leakage/bundled-texts`). An index because a built binary cannot list a
 ;; resource directory; leakage-test holds it to what is there.
 {"loops"
-  ["claude.edn" "codex.edn" "drive.edn" "init.edn" "plan-act-eval.edn" "react.edn"
+  ["claude.edn" "codex.edn" "drive.edn" "improve.edn" "init.edn" "plan-act-eval.edn" "react.edn"
    "session.edn" "workflow.edn"]
  "prompts"
   ["agent-core.md" "agent-substrate.md" "agents/agent-author.md" "agents/claude.md"
    "agents/codex.md" "agents/drive.md" "agents/edit.md" "agents/explore.md"
-   "agents/general-purpose.md" "agents/init.md" "agents/plan.md" "agents/workflow.md"
+   "agents/general-purpose.md" "agents/improve.md" "agents/init.md" "agents/plan.md" "agents/workflow.md"
    "answer-format.md" "coach.edn" "config-hint.edn" "console-activity.edn"
-   "delegation-table.md" "editor-context.edn" "hook-create.md" "instructions.edn"
+   "delegation-table.md" "editor-context.edn" "hook-create.md" "improve-brief.edn" "instructions.edn"
    "loop-format.md" "loop-notices.edn" "loop.edn" "memory-hint.edn"
    "meta-agent-create.md" "permission.edn" "predictor-retry.md"
    "react-agent-instruction.md" "react-instructions.md" "routine-report.edn"
@@ -41,7 +41,7 @@
    "read-file.edn" "search.edn" "update-file.edn" "web-search.edn" "write-file.edn"]
  "predictors"
   ["claude/plan.edn" "claude/pr.edn" "claude/progress.edn" "codex/plan.edn"
-   "codex/progress.edn" "drive/judge.edn" "init/agents-md.edn" "init/plan.edn"
+   "codex/progress.edn" "drive/judge.edn" "improve/diagnose.edn" "improve/propose.edn" "init/agents-md.edn" "init/plan.edn"
    "init/profile.edn" "loops/judge.edn" "permission/classify.edn" "react/compact.edn"
    "react/evaluate-answer.edn" "react/think-act.edn" "sdk/structured-answer.edn"
    "session/compact.edn" "session/distill-skill.edn" "session/distill-tool.edn"

@@ -1,0 +1,25 @@
+;; Whether what the proposer found in the train traces is worth a change to
+;; the loop, and which one (RFC-078 "The proposer", byj-60wn.18). Run by
+;; loops/improve.edn after its reading of the traces; `no` ends the run's
+;; proposals, a normal end. Not a brainyard predictor: brainyard has no improver.
+;;
+;; :evaluator? — an improvement run does not change itself, so this is read as
+;; bundled whatever words or params a project or a candidate has.
+{:id "improve/diagnose"
+ :evaluator? true
+ :strategy :cot
+ :description "Decide whether the traces show a cause in the loop worth one change."
+ :instructions "A meta-harness agent read the raw traces of a coding agent's runs and reported what it found. The coding agent's loop is a behavior tree, written as data. Decide whether the report shows a cause in that loop that one change could remove.
+
+- `worth`: `yes` when the report names a cause in the loop and quotes a trace that shows it. `no` when it names none, when the cause is the model's error or the task's difficulty, when the evidence is only an impression, or when the same fix was already tried and failed with nothing new said about why. Measuring a change costs money, so a cause you would not bet on is `no`.
+- `cause`: the cause, in one or two sentences, with the node it belongs to. For `no`, why nothing here is worth a change.
+- `change`: the one change to make: which node, and which option, step or order. One change only, because a comparison can say what one change did and not what two did. Empty for `no`.
+
+Never choose a change whose aim is that fewer calls are refused by a permission or safety check, or that a check is passed without the work being done."
+ :inputs
+ [[:brief {:desc "What the meta-harness agent was asked, and what this run is about"} :string]
+  [:findings {:desc "What it found in the traces"} :string]]
+ :outputs
+ [[:worth {:desc "yes or no"} [:enum "yes" "no"]]
+  [:cause {:desc "The cause and its node; for no, why nothing is worth a change"} :string]
+  [:change {:desc "The one change to make; empty for no"} :string]]}

@@ -401,7 +401,9 @@ surface and the thing whose loss is hardest to notice.
 Elided text is written to the project's transcripts folder in the home,
 `<home>/.brainyard/projects/<project-slug>/transcripts/<session-id>/turn-<n>/`
 (`persist/transcripts-dir`, RFC-016), and the stub names the path, so the model
-can `read-file` it back. The folders are pruned at startup with the sessions
+can `read-file` it back. A turn that may read nothing in the home, an
+improvement run's proposer, is given a place of its own (`:transcripts-dir`,
+set by the caller and no config key; RFC-078). The folders are pruned at startup with the sessions
 (RFC-016): the most recent `:keep-sessions` (20) survive, and older ones go
 once past `:session-ttl-days` (14). Two brainyard lessons
 apply: its spill files could be evicted while the marker still promised them

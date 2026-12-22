@@ -2276,3 +2276,12 @@ distillation is off (`brainyard.config-hints`,
 (`session/suggest-config`) picks at most one, staged at `/proposals` as
 `config/<key>` and named once in the next turn's user-context. At most one a
 session; only a person accepts it (RFC-013 "Proposed settings", `byj-kre5`).
+
+<!-- divergence: improvement-runs -->
+**A run a person starts looks for a better loop.** brainyard's loops are code,
+and nothing in it proposes a change to one. Here `byj improve run` makes
+candidate loops, by a sweep or by a meta-harness agent that reads the raw
+traces of train tasks (`loops/improve.edn`), measures each in stages against
+the loop in force, and stages at most one at `/proposals`, which only a person
+accepts (RFC-078, `byj-60wn`). The proposer sees no held-out task and is no
+candidate itself.

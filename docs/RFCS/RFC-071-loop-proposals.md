@@ -612,13 +612,14 @@ A–Z here.
   wrote now would be evaluated on nothing and staged never. The one live
   evaluation (above) had to be run on cases a person wrote for the purpose.
 
-*So:* no improver is built. A person's candidate, tried with `--loop` and
+*So:* no improver was built then. A person's candidate, tried with `--loop` and
 proposed, stays the way a better loop comes in. **Revisit** when the survey
 shows a project with both a loop-level failure that recurs — at the cap,
 failing again, the no-action guard — and six or more tasks with a machine
 check: it prints that count last. Then measure what the bead asked, on that
 project, against a person's candidates (`byj-60wn.19`; RFC-078 specifies the
-run that would do it). Auto-acceptance stays out of scope.
+run that does it, whose proposer is built since, `byj-60wn.18`, and not yet
+measured). Auto-acceptance stays out of scope.
 
 ### A candidate wording (`byj-8wu.2`)
 
@@ -652,8 +653,9 @@ seatbelt lets it write) and `:persist-session? true`, so its event log —
 every `claude -p` call's argv, stdin and reply — trajectory and session are
 there, and the row names it (`:trace`). Without it an evaluation's runs leave
 counts and nothing to read the cause in, which the meta-harness needs (the
-first wording evaluation, below, found that). In process, a run leaves none:
-its home would be the person's.
+first wording evaluation, below, found that). In process, a run
+leaves its calls and their results alone, `trajectory.edn` in the same place:
+the rest would go to the person's home (`byj-60wn.18`).
 
 A wording that wins is not staged: `.brainyard/words/` is no tool's to write
 (RFC-012), and no proposal writes it either. `byj loops propose --words`

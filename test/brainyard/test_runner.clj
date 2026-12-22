@@ -80,6 +80,7 @@
             [brainyard.improve-test]
             [brainyard.improve-run-test]
             [brainyard.improve-sweep-test]
+            [brainyard.improve-propose-test]
             [brainyard.leakage-test]
             [brainyard.loop-tasks-test]
             [brainyard.loop-proposals-test]
@@ -201,6 +202,7 @@
     brainyard.improve-test
     brainyard.improve-run-test
     brainyard.improve-sweep-test
+    brainyard.improve-propose-test
     brainyard.leakage-test
     brainyard.loop-tasks-test
     brainyard.loop-proposals-test

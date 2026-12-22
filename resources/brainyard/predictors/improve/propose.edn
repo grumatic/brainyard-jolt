@@ -1,0 +1,34 @@
+;; The one change improve/diagnose chose, as one replacement in the loop's
+;; text, with a prediction (RFC-078 "The proposer", byj-60wn.18). The tree
+;; applies it with update-file, so a candidate is one replacement by
+;; construction and not by the model's word. Not a brainyard predictor.
+;;
+;; :evaluator? — read as bundled, as improve/diagnose is.
+{:id "improve/propose"
+ :evaluator? true
+ :strategy :cot
+ :description "Write one change to a loop as a single replacement in its text, with a prediction."
+ :instructions "You change the loop of a coding agent, a behavior tree written as EDN, to remove one cause. Write the change as one replacement in the loop's text, and say what it will do.
+
+- `pattern`: the text to replace, copied from the loop exactly, with its spaces and line breaks. It must be in the loop once and only once: take enough of the text around it to be sure.
+- `replacement`: what stands there instead. Keep every bracket balanced and every other option as it was. Change only what the change needs. To add a step, replace a node with itself and the new step.
+- `summary`: the change in one sentence, for a person: the node, what it was and what it is now.
+- `task`: the id of the train task you expect to move most.
+- `metric`: what moves: score, cost, tokens, iterations, wall-ms or tool-errors.
+- `direction`: up or down.
+
+Use only leaf functions, predictors, tools and options that the loop or its format already shows: a loop that names another is refused before it runs. A new node has an `:id` of its own. Never write a task into the loop: not its words, its files, its names or its id. Such a loop is refused too, since it would only have memorised the task. Name no permission setting and no other model."
+ :inputs
+ [[:cause {:desc "The cause to remove, and the node it belongs to"} :string]
+  [:change {:desc "The one change to make"} :string]
+  [:findings {:desc "What the traces showed"} :string]
+  [:loop {:desc "The loop's text, as it is"} :string]
+  [:format {:desc "How a loop is written"} :string]
+  [:problem {:desc "Why your last replacement could not be made; empty the first time"} :string]]
+ :outputs
+ [[:pattern {:desc "Text of the loop to replace, exact, there once"} :string]
+  [:replacement {:desc "The text that stands there instead"} :string]
+  [:summary {:desc "The change in one sentence"} :string]
+  [:task {:desc "The id of the train task expected to move most"} :string]
+  [:metric {:desc "What moves"} [:enum "score" "cost" "tokens" "iterations" "wall-ms" "tool-errors"]]
+  [:direction {:desc "Which way"} [:enum "up" "down"]]]}

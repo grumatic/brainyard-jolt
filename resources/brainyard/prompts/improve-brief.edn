@@ -1,0 +1,14 @@
+;; What the proposer of an improvement run is asked each time, and what it is
+;; told of a held-out task (RFC-078 "The proposer", byj-60wn.18). Read as
+;; bundled, never from a project's words: a run does not change its proposer.
+;; improve_propose.clj fills each {name} in one pass.
+;;
+;; :brief {loop} the loop's name, {from} :from-*, {aim} :aim-*, {made} and
+;;        {most} candidates made and allowed, {failed} :failed or nothing
+{:brief "Find the one change to the {loop} loop most worth measuring next, from what its runs on the train tasks show. loop.edn is {from}. {aim} Candidates made so far in this run: {made}, of at most {most}.{failed}"
+ :from-in-force "the loop in force"
+ :from-candidate "the loop of candidate {id}, which the next change is made on top of; the runs under train/{id}/ are its own"
+ :aim-checks "A change wins by passing more checks without costing much more."
+ :aim-cost "A change wins by costing less while passing as many checks."
+ :failed " Your last attempt gave no candidate: {why}."
+ :held-out "refused: it quotes a held-out task"}

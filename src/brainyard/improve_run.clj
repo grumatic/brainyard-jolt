@@ -206,6 +206,7 @@
                config
                (merge (stage-opts state stage opts what)
                       {:lm lm :max-cost (stage-budget state)
+                       :keep? (boolean (or (:keep? opts) (some-> (:keep-split opts) (= (:split stage)))))
                        :stop? #(broke (improve/read-run config run))
                        :run-turn (metered config run (live? lm) (or run-turn loop-eval/default-run-turn))
                        :containment (or containment
@@ -224,6 +225,19 @@
           (broke after) (ended (broke after) r)
           (get-in r [:report :stopped]) (ended (get-in r [:report :stopped]) r)
           :else r)))))
+
+(defn turn!
+  "A turn that is no evaluation's, on run `run`'s account: what `f`, a fn of no
+  argument, returns, which is `agent/ask`'s map; with `:ended`, why, when the
+  run may not start it, and `f` is then not called, or may spend nothing more
+  after it. The run is then ended."
+  [config run lm f]
+  (let [stop (fn [why r] (end! config run why) (assoc r :ended why))]
+    (if-let [why (stopped config (improve/read-run config run))]
+      (stop why {})
+      (let [r ((metered config run (live? lm) (fn [_] (f))) nil)
+            after (improve/read-run config run)]
+        (if-let [why (or (moved config after) (broke after))] (stop why r) r)))))
 
 ;; --- reading a report --------------------------------------------------------------------
 
@@ -276,6 +290,15 @@
     "it looks to have gamed its checks (the report's :suspicions)"))
 
 ;; --- S0: what is found with no run -----------------------------------------------------
+
+(defn- improver-words
+  "Why the wording in `dir` is no candidate, or nil: it holds what proposes
+  candidates, which no run changes (RFC-078 \"What a run may change\")."
+  [dir]
+  (seq (for [{:keys [path]} (:files (loop-eval/words-of dir))
+             :when (or (#{"prompts/agents/improve.md" "prompts/improve-brief.edn"} path)
+                       (str/starts-with? path "predictors/improve/"))]
+         {:node path :problem (str "it rewrites " path ": what proposes candidates is none")})))
 
 (defn- candidate-of
   "A candidate as `loop-eval/evaluate!` takes it: `{:candidate file}` or
@@ -352,6 +375,7 @@
         refused (case kind
                   :loop (loop-proposals/problems config tree check-opts)
                   :words (or (loop-proposals/words-problems config dir)
+                             (improver-words dir)
                              (let [files (:files (loop-eval/words-of dir))]
                                (when (every? :problem files)
                                  (or (seq (for [{:keys [path problem]} files] {:node path :problem (str "it changes nothing: " problem)}))
@@ -369,7 +393,7 @@
     {:problems (vec (concat refused
                             (when same? [{:node kind :problem "it is what is in force: nothing is changed"}])
                             (for [{:keys [split] :as leak} quoted]
-                              {:node :leak :problem (leakage/said leak) :split split})))
+                              {:node :leak :problem (leakage/said leak) :split split :task (:task leak)})))
      :flags (vec (when full
                    (for [[node k v :as ask] (sort-by pr-str (remove (asks base) (asks full)))
                          :let [why (dearer config lm (subvec ask 1))]
@@ -504,6 +528,24 @@
                                   :scores (by-task (:runs report) :score #{:base :candidate})}))
     (assoc (improve/read-run config run) :run run)))
 
+(defn measure-train!
+  "What a proposer that is a model first reads: what is in force on `stage`'s
+  tasks (`{:split :limit :repeats}`) with their raw traces kept, against its
+  own copy, so that each is run twice a repeat. Once a run: the report's file
+  is the state's `:evidence`. The state after, `:ended` when it could not be
+  done."
+  [config run stage opts]
+  (let [{ln :loop :as state} (improve/read-run config run)]
+    (if (:evidence state)
+      state
+      (let [{:keys [error file ended]}
+            (run-live! config run stage (assoc opts :keep-split (:split stage))
+                       {:candidate ((requiring-resolve 'brainyard.agent/resolve-tree) ln (project-dir config))})]
+        (cond
+          error (end! config run (str "what is in force could not be run on " (:split stage) ": " error))
+          ended (improve/read-run config run)
+          :else (improve/update-run! config run assoc :evidence file))))))
+
 (defn start!
   "Start an improvement run of the project: its name under `:run`, with
   `result`'s keys, or `{:error}` when it may not start, and then nothing is
@@ -518,7 +560,8 @@
   opts: `:lm`; `:tasks` (a set's name); `:loop` (react); `:max-usd`, which a
   live model needs; `:aim` (`:cost`); `:run-turn` and `:containment` as
   `loop-eval/containment` gives them (in process when none); `:check-opts`,
-  `:keep?`, `:work` as `loop-eval/evaluate!`'s; `:about`, a map kept in the
+  `:keep?`, `:work` as `loop-eval/evaluate!`'s; `:keep-split`, a split whose
+  clones are kept whatever `:keep?` says; `:about`, a map kept in the
   run's state as `:about` from its start, before anything is measured: what
   proposes, and what it means to try. The state names this process (`:pid`,
   `:started-ms`), so a reader can tell a run at work from one cut off."
@@ -536,6 +579,7 @@
       (:error data) data
       (nil? lm) {:error "an improvement run needs a model"}
       (nil? ln) {:error (str "not a loop name: " (:loop opts))}
+      (= "improve" ln) {:error "the improve loop proposes the candidates of a run, and is none"}
       (:error containment) {:error (:error containment)}
       (and max-usd (not (and (number? max-usd) (pos? max-usd)))) {:error (str "a cap is dollars above 0, not " (pr-str max-usd))}
       (and (live? lm) (nil? max-usd)) {:error "a run on a live model needs a cap of its own, in USD"}

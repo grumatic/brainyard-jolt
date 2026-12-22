@@ -160,9 +160,10 @@
 ;; --- in words ---------------------------------------------------------------------------
 
 (defn- said-change
-  "`:max-n of :react/iterate, 100 → 50`."
-  [{:keys [nodes opt from to]}]
-  (str opt " of " (str/join " and " nodes) ", " (pr-str from) " → " (pr-str to)))
+  "`:max-n of :react/iterate, 100 → 50`, or the `:summary` of a change that a
+  model made."
+  [{:keys [nodes opt from to summary]}]
+  (or summary (str opt " of " (str/join " and " nodes) ", " (pr-str from) " → " (pr-str to))))
 
 (defn- said-skipped [{:keys [nodes opt why] :as s}]
   (str "skipped: " opt " of " (str/join " and " nodes)
@@ -182,10 +183,11 @@
 
 (defn- why-staged
   "What the proposal says: the one change, its prediction and what it won."
-  [run {:keys [id change prediction]} {:keys [report]}]
+  [run proposer {:keys [id change prediction]} {:keys [report]}]
   (let [{:keys [candidate base]} (:primary report)]
     (str "One change: " (said-change change) ".\n\n"
-         "Candidate " id " of improvement run " run ", a mechanical sweep. Predicted: " (said-prediction prediction)
+         "Candidate " id " of improvement run " run
+         (if (= :model proposer) ", proposed by a model that read its train traces" ", a mechanical sweep") ". Predicted: " (said-prediction prediction)
          ". On the held-out " (name (get-in report [:split :name])) " split: " (name (:verdict report))
          (format ", checks passed %.3f against %.3f in force, over %d task(s) × %d."
                  (double candidate) (double base) (:tasks report) (:repeats report))
@@ -199,6 +201,19 @@
   (improve/update-run! config run assoc :done (assoc m :at (str (java.time.Instant/now))))
   (assoc m :run run))
 
+(defn through-stages!
+  "Candidate `id` of run `run`, whose one change is `change`, through every
+  stage before the held-out one, said as it goes; why the run could not go on,
+  or nil."
+  [config run id change opts say]
+  (say (str id "  " (said-change change)))
+  (let [{:keys [error ended entry]} (improve-run/evaluate! config run id opts)]
+    (or error ended
+        (do (say (str "     " (if-let [why (:why entry)]
+                                (str "stopped at " (name (:stage-reached entry)) ": " why)
+                                (str "passed " (name (:passed entry))))))
+            nil))))
+
 (defn- try-each!
   "Each of `cs` added and taken through its stages; why the run could not go
   on, or nil. The archive's entries are the first of them, in order: one that
@@ -210,28 +225,22 @@
        (let [change (select-keys c [:nodes :opt :from :to])
              ;; made from what is in force, each one (RFC-078 "The mechanical sweep")
              {:keys [id]} (or (get there i)
-                              (improve-run/add! config run {:kind :loop :parent nil :prediction prediction :change change} tree))
-             _ (say (str id "  " (said-change change)))
-             {:keys [error ended entry]} (improve-run/evaluate! config run id opts)]
-         (if-let [stop (or error ended)]
-           (reduced stop)
-           (do (say (str "     " (if-let [why (:why entry)]
-                                   (str "stopped at " (name (:stage-reached entry)) ": " why)
-                                   (str "passed " (name (:passed entry))))))
-               nil))))
+                              (improve-run/add! config run {:kind :loop :parent nil :prediction prediction :change change} tree))]
+         (some-> (through-stages! config run id change opts say) reduced)))
      nil (map-indexed vector cs))))
 
-(defn- go-on!
-  "Run `state`, its A/A behind it, to its end: `cs` through their stages, the
-  held-out split once, the winner staged. What `run!` gives."
-  [config {:keys [run ended]} cs skipped opts say]
+(defn go-on!
+  "Run `state`, its A/A behind it, to its end: `try!`, a fn that takes its
+  candidates through their stages and gives why the run could not go on, or
+  nil; then the held-out split once, the winner staged. What `run!` gives."
+  [config {:keys [run ended]} try! skipped opts say]
   (let [done! (fn [m] (assoc (conclude! config run m) :skipped skipped))
         ;; ended in its state too, whoever stopped it: what reads the run
         ;; back must not take an error for an end with no winner (byj-60wn.28)
         stop! (fn [why]
                 (improve-run/end! config run why)
                 (assoc (done! {:not-staged why}) :ended why))]
-    (if-let [stop (if ended (:why ended) (try-each! config run cs opts say))]
+    (if-let [stop (if ended (:why ended) (try!))]
       (stop! stop)
       (let [{:keys [error ended winner final]} (improve-run/finish! config run opts)]
         (cond
@@ -239,7 +248,7 @@
           winner (let [entry (first (filter #(= (:id winner) (:id %)) (improve/read-archive config run)))
                        {:keys [id error]} (loop-eval/stage-evaluated!
                                            config (:evaluation winner)
-                                           (assoc winner :why (why-staged run entry (:evaluation winner))
+                                           (assoc winner :why (why-staged run (get-in (improve/read-run config run) [:about :proposer]) entry (:evaluation winner))
                                                   :check-opts (:check-opts opts)))]
                    (if error
                      (stop! (str (:id winner) " won the held-out split and could not be staged: " error))
@@ -250,7 +259,9 @@
                                                       :when (and why (= :earlier stage-reached))]
                                                   (str id " won the held-out split and lost an earlier win: " why)))
                                           "no finalist won the held-out split")
-                                      "no candidate passed every stage before the held-out split, which was not asked")}))))))
+                                      (or (when (empty? (improve/read-archive config run))
+                                            (some->> (:nothing (improve/read-run config run)) (str "nothing was worth a change: ")))
+                                          "no candidate passed every stage before the held-out split, which was not asked"))}))))))
 
 (defn run!
   "A mechanical run, from start to at most one staged proposal: `{:run}` with
@@ -285,7 +296,7 @@
             {:error error}
             (do
               (when-not ended (say (str "run " run)))
-              (go-on! config state cs skipped opts say))))))))
+              (go-on! config state #(try-each! config run cs opts say) skipped opts say))))))))
 
 (defn resume!
   "Go on with run `run`, whose process is gone, after the last stage that
@@ -313,7 +324,9 @@
                       " candidate(s) begun, " (usd spent) " spent"))
             (when (not= byj (version/version))
               (say (str "it was started by byj " byj "; this is " (version/version))))
-            (go-on! config state (mapv (fn [{:keys [nodes opt to] :as c}] (assoc c :tree (with-opt tree (set nodes) opt to))) plan)
+            (go-on! config state
+                    #(try-each! config run (mapv (fn [{:keys [nodes opt to] :as c}] (assoc c :tree (with-opt tree (set nodes) opt to))) plan)
+                                opts say)
                     skipped opts say)))))))
 
 ;; --- read back ----------------------------------------------------------------------------------
@@ -329,11 +342,13 @@
 
 (defn- at-work
   "What a run that has not ended was last doing, in words."
-  [{:keys [aa final about] :as state} entries]
+  [{:keys [aa final about evidence proposing?] :as state} entries]
   (let [{:keys [id why] :as e} (peek entries)
         before-last (:id (last (butlast (get-in state [:stages :stages]))))]
     (cond
       (nil? aa) "measuring what is in force against its own copy"
+      (and (= :model (:proposer about)) (nil? evidence)) "running what is in force on train for the proposer"
+      proposing? "asking the proposer for a change"
       final (str "asking the held-out split about " (str/join ", " (:asked final)))
       (nil? e) "about to try its first candidate"
       (or why (= before-last (:passed e))) (str "done with " id)
@@ -368,14 +383,14 @@
       (let [s (improve/read-run config run)
             entries (improve/read-archive config run)
             p (improve-run/phase s)]
-        (merge (select-keys s [:tasks :loop :model :aim :started :cap :profile-usd :ceiling :spent :assumed :unpriced?])
-               {:run run :phase p :candidates (count entries)
+        (merge (select-keys s [:tasks :loop :model :aim :started :cap :profile-usd :ceiling :spent :assumed :unpriced? :nothing])
+               {:run run :phase p :candidates (count entries) :proposer (get-in s [:about :proposer])
                 :planned (get-in s [:about :planned]) :skipped (vec (get-in s [:about :skipped]))
                 :asked-test (vec (get-in s [:final :asked]))
                 :earlier-tests (improve-run/earlier-tests config run (:tasks s) (get-in s [:set :set-hash]))
                 :archive (str (improve/archive-file config run))}
                (when (#{:running :interrupted} p) {:doing (at-work s entries)})
-               (when (= :interrupted p) {:resumable? (boolean (and (get-in s [:about :plan]) (not (:final s))))})
+               (when (= :interrupted p) {:resumable? (boolean (and (or (get-in s [:about :plan]) (= :model (get-in s [:about :proposer]))) (not (:final s))))})
                (when (= :ended p) {:why (:why (:ended s))})
                (select-keys (:done s) [:staged :candidate :not-staged])))
       (catch Throwable e {:error (ex-message e)}))
@@ -399,7 +414,7 @@
 (defn status-lines
   "`status`'s answer for a person."
   [{:keys [run phase doing why staged candidate not-staged spent assumed resumable? ceiling cap profile-usd unpriced? candidates planned skipped
-           asked-test earlier-tests archive tasks model started] ln :loop}]
+           asked-test earlier-tests archive tasks model started nothing] ln :loop}]
   (if (nil? run)
     [none]
     (concat
@@ -419,6 +434,7 @@
            (if (seq asked-test) (str "; held-out split asked, about " (str/join ", " asked-test)) "; held-out split not asked")
            (when (pos? earlier-tests) (str " (" earlier-tests " earlier run(s) asked it)")))]
      (skipped-lines {:skipped skipped})
+     (when nothing [(str "the proposer asked for no more: " nothing)])
      (cond
        staged [(str "staged loop/" staged " from " candidate " — /proposals show loop/" staged
                     " to read it; a person's accept puts it in force from the next session")]

@@ -178,9 +178,16 @@
       (seq fc) (assoc :failed-calls fc))))
 
 (defn default-run-turn
-  "The agent's own turn, on the clone: `agent/ask` with the arm's tree."
+  "The agent's own turn, on the clone: `agent/ask` with the arm's tree. One
+  whose trace is kept (`:trace-home`) leaves its calls and their results
+  there, as `trajectory.edn`; a child byj leaves its log and session too."
   [{:keys [lm config tree question]}]
-  ((requiring-resolve 'brainyard.agent/ask) question {:lm lm :config config :tree tree}))
+  (let [r ((requiring-resolve 'brainyard.agent/ask) question {:lm lm :config config :tree tree})]
+    (when-let [t (:trace-home config)]
+      (let [f (io/file t "trajectory.edn")]
+        (io/make-parents f)
+        (spit f (with-out-str (pp/pprint (select-keys r [:answer :terminated-by :iterations :usage :trajectory]))))))
+    r))
 
 ;; --- a run in a byj of its own, under the seatbelt (byj-ng7.14) ---------------------------
 

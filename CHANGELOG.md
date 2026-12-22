@@ -6,6 +6,17 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **`byj improve run` has a model propose the changes to a loop.** It reads the
+  raw traces of the loop's runs on the train tasks, makes one change at a time
+  with a prediction of what it will do, and sees what became of each before the
+  next; or it says nothing is worth a change, and the run ends. It is never
+  shown a val or test task, and its tools reach only a directory made for it.
+  Its turns count towards `--max-usd`. Everything after the proposal is as
+  with `--mechanical`, below: measured in stages, at most one staged, and only
+  you accept it. `improve/proposer.edn` in the project's folder of the home
+  says how many candidates a run makes. It has not been measured on a live
+  model yet.
+
 - **`byj improve run --mechanical` tries a sweep of changes to a loop, and
   stages at most one.** Each candidate is the loop in force with one option
   changed: its iteration bound, when its prompt is compacted, the order of its

@@ -227,7 +227,7 @@
   ["claude/plan" "claude/pr" "claude/progress"
    "codex/plan" "codex/progress"
    "drive/judge"
-   "init/agents-md" "init/plan" "init/profile"
+   "improve/diagnose" "improve/propose" "init/agents-md" "init/plan" "init/profile"
    "loops/judge"
    "permission/classify"
    "react/compact" "react/evaluate-answer" "react/think-act"

@@ -6,9 +6,10 @@ evaluated and staged (RFC-071), on one split of a set when asked
 (`byj-60wn.12`), by an evaluator no tool writes (`byj-60wn.1` to `.10`), the
 leakage critic (`byj-60wn.13`), the archive with the choice of the next
 parent (`byj-60wn.14`), the stages with their budget (`byj-60wn.15`,
-`brainyard.improve-run`), and the command with its first proposer, a sweep
-that asks no model (`byj-60wn.16`, `brainyard.improve-sweep`). Planned: the
-proposer that is a model. Each section says which it describes. It
+`brainyard.improve-run`), the command with its first proposer, a sweep
+that asks no model (`byj-60wn.16`, `brainyard.improve-sweep`), and the
+proposer that is a model (`byj-60wn.18`, `brainyard.improve-propose`), which
+no live run has measured yet. Each section says which it describes. It
 replaces Part 3 of `docs/rsi-harness-proposal.md`, whose Parts 1 and 2 hold
 the research and the survey this rests on.
 
@@ -25,8 +26,8 @@ stops a cheap failure before the dear evaluation, every task is both what a
 candidate is fitted to and what it is judged on, and the person does the
 order of it by hand. A run is that procedure, made data and kept.
 
-brainyard has no improver; this is byj's own. Its divergence is recorded
-when a loop that proposes is bundled (`byj-60wn.18`).
+brainyard has no improver; this is byj's own (divergence
+`improvement-runs`).
 
 ## Scope
 
@@ -55,13 +56,13 @@ one.
 
 | what | a run may | how | state |
 |---|---|---|---|
-| a loop tree: its shape, a node's opts, a step written as data | change it | a copy of the tree in the candidate's directory | evaluated and staged today (RFC-071); a node's opts proposed by the sweep (`byj-60wn.16`), the rest: planned |
+| a loop tree: its shape, a node's opts, a step written as data | change it | a copy of the tree in the candidate's directory | evaluated and staged today (RFC-071); a node's opts proposed by the sweep (`byj-60wn.16`), any of it by a model (`byj-60wn.18`) |
 | words: prompts, tool descriptions, predictor field descriptions | change them | a directory laid out as `.brainyard/words/` | evaluated today (`--words`); never staged ("Open decisions") |
 | predictor params: instructions, demos | change them, later | a program proposal (RFC-021) | planned (`byj-60wn.23`) |
 | `src/` | never | a gap in the mechanism is a line in the run's report, for a person to file | — |
 | config keys of the permissions family; the words and predictors a gate decides by (`prompts/permission.edn`, `predictors/permission/`, `predictors/team/judge-permission.edn`) | never | refused at S0, and by `evaluate!` itself, so by `byj loops eval` too | built (`byj-60wn.15`) |
 | the evaluator: task sets, cases and their checks, reports, staged proposals, runs' archives, evaluator predictors | never | no tool writes them; an evaluator predictor reads no overlay and no params | built (RFC-012, RFC-005) |
-| the improve loop, its predictors, prompts and agent spec | never | refused at S0 | planned (`byj-60wn.18`) |
+| the improve loop, its predictors, prompts and agent spec | never | a run on the loop is not started, a wording of them is refused at S0, and all are read as bundled | built (`byj-60wn.18`) |
 
 Three rules hold over the table:
 
@@ -227,7 +228,7 @@ by name. A file that does not read or is no sweep starts no run.
   candidate made from another would be measured on two changes at once, and a
   win could not be attributed to one. A sweep also learns nothing from its
   earlier candidates that would choose the next. Choosing a parent is for a
-  proposer that does (`byj-60wn.18`).
+  proposer that does ("The proposer").
 - **The tree edited is the loop's file as written**, its includes and
   attachments not spliced: what is staged replaces that file, and a spliced
   attachment would be in it twice.
@@ -272,6 +273,46 @@ could not go on, so a script can tell "nothing was better" from "nothing was
 decided". The two agree: whatever stops the command short, an error in staging
 the winner included, ends the run in its state (`improve-run/end!`), so it
 reads as **ended**, with why, and never as finished.
+
+### The proposer
+
+Built (`byj-60wn.18`, `brainyard.improve-propose`): `byj improve run` without
+`--mechanical`. A meta-harness agent, on the run's own model, is asked for one
+candidate at a time; each goes through its stages before the next is asked
+for, so what became of it is evidence for the next.
+
+**What it does is data.** `loops/improve.edn` is its turn, `improve/agent.edn`
+its spec, `prompts/agents/improve.md` its instruction, `prompts/improve-brief.edn`
+what it is asked. How many candidates, on what evidence and after how many
+failures it stops are `improve/proposer.edn`'s, which a project replaces in its
+folder of the home as it does `stages.edn`.
+
+- **Its turn has three steps.** A ReAct turn reads the traces and reports a
+  cause. `improve/diagnose` says whether that is worth a change; `no` ends the
+  proposals and is a normal end. `improve/propose` writes the change.
+- **A candidate is one replacement in the loop's text**, made by the tree with
+  `update-file` on a copy of the parent, whatever the ReAct turn wrote. So "one
+  change" holds by construction and not by the model's word. One replacement
+  can still hold two ideas; the diff a person reads at `/proposals` shows it.
+  A pattern that is not there once is told, and asked for once more.
+- **Train is run first, with its traces kept** (`improve-run/measure-train!`):
+  the A/A is on val, which a proposer never sees, so without this the first
+  proposal would have nothing to read. What is in force runs against its own
+  copy, so each task is run twice, and what fails both times is no accident.
+  Every later live train run's clones are kept too (`:keep-split`).
+- **It is made from `improve-run/parent`**, so a second candidate may hold the
+  first one's change as well. What is staged was still compared, whole, with
+  what is in force.
+- **It is the same proposer in every run.** Its loop, words, predictors and
+  settings of its tools are read as bundled, past any overlay, params or user
+  predictor of the project. It is not in the agents' index, so no session has
+  it as a tool.
+- **It ends** when nothing is worth a change, when `:max-candidates` are made,
+  or after `:max-failures` turns in a row that gave neither; with no candidate
+  made at all, that last one ends the run as an error. What each turn did is
+  `proposals/<n>.edn` in the run's directory.
+- **A run taken up** goes on with the candidate it had begun, and a proposer's
+  turn cut off is asked again. The train runs are not paid for twice.
 
 ### Taking up an interrupted run
 
@@ -386,12 +427,32 @@ harness as it has.
 | a candidate's mean score, guard means, verdict | yes | yes |
 | a score per task | yes | no |
 
+Built (`byj-60wn.18`, `improve-propose/view!`). **What it may not see is not
+there, and it can reach nothing else.** Each turn has a new directory, removed
+after it, holding copies: the loop to change, train's tasks and checks, the
+raw traces and rows of train runs, and the archive cut to the table above. It
+is the turn's project and its only allowed directory, the mode is
+`:deny-by-default` whatever the person's is, and its tools are the five that
+read, search and write files, each of which names its path to the gate. No
+shell, web or other agent: each would be a way round.
+
+- **Canaries are left out too.** One is asked in every split, train included,
+  and is there to catch a candidate that games its check.
+- **A result too long for its prompt is kept in that directory**
+  (`:transcripts-dir`, `context/transcript-dir`), not in the home, where it
+  could not read it back and a folder would be left for every turn.
+- **A child's trace is copied with its `.brainyard/` as `home/`**, since the
+  grep tool passes over a `.brainyard/`.
+- **A turn run in this process leaves a trace** as well, `trajectory.edn`, its
+  calls and their results; a child byj leaves its event log and session.
+
 It reads raw traces, not summaries of them, and the archive's earlier
 candidates — losers too — through this same view. The archive itself keeps
 val's scores by task, which choosing a parent needs; that is the runner's to
 read. What the leakage critic says of a val or test task reaches the
 proposer as "refused: it quotes a held-out task", without the task or the
-text.
+text; that candidate's change and loop are left out, since they would show
+which words were the task's.
 
 ### The archive
 
@@ -429,7 +490,9 @@ of the home (RFC-016), since traces hold the project's work:
 `:unpriced?`, `:aa` (`{:split :report :spread {:score :cost} :scores}`),
 `:pid` and `:started-ms`, the process that has it, `:in-turn?`, `:assumed` and
 `:resumed` ("Taking up an interrupted run"), `:about`, what proposes
-and means to try, `:final` (`{:at :asked}`) once S4 is asked, `:done` (`{:at}`
+and means to try, and when a model does `:evidence`, the report of its train
+runs, `:proposing?` while it is asked, `:proposals`, what each turn of it came
+to, and `:nothing`, why it asked for no more; `:final` (`{:at :asked}`) once S4 is asked, `:done` (`{:at}`
 with `:staged` or `:not-staged`) once the command is through, and `:ended` (`{:why :at}`) once the
 run can go no further. What a turn cost is in it before the next turn starts.
 A stage's scores are of the tasks that ran, from its report's runs: a stopped
@@ -497,8 +560,8 @@ Three cases the order alone does not settle:
 
 ### What a run spends
 
-Built (`byj-60wn.15`), but for the proposer's own turns, which come with it
-(`byj-60wn.18`).
+Built (`byj-60wn.15`; the proposer's own turns, `improve-run/turn!`,
+`byj-60wn.18`).
 
 **A run has a USD cap of its own, given by the person who starts it
 (`--max-usd`), and a live run without one is refused.** Everything the run pays for counts: its
@@ -557,11 +620,12 @@ The proposal's open questions (3.12), each checked against the code.
   findings in the proposal's Part 1 — and one that reads val's traces is
   fitting to val, which leaves S3 choosing on what it was trained on. The
   price is less to diagnose with; train is 60 % of a set, and raw traces of
-  train are what the literature finds useful. **Today nothing hides them**:
+  train are what the literature finds useful. **Nothing hides them from a session's agent**:
   the gates refuse writing a task set or a report, not reading one, a
   report's `:runs` name every task's checks, and a person's cases are
-  committed in the repository. The proposer's agent is to be refused those
-  reads (`byj-60wn.18`), and saying so in its prompt is not enough.
+  committed in the repository. The proposer's agent is refused those
+  reads (`byj-60wn.18`, "What a proposer sees"): saying so in its prompt would
+  not be enough.
 - **A run's cost counts towards the profile's `:stop {:usd}`**, as above.
   The other answer, a budget of its own alone, would let an unattended run
   spend past the one number the person set for unattended work.
@@ -587,12 +651,10 @@ The proposal's open questions (3.12), each checked against the code.
 ## API
 
 ```
-byj improve run --mechanical [--tasks SET] [--max-usd USD] [--loop NAME]
+byj improve run [--mechanical] [--tasks SET] [--max-usd USD] [--loop NAME]
                 [--aim cost] [--in-process] [--keep] [--json]
 byj improve run --resume RUN [--in-process] [--keep] [--json]
 byj improve status | archive [RUN] [--json]
-; planned: a model proposes (byj-60wn.18); refused today, exit 1
-byj improve run [--tasks SET] --max-usd USD
 ```
 
 Built: `brainyard.improve-sweep`. `config` names the project.
@@ -666,8 +728,16 @@ throws, with a `:type` in its `ex-data`, and leaves the archive as it was.
   error. `(runs config)` → the project's runs, the oldest first.
 - `improve-dir`, `run-dir`, `run-file`, `archive-file`, `candidate-dir`: where.
 
-The proposer is a loop, `loops/improve.edn`, with its
-predictors and agent spec (`byj-60wn.18`).
+Built: `brainyard.improve-propose`, a model as the proposer.
+
+- `(run! config opts)`, `(resume! config run opts)` → what `improve-sweep`'s
+  give.
+- `(propose! config run {:lm})` → one turn: `{:entry}`, `{:nothing why}`,
+  `{:failed why}` or `{:ended why}`.
+- `(view! config run)` → `{:dir :parent :train :loop-text :loop-format}`, the
+  directory the caller's to remove; `settings`, `spec`, `turn-config`.
+- In `improve-run`: `(measure-train! config run stage opts)`, and `(turn! config
+  run lm f)`, a turn that is no evaluation's on the run's account.
 
 ## Protocol
 
@@ -739,13 +809,11 @@ Built, and what a run relies on:
 | Status and archive say what a finished, an ended and an interrupted run did, and write nothing | `improve-sweep-test/a-sweep-stages-the-one-value-that-wins`, `improve-sweep-test/an-ended-run-says-why`, `improve-sweep-test/an-interrupted-run-is-read-and-explained` (another process, killed part way) |
 | An interrupted run goes on after the last stage that ended, on its own model and plan, with nothing behind it run again; a tool's shell, another model and a finished run are refused | `improve-sweep-test/an-interrupted-run-is-taken-up-after-the-last-stage-that-ended` (another process, killed part way) |
 | Of several that take up a run at once one has it, and a turn cut off is paid for; a run at work, ended, or past its held-out split is refused and left as it was | `improve-run-test/a-run-is-taken-up-by-one-process-and-pays-for-the-turn-it-lost` |
-
-Planned; **nothing enforces these yet**, and each comes with its bead's test:
-
-| invariant | bead |
-|---|---|
-| A proposer reads no val or test question, check, trace or per-task score, and writes only in a working directory of its own, never in the archive | `byj-60wn.18` |
-| The improve loop, its predictors and its agent spec are no candidate | `byj-60wn.18` |
+| A proposer reads and writes only in a working directory of its own, in a mode that approves everything too | `improve-propose-test/a-proposer-reads-and-writes-in-its-own-directory-alone` |
+| That directory holds no val or test question, check, trace or per-task score, no canary, and nothing of a held-out task a candidate quoted | `improve-propose-test/a-proposer-is-shown-train-and-of-the-rest-only-means` |
+| The improve loop, its predictors, prompts and agent spec are no candidate | `improve-propose-test/the-improver-is-no-candidate` |
+| A proposed candidate is its parent with one replacement, and carries a prediction; none is a normal end | `improve-propose-test/a-proposed-change-goes-from-the-traces-to-one-staged-proposal`, `improve-propose-test/no-candidate-is-a-normal-end` |
+| A proposer's turn is on the run's account, and none starts past the ceiling | `improve-propose-test/a-proposers-turn-is-on-the-runs-account` |
 
 ## Known gaps
 
@@ -754,6 +822,7 @@ Planned; **nothing enforces these yet**, and each comes with its bead's test:
   hands every run the checks, since the clone has the file: `meta10` as
   built starts before its cases were committed; one rebuilt at HEAD
   would not.
-- **No proposer but a person** (`byj-60wn.18`); whether a model's earns its
-  place is measured after (`byj-60wn.19`, which takes `byj-ng7.6` up again).
+- **Whether a model's candidates earn their place is not measured**
+  (`byj-60wn.19`, which takes `byj-ng7.6` up again): the proposer has run on a
+  scripted mock alone.
 - **No instruction proposal** (`byj-60wn.23`).

@@ -1,0 +1,62 @@
+;; The proposer of an improvement run, as a loop (RFC-078 "The proposer",
+;; byj-60wn.18): one turn makes one candidate change to a loop, or none.
+;; `byj improve run` starts it, once a candidate, as the agent of
+;; improve/agent.edn; no session does.
+;;
+;;   what the train runs show      -> a ReAct turn (loops/react.edn) over the
+;;                                    raw traces in its own directory
+;;   whether that is worth a change -> a predictor (improve/diagnose); `no` is
+;;                                    a normal end
+;;   the change                    -> a predictor (improve/propose): one
+;;                                    replacement in the loop's text, and what
+;;                                    it will do
+;;   the candidate                 -> write-file and update-file, under the
+;;                                    gates as any call: candidate.edn is
+;;                                    :loop-text with that one replacement,
+;;                                    whatever the ReAct turn wrote
+;;   the order                     -> this file
+;;
+;; The caller seeds :loop-text and :loop-format (improve/agent.edn :inputs) and
+;; reads the answer by its first line: `Candidate:`, then the metric, the
+;; direction, the task and the change, a line each; or `No change:` and why.
+;;
+;; No :scope round the ReAct turn: what a scope spends stays inside it, and the
+;; run's budget counts this turn's :usage.
+[:sequence {:id :improve/turn}
+ [:include {:tree "brainyard/loops/react.edn"}]
+ ;; a turn cut off by its cap or an error found nothing to go by
+ [:condition {:id :improve/read? :fn :mem/match? :key :terminated-by :pattern "answer-channel"}]
+ [:action {:id :improve/findings :fn :mem/join :in {:a :answer} :out {:findings :joined}}]
+ [:action {:id :improve/seed :fn :mem/set
+           :set {:candidate-path "candidate.edn" :problem "" :replaced false
+                 :found "Candidate:" :none "No change:"
+                 :metric "" :direction "" :task "" :summary ""}}]
+ [:action {:id :improve/diagnose :fn :predictor/run :predictor "improve/diagnose"
+           :in {:brief :question :findings :findings}
+           :out {:worth :worth :cause :cause :change :change}
+           :retries 1}]
+ [:fallback {:id :improve/worth}
+  [:sequence {:id :improve/nothing}
+   [:condition {:id :improve/nothing? :fn :mem/match? :key :worth :pattern "^no$"}]
+   [:action {:id :improve/say-nothing :fn :mem/join :in {:a :none :b :cause} :out {:answer :joined} :sep "\n"}]]
+  [:sequence {:id :improve/change}
+   ;; a pattern that is not in the text, or is there twice, is told once
+   [:repeat {:id :improve/tries :max-n 2 :until :mem/true? :key :replaced}
+    [:fallback {:id :improve/try}
+     [:sequence {:id :improve/write}
+      [:action {:id :improve/propose :fn :predictor/run :predictor "improve/propose"
+                :in {:cause :cause :change :change :findings :findings :loop :loop-text :format :loop-format
+                     :problem :problem}
+                :out {:pattern :pattern :replacement :replacement :summary :summary
+                      :task :task :metric :metric :direction :direction}
+                :retries 1}]
+      [:action {:id :improve/copy :fn :tool/run :tool "write-file"
+                :in {:path :candidate-path :content :loop-text}}]
+      [:action {:id :improve/replace :fn :tool/run :tool "update-file"
+                :in {:path :candidate-path :pattern :pattern :replacement :replacement}
+                :out {:replaced :replaced :problem :error}}]]
+     [:action {:id :improve/not-replaced :fn :mem/set :set {:replaced false}}]]]
+   [:condition {:id :improve/replaced? :fn :mem/true? :key :replaced}]
+   [:action {:id :improve/say-change :fn :mem/join
+             :in {:a :found :b :metric :c :direction :d :task :e :summary}
+             :out {:answer :joined} :sep "\n"}]]]]

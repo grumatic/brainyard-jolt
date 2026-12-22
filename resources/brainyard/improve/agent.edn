@@ -1,0 +1,44 @@
+;; The proposer of an improvement run (RFC-078 "The proposer", byj-60wn.18):
+;; the agent that runs loops/improve.edn. It is not in agents/index.edn, so no
+;; session has it as a tool: only `byj improve run` starts it, for a person.
+;;
+;; Its turn is given a working directory of its own, the only one its tools
+;; reach, holding what it may see (`improve-propose/view!`). So it has the file
+;; tools and nothing else: a shell, the web or another agent would each be a
+;; way to the task set and its held-out checks.
+{:description
+ "Reads the raw traces of an improvement run's train tasks and writes one candidate change to a loop, with a prediction, or none."
+
+ :instruction-resource "brainyard/prompts/agents/improve.md"
+ :loop "brainyard/loops/improve.edn"
+
+ :tools ["read-file" "grep" "list-dir" "write-file" "update-file"]
+
+ ;; seeded on its blackboard, whole, where a read of the file could be a page
+ :inputs [[:loop-text {:desc "The text of the loop a change is made to"} :string]
+          [:loop-format {:desc "How a loop is written"} :string]]
+
+ :max-iterations 40
+
+ :config {;; outside its directory is refused, with nobody to ask. Not :auto,
+          ;; which approves everything in a container (permission/resolve-mode)
+          :permission-mode :deny-by-default
+          ;; what a person's own config could loosen, or make it ask about
+          :path-permission? true
+          :project-homes-shared? false
+          :builtin-hooks? true
+          :tool-approval-patterns []
+          :tool-ask-effects #{}
+          ;; no predictor or params of the project's or the person's: it is the
+          ;; same proposer in every run
+          :predictor-roots []
+          :params-roots []
+          ;; the run keeps what its turn did, beside the archive
+          :trajectory-log? false
+          :user-tools? false
+          :tool-authoring? false
+          :hook-authoring? false
+          :skills? false
+          :subagents? false
+          :memory? false
+          :mcp? false}}

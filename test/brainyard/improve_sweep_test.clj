@@ -278,7 +278,6 @@
                   (is (= code exit) part)
                   (is (str/includes? err part))
                   (is (= [] (improve/runs config)) part))]
-    (no-run? (byj nil "-C" dir "-p" "ollama" "-m" "x" "improve" "run") 1 "byj-60wn.18")
     (no-run? (with-redefs [brainyard.launch/make-lm (fn [& _] {:provider :anthropic :model "claude-sonnet-5"})]
                (byj nil "-C" dir "improve" "run" "--mechanical" "--in-process"))
              1 "needs a cap of its own")

@@ -596,4 +596,7 @@
  {:id "config-suggestions"
   :brainyard "none: brainyard suggests no settings"
   :test "brainyard.config-hints-test/a-session-stages-one-setting-its-record-shows-it-lacks"}
+ {:id "improvement-runs"
+  :brainyard "none: brainyard's loops are code, and it proposes no change to one"
+  :test "brainyard.improve-propose-test/a-proposed-change-goes-from-the-traces-to-one-staged-proposal"}
 ]

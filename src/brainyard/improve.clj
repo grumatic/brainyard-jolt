@@ -63,7 +63,7 @@
 
 ;; --- reading and writing ----------------------------------------------------------
 
-(defn- read-one
+(defn read-one
   "The one EDN form `text` holds; throws when it holds none, a broken one, or
   anything after it, which `edn/read-string` would pass over."
   [text]

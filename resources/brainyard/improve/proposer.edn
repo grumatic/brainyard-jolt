@@ -1,0 +1,17 @@
+;; How a run whose candidates a model proposes goes on (RFC-078 "The
+;; proposer", byj-60wn.18). A project changes any key of it, whole, in
+;; improve/proposer.edn of its folder of the home, where no tool writes; a run
+;; reads it once, as it starts.
+{;; what the first proposal is made from: what is in force, run on these train
+ ;; tasks with its raw traces kept. The A/A runs val, which a proposer never
+ ;; sees. It runs against its own copy, so each task is run twice a repeat:
+ ;; what fails both times is no accident
+ :evidence {:split "train" :limit 6 :repeats 1}
+
+ ;; the run goes to its held-out split once this many candidates are made, or
+ ;; sooner, when the proposer says nothing is worth a change
+ :max-candidates 4
+
+ ;; this many proposer's turns in a row that end with neither a candidate nor
+ ;; that answer, and no more are asked for
+ :max-failures 2}

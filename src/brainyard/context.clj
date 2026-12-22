@@ -110,9 +110,12 @@
   (str (System/currentTimeMillis) "-" (subs (str (random-uuid)) 0 8)))
 
 (defn transcript-dir
-  "`<transcripts>/<session-id>/turn-<n>`, under `persist/transcripts-dir`."
+  "`<transcripts>/<session-id>/turn-<n>`, under `persist/transcripts-dir`, or
+  under the config's `:transcripts-dir` for a turn that may read nothing in
+  the home (`improve-propose/turn-config`): it is told to read a long result
+  back from there."
   [config turn]
-  (io/file (persist/transcripts-dir config)
+  (io/file (or (:transcripts-dir config) (persist/transcripts-dir config))
            (or (:session-id config) "no-session")
            (str "turn-" (or turn 1))))
 
