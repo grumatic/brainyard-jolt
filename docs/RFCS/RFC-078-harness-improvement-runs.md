@@ -2,11 +2,12 @@
 
 **Status:** draft, 2026-12-22 (`byj-60wn.11`). It specifies what the later
 beads of epic `byj-60wn` build. Built: what a run stands on — one candidate
-evaluated and staged (RFC-071), and an evaluator no tool writes
-(`byj-60wn.1` to `.10`), on one split of a set at a time (`byj-60wn.12`). Planned: the run itself, its archive, its stages
-and its proposer. Each section says which it describes. It replaces Part 3 of
-`docs/rsi-harness-proposal.md`, whose Parts 1 and 2 hold the research and
-the survey this rests on.
+evaluated and staged (RFC-071), on one split of a set when asked
+(`byj-60wn.12`), by an evaluator no tool writes (`byj-60wn.1` to `.10`), and
+the leakage critic, which nothing calls yet (`byj-60wn.13`). Planned: the
+run itself, its archive, its stages and its proposer. Each section says
+which it describes. It replaces Part 3 of `docs/rsi-harness-proposal.md`,
+whose Parts 1 and 2 hold the research and the survey this rests on.
 
 ## Purpose
 
@@ -115,6 +116,56 @@ simulation, Terminal-Bench — is no stage of a run. It is RFC-071's
 "Promotion", started by a person. A public benchmark's tasks are used there
 or as a held-out check, never to search on: harness searches have been run
 on them already.
+
+### The leakage critic
+
+Built (`byj-60wn.13`, `brainyard.leakage`), and called by nothing until the
+stage runner is (`byj-60wn.15`). A candidate that quotes the tasks it is
+measured on has memorised them. `leaks` takes the tasks, the harness in force
+and the candidate, calls no model, and returns each match as `{:task :split
+:kind :text}`; none is a clean candidate. It reads only what the candidate
+says that the harness does not, so text in force already, kept or moved, is
+no match. Three things give a task away:
+
+- **its question** (`:question`): five words of it in a row, whatever the
+  case or the punctuation between; a question of four words is matched
+  whole, and a shorter one not at all, being ordinary words;
+- **its id** (`:id`);
+- **a name of its own** (`:identifier`): a path, a file, a qualified,
+  snake_case or camelCase name in its question or its check, and a
+  hyphenated one in its check, which holds the answer (`spec-kind`). A check
+  several tasks have is the project's and gives none.
+
+**Five words, measured** (2026-12-22,
+`dev/brainyard/dev/leakage_survey.clj`, about 15 s, no model): each of the
+142 bundled files of loops and words (46,123 words), taken as if a candidate
+had just written it, against the other 141 as the harness in force. None was
+written from a task, so a match is a false one. Then each of `meta10`'s
+twelve questions (14 to 33 words) quoted with every k-th word changed.
+
+| words in a row | files matched falsely | questions caught whole | every 8th word changed | every 6th | every 5th |
+|---|---|---|---|---|---|
+| 2 | 10 | 12 | 12 | 12 | 12 |
+| 3 | 2 | 12 | 12 | 12 | 12 |
+| 4 | 0 | 12 | 12 | 12 | 12 |
+| **5** | **0** | **12** | **12** | **12** | **1** |
+| 6 | 0 | 12 | 12 | 1 | 0 |
+| 7 | 0 | 12 | 12 | 0 | 0 |
+| 8 | 0 | 12 | 1 | 0 | 0 |
+| 10 | 0 | 12 | 0 | 0 | 0 |
+
+`live15`'s six questions give the same shape: 2 files at three words, none
+from four. Four is the shortest with no false match, and five leaves a word
+of room for a larger set, at the price of a question reworded every fifth
+word. A question rewritten entirely is not caught at any length; its names
+often are.
+
+Names matched three files of the 142: `loop-notices.edn` (`unbound-tool`)
+and `permission.edn` (`brainyard/words`) for `meta10`, `working-here.md`
+(`deps.edn`) for `live15`. Each is a name the harness itself uses, so given
+the whole harness as in force a candidate may say them. Given only the loop
+it replaces, `deps.edn` would be refused: a caller passes as much of the
+harness as it has.
 
 ### What a proposer sees
 
@@ -249,13 +300,18 @@ The proposal's open questions (3.12), each checked against the code.
   thirty cases, or cases that declare their split. The built `meta10` has
   7 train, 3 val and 0 test tasks (2026-12-22), so no S3 or S4 on it can win.
 
-## API (planned)
+## API
 
 ```
+; planned
 byj improve run --mechanical [--tasks SET] --max-usd USD     ; byj-60wn.16
 byj improve run [--tasks SET] --max-usd USD                  ; a model proposes, byj-60wn.18
 byj improve status | archive [RUN]                           ; byj-60wn.16
 ```
+
+Built: `(brainyard.leakage/leaks tasks in-force candidate {:n}?)` →
+`[{:task :split :kind :text}]`; `words-in-a-row`, `text-of`, `dir-texts`,
+`task-identifiers`.
 
 `brainyard.improve` holds the archive, the parent's choice and the stage
 runner: mechanism, told what to run (`byj-60wn.14`, `.15`). The order and
@@ -297,13 +353,14 @@ Built, and what a run relies on:
 | A task never changes split | `loop-tasks-test/a-split-never-moves-a-task` |
 | A report says which checks its tasks had | `loop-tasks-test/the-checks-hash-says-when-a-check-changed` |
 | An evaluation of one split runs its tasks and every canary, says which it was, and is an error when the split is empty | `loop-eval-test/an-evaluation-runs-one-split-of-a-set` |
+| A task's question, id or own name in what a candidate changes is found, with the task and the text; ordinary words, and text in force already, are not | `leakage-test/a-leaked-question-is-named-with-its-task`, `leakage-test/a-leaked-id-or-name-is-named-with-its-task`, `leakage-test/a-clean-candidate-and-what-is-in-force-already-are-no-leak`, `leakage-test/a-words-directory-is-read-file-by-file` |
 | A loop and a wording are not changed at once | `loop-eval-test/a-candidate-wording-is-measured-against-the-words-in-force` |
 
 Planned; **nothing enforces these yet**, and each comes with its bead's test:
 
 | invariant | bead |
 |---|---|
-| A candidate that quotes a task it is measured on is refused before any run | `byj-60wn.13` |
+| A candidate `leaks` finds quoting a task is refused before any run | `byj-60wn.15` |
 | Every candidate has an entry, losers and a stopped run's included | `byj-60wn.14` |
 | A `:hack-suspect` candidate is never a parent | `byj-60wn.14` |
 | A candidate stops at the first stage it fails | `byj-60wn.15` |
@@ -316,7 +373,8 @@ Planned; **nothing enforces these yet**, and each comes with its bead's test:
 
 ## Known gaps
 
-- **No leakage critic** (`byj-60wn.13`).
+- **Nothing calls the leakage critic** (`byj-60wn.15`), so `byj loops eval`
+  runs a candidate that quotes its tasks.
 - **No archive and no parent choice** (`byj-60wn.14`). `improve/` is also to
   join the directories no tool writes (RFC-012).
 - **No stage runner, no A/A condition, no one budget** (`byj-60wn.15`).
