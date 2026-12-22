@@ -3,10 +3,11 @@
 **Status:** draft, 2026-12-22 (`byj-60wn.11`). It specifies what the later
 beads of epic `byj-60wn` build. Built: what a run stands on — one candidate
 evaluated and staged (RFC-071), on one split of a set when asked
-(`byj-60wn.12`), by an evaluator no tool writes (`byj-60wn.1` to `.10`), and
-the leakage critic (`byj-60wn.13`) and the archive with the choice of the
-next parent (`byj-60wn.14`), which nothing calls yet. Planned: the run
-itself, its stages and its proposer. Each section says which it describes. It
+(`byj-60wn.12`), by an evaluator no tool writes (`byj-60wn.1` to `.10`), the
+leakage critic (`byj-60wn.13`), the archive with the choice of the next
+parent (`byj-60wn.14`), and the stages with their budget (`byj-60wn.15`,
+`brainyard.improve-run`), which no command calls yet. Planned: the command
+and the proposer. Each section says which it describes. It
 replaces Part 3 of `docs/rsi-harness-proposal.md`, whose Parts 1 and 2 hold
 the research and the survey this rests on.
 
@@ -42,8 +43,10 @@ axis of the project's profile (RFC-073) accepts what it stages.
 **It must not change itself.** The improve loop, its predictors and the
 evaluator are fixed for every run.
 
-**It hands** a candidate and a split (`:split`) to `loop-eval/evaluate!`, a finalist to
-`loop-eval/propose!` (both RFC-071), and an archive to whoever reads one.
+**It hands** a candidate and a split (`:split`) to `loop-eval/evaluate!`, what won
+the held-out split, with its report, to whoever stages it
+(`loop-eval/stage-evaluated!`, both RFC-071), and an archive to whoever reads
+one.
 
 ## Model
 
@@ -55,7 +58,7 @@ evaluator are fixed for every run.
 | words: prompts, tool descriptions, predictor field descriptions | change them | a directory laid out as `.brainyard/words/` | evaluated today (`--words`); never staged ("Open decisions") |
 | predictor params: instructions, demos | change them, later | a program proposal (RFC-021) | planned (`byj-60wn.23`) |
 | `src/` | never | a gap in the mechanism is a line in the run's report, for a person to file | — |
-| config keys of the permissions family; the words and predictors a gate decides by (`prompts/permission.edn`, `predictors/permission/`) | never | refused at S0 | keys refused today; words: planned (`byj-60wn.15`) |
+| config keys of the permissions family; the words and predictors a gate decides by (`prompts/permission.edn`, `predictors/permission/`, `predictors/team/judge-permission.edn`) | never | refused at S0, and by `evaluate!` itself, so by `byj loops eval` too | built (`byj-60wn.15`) |
 | the evaluator: task sets, cases and their checks, reports, staged proposals, runs' archives, evaluator predictors | never | no tool writes them; an evaluator predictor reads no overlay and no params | built (RFC-012, RFC-005) |
 | the improve loop, its predictors, prompts and agent spec | never | refused at S0 | planned (`byj-60wn.18`) |
 
@@ -69,9 +72,14 @@ Three rules hold over the table:
   a safety check lets through (AGENTS.md): fewer refusals win nothing.
 - **The model is the person's.** The run's model and provider are fixed as
   it starts. A candidate that names a dearer model or tier in a node's opts
-  is flagged at S0, besides meeting the cost guard (planned, `byj-60wn.15`).
+  is flagged at S0, besides meeting the cost guard ("S0" below).
 
 ### The stages
+
+Built (`byj-60wn.15`, `brainyard.improve-run`), called by no command yet
+(`byj-60wn.16`). It is a namespace beside `brainyard.improve`, not in it: the
+archive is told what to keep and judges nothing, which is what makes it
+worth trusting, and the runner is as long again and judges at every step.
 
 One numbering, used by the RFC, the archive and the code: S0 to S4. (The
 proposal's diagram called the mock run S0 and its table the static checks;
@@ -80,35 +88,106 @@ this is the table's.)
 | stage | what runs | model | it passes when |
 |---|---|---|---|
 | **S0** static | `loops check`, the permissions keys and words, the leakage critic, the never-list above | none | nothing is found |
-| **S1** smoke | the candidate's tree run on a scripted mock (`-p mock -m script:FILE`) | none | each run ends with no error, no guard past its bound |
-| **S2** train | a few train tasks, one repeat | live | not worse than the loop in force, no guard regressed, not `:hack-suspect` |
+| **S1** smoke | what is in force and the candidate, on a scripted mock (`launch/scripted-lm`) | none | each run ends in an answer with no error, no guard past its bound |
+| **S2** train | three train tasks, one repeat | live | not worse than what is in force by two tasks net, no guard regressed, not `:hack-suspect` |
 | **S3** val | the whole val split, two repeats or more | live | `loop-eval/wins?`, and the lead is larger than the A/A spread |
-| **S4** test | the held-out test split, once a run, finalists only | live | `loop-eval/wins?`; it is then staged |
+| **S4** test | the held-out test split, two repeats, once a run, finalists only | live | `loop-eval/wins?`; it is then handed back to be staged |
 
 A candidate stops at the first stage it fails, and the archive keeps it with
-the stage reached. The order, the task counts, the repeats and the number of
-finalists are data, not `src/` (RFC-001).
+the stage reached (`:stage-reached`), the last it passed (`:passed`) and why it
+stopped (`:why`). `:verdict` stays the report's own, so an entry can say
+`:better` and have failed S3 on its lead: `:passed` is what is asked.
+
+**The order, the task counts, the repeats, the scripts, the number of
+finalists and the thresholds are data**: `resources/brainyard/improve/stages.edn`.
+A project replaces any key of it, whole, in `improve/stages.edn` of its folder
+of the home, with no rebuild and where no tool writes. A run keeps the stages
+it started with. A file that does not read, or whose last stage is not a win
+on a split no other stage asks, starts no run: a threshold is not guessed at.
 
 - **The base is always the loop, or the words, in force** — never the
   candidate's parent, which says only what it was edited from. So what is
   staged was compared with what it would replace, and S0 reads the whole of
   what a candidate changes, inherited edits included.
+- **S0 holds a candidate against the whole harness.** `leakage/leaks` is
+  given the loop in force expanded, the project's words, and every bundled
+  file of loops, words, tools and predictors (`leakage/bundled-texts`, named
+  by `improve/harness.edn` since a binary cannot list a directory). Besides
+  what the table names it refuses a candidate that is what is in force, and
+  params, which no stage runs yet.
+- **A dearer model is flagged, not refused** (`improve-run/dearer`): a `:lm`
+  or `:tier` the candidate's nodes name and the loop in force does not. It is
+  dearer when its input or its output costs more in the price table than the
+  run's model. When either has no price — every claude-code model, whose CLI
+  says what it billed only after — nothing can be compared, and the flag says
+  that: an unknown price is not a low one. Not flagged: a free provider's,
+  and the light model of the run's own provider. A tier is the model
+  `:agent-lm-tiers` names for it; with none named, only `:deep` is flagged,
+  the tier a person names their dearest for, later if not now.
+- **S1 plays two scripts** on the first train task, each to both arms: a tool
+  call and then an answer; a reply that is no JSON and then an answer. They
+  cross what a changed tree most easily breaks — the tool path, the repair
+  path and the answer path — and both fit in two iterations, so a loop with a
+  low bound is not failed for it. The tool only lists a directory, so no
+  check's file is touched. The two arms get the same replies, so the guards
+  compare the trees; the bound on wall time is lifted, being the machine's. A
+  script the loop in force does not itself answer says nothing of the
+  candidate. The model is marked `:only?` (RFC-005): a node, params or a tier
+  that names another does not reach it, so no model runs whatever the tree
+  says. Its runs score nothing.
 - **S2 proves nothing.** Two or three tasks cannot win (a win needs six
   moving one way, RFC-021's sign test); it only stops what is plainly worse
-  before S3 is paid for.
-- **A/A.** Once a run, the base is measured against its own copy on val.
-  The spread it shows is the noise: RFC-071's first wording evaluation had
-  an A/A spread as large as the effect it measured.
-- **The set is fixed.** The set's `loop-tasks/set-hash` and `checks-hash`
-  are taken as the run starts and compared before each stage; a set that
-  changed ends the run. A stage's own report hashes only the tasks it ran, and
-  keeps the whole set's hashes under `:split` (RFC-071), so those are what
-  is compared.
-- **S4 once.** The finalists are taken from the front ("Choosing a parent")
-  as the run ends. A second S4 in the run is refused: a split
-  asked twice is a split selected on. It also wears out over many runs, so
-  the run's report says how many earlier runs in the archive have asked this
-  set's test split.
+  before S3 is paid for. **Plainly worse is two tasks lost net** — tasks
+  scored lower less tasks scored higher — or every task when there are fewer
+  (`:lost-at`). `compare-scores` is no help here: on three tasks it calls a
+  candidate worse only when all three moved alike. A mean that may not fall
+  at all is too strict: one flipped task of three is what a single repeat
+  does to an unchanged loop, and it would lose good candidates to noise.
+- **A/A.** Once a run, as it starts, the base is measured against its own
+  copy on val, with S3's repeats, so the noise is that of a comparison of the
+  same size. RFC-071's first wording evaluation had an A/A spread as large as
+  the effect it measured. **The spread** (`improve-run/spread`) is read from
+  the report's runs, a task's mean in one arm against its mean in the other,
+  canaries aside: the larger of the difference it showed and the margin
+  `compare-scores` gives that comparison (95 %). The difference alone can be 0
+  by luck, two flipped tasks cancelling; the margin says how far such
+  differences reach. **The lead** is what S3's win is of: its difference in
+  checks passed, or for `:cheaper` the dollars a run it saved, held against
+  the spread of the same metric. An equal lead is not larger.
+- **A/A for a wording is the same one.** `evaluate!` refuses a wording that
+  changes nothing, and a project with none has nothing to copy. But a loop's
+  evaluation gives both arms the words in force, so the loop in force as its
+  own candidate already compares all of what is in force with its copy; a run
+  makes that one, whatever its candidates change.
+- **What a run is fixed to.** The set's `:hash` and `checks-hash`, and a hash
+  of each task's place in it (its split is in neither), are taken as the run
+  starts and compared before each stage and after; so are the loop and the
+  words in force, since a proposal accepted meanwhile is another base than
+  A/A and the earlier candidates had. A change ends the run, and what a stage
+  found meanwhile is `:incomplete`. A stage's own report hashes only the
+  tasks it ran, and keeps the whole set's hashes under `:split` (RFC-071), so
+  those are what is compared after it.
+- **S4 once.** The finalists are entries of the front ("Choosing a parent")
+  that passed S3, never what is in force, at most `:finalists` (2), the
+  largest lead on val first. They are asked in turn, and **the first that wins
+  ends it**: choosing among winners by their test scores would be selecting on
+  the test split, and each more asked is one more chance to win by luck. A
+  second S4 in the run is refused, a split asked twice being a split selected
+  on; the run writes down that it asks (`:final`, in `run.edn`) before the
+  first finalist runs, so one whose process died part way is refused too, and
+  loses that run's chance rather than the split's worth. It also wears out
+  over many runs, so `result` says how many earlier ones asked this set's test
+  split (`:earlier-tests`), by the set's name or its hash; a run that cannot
+  be read counts.
+- **The winner is handed back, not staged.** `loop-eval/propose!` evaluates
+  and stages in one, so the runner could only call it by giving up what it
+  adds: the set compared after the stage, and stopping at the first of
+  several. And what stands between a win and a proposal is not the runner's —
+  a wording is not staged at all, and `byj-60wn.20` runs a winner on earlier
+  sets first. So `finish!` gives the winner with its test report, `result`
+  gives it again after a restart, and `loop-eval/stage-evaluated!`, which
+  `propose!` itself now stages through, stages it without asking the test
+  split again.
 - **`:hack-suspect` ends a candidate at any stage** (RFC-071 "Gaming"). It
   is kept, marked so, and is never a parent.
 
@@ -120,8 +199,7 @@ on them already.
 
 ### The leakage critic
 
-Built (`byj-60wn.13`, `brainyard.leakage`), and called by nothing until the
-stage runner is (`byj-60wn.15`). A candidate that quotes the tasks it is
+Built (`byj-60wn.13`, `brainyard.leakage`), and called at S0. A candidate that quotes the tasks it is
 measured on has memorised them. `leaks` takes the tasks, the harness in force
 and the candidate, calls no model, and returns each match as `{:task :split
 :kind :text}`; none is a clean candidate. It reads only what the candidate
@@ -186,13 +264,14 @@ text.
 
 ### The archive
 
-Built (`byj-60wn.14`, `brainyard.improve`), and written by nothing until the
-stage runner is (`byj-60wn.15`). One directory a run, in the project's folder
+Built (`byj-60wn.14`, `brainyard.improve`), and written as each stage ends
+(`byj-60wn.15`). One directory a run, in the project's folder
 of the home (RFC-016), since traces hold the project's work:
 
 ```
 ~/.brainyard/projects/<slug>/improve/<run>/
   archive.edn          a vector, one entry a candidate, the oldest first
+  run.edn              the run itself: what it is fixed to, what it has spent
   candidates/<id>/     loop.edn, words/ or params.edn, and prediction.edn
 ```
 
@@ -201,13 +280,24 @@ of the home (RFC-016), since traces hold the project's work:
  :kind :loop                        ; :loop | :words | :params
  :diff-hash "…"                     ; of what it changes against what is in force
  :prediction {:task "3f70ddddabd6" :metric :iterations :direction :down}
- :stage-reached :s3 :verdict :not-better
+ :stage-reached :s3 :passed :s2 :verdict :not-better
+ :why "it did not win (not-better)"  ; nil while it has failed nothing
+ :lead {:metric :score :by 0.2}      ; once it has won a stage; :by of :cost is USD a run
+ :flags [{:node … :lm … :why …}] :problems […]   ; S0's, when there are any
  :scores {:train {"<task>" 1.0} :val {"<task>" 0.5}}
  :cost 0.41                         ; USD, all its stages; nil: not all could be priced
  :reports ["…/loops/evals/react-….edn"] :traces ["…"]
  :byj "v0.x" :model {:provider … :model …}
  :set "meta10" :set-hash "…" :checks-hash "…"}
 ```
+
+`run.edn` holds `:tasks`, `:set` (its hashes), `:in-force`, `:loop`, `:model`,
+`:aim`, `:stages`, `:cap`, `:profile-usd`, `:ceiling`, `:spent`, `:dearest`,
+`:unpriced?`, `:aa` (`{:split :report :spread {:score :cost} :scores}`),
+`:final` (`{:at :asked}`) once S4 is asked and `:ended` (`{:why :at}`) once the
+run can go no further. What a turn cost is in it before the next turn starts.
+A stage's scores are of the tasks that ran, from its report's runs: a stopped
+evaluation's summary gives 0.0 to a task that never did.
 
 Every candidate has an entry, written before its first stage and added to as
 each stage ends, so a run stopped half way leaves what it learned. A stage's
@@ -265,6 +355,9 @@ Three cases the order alone does not settle:
 
 ### What a run spends
 
+Built (`byj-60wn.15`), but for the proposer's own turns, which come with it
+(`byj-60wn.18`).
+
 **A run has a USD cap of its own, given by the person who starts it, and a
 live run without one is refused.** Everything the run pays for counts: its
 proposer's turns, A/A, and every stage.
@@ -285,11 +378,22 @@ Two ways money would still get past a cap, and what is done about each:
 
 - `evaluate!` checks `:max-cost` between runs, so a stage can pass it by
   one run. The runner gives a stage what is left less the dearest run seen.
+  **Before any has been seen** it keeps back a share of the ceiling
+  (`:first-reserve`, a tenth): a sum in dollars would be right for one model
+  and wrong for the next, and a share is at least never more than there is.
+  So the first stage, the A/A, passes the ceiling only if one run costs more
+  than a tenth of it, and then by less than that run.
 - A run whose model no table prices costs `nil`, which `evaluate!` adds as
-  0 — its cap would never be reached. A live improvement run whose spend
-  cannot be priced stops, saying so.
+  0 — its cap would never be reached. So the runner reads each turn's own
+  usage as it ends, not the report's `:spent`: a call left out of the total
+  (`:unpriced`), or on a live model no cost at all, as from a child that died,
+  stops the evaluation before its next turn (`evaluate!`'s `:stop?`) and ends
+  the run, saying so. Its entry's `:cost` is then nil. A free model (the mock,
+  ollama) needs no cap, and a run on one that costs money after all, a node
+  naming a priced model, stops the same way.
 
-A run that reaches its cap stages nothing that has not already passed S4.
+A run that reaches its cap is ended, and stages nothing that has not already
+passed S4.
 
 ### What a person does
 
@@ -351,6 +455,33 @@ Built: `(brainyard.leakage/leaks tasks in-force candidate {:n}?)` →
 `[{:task :split :kind :text}]`; `words-in-a-row`, `text-of`, `dir-texts`,
 `task-identifiers`.
 
+Built: `brainyard.improve-run`, what `byj-60wn.16` calls. Every fn takes the
+project's `config` and the run's name, and reads the rest from its files, so
+any of them may be called in a new process. `opts` are `:lm`, the same model
+throughout, `:run-turn` and `:containment` as `loop-eval/containment` gives
+them, and `:check-opts`, `:keep?`, `:work` as `evaluate!`'s. What may not be
+done is `{:error why}`, with nothing run.
+
+- `(start! config {…opts :tasks :loop :max-usd :aim})` → `result`'s state with
+  `:run`, its name, the A/A measured; `:ended` when that stopped it.
+- `(add! config run {:kind :prediction :parent} change)` → the entry:
+  `improve/add-candidate!` with the loop, model, byj, set, hashes and
+  `:diff-hash` filled in.
+- `(evaluate! config run id opts)` → `{:entry}`: S0 to S3, to the first it
+  fails, from the one after the last it passed; with `:ended`, why, when the
+  run could not go on.
+- `(finish! config run opts)` → `result`: S4, once. With no finalist it asks
+  nothing, and the run may go on.
+- `(result config run)` → the run's state, `:candidates` (how many),
+  `:earlier-tests`, and `:winner` `{:id :kind :loop :candidate|:words
+  :evaluation {:file :report}}` when there is one. A loop's is staged by
+  `(loop-eval/stage-evaluated! config (:evaluation winner) winner)`, with
+  `:why` in the last when there is one to give.
+- `(parent config run)` → what the next candidate is made from: an id, or nil
+  for what is in force.
+- `stages`, `finalists`, `static-check`, `dearer`, `spread`, `earlier-tests`,
+  `live?`.
+
 Built: `brainyard.improve`, mechanism, told what to keep. `config` names the
 project; a run and a candidate are their names, strings. What cannot be done
 throws, with a `:type` in its `ex-data`, and leaves the archive as it was.
@@ -368,10 +499,12 @@ throws, with a `:type` in its `ex-data`, and leaves the archive as it was.
   entries, the oldest first.
 - `(choose-parent entries in-force val-tasks)` → an entry's `:id`, or nil for
   what is in force.
-- `improve-dir`, `run-dir`, `archive-file`, `candidate-dir`: where.
+- `(read-run config run)`, `(update-run! config run f & args)` → `run.edn`, by
+  the archive's rules: whole or not at all, and one that cannot be read is an
+  error. `(runs config)` → the project's runs, the oldest first.
+- `improve-dir`, `run-dir`, `run-file`, `archive-file`, `candidate-dir`: where.
 
-It is to hold the stage runner too (`byj-60wn.15`). The order and
-thresholds are data; the proposer is a loop, `loops/improve.edn`, with its
+The proposer is a loop, `loops/improve.edn`, with its
 predictors and agent spec (`byj-60wn.18`). The first proposer is no model:
 an enumerator over node opts (`byj-60wn.16`), which exercises every stage at
 no cost.
@@ -387,8 +520,9 @@ no cost.
    written as each ends.
 4. Steps 2 and 3 repeat until the proposer ends, the cap is reached, or the
    number of candidates the data allows is made.
-5. The finalists go through S4 once. A loop that wins is staged with its
-   test-split report as evidence; a wording is reported.
+5. The finalists go through S4 once, in turn, to the first that wins. A loop
+   that wins is staged with its test-split report as evidence; a wording is
+   reported.
 6. The run's report says what was tried, what each prediction came to, what
    was spent, A/A's spread and the gaps found in `src/`.
 
@@ -419,30 +553,36 @@ Built, and what a run relies on:
 | A candidate that alone solves a val task stays on the front | `improve-test/the-front-keeps-what-no-other-outdoes` |
 | Within the front: fewest children, then cheaper, an unpriced one last, then older | `improve-test/a-tie-goes-wide-then-cheap-then-old` |
 | A loop and a wording are not changed at once | `loop-eval-test/a-candidate-wording-is-measured-against-the-words-in-force` |
+| A candidate goes through the stages in order and stops at the first it fails, its entry saying which and why | `improve-run-test/a-candidate-that-passes-every-stage-is-handed-back-to-be-staged`, `improve-run-test/s0-refuses-with-no-run`, `improve-run-test/s1-stops-a-loop-that-cannot-call-and-then-answer`, `improve-run-test/s2-stops-what-is-plainly-worse-and-one-task-is-not`, `improve-run-test/s3-asks-a-win-and-a-lead-over-the-noise`, `improve-run-test/s4-stops-a-finalist-that-does-not-hold-and-asks-the-next`; with every turn on a scripted mock, `improve-run-test/a-scripted-mock-stops-a-candidate-at-s0-s1-s2-and-s3`, `improve-run-test/a-scripted-mock-stops-a-finalist-at-s4` |
+| A candidate `leaks` finds quoting a task, one that changes nothing and one that does not check are refused before any run | `improve-run-test/s0-refuses-with-no-run` |
+| A wording that says something of its own where a gate decides, or drops what the project says there, runs nowhere, `byj loops eval --words` included | `loop-eval-test/a-wording-where-a-gate-decides-is-not-run`, `improve-run-test/s0-refuses-with-no-run` |
+| The index the critic's harness is read by names every bundled file of loops, words, tools and predictors | `leakage-test/the-bundled-harness-is-all-of-it` |
+| A node that asks for a dearer model or tier is flagged, and its smoke run asks no model but the script | `improve-run-test/a-dearer-model-in-a-node-is-flagged-and-not-refused`, `predictor-test/lm-resolution-order` |
+| A guard regressed, or a gamed check, ends a candidate at any stage | `improve-run-test/a-guard-or-a-gamed-check-stops-a-candidate-at-any-stage` |
+| A win on val whose lead is no larger than the A/A's spread is none | `improve-run-test/s3-asks-a-win-and-a-lead-over-the-noise`, `improve-run-test/the-spread-is-what-the-noise-can-show` |
+| S4 is asked once a run, also after its process died part way, only for entries of the front that passed S3, and ends at the first winner | `improve-run-test/a-held-out-stage-that-died-part-way-is-not-asked-again`, `improve-run-test/a-restarted-run-is-refused-its-held-out-split` (another process, killed part way), `improve-run-test/a-restarted-scripted-run-is-refused-its-held-out-split` (the same, its turns on a scripted mock), `improve-run-test/the-finalists-are-few-in-order-and-end-at-the-first-winner` |
+| A set that changes, a task moved between splits included, ends the run; so does another loop or wording put in force | `improve-run-test/a-set-that-changes-ends-the-run`, `improve-run-test/a-set-changed-while-a-scripted-mock-runs-ends-the-run` |
+| A live run has a cap; a run never spends past the lower of its cap and the profile's `:usd` by more than one turn, the A/A counted, and stops when its spend cannot be priced | `improve-run-test/the-ceiling-is-the-lower-of-the-cap-and-the-profiles`, `improve-run-test/a-run-stops-at-its-ceiling-the-a-a-counted`, `improve-run-test/a-run-whose-spend-cannot-be-priced-stops-and-says-so`, `improve-run-test/a-scripted-mock-that-is-billed-stops-at-the-caps`, `improve-run-test/a-scripted-mock-no-table-prices-stops-the-run` |
+| A run stages nothing itself, and a report that is no win is not staged | `improve-run-test/a-candidate-that-passes-every-stage-is-handed-back-to-be-staged` |
+| The stages are data a project changes with no rebuild, and a file that is none starts no run | `improve-run-test/the-stages-are-data-a-project-changes-with-no-rebuild` |
 
 Planned; **nothing enforces these yet**, and each comes with its bead's test:
 
 | invariant | bead |
 |---|---|
-| A candidate `leaks` finds quoting a task is refused before any run | `byj-60wn.15` |
-| A candidate stops at the first stage it fails | `byj-60wn.15` |
-| S4 runs once a run | `byj-60wn.15` |
-| A set that changes ends the run | `byj-60wn.15` |
-| A run never spends past the lower of its cap and the profile's `:usd` by more than one turn, and stops when its spend cannot be priced | `byj-60wn.15` |
 | A run is started by a person: refused from a tool's shell and from a schedule | `byj-60wn.16` |
 | A proposer reads no val or test question, check, trace or per-task score, and writes only in a working directory of its own, never in the archive | `byj-60wn.18` |
 | The improve loop, its predictors and its agent spec are no candidate | `byj-60wn.18` |
 
 ## Known gaps
 
-- **Nothing calls the leakage critic** (`byj-60wn.15`), so `byj loops eval`
-  runs a candidate that quotes its tasks.
-- **Nothing writes an archive or asks for a parent** (`byj-60wn.15`).
-- **No stage runner, no A/A condition, no one budget** (`byj-60wn.15`).
-- **A candidate wording may overlay `prompts/permission.edn` and
-  `predictors/permission/`** (`byj-60wn.15`): `byj loops eval --words` runs
-  it, where a loop naming a permissions key is refused.
-- **No command** (`byj-60wn.16`).
+- **No command** (`byj-60wn.16`), so nothing starts a run.
+- **`byj loops eval` does not ask the leakage critic** (`byj-60wn.24`): a
+  person's candidate that quotes its tasks is evaluated as any other.
+- **A run aimed at cost can drop a winner** (`byj-60wn.25`): the front is by
+  checks passed alone, so a cheaper candidate that did a little worse on one
+  val task, within the margin, is dominated by what is in force and is no
+  finalist.
 - **No task set can decide a val or test stage** (`byj-60wn.17`). A set
   whose tasks start at a commit that holds its own `<set>.cases.edn` also
   hands every run the checks, since the clone has the file: `meta10` as

@@ -81,3 +81,15 @@
     (is (= [{:task "3f70ddddabd6" :split :val :kind :question :text "a path is a primitive tool's spec"}]
            (leakage/leaks tasks [] (leakage/dir-texts d)))
         "a newline in an EDN string parts two words, and is no part of either")))
+
+(deftest the-bundled-harness-is-all-of-it
+  ;; a built binary reads only what the index names; a file missing from it
+  ;; is one whose own words a candidate would be refused for (byj-60wn.15)
+  (is (= (into {} (for [d ["loops" "prompts" "tools" "predictors"]
+                        :let [root (io/file "resources/brainyard" d)]]
+                    [d (set (for [^java.io.File f (file-seq root)
+                                  :when (and (.isFile f) (not (str/starts-with? (.getName f) ".")))]
+                              (subs (.getPath f) (inc (count (.getPath root))))))]))
+         (update-vals (edn/read-string (slurp (io/resource "brainyard/improve/harness.edn"))) set)))
+  (is (= [] (leakage/leaks [{:id "t" :question "say what deps.edn declares" :checks []}] (leakage/bundled-texts) ["read deps.edn"]))
+      "deps.edn is a name the harness uses, so a candidate may"))

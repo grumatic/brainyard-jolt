@@ -43,7 +43,8 @@
             [brainyard.config :as config]
             [brainyard.loop-author :as loop-author]
             [brainyard.proposal-evidence :as evidence]
-            [brainyard.project-loops :as project-loops]))
+            [brainyard.project-loops :as project-loops]
+            [brainyard.words :as words]))
 
 (defn project-dir
   "The run's project dir, as every other store under `.brainyard/` reads it."
@@ -76,6 +77,39 @@
        distinct
        sort
        vec))
+
+(defn- gate-words?
+  "Is `path`, relative to a words directory, what a gate decides by or says:
+  the gates' own words, the permission classifier, and the judge a leader
+  answers its members' permission prompts with?"
+  [path]
+  (or (= "prompts/permission.edn" path)
+      (= "predictors/team/judge-permission.edn" path)
+      (str/starts-with? path "predictors/permission/")))
+
+(defn words-problems
+  "Why the candidate wording in directory `dir` may not be run, as
+  `[{:node path :problem}]`, or nil: it says something of its own where a gate
+  decides (`gate-words?`), the counterpart of a loop that names a permissions
+  key. What it holds there must be what the project's own words hold: a
+  candidate stands in place of all of them, so one that lacks the project's
+  file changes the gate as much as one that rewrites it (byj-60wn.15)."
+  [config dir]
+  (let [held (fn [d]
+               (let [d (io/file (str d))]
+                 (into {} (when (.isDirectory d)
+                            (for [^java.io.File f (file-seq d)
+                                  :when (.isFile f)
+                                  :let [p (subs (.getPath f) (inc (count (.getPath d))))]
+                                  :when (gate-words? p)]
+                              [p (slurp f)])))))
+        now (held (words/root (project-dir config)))
+        new (held dir)]
+    (seq (for [p (sort (distinct (concat (keys now) (keys new))))
+               :when (not= (now p) (new p))]
+           {:node p
+            :problem (str (if (new p) "it rewrites " "it drops the project's own ") p
+                          " — a gate decides by it, and a candidate changes nothing of the permissions")}))))
 
 (defn expand
   "`tree` with its `:include`s spliced, each found as the project would find

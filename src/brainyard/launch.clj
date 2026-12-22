@@ -90,6 +90,25 @@
   [lm why from]
   (cond-> lm why (assoc :fallback {:reason why :from from})))
 
+(defn scripted-lm
+  "An offline LM that answers with `replies` in turn, and echoes the question
+  once they run out: a map is written as JSON, its `:usage`, if it has one,
+  the call's tokens; a string is the reply as it is, so one that is no JSON
+  is a reply the loop has to repair (RFC-078 \"S1\")."
+  [model replies]
+  (let [left (atom (vec replies))]
+    {:provider :mock :format :mock :model model
+     :responses (fn [msgs]
+                  (let [[r] (first (swap-vals! left #(vec (rest %))))]
+                    (cond
+                      (string? r) r
+                      ;; a reply's :usage is the call's, as a provider says it
+                      ;; (`{:input-tokens :output-tokens :cache {:read-tokens}}`):
+                      ;; how a test sees what a turn counted (byj-ahz.2)
+                      (:usage r) {:content (json/write-str (dissoc r :usage)) :usage (:usage r)}
+                      r (json/write-str r)
+                      :else (llm/mock-echo msgs))))}))
+
 (defn mock-lm
   "An offline LM that answers every call, echoing the question and how much
   session history reached the prompt — enough to see the loops nest
@@ -104,17 +123,7 @@
   ([] (mock-lm nil))
   ([model]
    (if-let [[_ path] (some->> model (re-matches #"script:(.+)"))]
-     (let [left (atom (vec (edn/read-string (slurp path))))]
-       {:provider :mock :format :mock :model model
-        :responses (fn [msgs]
-                     (let [[r] (first (swap-vals! left #(vec (rest %))))]
-                       (cond
-                         ;; a reply's :usage is the call's, as a provider says it
-                         ;; (`{:input-tokens :output-tokens :cache {:read-tokens}}`):
-                         ;; how a test sees what a turn counted (byj-ahz.2)
-                         (:usage r) {:content (json/write-str (dissoc r :usage)) :usage (:usage r)}
-                         r (json/write-str r)
-                         :else (llm/mock-echo msgs))))})
+     (scripted-lm model (edn/read-string (slurp path)))
      {:provider :mock :format :mock :model "mock" :responses llm/mock-echo})))
 
 (defn make-lm

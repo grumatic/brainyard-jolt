@@ -8,6 +8,7 @@
 
     ~/.brainyard/projects/<slug>/improve/<run>/
       archive.edn        a vector, one entry a candidate, the oldest first
+      run.edn            what the run itself is and has spent (`improve-run`)
       candidates/<id>/   loop.edn, words/ or params.edn, and prediction.edn
 
   Mechanism: it is told what to keep, and does not know when or why it is
@@ -133,6 +134,42 @@
       (throw (ex-info (str "could not make a run's directory in " dir) {:type ::not-written})))
     (write-whole! (archive-file config run) [])
     run))
+
+;; --- the run's own state ----------------------------------------------------------
+
+(defn run-file
+  "Run `run`'s `run.edn`."
+  [config run]
+  (io/file (run-dir config run) "run.edn"))
+
+(defn read-run
+  "What run `run` is and has done, the map `improve-run` keeps. Throws when it
+  is missing or will not read, as `read-archive` does: what a run has spent,
+  and whether it asked the held-out split, is never taken for nothing."
+  [config run]
+  (let [f (run-file config run)
+        v (try (if (.isFile f) (read-one (slurp f)) (throw (ex-info "there is no such file" {})))
+               (catch Throwable e
+                 (throw (ex-info (str "the run " f " cannot be read: " (ex-message e)) {:type ::unreadable :file (str f)}))))]
+    (when-not (map? v)
+      (throw (ex-info (str "the run " f " cannot be read: it is no map") {:type ::unreadable :file (str f)})))
+    v))
+
+(defn update-run!
+  "Run `run`'s state made `(f state & args)`, `{}` for one that has none yet,
+  written whole; the state as it is now."
+  [config run f & args]
+  (locking lock
+    (let [now (apply f (if (.exists (run-file config run)) (read-run config run) {}) args)]
+      (write-whole! (run-file config run) now)
+      now)))
+
+(defn runs
+  "The names of the project's runs, the oldest first."
+  [config]
+  (vec (sort (for [^java.io.File d (or (.listFiles (improve-dir config)) [])
+                   :when (and (.isDirectory d) (str/starts-with? (.getName d) "run-"))]
+               (.getName d)))))
 
 (def ^:private one-file
   ;; the kinds whose change is one value; a :words change is a directory

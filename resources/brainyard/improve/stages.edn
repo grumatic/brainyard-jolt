@@ -1,0 +1,44 @@
+;; What an improvement run puts a candidate through (RFC-078 "The stages"):
+;; the stages in order, what each runs and what it asks. A project changes any
+;; key of it, whole, in improve/stages.edn of its folder of the home; a run
+;; reads it once, as it starts. `improve-run` knows the :kind of a stage and
+;; nothing of which come when.
+;;
+;;   :static  no run: loops check, the permissions keys and words, the
+;;            leakage critic
+;;   :smoke   each of :scripts played to the loop on a scripted model
+;;   :screen  a few tasks, to stop what is plainly worse: fails when it lost
+;;            :lost-at tasks net (every task, when there are fewer)
+;;   :win     loop-eval/wins?; with :over-spread? the lead is also larger than
+;;            the spread of what is in force against its own copy, which is
+;;            measured once a run on this stage's split and repeats
+;;
+;; :split is the task set's, :limit its first that many tasks (all when
+;; absent), :guards are over loop-eval/default-guards. The last stage is the
+;; held-out one: it runs once a run, for the finalists, and no other stage
+;; may ask its split.
+{:stages
+ [{:id :s0 :kind :static}
+  {:id :s1 :kind :smoke :split "train" :limit 1
+   ;; Both fit in two iterations, so a loop with a low bound is not failed
+   ;; for it. A tool that only reads, so no file a check reads is touched.
+   :scripts [;; a call, its result, an answer: the tool path, then the answer path
+             [{:reasoning "Look at what is here first."
+               :tool-calls [{:name "list-dir" :args {:path "."}}] :answer ""}
+              {:reasoning "That is enough to answer." :tool-calls [] :answer "Done."}]
+             ;; a reply that is no JSON, then an answer: the repair path
+             ["This reply is not in the format asked for."
+              {:reasoning "Answer in the format." :tool-calls [] :answer "Done."}]]
+   ;; a scripted model answers at once, so its wall time is the machine's
+   :guards {:wall-ms {:ratio 1.0 :slack 600000}}}
+  {:id :s2 :kind :screen :split "train" :limit 3 :repeats 1 :lost-at 2}
+  {:id :s3 :kind :win :split "val" :repeats 2 :over-spread? true}
+  {:id :s4 :kind :win :split "test" :repeats 2}]
+
+ ;; how many candidates the last stage may be asked about, the largest lead
+ ;; first; it stops at the first that wins
+ :finalists 2
+
+ ;; the share of the ceiling kept back while no run's cost has been seen;
+ ;; after that, the dearest run seen
+ :first-reserve 0.1}

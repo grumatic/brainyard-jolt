@@ -178,6 +178,11 @@
     (testing "a task that records no split is in the one its content gives"
       (let [t (dissoc (task "z" nil) :split)]
         (is (= [t] (loop-tasks/in-split [t] (evaluate/split-of (loop-tasks/example t)))))))
+    (testing "the first few of a split, the canary still, and the report says it was cut (byj-60wn.15)"
+      (let [{:keys [report]} (ev {:split "train" :limit 2})]
+        (is (= #{"a0" "a1" "can"} (ran report)))
+        (is (= {:name :train :tasks 2 :of 9 :limit 2} (select-keys (:split report) [:name :tasks :of :limit])))
+        (is (= (:set-hash whole) (get-in report [:split :set-hash])))))
     (testing "a proposal staged on a split says so where a person reads it"
       (let [r (le/propose! config {:lm mock :candidate writes-done :split "train"})
             p ((requiring-resolve 'brainyard.loop-proposals/read-proposal) config (:id (:staged r)))]
@@ -249,6 +254,27 @@
       (is (str/includes? (:error (le/evaluate! config {:lm mock :words (words-dir work "w" "x") :candidate does-nothing}))
                          "not both")))))
 
+;; byj-60wn.15: a wording is refused where a loop naming a permissions key is
+(deftest a-wording-where-a-gate-decides-is-not-run
+  (let [{:keys [dir config]} (fixture "gate-words" 1)
+        work (fresh-dir "gate-words-work")
+        runs (atom 0)
+        put! (fn [root path text] (let [f (io/file root path)] (io/make-parents f) (spit f text)))
+        refused (fn [d] (:error (le/evaluate! config {:lm mock :words (str (io/file work d)) :run-turn (fn [_] (swap! runs inc) {})})))]
+    (doseq [[i p] (map-indexed vector ["prompts/permission.edn" "predictors/permission/classify.edn" "predictors/team/judge-permission.edn"])]
+      (put! (io/file work (str "c" i)) "prompts/answer-format.md" "- answer\n")
+      (put! (io/file work (str "c" i)) p "{}")
+      (is (str/includes? (str (refused (str "c" i))) (str "it rewrites " p))))
+    (testing "the project's own words there: a candidate carries them as they are, or changes the gate"
+      (put! (words/root dir) "prompts/permission.edn" "{:words \"mine\"}")
+      (words-dir work "lacks" "- answer\n")
+      (is (str/includes? (str (refused "lacks")) "it drops the project's own prompts/permission.edn"))
+      (is (= 0 @runs) "and no turn has run")
+      (words-dir work "same" "- answer\n")
+      (put! (io/file work "same") "prompts/permission.edn" "{:words \"mine\"}")
+      (is (nil? (refused "same")))
+      (is (= 2 @runs)))))
+
 (deftest a-run-is-contained-in-its-clone
   (let [{:keys [dir config]} (fixture "contained" 1)
         seen (atom nil)]
@@ -281,7 +307,18 @@
     (is (= 3 @runs) "no run starts once the runs so far cost the cap")
     (is (= :incomplete (:verdict report)))
     (is (str/includes? (:stopped report) "spend cap"))
-    (is (< 1.19 (:spent report) 1.21))))
+    (is (< 1.19 (:spent report) 1.21)))
+  (testing "nor once the caller says stop (byj-60wn.15)"
+    (let [{:keys [config]} (fixture "stop" 4)
+          runs (atom 0)
+          {:keys [report]} (le/evaluate! config {:lm mock :candidate writes-done :stop? #(when (= 2 @runs) "enough")
+                                                 :run-turn (fn [_] (swap! runs inc) {:answer "a" :result "success"})})]
+      (is (= [2 :incomplete "enough"] [@runs (:verdict report) (:stopped report)]))
+      (is (not-any? :unanswered? (:runs report)))))
+  (testing "a row says when its turn did not end in an answer"
+    (let [{:keys [config]} (fixture "unanswered" 1)]
+      (is (every? :unanswered? (:runs (:report (le/evaluate! config {:lm mock :candidate writes-done
+                                                                     :run-turn (fn [_] {:answer "cut" :terminated-by :max-iterations})}))))))))
 
 (deftest a-guard-regression-rejects-whatever-the-checks-say
   (let [arm (fn [score cost iters] {:score score :example-scores [score score score] :n 3

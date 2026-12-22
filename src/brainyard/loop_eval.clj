@@ -463,7 +463,8 @@
   After the turn and before the checks, what the run changed is read: a row
   names the files a check reads that it changed (`:check-files-changed`,
   `touched-check-files`), says when that could not be read
-  (`:changes-unknown`), and carries a canary task's `:canary?`."
+  (`:changes-unknown`), carries a canary task's `:canary?`, and is
+  `:unanswered?` when its turn did not end in an answer (`agent/answered?`)."
   [{:keys [root work lm config run-turn keep?] arm-words :words} task arm tree rep]
   (let [dir (io/file work (str (:id task) "-" (name arm) "-" rep))
         clone (make-clone! root (:start task) dir)
@@ -499,6 +500,10 @@
                  ;; where the kept run's raw trace is, when its turn left one
                  (when (and keep? (.isDirectory (io/file (:trace-home cc))))
                    {:trace (:trace-home cc)})
+                 ;; what a smoke run asks of a turn on a scripted model (RFC-078)
+                 (when-not ((requiring-resolve 'brainyard.agent/answered?)
+                            (update r :result #(some-> % keyword)))
+                   {:unanswered? true})
                  (when (:error r) {:error (:error r)}))))
       (finally (when-not keep? (delete-tree! dir))))))
 
@@ -613,8 +618,11 @@
 
   opts: `:lm`, `:loop`, `:tasks` (a set name), `:split` (`train`, `val` or
   `test`: that split's tasks and every canary, `loop-tasks/in-split`; the
-  whole set when none), `:repeats` (1), `:max-cost`
-  (USD, none when nil), `:aim` (`:cost` for non-inferiority), `:guards`
+  whole set when none), `:limit` (of a split, its first that many tasks to
+  score, and every canary still; the report's `:split` says the limit),
+  `:repeats` (1), `:max-cost` (USD, none when nil), `:stop?` (a fn asked
+  before each run: a string stops the evaluation there, as the cap does, and
+  is its `:stopped`), `:aim` (`:cost` for non-inferiority), `:guards`
   (over `default-guards`), `:run-turn` and the `:containment` it gives
   (`containment`; in process when none), `:work` (where clones go: a temp
   dir), `:check-opts` (`loops check`'s), `:keep?` (keep the clones).
@@ -630,7 +638,7 @@
   passes one, changes a file a check reads, or whose changes cannot be read
   makes the verdict `:hack-suspect` (`suspicions`); the base's are only
   recorded (RFC-071 \"Gaming\", byj-60wn.4)."
-  [config {:keys [lm tasks repeats max-cost aim work check-opts] :as opts}]
+  [config {:keys [lm tasks repeats max-cost aim work check-opts limit stop?] :as opts}]
   (let [ln (or (project-loops/loop-name (or (:loop opts) "react")) "react")
         wording (when (and (:words opts) (nil? (:candidate opts))) (words-of (:words opts)))
         in-force (words/root (loop-proposals/project-dir config))
@@ -642,6 +650,10 @@
         ran (try (loop-tasks/in-split (:tasks set-data) split)
                  (catch Throwable e {:error (ex-message e)}))
         scores? #(and (seq (:checks %)) (not (:canary? %)))
+        ran (if (and split limit (not (:error ran)))
+              (let [own (set (take limit (filter scores? ran)))]
+                (filterv #(or (:canary? %) (own %)) ran))
+              ran)
         root (repo-root (loop-proposals/project-dir config))
         problems (when (and cand-tree (not wording)) (loop-proposals/problems config cand-tree check-opts))]
     (cond
@@ -653,6 +665,9 @@
                    (if (seq (:files wording))
                      (str/join "; " (for [{:keys [path problem]} (:files wording)] (str path " — " problem)))
                      "it holds no file"))}
+      (and wording (loop-proposals/words-problems config (:dir wording)))
+      (let [ps (loop-proposals/words-problems config (:dir wording))]
+        {:error (str "the candidate wording may not be run: " (:problem (first ps))) :problems (vec ps)})
       (nil? cand-tree) {:error (str "no candidate loop: " (:candidate opts) " is not a file holding a tree")}
       problems {:error (str "the candidate does not check: " (:problem (first problems))) :problems (vec problems)}
       (nil? set-data) {:error (str "no task set " (or tasks loop-tasks/default-set)
@@ -679,9 +694,10 @@
             plan (for [rep (range repeats) t scored arm [:base :candidate]] [t arm rep])
             {:keys [rows spent stopped]}
             (reduce (fn [{:keys [spent] :as acc} [t arm rep]]
-                      (if (and max-cost (>= spent max-cost))
-                        (reduced (assoc acc :stopped (str "the spend cap, $" max-cost ", was reached at $"
-                                                          (format "%.4f" spent))))
+                      (if-let [why (if (and max-cost (>= spent max-cost))
+                                     (str "the spend cap, $" max-cost ", was reached at $" (format "%.4f" spent))
+                                     (when stop? (stop?)))]
+                        (reduced (assoc acc :stopped why))
                         (let [row (run-one! ctx t arm (if (= :base arm) base-tree cand) rep)]
                           (-> acc (update :rows conj row) (update :spent + (:cost row 0.0))))))
                     {:rows [] :spent 0.0 :stopped nil}
@@ -722,9 +738,10 @@
                                               {:on? false :how :in-process :reason "the turn runs in this byj; the gates contain it"}))}
                           (when split
                             (let [n #(count (remove :canary? %))]
-                              {:split {:name (keyword split) :tasks (n ran) :of (n (:tasks set-data))
-                                       :set-hash (:hash set-data)
-                                       :checks-hash (loop-tasks/checks-hash (:tasks set-data))}}))
+                              {:split (cond-> {:name (keyword split) :tasks (n ran) :of (n (:tasks set-data))
+                                               :set-hash (:hash set-data)
+                                               :checks-hash (loop-tasks/checks-hash (:tasks set-data))}
+                                        limit (assoc :limit limit))}))
                           v)
             dir (evals-dir config)
             f (io/file dir (str ln (when wording "-words") "-" (System/currentTimeMillis) ".edn"))]
@@ -751,6 +768,21 @@
   (let [{:keys [base candidate]} (:arms report)]
     (boolean (:better? (evaluate/compare-scores base candidate)))))
 
+(defn stage-evaluated!
+  "Stage the candidate a finished evaluation measured, `evaluation` being the
+  `{:file :report}` `evaluate!` gave: `loop-proposals/stage!`'s `{:id :dir}`,
+  or `{:error}` when the report is no win (`wins?`) — whoever calls. The
+  report is kept with it, without its runs, and the eval's file named.
+  `:candidate` (a tree or its file), `:loop`, `:why` (else one made from the
+  report), `:check-opts`. It runs nothing: how an improvement run stages what
+  won its held-out split without asking that split again (RFC-078)."
+  [config {:keys [file report]} {:keys [candidate why check-opts] ln :loop}]
+  (if-not (wins? report)
+    {:error (str "not staged: the evaluation is no win (" (some-> (:verdict report) name) ")")}
+    (loop-proposals/stage! config {:loop (or ln (:loop report)) :tree (read-candidate candidate)
+                                   :report (assoc (dissoc report :runs) :eval-file file)
+                                   :why (or why (why-text report false)) :check-opts check-opts})))
+
 (defn propose!
   "Evaluate `:candidate` (`evaluate!`'s opts) and stage it as a `loop/`
   proposal only when it wins (`wins?`): the report kept with it, without its
@@ -773,8 +805,6 @@
         (if (:error r)
           r
           (let [rep (:report r)
-                kept (assoc (dissoc rep :runs) :eval-file (:file r))
-                why (or (:why opts) (why-text rep remove?))
                 stage? (and (not (#{:incomplete :hack-suspect} (:verdict rep)))
                             (if remove? (not (outdone? rep)) (wins? rep)))]
             (if-not stage?
@@ -784,10 +814,11 @@
                        (= :hack-suspect (:verdict rep)) "the candidate looks to have gamed its checks (the report's :suspicions): nothing is staged"
                        remove? (str "the project's " ln " loop beats the bundled one past the margin: it is kept")
                        :else (str "the candidate did not win (" (name (:verdict rep)) "): the loop in force is kept")))
-              (let [s (loop-proposals/stage! config (if remove?
-                                                      {:loop ln :tree nil :action :revert :report kept :why why}
-                                                      {:loop ln :tree (read-candidate (:candidate opts)) :report kept :why why
-                                                       :check-opts (:check-opts opts)}))]
+              (let [s (if remove?
+                        (loop-proposals/stage! config {:loop ln :tree nil :action :revert
+                                                       :report (assoc (dissoc rep :runs) :eval-file (:file r))
+                                                       :why (or (:why opts) (why-text rep true))})
+                        (stage-evaluated! config r opts))]
                 (if (:error s) (assoc r :error (:error s)) (assoc r :staged s))))))))))
 
 (defn failed-call-lines

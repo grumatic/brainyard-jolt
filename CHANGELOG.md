@@ -13,6 +13,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   with no task to score is an error before anything runs. `loops propose` and
   `loops attach` take it too, and a proposal staged on one split says so.
 
+- **`byj loops eval --words` refuses a wording that changes what a permission
+  gate decides by**: `prompts/permission.edn`, the permission classifier's
+  words, or those of the judge a team's leader answers its members with. A
+  candidate loop that names a permissions key was refused already. A project
+  with words of its own there keeps them, unchanged, in the directory it
+  tries.
+
 - **`byj skill`, `byj tool` and `byj predictor` list what a session here is
   offered.** Each item is marked `builtin` (byj's own), `user` (the person's,
   in every project) or `project` (this project's), the way `byj agent` lists

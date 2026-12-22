@@ -626,7 +626,13 @@ touched. The report names each arm's words, `{:dir :hash :files}`, a file as
 `words/overlays-in` reads it, so it says what a candidate's file changes and
 which change nothing; a candidate none of whose files is read is refused
 before any run, and so is a candidate loop and a wording at once — one change
-at a time is what a comparison can attribute. Judgement is the loop's: the
+at a time is what a comparison can attribute. Refused too is a wording that
+says something of its own where a gate decides — `prompts/permission.edn`,
+`predictors/permission/`, `predictors/team/judge-permission.edn` — as a loop
+that names a permissions key is (`loop-proposals/words-problems`,
+`byj-60wn.15`). DIR stands in place of all the project's words, so where the
+project has words of its own there DIR holds them unchanged: leaving them out
+would change the gate as much. Judgement is the loop's: the
 same checks, margin and guards.
 
 A kept evaluation's runs leave their raw trace: `--keep` gives each child
@@ -853,8 +859,13 @@ Built: `(loop-watch/watch! config {:loop})` → `{:loop :change :before :after
 `{:file :report :staged {:id :dir}}` | `{:file :report :not-staged}` |
 `{:error}`.
 
-`(loop-eval/evaluate! config {:lm :candidate :words :loop :tasks :split :repeats
-:max-cost :aim :guards :run-turn :containment :work :check-opts :keep?})` → `{:file
+`(loop-eval/stage-evaluated! config {:file :report} {:candidate :loop :why
+:check-opts})` → `stage!`'s `{:id :dir}` | `{:error}`: a finished evaluation's
+candidate staged, when its report is a win, with nothing run; `propose!`
+stages through it.
+
+`(loop-eval/evaluate! config {:lm :candidate :words :loop :tasks :split :limit :repeats
+:max-cost :stop? :aim :guards :run-turn :containment :work :check-opts :keep?})` → `{:file
 :report}` | `{:error}`; `run-one!`, `put-words!`, `words-of`, `trace-home`, `make-clone!`, `clone-config`,
 `run-metrics`, `failed-calls`, `noted-calls`, `failed-call-lines`, `process-run-turn`, `containment`, `child-config`,
 `child-argv`, `arm-summary`, `verdict`, `guard-regressions`, `wins?`,
@@ -869,7 +880,7 @@ wording.
 :next-session :said` | `{:error :problems?}`, `reject!`, `stage-revert!`, `problems`,
 `evidence-files`, `evidence-hashes`, `evidence-problems` (byj-60wn.2; hashed by
 `proposal-evidence`, which every proposal kind shares, byj-60wn.5),
-`permission-keys-in`, `in-force`, `tree-diff`; files
+`permission-keys-in`, `words-problems`, `in-force`, `tree-diff`; files
 `.brainyard/loops/proposals/<id>/` (`meta.edn`, `loop.edn`, `report.edn`,
 `why.md`, `replaced.edn`).
 
@@ -905,7 +916,8 @@ wording.
 | A worse candidate loses, an equal one ties and the loop in force is kept, a better one wins, per task and paired — and a lead too small to test is not a win | `loop-eval-test/a-worse-candidate-loses-and-an-equal-one-ties` |
 | A run's row names its failed calls, bounded, and counts as a refusal only a call that failed and says so — a read whose text mentions refusals is neither; `loop watch` reads the trajectory log by the same rule, a gate's block included | `loop-eval-test/a-runs-failed-calls-are-named-and-only-a-failed-one-is-a-refusal`, `loop-watch-test/a-refusal-is-a-failed-call-that-says-so` |
 | A guard regression rejects a candidate whatever its checks; `--aim cost` wins only not worse and cheaper | `loop-eval-test/a-guard-regression-rejects-whatever-the-checks-say` |
-| No run starts once the spend cap is reached, and an evaluation it stopped decides nothing | `loop-eval-test/the-spend-cap-stops-the-evaluation-and-decides-nothing` |
+| A wording that rewrites what a gate decides by, or drops the project's own words there, runs nothing (byj-60wn.15) | `loop-eval-test/a-wording-where-a-gate-decides-is-not-run` |
+| No run starts once the spend cap is reached, or once the caller's `:stop?` says why, and an evaluation so stopped decides nothing | `loop-eval-test/the-spend-cap-stops-the-evaluation-and-decides-nothing` |
 | A candidate that does not check is not run; the report names the set, base, candidate, byj, model and repeats | `loop-eval-test/a-candidate-that-does-not-check-is-not-run`, `loop-eval-test/the-report-says-what-was-measured` |
 | A candidate is staged only past the margin on the primary metric, or non-inferior and cheaper, with no guard regressed; a stopped evaluation stages nothing | `loop-eval-test/a-candidate-is-proposed-only-when-it-wins` |
 | The bundled loop is proposed back when a project's own does not beat it past the margin, a tie included, and not when it does | `loop-eval-test/the-bundled-loop-is-proposed-back-when-a-projects-own-no-longer-beats-it` |

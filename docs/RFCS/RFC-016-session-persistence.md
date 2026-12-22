@@ -718,7 +718,8 @@ Everything a run leaves goes to `~/.brainyard/projects/<slug>/`:
   deps-snapshots/  config-snapshots/  init/snapshots/  captures/  exports/
   drive/claims.edn  store.edn  todos/  rails.edn  schedule/
   loops/proposals/  loops/evals/
-  improve/<run>/       an improvement run's archive (RFC-078)
+  improve/<run>/       an improvement run's archive and its state (RFC-078)
+  improve/stages.edn   the project's own stages of a run, when a person wrote it
   deps-local.edn       what this machine says of the project's dependencies
   worktrees/<branch>/  the project's git worktrees, checkouts themselves
 ```

@@ -44,16 +44,31 @@
     (str/join " " (map #(if (string? %) % (pr-str %)) (remove coll? (tree-seq coll? seq x))))
     (str x)))
 
+(defn file-text
+  "What a file named `name` that holds `s` says (`text-of`): an EDN file as the
+  data it reads as, any other, or one that does not read, as it is."
+  [name s]
+  (text-of (or (when (str/ends-with? (str name) ".edn")
+                 (try (edn/read-string s) (catch Throwable _ nil)))
+               s)))
+
 (defn dir-texts
-  "What each file under directory `d` says (`text-of`), an EDN file as the
-  data it reads as: a words directory, `.brainyard/words/` or a candidate's."
+  "What each file under directory `d` says (`file-text`): a words directory,
+  `.brainyard/words/` or a candidate's."
   [d]
   (vec (for [^java.io.File f (sort-by str (file-seq (io/file (str d))))
-             :when (.isFile f)
-             :let [s (slurp f)]]
-         (text-of (or (when (str/ends-with? (.getName f) ".edn")
-                        (try (edn/read-string s) (catch Throwable _ nil)))
-                      s)))))
+             :when (.isFile f)]
+         (file-text (.getName f) (slurp f)))))
+
+(defn bundled-texts
+  "What each bundled file of loops, words, tools and predictors says: the
+  harness as byj ships it. They are named by
+  `resources/brainyard/improve/harness.edn`, since a built binary cannot list
+  a resource directory."
+  []
+  (vec (for [[dir names] (edn/read-string (slurp (io/resource "brainyard/improve/harness.edn")))
+             n names]
+         (file-text n (slurp (io/resource (str "brainyard/" dir "/" n)))))))
 
 ;; --- what is a task's own ------------------------------------------------------------
 

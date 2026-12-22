@@ -7,6 +7,7 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [brainyard.agent :as agent]
+            [brainyard.agents :as agents]
             [brainyard.json :as json]
             [brainyard.llm :as llm]
             [brainyard.predictor :as predictor]
@@ -361,6 +362,14 @@
                                         :params-record {:lm "anthropic/claude-sonnet-5"}}))))
       (is (= "sonnet-from-label" (:model (resolve {:lm-override "anthropic/sonnet-from-label"
                                                    :params-record {:lm "anthropic/other"}})))))
+
+    (testing "an ambient LM marked :only? is the one, whatever a node, params or a tier name (byj-60wn.15)"
+      (let [only (assoc ambient :only? true)]
+        (doseq [opts [{:lm-override "anthropic/x"} {:lm-override {:provider :anthropic :model "x"}}
+                      {:params-record {:lm "anthropic/x"}} {:params-record {:tier :light} :lm-tiers {:light "anthropic/x"}}]]
+          (is (= "ambient" (:model (resolve (assoc opts :lm only))))))
+        (is (= only (agents/child-lm {:lm {:provider :anthropic :model "x"}} {:lm only} {:provider :anthropic :model "y"}))
+            "its children's too")))
 
     (testing "a tier resolves through the table, and params :lm outranks it"
       (is (= "tiny" (:model (resolve {:lm-tiers {:light "anthropic/tiny"}

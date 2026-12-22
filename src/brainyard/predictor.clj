@@ -397,7 +397,12 @@
   table entry it resolves to the session provider's light model (`llm/light-lm`),
   else the ambient LM, unreported — so side tasks such as the recap stop paying
   for the session's model by default. `:standard` and `:deep` are brainyard's,
-  inert until the table names them."
+  inert until the table names them.
+
+  An ambient LM marked `:only? true` is the one every call runs on, whatever a
+  node, params or a tier name: a run that must reach no other model — a
+  candidate loop's smoke run, whose nodes may pin one (RFC-078 \"S1\") — is
+  given one so marked."
   [{id :predictor/id :as p} params {:keys [lm lm-override lm-tiers on-event env-fn]}]
   ;; credentials for a label or a tier come from THIS run's environment, not
   ;; the bare process one: the CLI may have found the key in a `.env`, and a
@@ -408,7 +413,8 @@
         from-label (fn [label]
                      (or (llm/parse-lm-label label env)
                          (do (emit :predictor/lm-unresolved {:predictor-id id :lm label}) nil)))]
-    (or (cond (map? lm-override) lm-override
+    (or (when (:only? lm) lm)
+        (cond (map? lm-override) lm-override
               (string? lm-override) (from-label lm-override))
         (when-let [label (:lm params)] (from-label label))
         (when-let [tier (or (:tier params) (:tier p))]

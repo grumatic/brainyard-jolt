@@ -160,7 +160,10 @@ A params record may also choose the model, as brainyard's may:
  :tier :light}                               ; or a work tier, resolved by table
 ```
 
-Resolution, highest first — `resolve-lm`:
+Resolution, highest first — `resolve-lm` — unless the ambient LM is marked
+`:only? true`, when it is the one, for the call and for a subagent
+(`agents/child-lm`), whatever a node, params or a tier name: what a run that
+must reach no other model is given (RFC-078's S1):
 
 1. an **explicit override** for this call: `:lm-override`, an LM map or a label.
    A tree node sets it by naming `:lm` in its opts.
@@ -415,7 +418,7 @@ mem-key}`, `:out {mem-key field}`, `:zones`).
 | `reasoning` is described by a params record's `:field-descs :reasoning`, else the spec's `:reasoning {:desc}` (text or resource), else brainyard's words, in the field list and the JSON schema alike; a `:predict` predictor asks for none. | `predictor-test/a-predictor-names-its-own-reasoning` |
 | The loop runs the predictor its node declares, with that node's zones, and traces the params source. | `predictor-test/the-loop-uses-its-declared-predictor` |
 | Any tree can run any predictor through `:predictor/run`. | `predictor-test/generic-predictor-node` |
-| A model choice resolves override > params `:lm` > `:tier` > ambient; `:standard` and `:deep` are inert until configured; an unresolvable hint degrades and is reported. | `predictor-test/lm-resolution-order` |
+| A model choice resolves override > params `:lm` > `:tier` > ambient; `:standard` and `:deep` are inert until configured; an unresolvable hint degrades and is reported. An ambient LM marked `:only?` outranks them all. | `predictor-test/lm-resolution-order` |
 | `:light` with no table entry runs on the session provider's light model, else the ambient LM, unreported; never on another provider; subagent tiers do not take it. | `predictor-test/lm-resolution-order`, `agents-test/a-dispatch-runs-at-its-tier` |
 | The ambient LM is the session's current one: a `/model` switch is what later calls run on, and a node's own `:lm` still beats it. | `session-test/a-switched-model-is-what-the-next-call-runs-on`, `session-test/model-switches-for-the-next-turn` |
 | `:lm` must be a label and `:tier` one of the three, in params and in a spec. | `predictor-test/lm-params-are-validated` |

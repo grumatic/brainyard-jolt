@@ -518,7 +518,10 @@
   environment (`.env` included), by the same `create-lm` the CLI used. What
   carries over is what belongs to the conversation rather than the provider —
   streaming, caching, temperature — and the agent's own `:lm` still wins over
-  all of it, so a spec may pin a key explicitly if it must."
+  all of it, so a spec may pin a key explicitly if it must.
+
+  A caller's LM marked `:only? true` is its children's too, whatever they name
+  (`predictor/resolve-lm`)."
   [agent ctx tier-lm]
   (let [caller (:lm ctx)
         want (:lm agent)
@@ -528,6 +531,7 @@
                          lm
                          (llm/with-max-tokens lm (get-in ctx [:config :max-output-tokens]))))]
     (cond
+      (:only? caller) caller
       (and (:provider want) (not= (:provider want) (:provider caller)))
       (let [inherited (apply dissoc caller :provider :model :max-tokens provider-fields)]
         (sized (llm/create-lm (:provider want)
