@@ -29,7 +29,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.effect :as fx]
-            [jolt.ffi :as ffi]
+            [brainyard.flock :as flock]
             [clojure.set]))
 
 (def recurring-ttl-ms
@@ -157,18 +157,6 @@
 (def ^:private id-re #"^[a-z0-9][a-z0-9-]*$")
 (defn valid-id? [id] (boolean (and (string? id) (re-matches id-re id))))
 
-(ffi/defcfn ^:private c-open "open" [:string :int] :int)
-(ffi/defcfn ^:private c-flock "flock" [:int :int] :int)
-(ffi/defcfn ^:private c-close "close" [:int] :int)
-
-(def ^:private lock-ex-nb 6)
-(def ^:private lock-un 8)
-(defn- o-rdwr-cloexec
-  "open(2)'s flags for the lock file: a process started while it is held does
-  not inherit it. Asked when used, as the number is the OS's."
-  []
-  (bit-or 2 (if (re-find #"(?i)mac|darwin" (str (System/getProperty "os.name"))) 0x1000000 0x80000)))
-
 (def ^:private lock-wait-ms
   "How long a change waits for another's, which takes milliseconds: past it,
   whoever holds the store is stopped, and the change fails rather than hang."
@@ -176,27 +164,12 @@
 
 (defn- with-store
   "`(f)` with `project`'s store held: no other change to it, by a thread here
-  or by another process (`byj schedule` beside a session), runs meanwhile. An
-  exclusive `flock` on `.lock` in the store, which the OS lets go of when its
-  holder dies. Not re-entrant: `f` calls nothing that takes it again, and
-  nothing slow."
+  or by another process (`byj schedule` beside a session), runs meanwhile
+  (`flock/holding`, on `.lock` in the store). Not re-entrant: `f` calls
+  nothing that takes it again, and nothing slow."
   [project f]
-  (let [dir (root project)
-        lock (io/file dir ".lock")]
-    (.mkdirs dir)
-    (.createNewFile lock)
-    (let [fd (c-open (str lock) (o-rdwr-cloexec))]
-      (when (neg? fd) (throw (ex-info (str "could not open " lock) {:file (str lock)})))
-      (try
-        (let [until (+ (System/currentTimeMillis) lock-wait-ms)]
-          (loop []
-            (when-not (zero? (c-flock fd lock-ex-nb))
-              (when (> (System/currentTimeMillis) until)
-                (throw (ex-info (str "the project's schedules are held by another process (" lock ")") {:file (str lock)})))
-              (Thread/sleep 5)
-              (recur))))
-        (try (f) (finally (c-flock fd lock-un)))
-        (finally (c-close fd))))))
+  (flock/holding (io/file (root project) ".lock") lock-wait-ms
+                 "the project's schedules are held by another process" f))
 
 (defn- write-held!
   "Write `spec` whole, through a temporary file, the store held."

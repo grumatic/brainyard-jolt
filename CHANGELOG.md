@@ -16,7 +16,8 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   run. The winner waits at `/proposals` for you to accept. A live model needs
   `--max-usd`, the most the whole run may spend. `byj improve status` says
   what a run is doing or why it is over, and `byj improve archive` what became
-  of each candidate. You start a run, in a terminal: from an agent's shell or
+  of each candidate. A run cut off goes on with `byj improve run --resume RUN`,
+  without paying again for the stages behind it. You start a run, in a terminal: from an agent's shell or
   a schedule it is refused. The task set needs a scored task in each of train,
   val and test, which `byj loops tasks build` does not yet promise.
 

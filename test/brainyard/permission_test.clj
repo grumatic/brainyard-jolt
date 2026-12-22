@@ -1850,7 +1850,7 @@
 (deftest an-improvement-run-is-started-by-no-tool
   ;; RFC-078, byj-60wn.16: over the command's own refusal, whose variable a line could unset
   (doseq [line ["byj improve run --mechanical" "cd /p && /opt/bin/byj -C . -p mock improve run --mechanical --max-usd 3"
-                "BYJ_TOOL_SHELL= byj improve run" "env -u BYJ_TOOL_SHELL byj improve --json run" "true; jolt run:byj improve run"]]
+                "BYJ_TOOL_SHELL= byj improve run" "byj improve run --resume run-1" "byj --resume run-1 improve run" "env -u BYJ_TOOL_SHELL byj improve --json run" "true; jolt run:byj improve run"]]
     (is (permission/starts-improvement-run? line) line))
   (doseq [line ["byj improve status" "byj improve archive run-1" "grep 'byj improve run' README.md" "echo byj improve run" "byj loops eval run"]]
     (is (not (permission/starts-improvement-run? line)) line))

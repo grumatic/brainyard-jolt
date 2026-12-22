@@ -261,6 +261,35 @@ decided". The two agree: whatever stops the command short, an error in staging
 the winner included, ends the run in its state (`improve-run/end!`), so it
 reads as **ended**, with why, and never as finished.
 
+### Taking up an interrupted run
+
+Built (`byj-60wn.26`, `improve-run/resume!`, `improve-sweep/resume!`): `byj
+improve run --resume RUN` goes on with a run whose process is gone, after the
+last stage that ended. The A/A and every stage behind it are not paid for
+again; a stage cut off part way starts over.
+
+- **It is the run it was.** The set, the stages, the ceiling, what is in
+  force and the model are its own, so `--tasks`, `--max-usd`, `--loop` and
+  `--aim` are refused beside it, and the model is the run's when none is
+  named. What it meant to try is kept as it starts (`:plan`, in `:about`): a
+  `sweep.edn` changed since is another run's. Another version of byj may take
+  it up, and says so.
+- **One process has a run.** Looking whether its process lives and writing
+  this one's `:pid` over it are done under one lock (`brainyard.flock`, on
+  `.lock` in the run's directory), which the OS lets go of when its holder
+  dies. So of two that ask at once one goes on, and the other is refused, as
+  it is for a run at work.
+- **A turn cut off is paid for.** `:in-turn?` is in `run.edn` while a turn
+  goes on. Found there, that turn cost something nobody wrote down: it is
+  taken to have cost what the dearest seen did, or, on a live model with none
+  seen, `:first-reserve` of the ceiling. It is added to `:spent`, and to
+  `:assumed`, which `status` names. It is an estimate: a turn dearer than any
+  before it is counted too low.
+- **Refused, with nothing spent**: a run at work, ended or finished; one that
+  has asked its held-out split, also when its process died before a winner was
+  staged; another model; a tool's shell; and a run made before the plan was
+  kept.
+
 ### Who starts a run
 
 A person, in a terminal. Refused, before anything is read or spent:
@@ -384,7 +413,8 @@ of the home (RFC-016), since traces hold the project's work:
 `run.edn` holds `:tasks`, `:set` (its hashes), `:in-force`, `:loop`, `:model`,
 `:aim`, `:stages`, `:cap`, `:profile-usd`, `:ceiling`, `:spent`, `:dearest`,
 `:unpriced?`, `:aa` (`{:split :report :spread {:score :cost} :scores}`),
-`:pid` and `:started-ms`, the process that started it, `:about`, what proposes
+`:pid` and `:started-ms`, the process that has it, `:in-turn?`, `:assumed` and
+`:resumed` ("Taking up an interrupted run"), `:about`, what proposes
 and means to try, `:final` (`{:at :asked}`) once S4 is asked, `:done` (`{:at}`
 with `:staged` or `:not-staged`) once the command is through, and `:ended` (`{:why :at}`) once the
 run can go no further. What a turn cost is in it before the next turn starts.
@@ -402,8 +432,8 @@ the result is known would be none. A key this list does not name is kept.
 - **An archive that is missing or cannot be read is an error**, and is left as
   it is: read as empty, the next write would make it so.
 - **A write is whole or not at all**: a file beside the archive, renamed over
-  it. Writes in one process take turns; a run is one process's, and two
-  writing one archive are not guarded against.
+  it. Writes in one process take turns; a run is one process's, and another
+  has it only by taking it up ("Taking up an interrupted run").
 - **No tool writes it, in any mode** (RFC-012): the parent and the finalists
   are chosen from it. So a proposer writes its candidate in a working
   directory of its own, and the runner has it copied in.
@@ -545,6 +575,7 @@ The proposal's open questions (3.12), each checked against the code.
 ```
 byj improve run --mechanical [--tasks SET] [--max-usd USD] [--loop NAME]
                 [--aim cost] [--in-process] [--keep] [--json]
+byj improve run --resume RUN [--in-process] [--keep] [--json]
 byj improve status | archive [RUN] [--json]
 ; planned: a model proposes (byj-60wn.18); refused today, exit 1
 byj improve run [--tasks SET] --max-usd USD
@@ -556,6 +587,8 @@ Built: `brainyard.improve-sweep`. `config` names the project.
   proposal's id) and `:candidate`, or `:not-staged`, why, and `:ended` when the
   run could not come to its end; or `{:error}`, no run started. `:say` is given
   a line as each thing happens.
+- `(resume! config run opts)` → what `run!` gives, for a run whose process is
+  gone; or `{:error}`, with nothing spent.
 - `(sweep config)` → the data; `(candidates config loop data lm?)` → `{:candidates
   [{:nodes :opt :from :to :prediction :tree}] :skipped [{:nodes :opt :to?
   :why}]}`. An entry keeps its `:change`, `{:nodes :opt :from :to}`.
@@ -575,6 +608,9 @@ done is `{:error why}`, with nothing run.
 
 - `(start! config {…opts :tasks :loop :max-usd :aim :about})` → `result`'s state with
   `:run`, its name, the A/A measured; `:ended` when that stopped it.
+- `(resume! config run opts)` → the same, for a run whose process is gone, now
+  this one's; or `{:error}`. `(phase state)` → `:running`, `:interrupted`,
+  `:ended` or `:finished`.
 - `(add! config run {:kind :prediction :parent} change)` → the entry:
   `improve/add-candidate!` with the loop, model, byj, set, hashes and
   `:diff-hash` filled in.
@@ -684,6 +720,8 @@ Built, and what a run relies on:
 | A run that may not start says why, and none is there: no cap on a live model, no such set, a split with no task | `improve-sweep-test/a-run-that-may-not-start-says-why` |
 | A run stopped by an error, a winner that cannot be staged included, reads as ended with why, in status, its `--json` and archive, as the command's exit code 1 says | `improve-sweep-test/a-run-stopped-by-an-error-does-not-read-as-finished` |
 | Status and archive say what a finished, an ended and an interrupted run did, and write nothing | `improve-sweep-test/a-sweep-stages-the-one-value-that-wins`, `improve-sweep-test/an-ended-run-says-why`, `improve-sweep-test/an-interrupted-run-is-read-and-explained` (another process, killed part way) |
+| An interrupted run goes on after the last stage that ended, on its own model and plan, with nothing behind it run again; a tool's shell, another model and a finished run are refused | `improve-sweep-test/an-interrupted-run-is-taken-up-after-the-last-stage-that-ended` (another process, killed part way) |
+| Of several that take up a run at once one has it, and a turn cut off is paid for; a run at work, ended, or past its held-out split is refused and left as it was | `improve-run-test/a-run-is-taken-up-by-one-process-and-pays-for-the-turn-it-lost` |
 
 Planned; **nothing enforces these yet**, and each comes with its bead's test:
 
@@ -694,10 +732,6 @@ Planned; **nothing enforces these yet**, and each comes with its bead's test:
 
 ## Known gaps
 
-- **An interrupted run is not taken up again** (`byj-60wn.26`): the command starts a
-  new one, and what the first spent is spent again. Going on with one also
-  needs a guard against two processes on one archive, which no command makes
-  reachable today, each having a run of its own.
 - **No task set can decide a val or test stage** (`byj-60wn.17`). A set
   whose tasks start at a commit that holds its own `<set>.cases.edn` also
   hands every run the checks, since the clone has the file: `meta10` as

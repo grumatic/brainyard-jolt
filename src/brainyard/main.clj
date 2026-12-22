@@ -1193,12 +1193,14 @@
   "`byj improve run --mechanical`: an improvement run whose proposer is a sweep
   over loop options (RFC-078, byj-60wn.16) — what it says as it goes on
   stdout, or stderr with `json`; `status [RUN]` and `archive [RUN]`: a run read
-  back, the latest when none is named. `lm-fn` makes the run's model, called
+  back, the latest when none is named. `run --resume RUN` goes on with one whose
+  process is gone (byj-60wn.26). `lm-fn` makes the run's model, given the one
+  a run taken up was started on, for when no other is named; called
   only when a run is to start, and again for each turn run in this process: a
   mock's script is used up by its turn, as it is in a child's. The exit code:
   1 when no run started or it could not come to its end, 0 when it did,
   staged or not."
-  [{:keys [questions json mechanical tasks max-usd aim keep in-process] ln :loop} lm-fn config]
+  [{:keys [questions json mechanical resume tasks max-usd aim keep in-process] ln :loop :as opts} lm-fn config]
   (let [[sub run & more] questions
         out #(println (json/write-str %))
         failed (fn [r] (if json (out r) (err-println (str "improve: " (:error r)))) 1)
@@ -1209,12 +1211,16 @@
     (case sub
       "run" (cond
               (improve-sweep/refused) (failed {:error (improve-sweep/refused)})
-              (or run (seq more)) (do (err-println "usage: byj improve run --mechanical [--tasks SET] [--max-usd USD] [--loop NAME] [--aim cost] [--in-process] [--keep] [--json]") 2)
-              (not mechanical) (failed {:error "a run whose candidates a model proposes is not built yet (byj-60wn.18); --mechanical sweeps loop options"})
+              (or run (seq more) (and (contains? opts :resume) (str/blank? (str resume))))
+              (do (err-println "usage: byj improve run --mechanical [--tasks SET] [--max-usd USD] [--loop NAME] [--aim cost] [--in-process] [--keep] [--json]\n       byj improve run --resume RUN [--in-process] [--keep] [--json]") 2)
+              (and resume (or tasks max-usd ln aim))
+              (do (err-println "--resume takes no --tasks, --max-usd, --loop or --aim: the run has its own") 2)
+              (and resume (:error (improve-sweep/status config resume))) (failed (improve-sweep/status config resume))
+              (not (or mechanical resume)) (failed {:error "a run whose candidates a model proposes is not built yet (byj-60wn.18); --mechanical sweeps loop options"})
               :else
               (let [c (contained in-process)
-                    r (improve-sweep/run!
-                       config
+                    lm-fn (let [own (when resume (:model (improve-sweep/status config resume)))] #(lm-fn own))
+                    r ((if resume #(improve-sweep/resume! config resume %) #(improve-sweep/run! config %))
                        (merge {:lm (lm-fn) :tasks tasks :max-usd max-usd :loop ln :aim aim :keep? keep
                                :say (if json err-println #(do (println %) (flush)))}
                               c
@@ -3556,7 +3562,13 @@
       (let [wd (or working-dir (System/getProperty "user.dir") ".")
             env (env-fn wd)
             {:keys [config]} (config/load-config {:working-dir wd :overrides overrides :env-fn env})]
-        (*exit* (improve-command opts #(let [[p m] (run-lm-choice provider model config)] (launch/make-lm p m config env)) config)))
+        (*exit* (improve-command opts
+                                 (fn [own]
+                                   (let [[p m] (if (and own (not provider) (not model))
+                                                 [(:provider own) (:model own)]
+                                                 (run-lm-choice provider model config))]
+                                     (launch/make-lm p m config env)))
+                                 config)))
 
       ;; where this machine stands, as /doctor says it (byj-gly.324); with
       ;; --json, as data for a client's panel (byj-mmd): exit 0 whatever the

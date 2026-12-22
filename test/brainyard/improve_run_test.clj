@@ -111,6 +111,8 @@
                                            (le/run-metrics r)))))]
       (f))))
 
+(defn- near? [x y] (< (abs (- x y)) 1e-6))
+
 (def ^:private prediction {:task "train0" :metric :score :direction :up})
 
 (defn- add! [config r change & [more]]
@@ -494,7 +496,6 @@
 (deftest a-scripted-mock-that-is-billed-stops-at-the-caps
   ;; two calls a turn at $10 a million output tokens (prices.edn): $0.10
   (let [fresh #(fixture {:in-force nil :counts [[:train 1] [:val 2] [:test 1]]})
-        near? (fn [x y] (< (abs (- x y)) 1e-6))
         calls (atom {})
         lm (billed (scripted-by-split calls {"train" 1 "val" 1 "test" 1}) "claude-sonnet-5")]
     (testing "the run's cap: 0.6 holds the A/A's four turns and, one kept back, one of S2's two"
@@ -674,6 +675,49 @@
        (is (str/includes? (:why (:ended (run/start! config {:lm mock :run-turn (turn (constantly false) {:usage {:cost 0.2}})}))) "has no cap")))))))
 
 ;; --- what it is fixed to ---------------------------------------------------------------------
+
+;; byj-60wn.26: the other process is a pid that is none
+(deftest a-run-is-taken-up-by-one-process-and-pays-for-the-turn-it-lost
+ (quickly (fn []
+   (let [config (fixture)
+         opts {:lm mock :max-usd 100 :run-turn (turn (constantly false) {:usage {:cost 0.1}})}
+         r (:run (run/start! config opts))
+         state #(improve/read-run config r)
+         gone! (fn [& kvs] (improve/update-run! config r #(apply assoc % :pid "99999999" kvs)))
+         refused (fn [part & [o]]
+                   (let [before (state)]
+                     (is (str/includes? (str (:error (run/resume! config r (merge opts o)))) part))
+                     (is (= before (state)) "left as it was")))]
+     (is (near? 1.2 (:spent (state))))
+     (testing "its process lives"
+       (refused "is at work, in process"))
+     (testing "of several at once, one has it"
+       (gone!)
+       (let [rs (mapv deref (doall (repeatedly 6 #(future (run/resume! config r opts)))))]
+         (is (= 1 (count (remove :error rs))))
+         (is (= [1 (persist/own-pid)] [(count (:resumed (state))) (:pid (state))]))
+         (is (near? 1.2 (:spent (state))) "it died between two turns, and both are paid")))
+     (testing "a turn cut off is taken to have cost what the dearest did"
+       (gone! :in-turn? true)
+       (is (= r (:run (run/resume! config r opts))))
+       (is (near? 1.3 (:spent (state))))
+       (is (near? 0.1 (:assumed (state))))
+       (is (not (:in-turn? (state)))))
+     (testing "with none seen, on a live model, the share kept for a first one"
+       (gone! :in-turn? true :spent 0.0 :dearest 0.0 :assumed 0.0 :model (select-keys live [:provider :model]))
+       (run/resume! config r (assoc opts :lm live))
+       (is (near? 10.0 (:spent (state))))
+       (gone! :spent 0.0 :model {:provider :mock :model "m"}))
+     (testing "an A/A cut off is measured"
+       (improve/update-run! config r dissoc :aa)
+       (is (= (into {} (for [i (range 6)] [(str "val" i) 0.0])) (:scores (:aa (run/resume! config r opts))))))
+     (testing "another model, a held-out split asked, a run that ended"
+       (gone!)
+       (refused "the run's model is" {:lm live})
+       (gone! :final {:at "then" :asked ["c01"]})
+       (refused "it is asked once a run")
+       (gone! :ended {:why "its cap" :at "then"})
+       (refused "has ended: its cap"))))))
 
 (deftest a-set-that-changes-ends-the-run
  (quickly (fn []

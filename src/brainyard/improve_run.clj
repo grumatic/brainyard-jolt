@@ -8,6 +8,7 @@
 
     start!      fix the set, the model, the ceiling and the stages; measure
                 what is in force against its own copy
+    resume!     take up a run whose process is gone, for this process alone
     add!        keep a candidate, with what the run knows of it
     evaluate!   take it through the stages, to the first it fails
     finish!     the held-out stage, once a run, for the finalists
@@ -27,6 +28,7 @@
   `loop-eval/stage-evaluated!`."
   (:require [brainyard.cost :as cost]
             [brainyard.evaluate :as evaluate]
+            [brainyard.flock :as flock]
             [brainyard.improve :as improve]
             [brainyard.launch :as launch]
             [brainyard.leakage :as leakage]
@@ -139,14 +141,16 @@
   [config run live usage]
   (let [known (when (number? (:cost usage)) (double (:cost usage)))]
     (improve/update-run! config run
-                         #(cond-> (-> % (update :spent + (or known 0.0)) (update :dearest max (or known 0.0)))
+                         #(cond-> (-> % (dissoc :in-turn?) (update :spent + (or known 0.0)) (update :dearest max (or known 0.0)))
                             (or (pos? (or (:unpriced usage) 0)) (and live (nil? known))) (assoc :unpriced? true)))))
 
 (defn- metered
   "`run-turn` with each turn's cost put on the run's account as it ends, so a
-  process that dies between two loses neither."
+  process that dies between two loses neither; `:in-turn?` is in the run's
+  state while one goes on, so one that dies inside a turn says so (`resume!`)."
   [config run live run-turn]
   (fn [m]
+    (improve/update-run! config run assoc :in-turn? true)
     (let [r (try (run-turn m) (catch Throwable e {:error (or (ex-message e) (str e))}))]
       (charge! config run live (:usage r))
       r)))
@@ -477,6 +481,26 @@
                          (and (:final s) (or (= tasks (:tasks s)) (= set-hash (get-in s [:set :set-hash])))))]
            r)))
 
+(defn- measure-in-force!
+  "The A/A of run `run`, its `:aa`: what is in force against its own copy. The
+  run's state after, with `:run`; `:ended` when it could not be done."
+  [config run opts]
+  (let [{data :stages ln :loop} (improve/read-run config run)
+        aa (first (filter :over-spread? (:stages data)))
+        ;; the loop's copy, whatever a candidate is to change: both arms are
+        ;; given the words in force, so the words are against their own copy too
+        {:keys [error report file] stop :ended}
+        (run-live! config run aa opts {:candidate ((requiring-resolve 'brainyard.agent/resolve-tree) ln (project-dir config))})]
+    (cond
+      error (end! config run (str "the A/A could not be run: " error))
+      stop nil
+      :else (improve/update-run! config run assoc :aa
+                                 {:split (keyword (:split aa)) :report file
+                                  :spread {:score (spread report :score) :cost (spread report :cost)}
+                                  ;; both arms are what is in force
+                                  :scores (by-task (:runs report) :score #{:base :candidate})}))
+    (assoc (improve/read-run config run) :run run)))
+
 (defn start!
   "Start an improvement run of the project: its name under `:run`, with
   `result`'s keys, or `{:error}` when it may not start, and then nothing is
@@ -516,27 +540,68 @@
       empty-split {:error (str "the " empty-split " split of task set " tasks " has no task to score, and a stage runs it")}
       :else
       (let [run (improve/new-run! config)
-            caps (remove nil? [max-usd limit])
-            aa (first (filter :over-spread? (:stages data)))]
+            caps (remove nil? [max-usd limit])]
         (improve/update-run! config run merge
                              {:tasks tasks :set (of-set s) :loop ln :in-force (in-force config ln) :model (model-of lm)
                               :aim aim :stages data :byj (version/version) :started (now)
                               :pid (persist/own-pid) :started-ms (System/currentTimeMillis) :about about
                               :cap max-usd :profile-usd limit :ceiling (when (seq caps) (double (apply min caps)))
                               :spent 0.0 :dearest 0.0})
-        ;; the loop's copy, whatever a candidate is to change: both arms are
-        ;; given the words in force, so the words are against their own copy too
-        (let [{:keys [error report file] stop :ended}
-              (run-live! config run aa opts {:candidate ((requiring-resolve 'brainyard.agent/resolve-tree) ln (project-dir config))})]
-          (cond
-            error (end! config run (str "the A/A could not be run: " error))
-            stop nil
-            :else (improve/update-run! config run assoc :aa
-                                       {:split (keyword (:split aa)) :report file
-                                        :spread {:score (spread report :score) :cost (spread report :cost)}
-                                        ;; both arms are what is in force
-                                        :scores (by-task (:runs report) :score #{:base :candidate})}))
-          (assoc (improve/read-run config run) :run run))))))
+        (measure-in-force! config run opts)))))
+
+(defn phase
+  "Where a run stands, from its state: `:finished`, `:ended`, `:running` while
+  the process that has it lives, else `:interrupted`."
+  [{:keys [done ended pid started-ms]}]
+  (cond ended :ended
+        done :finished
+        (persist/held-by? pid started-ms) :running
+        :else :interrupted))
+
+(defn- taken-up
+  "Run `state` as this process's. A turn that was going on when its process
+  died (`:in-turn?`) cost something nobody wrote down: it is taken to have
+  cost what the dearest did, or, on a live model with none seen, the share of
+  the ceiling kept for a first one; added to `:spent`, and to `:assumed`."
+  [{:keys [in-turn? dearest ceiling stages] :as state} lm]
+  (let [lost (cond (not in-turn?) 0.0
+                   (pos? dearest) dearest
+                   (live? lm) (* (or ceiling 0.0) (:first-reserve stages))
+                   :else 0.0)]
+    (cond-> (-> (dissoc state :in-turn?)
+                (assoc :pid (persist/own-pid) :started-ms (System/currentTimeMillis))
+                (update :resumed (fnil conj []) {:at (now)})
+                (update :spent + lost))
+      (pos? lost) (update :assumed (fnil + 0.0) lost))))
+
+(defn resume!
+  "Take up run `run`, whose process is gone, in this one: its state, with
+  `:run`, the A/A measured when it had not been; or `{:error}`, nothing spent
+  and nothing changed, for a run that is at work, has ended or finished, or
+  has asked its held-out split, and for another model. The looking and the
+  claim are under one lock, so of two processes one has it. What it is fixed
+  to stays as it started: the set, the stages, the ceiling. `opts` as
+  `start!`'s."
+  [config run {:keys [lm containment] :as opts}]
+  (let [why-not (fn [{:keys [ended pid final] :as state}]
+                  (case (phase state)
+                    :ended (str run " has ended: " (:why ended))
+                    :finished (str run " is finished")
+                    :running (str run " is at work, in process " pid)
+                    (cond final (str run " asked its held-out split at " (:at final) ": it is asked once a run")
+                          (check-model state lm) (check-model state lm)
+                          :else (:error containment))))
+        state (try
+                (improve/read-run config run) ; before a lock file is made for one that is not there
+                (flock/holding (io/file (improve/run-dir config run) ".lock") 2000
+                               (str run " is being taken up by another process")
+                               #(if-let [why (why-not (improve/read-run config run))]
+                                  {:error why}
+                                  (improve/update-run! config run taken-up lm)))
+                (catch Throwable e {:error (ex-message e)}))]
+    (cond (:error state) state
+          (:aa state) (assoc state :run run)
+          :else (measure-in-force! config run opts))))
 
 (defn add!
   "Keep a new candidate in run `run`, and return its entry:

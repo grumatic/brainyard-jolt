@@ -291,13 +291,13 @@
     (is (empty? (loop-proposals/list-proposals config)))))
 
 (defn run-and-die!
-  "What the process of `an-interrupted-run-is-read-and-explained` does: the
-  command, killed (`kill -9`) in the turn after the A/A's four."
-  [dir script]
+  "What the other process of a test does: the command, killed (`kill -9`) in
+  its turn `at` on the run's own model, 5 when none."
+  [dir script & [at]]
   (let [n (atom 0) real loop-eval/default-run-turn]
     (with-redefs [loop-eval/default-run-turn
                   (fn [m]
-                    (when (and (not= "scripted" (get-in m [:lm :model])) (= 5 (swap! n inc)))
+                    (when (and (not= "scripted" (get-in m [:lm :model])) (= (or at 5) (swap! n inc)))
                       (spit (io/file dir "at-work") (:out (byj nil "-C" dir "improve" "status")))
                       (fx/sh {} "kill" "-9" (str (persist/own-pid))))
                     (real m))]
@@ -315,3 +315,39 @@
     (is (= 0 (:exit status)))
     (is (str/includes? (:out status) "interrupted: its process is gone. It was taking c01 through s2, candidate 1 of 1"))
     (is (str/includes? (:out (byj nil "-C" dir "improve" "archive")) "not finished: the run stopped with s1 passed"))))
+
+;; byj-60wn.26
+(deftest an-interrupted-run-is-taken-up-after-the-last-stage-that-ended
+  (let [{:keys [config dir script]} (project [(bound-to 1 3)])
+        ;; twelve turns of A/A, two of S2, and the sixth of S3's twelve
+        {:keys [err]} (fx/sh {:out :string :err :string} "jolt" "-A:test" "-e"
+                             (str "(require 'brainyard.improve-sweep-test) "
+                                  (pr-str (list 'brainyard.improve-sweep-test/run-and-die! dir script 20))))
+        r (first (improve/runs config))
+        before (improve/read-run config r)
+        turns (atom 0)
+        resume (fn [env & args]
+                 (let [real loop-eval/default-run-turn]
+                   (with-redefs [loop-eval/default-run-turn
+                                 (fn [m] (when (not= "scripted" (get-in m [:lm :model])) (swap! turns inc)) (real m))]
+                     (apply byj env "-C" dir (concat args ["improve" "run" "--resume" r "--in-process"])))))
+        refused (fn [res code part]
+                  (is (= code (:exit res)) part)
+                  (is (str/includes? (:err res) part)))]
+    (is (= [:s2 nil] (let [e (peek (improve/read-archive config r))] [(:passed e) (:why e)])) err)
+    (is (str/includes? (:out (byj nil "-C" dir "improve" "status")) (str "byj improve run --resume " r " goes on with it")))
+    (testing "what may not be is refused, and the run left as it was"
+      (refused (resume {"BYJ_TOOL_SHELL" "1"}) 1 "started by a person")
+      (refused (resume nil "-p" "mock" "-m" "another") 1 "the run's model is")
+      (refused (resume nil "--max-usd" "3") 2 "the run has its own")
+      (refused (byj nil "-C" dir "improve" "run" "--resume" "run-0") 1 "there is no such file")
+      (is (= [before 0] [(improve/read-run config r) @turns])))
+    (testing "on its own model and its own plan, whatever the sweep says by now"
+      (spit (io/file (improve/improve-dir config) "sweep.edn") (pr-str {:axes [(bound-to 9)]}))
+      (let [{:keys [exit out err]} (resume nil)]
+        (is (= 0 exit) (str out err))
+        (is (= 24 @turns) "S3 from its start, and S4: neither the A/A nor S2 again")
+        (is (= [[1 :s1] [3 :s4]] (map (juxt (comp :to :change) :stage-reached) (improve/read-archive config r))))
+        (is (= (:aa before) (:aa (improve/read-run config r))))
+        (is (= [[r] 1] [(improve/runs config) (count (loop-proposals/list-proposals config))]))))
+    (refused (resume nil) 1 (str r " is finished"))))

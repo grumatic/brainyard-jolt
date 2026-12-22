@@ -18,9 +18,8 @@
   An archive is what a run learned, so it is never guessed at: one that is
   missing, will not read or is not an archive throws, and is left as it is.
   A write goes to a file beside it and is renamed over it, so a process that
-  dies leaves the archive as it was. Writes of one process take turns; two
-  processes writing one run's archive are not guarded against, a run being
-  one process's.
+  dies leaves the archive as it was. Writes of one process take turns; a run
+  is one process's, and which one is `improve-run/resume!`'s to settle.
 
   No tool writes any of it (`permission/evaluator-kinds`)."
   (:require [brainyard.loop-eval :as loop-eval]

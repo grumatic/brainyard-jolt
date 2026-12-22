@@ -159,16 +159,16 @@
   {:name "improve"
    :summary "Candidate loops measured in stages, the best staged (RFC-078)"
    :subcommands
-   [{:subs [{:name "run" :args "--mechanical [--tasks SET] [--max-usd USD] [--loop NAME] [--aim cost] [--in-process] [--keep] [--json]"
+   [{:subs [{:name "run" :args "--mechanical [--tasks SET] [--max-usd USD] [--loop NAME] [--aim cost] [--in-process] [--keep] [--json] | --resume RUN [--in-process] [--keep] [--json]"
              :summary "a sweep over loop options, each change taken from static checks to the held-out split, the winner staged"
-             :doc "Started by a person: refused from an agent's shell and from a schedule. Each candidate is the LOOP in force (react) with one option changed, as improve/sweep.edn says; a node or option the loop does not have, and a value that changes nothing on the run's model, is named and skipped. Each goes through the stages of improve/stages.edn, to the first it fails: static checks, a smoke run on a scripted model, a few train tasks, all of val, whose win must be larger than what is in force shows against its own copy. The best go to the held-out test split, asked once a run, and the first that wins it is staged at /proposals with a line naming its one change; a person accepts it there, and nothing changes until then. SET (default) needs a task with a check in its train, val and test splits. A live model needs --max-usd, the most the whole run may spend; the profile's :stop :usd holds it too, the lower of the two. A project replaces sweep.edn or stages.edn in improve/ of its folder of the home, where no tool writes. Each turn runs as byj loops eval's do. Exits 0 when the run came to its end, staged or not, else 1. --json prints what status --json does, its progress on stderr. A run whose candidates a model proposes is not built yet."}
+             :doc "Started by a person: refused from an agent's shell and from a schedule. Each candidate is the LOOP in force (react) with one option changed, as improve/sweep.edn says; a node or option the loop does not have, and a value that changes nothing on the run's model, is named and skipped. Each goes through the stages of improve/stages.edn, to the first it fails: static checks, a smoke run on a scripted model, a few train tasks, all of val, whose win must be larger than what is in force shows against its own copy. The best go to the held-out test split, asked once a run, and the first that wins it is staged at /proposals with a line naming its one change; a person accepts it there, and nothing changes until then. SET (default) needs a task with a check in its train, val and test splits. A live model needs --max-usd, the most the whole run may spend; the profile's :stop :usd holds it too, the lower of the two. A project replaces sweep.edn or stages.edn in improve/ of its folder of the home, where no tool writes. Each turn runs as byj loops eval's do. Exits 0 when the run came to its end, staged or not, else 1. --json prints what status --json does, its progress on stderr. With --resume RUN it goes on with a run whose process is gone, after the last stage that ended, on the set, model, cap and plan it started with; refused while the run is at work, once it has ended, and once it has asked its held-out split. A run whose candidates a model proposes is not built yet."}
             {:name "status" :args "[RUN] [--json]"
              :summary "what a run is doing, or why it is over, and what it spent of its ceiling"
              :doc "RUN is a run's name; the latest when none. running, with what it is at; finished, with the proposal it staged or why it staged none; ended, with why it could not go on; or interrupted, when its process is gone, with what it was at. It only reads."}
             {:name "archive" :args "[RUN] [--json]"
              :summary "each candidate of a run: what was changed, its prediction and what it came to, the stage it reached and why it stopped"
              :doc "RUN is a run's name; the latest when none. Every candidate is kept, those that lost too. --json gives {run, phase, stages, entries}. It only reads."}]}]
-   :options [:mechanical :max-usd :aim :keep :json]}
+   :options [:mechanical :resume :max-usd :aim :keep :json]}
   {:name "emacs"
    :summary "byj.el for your Emacs init, and what a turn changed (RFC-067)"
    :subcommands
@@ -305,7 +305,7 @@
   :attach {:flags "-A, --attach SESSION" :doc "ask a live session instead of starting one: its id, a prefix of it, its label or its name (RFC-031)"}
   :timeout {:flags "-t, --timeout SECS" :doc "with --attach: the longest to wait for each answer (default :ask-timeout-ms, 300)"}
   :print-config {:flags "--print-config" :doc "print the effective config, each key with its source, and exit"}
-  :resume {:flags "-r, --resume ID" :doc "continue a saved session (RFC-016)"}
+  :resume {:flags "-r, --resume ID" :doc "continue a saved session (RFC-016); improve run: go on with that interrupted run"}
   :resume-latest {:flags "--resume-latest" :doc "continue the most recent saved session"}
   :resume-run {:flags "--resume-run" :doc "reopen every session the last full-screen run had open, the one in front in front again"}
   :sessions {:flags "--sessions" :doc "list saved sessions and exit"}

@@ -12,6 +12,7 @@
     candidates   that data against the loop in force
     run!         start, each candidate through its stages, the held-out split
                  once, the winner staged
+    resume!      the same from where a run's process died
     status, archive   a run read back; they write nothing
 
   Mechanism: which nodes, options and values is the data's, which stages is
@@ -23,8 +24,8 @@
             [brainyard.improve-run :as improve-run]
             [brainyard.loop-eval :as loop-eval]
             [brainyard.loop-proposals :as loop-proposals]
-            [brainyard.persist :as persist]
             [brainyard.project-loops :as project-loops]
+            [brainyard.version :as version]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -198,21 +199,53 @@
 
 (defn- try-each!
   "Each of `cs` added and taken through its stages; why the run could not go
-  on, or nil."
+  on, or nil. The archive's entries are the first of them, in order: one that
+  is there goes on after the last stage it passed."
   [config run cs opts say]
-  (reduce
-   (fn [_ {:keys [prediction tree] :as c}]
-     (let [change (select-keys c [:nodes :opt :from :to])
-           ;; made from what is in force, each one (RFC-078 "The mechanical sweep")
-           {:keys [id]} (improve-run/add! config run {:kind :loop :parent nil :prediction prediction :change change} tree)
-           _ (say (str id "  " (said-change change)))
-           {:keys [error ended entry]} (improve-run/evaluate! config run id opts)]
-       (if-let [stop (or error ended)]
-         (reduced stop)
-         (say (str "     " (if-let [why (:why entry)]
-                             (str "stopped at " (name (:stage-reached entry)) ": " why)
-                             (str "passed " (name (:passed entry)))))))))
-   nil cs))
+  (let [there (improve/read-archive config run)]
+    (reduce
+     (fn [_ [i {:keys [prediction tree] :as c}]]
+       (let [change (select-keys c [:nodes :opt :from :to])
+             ;; made from what is in force, each one (RFC-078 "The mechanical sweep")
+             {:keys [id]} (or (get there i)
+                              (improve-run/add! config run {:kind :loop :parent nil :prediction prediction :change change} tree))
+             _ (say (str id "  " (said-change change)))
+             {:keys [error ended entry]} (improve-run/evaluate! config run id opts)]
+         (if-let [stop (or error ended)]
+           (reduced stop)
+           (do (say (str "     " (if-let [why (:why entry)]
+                                   (str "stopped at " (name (:stage-reached entry)) ": " why)
+                                   (str "passed " (name (:passed entry))))))
+               nil))))
+     nil (map-indexed vector cs))))
+
+(defn- go-on!
+  "Run `state`, its A/A behind it, to its end: `cs` through their stages, the
+  held-out split once, the winner staged. What `run!` gives."
+  [config {:keys [run ended]} cs skipped opts say]
+  (let [done! (fn [m] (assoc (conclude! config run m) :skipped skipped))
+        ;; ended in its state too, whoever stopped it: what reads the run
+        ;; back must not take an error for an end with no winner (byj-60wn.28)
+        stop! (fn [why]
+                (improve-run/end! config run why)
+                (assoc (done! {:not-staged why}) :ended why))]
+    (if-let [stop (if ended (:why ended) (try-each! config run cs opts say))]
+      (stop! stop)
+      (let [{:keys [error ended winner final]} (improve-run/finish! config run opts)]
+        (cond
+          error (stop! error)
+          winner (let [entry (first (filter #(= (:id winner) (:id %)) (improve/read-archive config run)))
+                       {:keys [id error]} (loop-eval/stage-evaluated!
+                                           config (:evaluation winner)
+                                           (assoc winner :why (why-staged run entry (:evaluation winner))
+                                                  :check-opts (:check-opts opts)))]
+                   (if error
+                     (stop! (str (:id winner) " won the held-out split and could not be staged: " error))
+                     (done! {:staged id :candidate (:id winner)})))
+          ended (stop! (:why ended))
+          :else (done! {:not-staged (if final
+                                      "no finalist won the held-out split"
+                                      "no candidate passed every stage before the held-out split, which was not asked")}))))))
 
 (defn run!
   "A mechanical run, from start to at most one staged proposal: `{:run}` with
@@ -239,51 +272,49 @@
       (do
         (doseq [s skipped] (say (said-skipped s)))
         (say (str (count cs) " candidate(s) to try; first what is in force is measured against its own copy"))
-        (let [{:keys [run error ended]} (improve-run/start! config (assoc opts :about {:proposer :sweep :planned (count cs) :skipped skipped}))
-              ;; ended in its state too, whoever stopped it: what reads the run
-              ;; back must not take an error for an end with no winner (byj-60wn.28)
-              stop! (fn [why]
-                      (improve-run/end! config run why)
-                      (assoc (conclude! config run {:not-staged why}) :skipped skipped :ended why))]
-          (cond
-            error {:error error}
-            ended (stop! (:why ended))
-            :else
+        (let [{:keys [run error ended] :as state}
+              (improve-run/start! config (assoc opts :about {:proposer :sweep :planned (count cs) :skipped skipped
+                                                             ;; what `resume!` goes on with, whatever sweep.edn says by then
+                                                             :plan (mapv #(dissoc % :tree) cs)}))]
+          (if error
+            {:error error}
             (do
-              (say (str "run " run))
-              (if-let [stop (try-each! config run cs opts say)]
-                (stop! stop)
-                (let [{:keys [error ended winner final]} (improve-run/finish! config run opts)]
-                  (cond
-                    error (stop! error)
-                    winner (let [entry (first (filter #(= (:id winner) (:id %)) (improve/read-archive config run)))
-                                 {:keys [id error]} (loop-eval/stage-evaluated!
-                                                     config (:evaluation winner)
-                                                     (assoc winner :why (why-staged run entry (:evaluation winner))
-                                                            :check-opts (:check-opts opts)))]
-                             (if error
-                               (stop! (str (:id winner) " won the held-out split and could not be staged: " error))
-                               (assoc (conclude! config run {:staged id :candidate (:id winner)}) :skipped skipped)))
-                    ended (stop! (:why ended))
-                    :else (assoc (conclude! config run
-                                            {:not-staged (if final
-                                                           "no finalist won the held-out split"
-                                                           "no candidate passed every stage before the held-out split, which was not asked")})
-                                 :skipped skipped)))))))))))
+              (when-not ended (say (str "run " run)))
+              (go-on! config state cs skipped opts say))))))))
+
+(defn resume!
+  "Go on with run `run`, whose process is gone, after the last stage that
+  ended: what `run!` gives, or `{:error}`, nothing spent, when it may not be
+  (`refused`, `improve-run/resume!`). It tries what the run meant to try when
+  it started, not what `sweep.edn` says now. `opts`: `:lm`, the run's own
+  model, and `run!`'s `:run-turn`, `:containment`, `:check-opts`, `:keep?`,
+  `:say`."
+  [config run {:keys [say] :as opts}]
+  (let [say (or say (fn [_]))
+        opts (dissoc opts :say)
+        found (when-not (refused)
+                (try (improve/read-run config run) (catch Throwable e {:unreadable (ex-message e)})))
+        {:keys [plan skipped]} (:about found)]
+    (cond
+      (refused) {:error (refused)}
+      (:unreadable found) {:error (:unreadable found)}
+      (and (nil? plan) (= :interrupted (improve-run/phase found))) {:error (str run " did not keep what it meant to try")}
+      :else
+      (let [{:keys [error spent byj] ln :loop :as state} (improve-run/resume! config run opts)]
+        (if error
+          {:error error}
+          (let [tree ((requiring-resolve 'brainyard.agent/resolve-tree) ln (loop-proposals/project-dir config))]
+            (say (str run " goes on: " (count (improve/read-archive config run)) " of " (count plan)
+                      " candidate(s) begun, " (usd spent) " spent"))
+            (when (not= byj (version/version))
+              (say (str "it was started by byj " byj "; this is " (version/version))))
+            (go-on! config state (mapv (fn [{:keys [nodes opt to] :as c}] (assoc c :tree (with-opt tree (set nodes) opt to))) plan)
+                    skipped opts say)))))))
 
 ;; --- read back ----------------------------------------------------------------------------------
 
 (defn- latest [config run]
   (or run (peek (improve/runs config))))
-
-(defn- phase
-  "Where a run stands, from its state: `:finished`, `:ended`, `:running` while
-  the process that started it lives, else `:interrupted`."
-  [{:keys [done ended pid started-ms]}]
-  (cond ended :ended
-        done :finished
-        (persist/held-by? pid started-ms) :running
-        :else :interrupted))
 
 (defn- next-stage
   "The stage after the last `entry` passed, of run `state`."
@@ -331,14 +362,15 @@
     (try
       (let [s (improve/read-run config run)
             entries (improve/read-archive config run)
-            p (phase s)]
-        (merge (select-keys s [:tasks :loop :model :aim :started :cap :profile-usd :ceiling :spent :unpriced?])
+            p (improve-run/phase s)]
+        (merge (select-keys s [:tasks :loop :model :aim :started :cap :profile-usd :ceiling :spent :assumed :unpriced?])
                {:run run :phase p :candidates (count entries)
                 :planned (get-in s [:about :planned]) :skipped (vec (get-in s [:about :skipped]))
                 :asked-test (vec (get-in s [:final :asked]))
                 :earlier-tests (improve-run/earlier-tests config run (:tasks s) (get-in s [:set :set-hash]))
                 :archive (str (improve/archive-file config run))}
                (when (#{:running :interrupted} p) {:doing (at-work s entries)})
+               (when (= :interrupted p) {:resumable? (boolean (and (get-in s [:about :plan]) (not (:final s))))})
                (when (= :ended p) {:why (:why (:ended s))})
                (select-keys (:done s) [:staged :candidate :not-staged])))
       (catch Throwable e {:error (ex-message e)}))
@@ -352,7 +384,7 @@
   (if-let [run (latest config run)]
     (try
       (let [s (improve/read-run config run)]
-        {:run run :phase (phase s) :stages (mapv :id (get-in s [:stages :stages]))
+        {:run run :phase (improve-run/phase s) :stages (mapv :id (get-in s [:stages :stages]))
          :entries (mapv #(assoc % :came-to (came-to %)) (improve/read-archive config run))})
       (catch Throwable e {:error (ex-message e)}))
     {:run nil}))
@@ -361,7 +393,7 @@
 
 (defn status-lines
   "`status`'s answer for a person."
-  [{:keys [run phase doing why staged candidate not-staged spent ceiling cap profile-usd unpriced? candidates planned skipped
+  [{:keys [run phase doing why staged candidate not-staged spent assumed resumable? ceiling cap profile-usd unpriced? candidates planned skipped
            asked-test earlier-tests archive tasks model started] ln :loop}]
   (if (nil? run)
     [none]
@@ -369,12 +401,14 @@
      [(str run ": "
            (case phase
              :running (str "running, " doing)
-             :interrupted (str "interrupted: its process is gone. It was " doing "; nothing goes on with it, and nothing it did is lost")
+             :interrupted (str "interrupted: its process is gone. It was " doing "; "
+                               (if resumable? (str "byj improve run --resume " run " goes on with it") "nothing goes on with it"))
              :ended (str "ended before it was done: " why)
              :finished "finished"))
       (str "loop " ln ", task set " tasks ", model " (some-> (:provider model) name) "/" (:model model) ", started " started)
       (str "spent " (usd spent) (if ceiling (str " of its ceiling " (usd ceiling)) ", with no ceiling")
            (when (and ceiling cap profile-usd) (str " (the lower of its own " (usd cap) " and the profile's " (usd profile-usd) ")"))
+           (when assumed (str ", " (usd assumed) " of it assumed for a turn cut off"))
            (when unpriced? ", and a sum no table prices"))
       (str candidates (when planned (str " of " planned)) " candidate(s) tried"
            (if (seq asked-test) (str "; held-out split asked, about " (str/join ", " asked-test)) "; held-out split not asked")
