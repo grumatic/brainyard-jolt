@@ -466,7 +466,7 @@
   ["logs" "claude-agents" "codex-agents" "workflow-runs" "deps-snapshots"
    "config-snapshots" "init/snapshots" "captures" "exports" "drive/claims.edn"
    "store.edn" "todos" "rails.edn" "schedule" "loops/proposals" "loops/evals" "config/proposals"
-   "deps-local.edn" "worktrees" "tools/proposals" "skills/proposals" "teams"])
+   "deps-local.edn" "worktrees" "tools/proposals" "skills/proposals" "teams" "improve"])
 
 (def partial-kinds
   "What a project's runs leave in a folder that also holds what the person

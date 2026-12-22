@@ -77,6 +77,7 @@
             [brainyard.terminal-test]
             [brainyard.emacs-test]
             [brainyard.changes-test]
+            [brainyard.improve-test]
             [brainyard.leakage-test]
             [brainyard.loop-tasks-test]
             [brainyard.loop-proposals-test]
@@ -195,6 +196,7 @@
     brainyard.terminal-test
     brainyard.emacs-test
     brainyard.changes-test
+    brainyard.improve-test
     brainyard.leakage-test
     brainyard.loop-tasks-test
     brainyard.loop-proposals-test

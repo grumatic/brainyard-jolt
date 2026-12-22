@@ -50,8 +50,8 @@
  :refused-words-path "it is the project's own words, which a person makes live, not a tool"
  :refused-words-command "it may change the project's own words, which a person makes live, not a tool"
  :refused-words-dir "it removes or moves the directory holding the project's own words, which a person makes live, not a tool"
- ;; what scores a candidate and argues for one: task sets, evaluations, proposals, params, user predictors (byj-60wn.1)
- :evaluator "Task sets and their checks, evaluation reports, staged proposals, a predictor's params and user predictors are what a candidate is measured on and accepted by (RFC-071, RFC-021): no tool writes them, so no run edits what judges it. Read them freely. To change what is measured, write the candidate elsewhere and run byj loops eval or program$eval; a set's cases (.brainyard/loops/tasks/<set>.cases.edn) are the person's, written with their yes."
+ ;; what scores a candidate and argues for one: task sets, evaluations, proposals, improvement runs' archives, params, user predictors (byj-60wn.1, .14)
+ :evaluator "Task sets and their checks, evaluation reports, staged proposals, improvement runs' archives, a predictor's params and user predictors are what a candidate is measured on and accepted by (RFC-071, RFC-021): no tool writes them, so no run edits what judges it. Read them freely. To change what is measured, write the candidate elsewhere and run byj loops eval or program$eval; a set's cases (.brainyard/loops/tasks/<set>.cases.edn) are the person's, written with their yes."
  :refused-evaluator-path "it is what scores a candidate or argues for one, which no tool writes"
  :refused-evaluator-command "it may change what scores a candidate or argues for one, which no tool writes"
  :refused-evaluator-dir "it removes or moves the directory holding what scores a candidate or argues for one, which no tool writes"

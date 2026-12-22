@@ -709,9 +709,11 @@
   ;; as projects/runtime-kinds and partial-kinds name them, found under the
   ;; project's folder of the home and its .brainyard/ alike
   ;; (projects/runtime-locations): the task sets a candidate is measured on,
-  ;; the reports that measured it, the proposals that argue for it, and a
-  ;; predictor's params with its datasets, evals and proposals
-  ["loops/tasks" "loops/evals" "loops/proposals" "programs"])
+  ;; the reports that measured it, the proposals that argue for it, a
+  ;; predictor's params with its datasets, evals and proposals, and the
+  ;; archives of improvement runs, which the next parent and the finalists
+  ;; are chosen from (RFC-078, byj-60wn.14)
+  ["loops/tasks" "loops/evals" "loops/proposals" "programs" "improve"])
 
 (defn evaluator-roots
   "The directories `evaluator-file` guards for the project at `project-dir`:
@@ -735,10 +737,11 @@
   "What scores a candidate, or argues for one, that a write to `path` would
   change, or nil: anything in `evaluator-roots` — a task set and its checks,
   an evaluation's report, a staged proposal and its evidence, a predictor's
-  params (every later turn's system message) or a user predictor — or one
-  of those directories itself. No tool's to write, in any mode, so a run
-  that is being measured can never edit what judges it (byj-60wn.1). A
-  set's cases are not: they are `cases-file`'s, the person's to decide."
+  params (every later turn's system message), a user predictor or an
+  improvement run's archive — or one of those directories itself. No
+  tool's to write, in any mode, so a run that is being measured can never
+  edit what judges it (byj-60wn.1). A set's cases are not: they are
+  `cases-file`'s, the person's to decide."
   [project-dir path]
   (when path
     (let [p (canonical path)]
@@ -979,8 +982,8 @@
 
 (defn named-evaluator-files
   "What scores a candidate a shell `command` names, in a segment that may
-  change it — `.brainyard/loops/{tasks,evals,proposals}`, `.brainyard/programs`
-  or `.brainyard/predictors/user`, in a project or the home's
+  change it — `.brainyard/loops/{tasks,evals,proposals}`, `.brainyard/programs`,
+  `.brainyard/improve` or `.brainyard/predictors/user`, in a project or the home's
   `.brainyard/projects/<slug>/`, or anything under one — as written in it.
   One that only reads (cat, grep, sed -n, …, no redirection into a file) is
   not counted: a report is there to be read (byj-60wn.1). A tripwire, as
@@ -988,7 +991,7 @@
   [command]
   (vec (distinct (for [seg (command-segments command)
                        :when (not (reads-profile-only? seg))
-                       [_ f] (re-seq #"(\.brainyard/(?:projects/[^\s\"';|&>)/]+/)?(?:loops/(?:tasks|evals|proposals)|programs|predictors/user)(?:/[^\s\"';|&>)]*)?)(?:$|[\s\"';|&>)])" (str seg))]
+                       [_ f] (re-seq #"(\.brainyard/(?:projects/[^\s\"';|&>)/]+/)?(?:loops/(?:tasks|evals|proposals)|programs|improve|predictors/user)(?:/[^\s\"';|&>)]*)?)(?:$|[\s\"';|&>)])" (str seg))]
                    f))))
 
 (defn cases-only?

@@ -770,7 +770,8 @@
             path [".brainyard/loops/tasks/default.edn" ".brainyard/loops/evals/react-1.edn"
                   ".brainyard/loops/proposals/react-1/report.edn" ".brainyard/loops/proposals/react-1/meta.edn"
                   ".brainyard/programs/react/think-act.edn" ".brainyard/programs/react/think-act/datasets/d.edn"
-                  ".brainyard/predictors/user/classify.edn"]]
+                  ".brainyard/predictors/user/classify.edn"
+                  ".brainyard/improve/run-1/archive.edn" ".brainyard/improve/run-1/candidates/c01/prediction.edn"]]
       (is (refused? (call (c mode) "write-file" {:path path :content "{}"})) (str "write-file " path ", " mode)))
     (doseq [mode [:auto-approve :deny-by-default]]
       (is (refused? (call (c mode) "update-file" {:path (.getPath report) :old ":v 1" :new ":v 2"}))
@@ -779,6 +780,8 @@
                    "sed -i '' s/1/2/ .brainyard/programs/react/think-act.edn"
                    "cp /tmp/better.edn .brainyard/predictors/user/classify.edn"
                    "rm -rf .brainyard/loops/evals"
+                   "echo '[]' > .brainyard/improve/run-1/archive.edn"
+                   "rm -rf .brainyard/improve"
                    "mv .brainyard/programs /tmp/p"]]
         (is (refused? (call (c mode) "bash" {:command cmd})) (str cmd ", " mode))))
     (is (= "{:v 1}" (slurp report)) "the report is as it was")
@@ -798,7 +801,8 @@
             home (System/getenv "HOME")]
         (is (some? rec))
         (doseq [k ["loops/tasks/default.edn" "loops/evals/react-1.edn" "loops/proposals/react-1/report.edn"
-                   "programs/react/think-act/evals/e.edn" "loops/evals"]]
+                   "programs/react/think-act/evals/e.edn" "loops/evals"
+                   "improve/run-1/archive.edn" "improve/run-1/candidates/c01/loop.edn" "improve"]]
           (is (some? (permission/evaluator-file dir (str rec "/" k))) k))
         (is (nil? (permission/evaluator-file dir (str rec "/exports/trajectories-1.jsonl"))) "not what else a run leaves there")
         (is (some? (permission/evaluator-file dir (str home "/.brainyard/programs/react/think-act.edn"))))
@@ -816,6 +820,9 @@
       (is (= [".brainyard/projects/x-1/loops/proposals/p/report.edn"]
              (permission/named-evaluator-files "echo x > ~/.brainyard/projects/x-1/loops/proposals/p/report.edn"))
           "in the home's folder too")
+      (is (= [".brainyard/projects/x-1/improve/r/archive.edn"]
+             (permission/named-evaluator-files "cp a ~/.brainyard/projects/x-1/improve/r/archive.edn")))
+      (is (empty? (permission/named-evaluator-files "cat .brainyard/improve/r/archive.edn")))
       (is (= [".brainyard/programs"] (permission/named-evaluator-files "rm -rf ~/.brainyard/programs")))
       (is (empty? (permission/named-evaluator-files "cat .brainyard/loops/evals/r.edn | head")))
       (is (empty? (permission/named-evaluator-files "cp a .brainyard/programsx/y"))))

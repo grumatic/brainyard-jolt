@@ -282,7 +282,9 @@
        :else {:run-turn (process-run-turn self false) :sandbox {:on? false :how :child :reason reason :self (vec self)
                                                                 :child-version theirs}}))))
 
-(defn- copy-tree! [^java.io.File from ^java.io.File to]
+(defn copy-tree!
+  "Every file under directory `from`, copied to the same place under `to`."
+  [^java.io.File from ^java.io.File to]
   (doseq [^java.io.File f (file-seq from)
           :when (.isFile f)
           :let [t (io/file to (subs (.getPath f) (inc (count (.getPath from)))))]]

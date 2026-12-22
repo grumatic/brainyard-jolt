@@ -469,14 +469,16 @@ elsewhere and say what it changes; the person copies it in.
 
 **What scores a candidate is written by no tool** (`byj-60wn.1`, RFC-071,
 RFC-021): a task set and its checks, an evaluation's report, a staged
-proposal with its evidence, a predictor's params — every later turn's
+proposal with its evidence, an improvement run's archive (RFC-078,
+`byj-60wn.14`), a predictor's params — every later turn's
 system message — and a user predictor are what a candidate is measured on
 and accepted by, and a run that could write them could edit what judges it:
 the reward hacking self-improving agents are reported to do, a check
 deleted or a log faked to pass. The path gate refuses a tool's write to
 anything under `.brainyard/loops/{tasks,evals,proposals}`,
-`.brainyard/programs` or `.brainyard/predictors/user` of the project, under
-`loops/{tasks,evals,proposals}` and `programs` of its folder of the home —
+`.brainyard/programs`, `.brainyard/improve` or `.brainyard/predictors/user`
+of the project, under `loops/{tasks,evals,proposals}`, `programs` and
+`improve` of its folder of the home —
 where `projects/runtime-path` keeps them, found by
 `projects/runtime-locations`, which moves and creates nothing — and under the person's
 `~/.brainyard/programs` and `~/.brainyard/predictors/user`, the second scope
@@ -488,7 +490,8 @@ a segment that may change it (`permission/named-evaluator-files`, in a
 project or as `.brainyard/projects/<slug>/…`); a line that only reads one is
 not refused, since a report is there to be read; and a line removing
 `.brainyard` or `.brainyard/loops` while it holds one. What byj writes there
-itself — a built set, a report, a staged proposal, accepted params — it
+itself — a built set, a report, a staged proposal, accepted params, an
+archive — it
 writes as it always did, through no tool. The refusal's hint is
 `prompts/permission.edn`'s `:evaluator`.
 `permission-test/what-scores-a-candidate-is-written-by-no-tool`.
@@ -1068,7 +1071,7 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | A write to a project's loop — `.brainyard/loops/<name>.edn`, its `history.edn`, the directory, and anything under `ext/` (RFC-072) — is refused for every tool in every mode, `loop$patch` included; a shell line naming one is refused as a tripwire; Claude Code's and Codex's through byj's hook alike (RFC-071) | `permission-test/a-projects-loop-is-written-by-no-tool`, `tool-hook-test/another-agent-writes-no-project-loop` |
 | A write to a project's profile, `.brainyard/profile.edn`, is refused for every tool in every mode, and a shell line that can write it is asked of the person every time (a line that only names or reads it is not); Claude Code's and Codex's through byj's hook alike (RFC-073) | `permission-test/a-projects-profile-is-written-by-no-tool`, `tool-hook-test/another-agent-writes-no-project-profile` |
 | A write to a project's own words, `.brainyard/words/` and anything under it, is refused for every tool in every mode; a shell line that may change them is refused, one that only reads them is not (byj-8wu) | `permission-test/a-projects-own-words-are-written-by-no-tool` |
-| A write to what scores a candidate or argues for one — `loops/{tasks,evals,proposals}` and `programs` of the project's `.brainyard/` and of its folder of the home, `.brainyard/predictors/user`, and the person's `~/.brainyard/programs` and `~/.brainyard/predictors/user` — is refused for every tool in every mode, a set's cases aside; a shell line that may change one is refused, one that only reads it is not; an agent's own predictors are not held (byj-60wn.1) | `permission-test/what-scores-a-candidate-is-written-by-no-tool` |
+| A write to what scores a candidate or argues for one — `loops/{tasks,evals,proposals}`, `programs` and `improve` of the project's `.brainyard/` and of its folder of the home, `.brainyard/predictors/user`, and the person's `~/.brainyard/programs` and `~/.brainyard/predictors/user` — is refused for every tool in every mode, a set's cases aside; a shell line that may change one is refused, one that only reads it is not; an agent's own predictors are not held (byj-60wn.1) | `permission-test/what-scores-a-candidate-is-written-by-no-tool` |
 | A write of a task set's cases, `.brainyard/loops/tasks/<set>.cases.edn` — a file tool's, or a shell line naming only cases — is asked of the person every time in every mode and refused headless and under `:deny-by-default`; reading them is not held (byj-60wn.1) | `permission-test/a-task-sets-cases-are-written-on-the-persons-yes` |
 | A shell line removing or moving `.brainyard`, `.brainyard/loops`, `.brainyard/words` or all in one, while it holds a loop, the profile, the project's words or what scores a candidate, is refused in every mode | `permission-test/the-directory-holding-a-loop-or-the-profile-is-not-taken-away-whole`, `permission-test/a-projects-own-words-are-written-by-no-tool`, `permission-test/what-scores-a-candidate-is-written-by-no-tool` |
 | What a project's profile governs (RFC-073 `:gates`) is held as its axis says: `:never` refused unasked, `:ask` asked of the person in every mode — in `:auto` and `:auto-approve` but where the person's own request asked for this very action, as the classifier judges (byj-jnnb, byj-69hc) — refused headless and in `:deny-by-default`, `:act` left to the rest of the gate; through byj's hook Claude Code asks and Codex is refused; an `:ask` is about the whole line, and a yes to it is not asked again by `:bash-ask-commands` or the classifier | `permission-test/the-gate-follows-the-projects-profile`, `tool-hook-test/another-agent-is-held-to-the-projects-profile`, `permission-test/a-yes-the-profile-asked-for-is-not-asked-again`, `permission-test/a-held-call-the-person-asked-for-runs-unasked-in-auto` |

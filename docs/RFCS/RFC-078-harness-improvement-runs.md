@@ -4,10 +4,11 @@
 beads of epic `byj-60wn` build. Built: what a run stands on — one candidate
 evaluated and staged (RFC-071), on one split of a set when asked
 (`byj-60wn.12`), by an evaluator no tool writes (`byj-60wn.1` to `.10`), and
-the leakage critic, which nothing calls yet (`byj-60wn.13`). Planned: the
-run itself, its archive, its stages and its proposer. Each section says
-which it describes. It replaces Part 3 of `docs/rsi-harness-proposal.md`,
-whose Parts 1 and 2 hold the research and the survey this rests on.
+the leakage critic (`byj-60wn.13`) and the archive with the choice of the
+next parent (`byj-60wn.14`), which nothing calls yet. Planned: the run
+itself, its stages and its proposer. Each section says which it describes. It
+replaces Part 3 of `docs/rsi-harness-proposal.md`, whose Parts 1 and 2 hold
+the research and the survey this rests on.
 
 ## Purpose
 
@@ -55,7 +56,7 @@ evaluator are fixed for every run.
 | predictor params: instructions, demos | change them, later | a program proposal (RFC-021) | planned (`byj-60wn.23`) |
 | `src/` | never | a gap in the mechanism is a line in the run's report, for a person to file | — |
 | config keys of the permissions family; the words and predictors a gate decides by (`prompts/permission.edn`, `predictors/permission/`) | never | refused at S0 | keys refused today; words: planned (`byj-60wn.15`) |
-| the evaluator: task sets, cases and their checks, reports, staged proposals, evaluator predictors | never | no tool writes them; an evaluator predictor reads no overlay and no params | built (RFC-012, RFC-005) |
+| the evaluator: task sets, cases and their checks, reports, staged proposals, runs' archives, evaluator predictors | never | no tool writes them; an evaluator predictor reads no overlay and no params | built (RFC-012, RFC-005) |
 | the improve loop, its predictors, prompts and agent spec | never | refused at S0 | planned (`byj-60wn.18`) |
 
 Three rules hold over the table:
@@ -185,13 +186,14 @@ text.
 
 ### The archive
 
-Planned (`byj-60wn.14`). One directory a run, in the project's folder of the
-home (RFC-016), since traces hold the project's work:
+Built (`byj-60wn.14`, `brainyard.improve`), and written by nothing until the
+stage runner is (`byj-60wn.15`). One directory a run, in the project's folder
+of the home (RFC-016), since traces hold the project's work:
 
 ```
 ~/.brainyard/projects/<slug>/improve/<run>/
-  archive.edn          one entry a candidate
-  candidates/<id>/     the tree or the words directory, and prediction.edn
+  archive.edn          a vector, one entry a candidate, the oldest first
+  candidates/<id>/     loop.edn, words/ or params.edn, and prediction.edn
 ```
 
 ```clojure
@@ -201,29 +203,65 @@ home (RFC-016), since traces hold the project's work:
  :prediction {:task "3f70ddddabd6" :metric :iterations :direction :down}
  :stage-reached :s3 :verdict :not-better
  :scores {:train {"<task>" 1.0} :val {"<task>" 0.5}}
- :cost 0.41                         ; USD, all its stages
+ :cost 0.41                         ; USD, all its stages; nil: not all could be priced
  :reports ["…/loops/evals/react-….edn"] :traces ["…"]
  :byj "v0.x" :model {:provider … :model …}
  :set "meta10" :set-hash "…" :checks-hash "…"}
 ```
 
-Every candidate has an entry, written as each stage ends, so a run stopped
-half way leaves what it learned. Nothing is removed from an archive. A trace
-is the person's: a pull request carries summaries (RFC-071 "Promotion").
+Every candidate has an entry, written before its first stage and added to as
+each stage ends, so a run stopped half way leaves what it learned. A stage's
+scores go beside the other splits', its cost is added, its reports and traces
+follow the earlier ones. What the candidate was made with — its parent, kind,
+diff hash and prediction — does not change after: a prediction rewritten once
+the result is known would be none. A key this list does not name is kept.
+
+- **Nothing is removed from an archive**, and no function here does it.
+- **An archive that is missing or cannot be read is an error**, and is left as
+  it is: read as empty, the next write would make it so.
+- **A write is whole or not at all**: a file beside the archive, renamed over
+  it. Writes in one process take turns; a run is one process's, and two
+  writing one archive are not guarded against.
+- **No tool writes it, in any mode** (RFC-012): the parent and the finalists
+  are chosen from it. So a proposer writes its candidate in a working
+  directory of its own, and the runner has it copied in.
+
+A trace is the person's: a pull request carries summaries (RFC-071
+"Promotion").
 
 ### Choosing a parent
 
-Planned (`byj-60wn.14`): a pure function over the entries.
+Built (`byj-60wn.14`, `improve/choose-parent`): a pure function over the
+entries, what is in force and the ids of val's scored tasks, canaries aside.
 
 - The candidates are the entries scored on all of val, less any
-  `:hack-suspect`, and what is in force, which is always one.
+  `:hack-suspect`, and what is in force, which is always one. With no val task
+  to score, no entry is.
 - One is **dominated** when another scores as well on every val task and
-  better on one. The parent is chosen from the rest, the Pareto front, so a
-  candidate that alone solves one task is kept though its mean is lower.
+  better on one. The parent is chosen from the rest, the Pareto front
+  (`improve/front`), so a candidate that alone solves one task is kept though
+  its mean is lower.
 - Within the front, the one with the fewest children, then the cheaper,
-  then the older: the search goes wide before it goes deep. Weighing a
-  parent by how its descendants did is left out until a run has enough of
-  them to say anything.
+  then the older: the search goes wide before it goes deep. Every entry made
+  from it is a child, one S0 refused included. Weighing a parent by how its
+  descendants did is left out until a run has enough of them to say anything.
+
+Three cases the order alone does not settle:
+
+- **What is in force costs 0 and is older than any entry.** An entry's cost
+  is what the run spent on measuring it, and the run would measure what is in
+  force whatever it chose (A/A, and the base of every stage). So at equal
+  children it goes first: a candidate made from it carries no inherited edit
+  to explain. It can still be dominated, and then is no parent. Until all its
+  val scores are known it is compared with nothing, and stays on the front.
+- **Equal scores dominate neither way**, and both stay, what is in force and
+  its equal too: on few tasks a tie does not say two changes are the same
+  one, and dropping either would lose a line of search. The order above
+  decides between them, so an equal with fewer children is tried first.
+- **A `nil` cost comes after every known one**, however dear, and two of them
+  go by age. It is unknown, not free: read as 0, what cannot be priced would
+  be preferred for it. It is no ground to leave an entry out, being nothing
+  about its scores, and children are still counted first.
 
 ### What a run spends
 
@@ -313,8 +351,26 @@ Built: `(brainyard.leakage/leaks tasks in-force candidate {:n}?)` →
 `[{:task :split :kind :text}]`; `words-in-a-row`, `text-of`, `dir-texts`,
 `task-identifiers`.
 
-`brainyard.improve` holds the archive, the parent's choice and the stage
-runner: mechanism, told what to run (`byj-60wn.14`, `.15`). The order and
+Built: `brainyard.improve`, mechanism, told what to keep. `config` names the
+project; a run and a candidate are their names, strings. What cannot be done
+throws, with a `:type` in its `ex-data`, and leaves the archive as it was.
+
+- `(new-run! config)` → the run's name; its archive is there, empty.
+- `(add-candidate! config run entry change)` → the entry, with the `:id` it
+  was given (`c01`, `c02` …). `entry` needs `:kind` and `:prediction`;
+  `change` is the tree, the params, or the directory of words.
+- `(update-entry! config run id stage-end)` → the entry as it is now.
+  `:scores` `{split {task score}}` and this stage's `:cost`, `:reports` and
+  `:traces` are added; any other key replaces.
+- `(read-archive config run)` → the entries, the oldest first.
+- `(front entries in-force val-tasks)` → the Pareto front: `in-force`
+  (`{:scores {:val {task score}}}`) with `:id` nil when it is on it, then
+  entries, the oldest first.
+- `(choose-parent entries in-force val-tasks)` → an entry's `:id`, or nil for
+  what is in force.
+- `improve-dir`, `run-dir`, `archive-file`, `candidate-dir`: where.
+
+It is to hold the stage runner too (`byj-60wn.15`). The order and
 thresholds are data; the proposer is a loop, `loops/improve.edn`, with its
 predictors and agent spec (`byj-60wn.18`). The first proposer is no model:
 an enumerator over node opts (`byj-60wn.16`), which exercises every stage at
@@ -354,6 +410,14 @@ Built, and what a run relies on:
 | A report says which checks its tasks had | `loop-tasks-test/the-checks-hash-says-when-a-check-changed` |
 | An evaluation of one split runs its tasks and every canary, says which it was, and is an error when the split is empty | `loop-eval-test/an-evaluation-runs-one-split-of-a-set` |
 | A task's question, id or own name in what a candidate changes is found, with the task and the text; ordinary words, and text in force already, are not | `leakage-test/a-leaked-question-is-named-with-its-task`, `leakage-test/a-leaked-id-or-name-is-named-with-its-task`, `leakage-test/a-clean-candidate-and-what-is-in-force-already-are-no-leak`, `leakage-test/a-words-directory-is-read-file-by-file` |
+| Every candidate has an entry, a loser's, a suspect's and a stopped run's included, and what it was made with does not change | `improve-test/every-candidate-is-kept-as-it-was-made`, `improve-test/a-run-stopped-half-way-keeps-what-it-learned`, `improve-test/a-candidate-is-kept-and-read-back` |
+| An archive that is missing or cannot be read is an error, never an empty one, and is left as it is | `improve-test/an-archive-that-cannot-be-read-is-an-error-and-is-left-alone` |
+| A write that dies leaves the archive as it was | `improve-test/a-write-that-dies-leaves-the-archive-as-it-was` |
+| No tool writes a run's archive, in any mode | `permission-test/what-scores-a-candidate-is-written-by-no-tool` |
+| Only an entry scored on all of val, or what is in force, is a parent | `improve-test/only-a-candidate-scored-on-all-of-val-may-be-a-parent`, `improve-test/in-force-is-the-parent-when-nothing-else-qualifies` |
+| A `:hack-suspect` candidate is never a parent | `improve-test/a-hack-suspect-is-never-a-parent` |
+| A candidate that alone solves a val task stays on the front | `improve-test/the-front-keeps-what-no-other-outdoes` |
+| Within the front: fewest children, then cheaper, an unpriced one last, then older | `improve-test/a-tie-goes-wide-then-cheap-then-old` |
 | A loop and a wording are not changed at once | `loop-eval-test/a-candidate-wording-is-measured-against-the-words-in-force` |
 
 Planned; **nothing enforces these yet**, and each comes with its bead's test:
@@ -361,22 +425,19 @@ Planned; **nothing enforces these yet**, and each comes with its bead's test:
 | invariant | bead |
 |---|---|
 | A candidate `leaks` finds quoting a task is refused before any run | `byj-60wn.15` |
-| Every candidate has an entry, losers and a stopped run's included | `byj-60wn.14` |
-| A `:hack-suspect` candidate is never a parent | `byj-60wn.14` |
 | A candidate stops at the first stage it fails | `byj-60wn.15` |
 | S4 runs once a run | `byj-60wn.15` |
 | A set that changes ends the run | `byj-60wn.15` |
 | A run never spends past the lower of its cap and the profile's `:usd` by more than one turn, and stops when its spend cannot be priced | `byj-60wn.15` |
 | A run is started by a person: refused from a tool's shell and from a schedule | `byj-60wn.16` |
-| A proposer reads no val or test question, check, trace or per-task score, and writes only in its candidate's directory | `byj-60wn.18` |
+| A proposer reads no val or test question, check, trace or per-task score, and writes only in a working directory of its own, never in the archive | `byj-60wn.18` |
 | The improve loop, its predictors and its agent spec are no candidate | `byj-60wn.18` |
 
 ## Known gaps
 
 - **Nothing calls the leakage critic** (`byj-60wn.15`), so `byj loops eval`
   runs a candidate that quotes its tasks.
-- **No archive and no parent choice** (`byj-60wn.14`). `improve/` is also to
-  join the directories no tool writes (RFC-012).
+- **Nothing writes an archive or asks for a parent** (`byj-60wn.15`).
 - **No stage runner, no A/A condition, no one budget** (`byj-60wn.15`).
 - **A candidate wording may overlay `prompts/permission.edn` and
   `predictors/permission/`** (`byj-60wn.15`): `byj loops eval --words` runs
