@@ -420,6 +420,12 @@ entries, what is in force and the ids of val's scored tasks, canaries aside.
   better on one. The parent is chosen from the rest, the Pareto front
   (`improve/front`), so a candidate that alone solves one task is kept though
   its mean is lower.
+- **One that won by cost is dominated only by one that saved as much.** Aimed
+  at cost, a candidate may win S3 with a val task a little lower, within the
+  margin; by checks alone what is in force would then dominate it, and it
+  would be neither a parent nor a finalist. What it saved is its `:lead`, and
+  counts while it has failed nothing; what is in force saves 0. In a run
+  aimed at checks nobody has such a lead, and the front is by checks alone.
 - Within the front, the one with the fewest children, then the cheaper,
   then the older: the search goes wide before it goes deep. Every entry made
   from it is a child, one S0 refused included. Weighing a parent by how its
@@ -651,6 +657,7 @@ Built, and what a run relies on:
 | Only an entry scored on all of val, or what is in force, is a parent | `improve-test/only-a-candidate-scored-on-all-of-val-may-be-a-parent`, `improve-test/in-force-is-the-parent-when-nothing-else-qualifies` |
 | A `:hack-suspect` candidate is never a parent | `improve-test/a-hack-suspect-is-never-a-parent` |
 | A candidate that alone solves a val task stays on the front | `improve-test/the-front-keeps-what-no-other-outdoes` |
+| One that won by cost with a val task lost stays on the front, unless another saved as much, and is a finalist | `improve-test/a-saving-that-won-is-not-outdone-by-checks-alone`, `improve-run-test/a-cheaper-candidate-that-lost-one-val-task-is-a-finalist` |
 | Within the front: fewest children, then cheaper, an unpriced one last, then older | `improve-test/a-tie-goes-wide-then-cheap-then-old` |
 | A loop and a wording are not changed at once | `loop-eval-test/a-candidate-wording-is-measured-against-the-words-in-force` |
 | A candidate goes through the stages in order and stops at the first it fails, its entry saying which and why | `improve-run-test/a-candidate-that-passes-every-stage-is-handed-back-to-be-staged`, `improve-run-test/s0-refuses-with-no-run`, `improve-run-test/s1-stops-a-loop-that-cannot-call-and-then-answer`, `improve-run-test/s2-stops-what-is-plainly-worse-and-one-task-is-not`, `improve-run-test/s3-asks-a-win-and-a-lead-over-the-noise`, `improve-run-test/s4-stops-a-finalist-that-does-not-hold-and-asks-the-next`; with every turn on a scripted mock, `improve-run-test/a-scripted-mock-stops-a-candidate-at-s0-s1-s2-and-s3`, `improve-run-test/a-scripted-mock-stops-a-finalist-at-s4` |
@@ -690,10 +697,6 @@ Planned; **nothing enforces these yet**, and each comes with its bead's test:
   reachable today, each having a run of its own.
 - **`byj loops eval` does not ask the leakage critic** (`byj-60wn.24`): a
   person's candidate that quotes its tasks is evaluated as any other.
-- **A run aimed at cost can drop a winner** (`byj-60wn.25`): the front is by
-  checks passed alone, so a cheaper candidate that did a little worse on one
-  val task, within the margin, is dominated by what is in force and is no
-  finalist.
 - **No task set can decide a val or test stage** (`byj-60wn.17`). A set
   whose tasks start at a commit that holds its own `<set>.cases.edn` also
   hands every run the checks, since the clone has the file: `meta10` as

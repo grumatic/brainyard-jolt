@@ -272,13 +272,22 @@
   (let [ss (map #(get-in e [:scores :val %]) tasks)]
     (when (and (seq ss) (every? number? ss)) ss)))
 
+(defn- saved
+  "The dollars a run `e` won by, when it won by cost and has failed nothing
+  since; 0 for any other, and for what is in force."
+  [{:keys [lead why]}]
+  (if (and (= :cost (:metric lead)) (nil? why)) (or (:by lead) 0) 0))
+
 (defn- dominates?
-  "Does `a` score as well as `b` on every one of `tasks`, and better on one?
-  Never when either was not scored on all of them."
+  "Does `a` score as well as `b` on every one of `tasks`, and better on one,
+  and save as much? Never when either was not scored on all of them. A run
+  aimed at cost lets a candidate score a little lower, within the margin, so
+  its checks alone do not say that it is outdone (byj-60wn.25)."
   [a b tasks]
   (let [as (val-scores a tasks)
         bs (val-scores b tasks)]
-    (boolean (and as bs (every? true? (map >= as bs)) (some true? (map > as bs))))))
+    (boolean (and as bs (every? true? (map >= as bs)) (some true? (map > as bs))
+                  (>= (saved a) (saved b))))))
 
 (defn front
   "The Pareto front of `entries` and what is in force, over `val-tasks`, the
@@ -286,7 +295,8 @@
   all of them, less any `:hack-suspect`, and `in-force`, `{:scores {:val
   {task score}}}`; each that no other dominates. In force first, its `:id`
   nil, then the entries as the archive has them, the oldest first. Equal
-  scores dominate neither way, so both are kept. In force with no scores, or
+  scores dominate neither way, so both are kept, and one that won by cost is
+  dominated only by one that saved as much. In force with no scores, or
   not all of them, can be compared with nothing and is kept. Pure."
   [entries in-force val-tasks]
   (let [members (into [(assoc in-force :id nil)]

@@ -187,6 +187,19 @@
     (is (= [nil "c01"] (front-ids [(scored "c01" [1.0 1.0 1.0])] {})))
     (is (= [nil "c01"] (front-ids [(scored "c01" [1.0 1.0 1.0])] {:scores {:val {"v1" 0.0}}})))))
 
+(deftest a-saving-that-won-is-not-outdone-by-checks-alone
+  (let [base {:scores {:val (zipmap val-tasks [1.0 1.0 1.0])}}
+        won {:metric :cost :by 0.01}
+        cheap (fn [& more] (apply scored "c01" [1.0 0.5 1.0] more))]
+    (is (= [nil "c01"] (front-ids [(cheap :lead won)] base)) "what is in force saves nothing")
+    (testing "only a saving, and one that held"
+      (is (= [nil] (front-ids [(cheap)] base)))
+      (is (= [nil] (front-ids [(cheap :lead {:metric :score :by 0.01})] base)))
+      (is (= [nil] (front-ids [(cheap :lead won :why "its lead is no larger than the noise")] base))))
+    (testing "another that passes more checks outdoes it when it saves as much, not when it saves less"
+      (is (= [nil "c02"] (front-ids [(cheap :lead won) (scored "c02" [1.0 1.0 1.0] :lead won)] base)))
+      (is (= [nil "c01" "c02"] (front-ids [(cheap :lead won) (scored "c02" [1.0 1.0 1.0] :lead (assoc won :by 0.005))] base))))))
+
 (deftest only-a-candidate-scored-on-all-of-val-may-be-a-parent
   (let [part (update-in (scored "c01" [1.0 1.0 1.0]) [:scores :val] dissoc "v3")
         train {:id "c02" :parent nil :cost 0.1 :scores {:train {"v1" 1.0 "v2" 1.0 "v3" 1.0}}}

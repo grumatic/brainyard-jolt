@@ -382,6 +382,21 @@
        (is (= 12 (get @seen "test")))
        (is (= :s3 (:stage-reached (entry config r less)))))))))
 
+(deftest a-cheaper-candidate-that-lost-one-val-task-is-a-finalist
+ (quickly (fn []
+   (let [config (fixture)
+         cheap? #(= "cheap" %)
+         t (turn (fn [doc split n] (not (and (cheap? doc) (= ["val" 0] [split n])))))
+         opts {:lm mock :aim :cost :max-usd 100
+               :run-turn (fn [m] (assoc (t m) :usage {:cost (if (cheap? (:doc (second (:tree m)))) 0.01 0.02)}))}
+         r (:run (run/start! config opts))
+         id (add! config r (candidate "cheap"))
+         {e :entry} (run/evaluate! config r id opts)]
+     (is (= [:s3 :cheaper :cost] [(:passed e) (:verdict e) (:metric (:lead e))]))
+     (is (= [0.0 1.0] (map #(get-in e [:scores :val %]) ["val0" "val1"])) "what is in force does better on one, and worse on none")
+     (is (= [id] (mapv :id (run/finalists (improve/read-run config r) (improve/read-archive config r)))))
+     (is (= [id :cheaper] ((juxt :id (comp :verdict :report :evaluation)) (:winner (run/finish! config r opts)))))))))
+
 (deftest the-finalists-are-few-in-order-and-end-at-the-first-winner
  (quickly (fn []
    (let [config (fixture)
