@@ -395,6 +395,9 @@
  {:id "schedule-fires-into-the-session"
   :brainyard "agent/common/schedule.clj default-execute-job + ensure-scheduler! (a daemon ticker, a separate agent run per job, its answer to a file; off unless :enable-scheduler)"
   :test "brainyard.schedule-test/a-due-job-is-its-sessions-next-turn"}
+ {:id "a-schedule-change-holds-the-store"
+  :brainyard "agent/common/schedule.clj run-watch! and run-spec! (write-spec! of the spec read before the probe or the run, with no lock and no second read)"
+  :test "brainyard.schedule-test/a-job-removed-while-it-is-changed-stays-removed"}
  {:id "models-ahead-of-brainyard"
   :brainyard "clj-llm/core/providers.clj model-catalog (curated through Opus 5, Sonnet 5, Haiku 4.5, Fable 5, Mythos 5)"
   :test "brainyard.cost-test/every-curated-claude-model-is-priced"}

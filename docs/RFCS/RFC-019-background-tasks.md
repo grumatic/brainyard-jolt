@@ -465,6 +465,23 @@ routines without a model turn and never writes the store itself:
   forgotten it.
 - Its answers are a contract (`contract/schedule/list.json`).
 
+**One change to the store at a time** (`byj-r0ke`, provenance P-71, divergence
+`a-schedule-change-holds-the-store`). A session's idle poll, its watches' looks
+in the background and `byj schedule` in another process all change the same
+specs:
+- Every change reads the job, and writes or removes it, while holding an
+  exclusive `flock` on `schedule/.lock` (`schedule/change!`). It is made on the
+  job as it is then; a job that is gone is left gone. The OS lets go of the
+  lock when its holder dies, so none is ever stale. Reading takes no lock: a
+  spec is replaced whole.
+- A watch's probe runs without the lock. What it saw is kept only if the watch
+  is still there and still looks at the same thing.
+- A due job is checked again once the store is held, so a job of no session in
+  particular is the turn of one session, not of each that found it due.
+- A change waits up to two seconds for the lock, then fails and says so, with
+  nothing written. `byj schedule` answers with the error; a turn whose cost
+  could not be counted against its job's day says that and ends as usual.
+
 **A job's report, and its day's caps** (`byj-6psj.5`, `byj-6psj.6`). A job
 may say what its turn's answer becomes, `:report` (`schedule/report-modes`):
 `:quiet`, the default, keeps it in the session; `:leader` puts it into the
@@ -538,6 +555,9 @@ Config (RFC-013): `:tasks?` (true), `:max-wakeups-per-session` (20),
 | The model is shown the schedule tools; a subagent has none. | `schedule-test/the-model-is-shown-the-schedule-tools` |
 | A program adds a job and a watch for one of the project's sessions as JSON on stdin, neither expiring unless it says so; lists the session's; disables, enables, runs now and removes one; is refused a job for no session, one not the project's, no JSON, no time, an id that is no job's. | `schedule-test/a-program-sets-a-sessions-routines-and-they-do-not-expire` |
 | `byj schedule list --json` gives what `contract/schedule/list.json` holds. | `contract-test/a-sessions-routines-are-byjs-contract` |
+| A job removed while it is looked at or changed stays removed. | `schedule-test/a-job-removed-while-it-is-changed-stays-removed` |
+| Changes made to a job at once are all kept; a due job of no session in particular is one session's turn; a watch told meanwhile to look at something else keeps nothing of the look before. | `schedule-test/changes-made-to-a-job-at-once-are-all-kept` |
+| A change waits for one another process is making and is made on what that left; held too long, it is refused and said, with nothing written; a holder that died holds nothing. | `schedule-test/a-change-waits-for-another-processs-and-says-so-when-it-does-not-end` |
 | A recurring job past its day's runs or dollars does not fire and says `:capped`, a watch past its runs drops what it saw, and a new local day counts again; a cap or a report that is none is refused. | `schedule-test/a-job-past-its-days-cap-does-not-fire-and-counts-again-the-next-day` |
 | The turn a job started knows the job, once, and only when its question is the job's prompt; a job handed over that ran no turn is no later turn's. | `schedule-test/the-turn-a-job-started-knows-the-job` |
 | A member's routine turn, ended, is a turn of its leader's from it (`:leader`), a note for the leader's people (`:note`) or kept (`:quiet`); its cost counts against the job's day; a turn no job started reports nothing. | `teams-test/a-members-routine-reports-to-its-leader-as-it-asks` |

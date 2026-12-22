@@ -1388,6 +1388,13 @@ team's members, lives until it is removed (`byj-6psj.2`). A job may also
 report its turn's answer to the session's leader, as a turn or a note, and be
 held to a day's runs and dollars (`byj-6psj.5`, `byj-6psj.6`): brainyard's
 wrote each answer to a file under the job.
+
+<!-- divergence: a-schedule-change-holds-the-store -->
+**A change to a scheduled job holds the store, and is made on the job as it is
+then.** brainyard's `run-watch!` and `run-spec!` write back the spec they were
+given once the probe or the run ends, so a job removed or changed meanwhile
+comes back as it was. Here every change is read and written under one lock that
+other processes honour too, and a removed job stays removed (`byj-r0ke`).
 brainyard's watches (`watch$add`) are `schedule$watch` here, and fire the
 same way: a turn of the session, as Claude Code's Monitor wakes its agent,
 not `:emit` on a hooks bus (`byj-gly.331`). Their first look is the baseline

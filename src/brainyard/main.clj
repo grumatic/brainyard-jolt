@@ -2774,7 +2774,9 @@
         sid-ok? (fn [x] (re-matches #"\d{13}-[0-9a-f]{8}" (str x)))
         ours? (fn [x] (.isDirectory ^java.io.File (persist/session-dir config x)))
         job-in (fn [] (try (let [v (json/read-str (slurp *in*))] (when (map? v) v)) (catch Throwable _ nil)))
-        said (fn [r answer line] (if (:error r) (fail (:error r)) (do (if json (out answer) (println line)) 0)))]
+        said (fn [r answer line] (if (:error r) (fail (:error r)) (do (if json (out answer) (println line)) 0)))
+        ;; a store that cannot be written, or that another process holds, is an answer (byj-r0ke)
+        attempt (fn [f & args] (try (apply f args) (catch Throwable e {:error (or (ex-message e) (str e))})))]
     (cond
       (and session (not (sid-ok? session)))
       (fail (str "--session takes a session id, <millis>-<8 hex>: " session))
@@ -2795,12 +2797,12 @@
           (not (ours? session)) (fail (str "no session " session " in " project))
           (nil? job) (fail "no job on stdin: a JSON object")
           (= "add" sub)
-          (let [r (schedule/add! project (merge {:prompt prompt :cron cron :in in :at at :title title :session session
+          (let [r (attempt schedule/add! project (merge {:prompt prompt :cron cron :in in :at at :title title :session session
                                                  :expires? (true? expires)}
                                                 limits))]
             (said r (schedule/row r) (str "scheduled " (:id r))))
           :else
-          (let [r (schedule/add-watch! project (merge {:cmd cmd :path path :every every :cron cron :title title :note note
+          (let [r (attempt schedule/add-watch! project (merge {:cmd cmd :path path :every every :cron cron :title title :note note
                                                        :once once :for (:for job) :session session :expires? (true? expires)
                                                        :when (cond-> {:op (keyword (or w "changed"))}
                                                                re (assoc :re re)
@@ -2815,10 +2817,10 @@
         (or (not (schedule/valid-id? id)) (nil? (schedule/read-spec project id))) (fail (str "no schedule '" id "'"))
         :else
         (case sub
-          "remove" (do (schedule/remove! project id) (said {} {:removed id} (str "removed " id)))
-          "enable" (said (schedule/set-enabled! project id true) {:id id :enabled true} (str id " on"))
-          "disable" (said (schedule/set-enabled! project id false) {:id id :enabled false} (str id " off"))
-          "run-now" (said (schedule/run-now! project id) {:id id :queued true} (str id " runs at its session's next idle moment"))))
+          "remove" (said (attempt schedule/remove! project id) {:removed id} (str "removed " id))
+          "enable" (said (attempt schedule/set-enabled! project id true) {:id id :enabled true} (str id " on"))
+          "disable" (said (attempt schedule/set-enabled! project id false) {:id id :enabled false} (str id " off"))
+          "run-now" (said (attempt schedule/run-now! project id) {:id id :queued true} (str id " runs at its session's next idle moment"))))
 
       :else (fail (str "no such schedule command: " sub " — list, add, watch, remove, enable, disable, run-now")))))
 

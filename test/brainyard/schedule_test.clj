@@ -8,10 +8,12 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [brainyard.agent :as agent]
+            [brainyard.effect :as fx]
             [brainyard.json :as json]
             [brainyard.persist :as persist]
             [brainyard.schedule :as s]
-            [brainyard.teams]))
+            [brainyard.teams]
+            [jolt.process :as process]))
 
 (defn- fresh-dir [n]
   (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "sched-" n "-" (System/nanoTime))) .mkdirs)))
@@ -239,6 +241,117 @@
       (is (str/includes? (:error (run {:questions ["add"] :session sid} "{\"prompt\":\"p\"}")) "cron"))
       (is (str/includes? (:error (run {:questions ["remove" "../../etc"]} "")) "no schedule"))
       (is (str/includes? (:error (run {:questions ["bogus"]} "")) "no such schedule command")))))
+
+(deftest a-job-removed-while-it-is-changed-stays-removed
+  ;; byj-r0ke (provenance P-71): a look read its watch, the watch was removed,
+  ;; and the look wrote it back. The removal is made to land right after each
+  ;; read the look makes once it has probed, so no timing decides the order
+  (doseq [nth-read [1 2]]
+    (testing (str "removed after read " nth-read)
+      (let [p (fresh-dir "removed")
+            _ (spit (io/file p "state") "x")
+            w (s/add-watch! p {:path "state" :once false :session "s1" :expires? false})
+            read-spec s/read-spec
+            looked? (atom false)
+            reads (atom 0)
+            removal (atom nil)]
+        (with-redefs [s/read-spec (fn [project id]
+                                    (let [spec (read-spec project id)]
+                                      (when (and @looked? (= nth-read (swap! reads inc)))
+                                        ;; done at once, or waiting for the look to finish its write
+                                        (deref (reset! removal (future (s/remove! project id))) 300 nil))
+                                      spec))]
+          (s/run-watch! p (:id w) (fn [] (reset! looked? true) (System/currentTimeMillis))))
+        (is (true? (some-> @removal deref)) "it was there to remove")
+        (is (nil? (s/read-spec p (:id w))) "and is gone")))))
+
+(deftest changes-made-to-a-job-at-once-are-all-kept
+  (testing "each reads what the one before it wrote"
+    (let [p (fresh-dir "at-once")
+          j (s/add! p {:prompt "p" :cron "* * * * *" :session "s1"})
+          now (System/currentTimeMillis)]
+      (run! deref (doall (for [_ (range 8)] (future (dotimes [_ 10] (s/spent! p (:id j) 1 now))))))
+      (is (= 80.0 (:usd-today (s/read-spec p (:id j)))))))
+  (testing "a job of no session in particular is one session's turn, not each one's"
+    (dotimes [_ 5]
+      (let [p (fresh-dir "one-turn")
+            _ (s/add! p {:prompt "once" :in "1m"})
+            later (+ (System/currentTimeMillis) 120000)
+            turns (mapv deref (doall (for [n (range 8)] (future (s/ready-turn! p (str "s" n) later (fn [_]))))))]
+        (is (= ["once"] (vec (remove nil? turns)))))))
+  (testing "a watch told to look at something else while it looks does not keep what it saw of the old"
+    (let [p (fresh-dir "other-probe")
+          _ (spit (io/file p "state") "x")
+          w (s/add-watch! p {:cmd "cat state" :once false :session "s1"})]
+      (s/run-watch! p (:id w))
+      (spit (io/file p "state") "y")
+      (s/run-watch! p (:id w) (fn [] (s/update! p (:id w) {:cmd "echo other"}) (System/currentTimeMillis)))
+      (let [now-is (s/read-spec p (:id w))]
+        (is (= "echo other" (get-in now-is [:probe :cmd])))
+        (is (nil? (:last-observation now-is)) "its first look at the new one is the baseline")
+        (is (nil? (:pending now-is)))
+        (is (nil? (:probing now-is)))))))
+
+(def ^:private holder
+  "Another process holding a store: its lock taken, a file made to say so, and
+  let go when a second file appears."
+  "import fcntl, os, sys, time
+lock, held, go = sys.argv[1:]
+f = open(lock, 'r+')
+fcntl.flock(f, fcntl.LOCK_EX)
+open(held, 'w').close()
+while not os.path.exists(go): time.sleep(0.01)
+")
+
+(deftest a-change-waits-for-another-processs-and-says-so-when-it-does-not-end
+  ;; byj-r0ke: `byj schedule` is a process beside the session's
+  (let [p (fresh-dir "held")
+        now (System/currentTimeMillis)
+        j (s/add! p {:prompt "check" :cron "* * * * *" :title "inbox" :session "s1" :expires? false} now)
+        id (:id j)
+        go (fn [n] (io/file p (str n ".go")))
+        hold! (fn [n]
+                (let [held (io/file p (str n ".held"))
+                      proc (fx/start {:out :inherit :err :inherit} "python3" "-I" "-c" holder
+                                     (str (io/file (s/root p) ".lock")) (str held) (str (go n)))]
+                  (loop [i 0]
+                    (cond (.exists held) proc
+                          (> i 1200) (do (process/destroy-tree proc) (throw (ex-info "the holder did not start" {})))
+                          :else (do (Thread/sleep 25) (recur (inc i)))))))]
+    (testing "it waits, and is made on what the other left"
+      (with-redefs [s/lock-wait-ms 60000]
+        (let [proc (hold! "waits")]
+          (try
+            (let [change (future (s/spent! p id 1 now))]
+              (is (= ::waiting (deref change 300 ::waiting)))
+              (is (nil? (:usd-today (s/read-spec p id))) "nothing written while it is held")
+              (spit (go "waits") "")
+              (is (= 1.0 (:usd-today (deref change 30000 nil))))
+              (is (= 1.0 (:usd-today (s/read-spec p id)))))
+            (finally (process/destroy-tree proc))))))
+    (testing "held too long, the change is refused and said, never made"
+      (is (= "check" (s/ready-turn! p "s1" (+ now 120000))))
+      (let [proc (hold! "stuck")
+            before (s/read-spec p id)
+            said (atom [])]
+        (try
+          (with-redefs [s/lock-wait-ms 50]
+            (doseq [verb ["disable" "run-now" "remove"]]
+              (is (str/includes?
+                   (str (:error (json/read-str
+                                 (with-out-str ((requiring-resolve 'brainyard.main/schedule-command)
+                                                {:json true :questions [verb id]} {:project-dir p :working-dir p})))))
+                   "held by another process")
+                  (str "byj schedule " verb)))
+            ((requiring-resolve 'brainyard.session/routine-ended!)
+             {:config {:project-dir p :working-dir p :session-id "s1"} :st-memory (atom {}) :emit (fn [k t] (swap! said conj [k t]))}
+             "check" {:answer "done" :usage {:cost 0.01}})
+            (is (= 1 (count @said)) "the turn that ended is not the worse for it")
+            (is (str/includes? (str (second (first @said))) "routine inbox: its cost was not counted")))
+          (is (= before (s/read-spec p id)))
+          (finally (process/destroy-tree proc)))
+        (testing "and a holder that died holds nothing"
+          (is (false? (:enabled (s/set-enabled! p id false)))))))))
 
 (deftest a-job-past-its-days-cap-does-not-fire-and-counts-again-the-next-day
   ;; byj-6psj.6: a routine that runs while nobody watches is held to a day's

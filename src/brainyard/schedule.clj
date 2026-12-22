@@ -29,6 +29,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.effect :as fx]
+            [jolt.ffi :as ffi]
             [clojure.set]))
 
 (def recurring-ttl-ms
@@ -156,16 +157,71 @@
 (def ^:private id-re #"^[a-z0-9][a-z0-9-]*$")
 (defn valid-id? [id] (boolean (and (string? id) (re-matches id-re id))))
 
-(defn write-spec!
-  "Write `spec` (with an `:id`) whole, through a temporary file."
+(ffi/defcfn ^:private c-open "open" [:string :int] :int)
+(ffi/defcfn ^:private c-flock "flock" [:int :int] :int)
+(ffi/defcfn ^:private c-close "close" [:int] :int)
+
+(def ^:private lock-ex-nb 6)
+(def ^:private lock-un 8)
+(defn- o-rdwr-cloexec
+  "open(2)'s flags for the lock file: a process started while it is held does
+  not inherit it. Asked when used, as the number is the OS's."
+  []
+  (bit-or 2 (if (re-find #"(?i)mac|darwin" (str (System/getProperty "os.name"))) 0x1000000 0x80000)))
+
+(def ^:private lock-wait-ms
+  "How long a change waits for another's, which takes milliseconds: past it,
+  whoever holds the store is stopped, and the change fails rather than hang."
+  2000)
+
+(defn- with-store
+  "`(f)` with `project`'s store held: no other change to it, by a thread here
+  or by another process (`byj schedule` beside a session), runs meanwhile. An
+  exclusive `flock` on `.lock` in the store, which the OS lets go of when its
+  holder dies. Not re-entrant: `f` calls nothing that takes it again, and
+  nothing slow."
+  [project f]
+  (let [dir (root project)
+        lock (io/file dir ".lock")]
+    (.mkdirs dir)
+    (.createNewFile lock)
+    (let [fd (c-open (str lock) (o-rdwr-cloexec))]
+      (when (neg? fd) (throw (ex-info (str "could not open " lock) {:file (str lock)})))
+      (try
+        (let [until (+ (System/currentTimeMillis) lock-wait-ms)]
+          (loop []
+            (when-not (zero? (c-flock fd lock-ex-nb))
+              (when (> (System/currentTimeMillis) until)
+                (throw (ex-info (str "the project's schedules are held by another process (" lock ")") {:file (str lock)})))
+              (Thread/sleep 5)
+              (recur))))
+        (try (f) (finally (c-flock fd lock-un)))
+        (finally (c-close fd))))))
+
+(defn- write-held!
+  "Write `spec` whole, through a temporary file, the store held."
   [project {:keys [id] :as spec}]
-  (when-not (valid-id? id) (throw (ex-info (str "invalid schedule id: " (pr-str id)) {:id id})))
   (let [f (spec-file project id)
         tmp (io/file (.getParentFile f) "spec.edn.tmp")]
     (io/make-parents f)
     (spit tmp (pr-str spec))
     (.renameTo tmp f)
     spec))
+
+(defn- remove-held!
+  "Delete job `id`, the store held. True when there was one."
+  [project id]
+  (let [d (io/file (root project) id)]
+    (when (.isDirectory d)
+      (doseq [f (reverse (file-seq d))] (.delete ^java.io.File f))
+      true)))
+
+(defn write-spec!
+  "Write `spec` (with an `:id`) whole, whatever is there: a new job. One that
+  is there already is changed with `change!`."
+  [project {:keys [id] :as spec}]
+  (when-not (valid-id? id) (throw (ex-info (str "invalid schedule id: " (pr-str id)) {:id id})))
+  (with-store project #(write-held! project spec)))
 
 (defn read-spec [project id]
   (let [f (spec-file project id)]
@@ -181,11 +237,27 @@
        vec))
 
 (defn remove! [project id]
-  (when (valid-id? id)
-    (let [d (io/file (root project) id)]
-      (when (.isDirectory d)
-        (doseq [f (reverse (file-seq d))] (.delete ^java.io.File f))
-        true))))
+  (when (and (valid-id? id) (.isDirectory (io/file (root project) id)))
+    (with-store project #(remove-held! project id))))
+
+(defn- change!
+  "Change job `id`, read and written with the store held, so a change or a
+  removal made meanwhile is neither lost nor undone (byj-r0ke, provenance
+  P-71). `f` is given the job as it is now and returns `[to answer]`: `to` the
+  spec to write, `:remove` to remove the job, or nil to leave it. The answer;
+  nil when there is no such job, `f` then not called."
+  [project id f]
+  ;; asked first without the lock: a project with no jobs gets no store
+  (when (and (valid-id? id) (read-spec project id))
+    (with-store project
+      (fn []
+        (when-let [s (read-spec project id)]
+          (let [[to answer] (f s)]
+            (cond (= :remove to) (remove-held! project id)
+                  to (write-held! project to))
+            answer))))))
+
+(defn- no-schedule [id] {:error (str "no schedule '" id "'")})
 
 (defn- gen-id [title now]
   (let [slug (-> (str (or (not-empty (str title)) "job")) str/lower-case
@@ -253,51 +325,57 @@
 (defn set-enabled!
   "Enable or disable job `id`, its next fire worked out again when enabled."
   [project id on? & [now]]
-  (if-let [s (read-spec project id)]
-    (let [now (or now (System/currentTimeMillis))
-          s' (cond-> (assoc s :enabled on?)
-               (and on? (:cron s)) (assoc :next-fire (some-> (parse-cron (:cron s)) (next-fire-after now))))]
-      (write-spec! project s'))
-    {:error (str "no schedule '" id "'")}))
+  (or (change! project id
+               (fn [s]
+                 (let [now (or now (System/currentTimeMillis))
+                       s' (cond-> (assoc s :enabled on?)
+                            (and on? (:cron s)) (assoc :next-fire (some-> (parse-cron (:cron s)) (next-fire-after now))))]
+                   [s' s'])))
+      (no-schedule id)))
 
 (defn run-now!
   "Make job `id` due now: it is the session's next turn when the session is
   idle. Its schedule after that is unchanged."
   [project id & [now]]
-  (if-let [s (read-spec project id)]
-    (write-spec! project (assoc s :enabled true :run-now true :next-fire (or (:next-fire s) (or now (System/currentTimeMillis)))))
-    {:error (str "no schedule '" id "'")}))
+  (or (change! project id
+               (fn [s]
+                 (let [s' (assoc s :enabled true :run-now true
+                                 :next-fire (or (:next-fire s) (or now (System/currentTimeMillis))))]
+                   [s' s'])))
+      (no-schedule id)))
 
 (defn update!
   "Job `id` changed in place (byj-p5x0): its `:prompt`, `:cron` (its next fire worked out again), `:title`,
   `:report` (`:quiet` takes it off) and `:max-runs-per-day`; a watch's `:cmd`, `:every` and `:note`. What a change
   does not name stays. The spec, or `{:error}`."
   [project id {:keys [prompt cron title report max-runs-per-day cmd every note] :as changes} & [now]]
-  (if-let [s (read-spec project id)]
-    (let [now (or now (System/currentTimeMillis))
-          watch? (= :watch (:kind s))
-          parsed (when-not (str/blank? (str cron)) (parse-cron cron))
-          mode (some-> report (#(if (keyword? %) % (keyword (str %)))))]
-      (cond
-        (limits-error changes) {:error (limits-error changes)}
-        (and (not (str/blank? (str cron))) (nil? parsed))
-        {:error (str "invalid :cron '" cron "' — five fields: minute hour day-of-month month day-of-week")}
-        (and watch? (not (str/blank? (str prompt)))) {:error "a watch has no prompt: change its :cmd, :every or :note"}
-        (and (not watch?) (or cmd every note)) {:error "only a watch has a :cmd, an :every or a :note"}
-        (and (some? every) (not (pos? (or (delay-ms every) 0)))) {:error (str "invalid :every '" every "' — 30s, 5m, 1h")}
-        :else
-        (write-spec! project
-                     (cond-> s
-                       (not (str/blank? (str prompt))) (assoc :prompt (str prompt))
-                       (not (str/blank? (str title))) (assoc :title (str title))
-                       parsed (-> (assoc :cron (str/trim (str cron)) :next-fire (next-fire-after parsed now)) (dissoc :fire-at))
-                       (not (str/blank? (str cmd))) (assoc :probe {:type :shell :cmd (str cmd)} :last-observation nil)
-                       (some? every) (assoc :every (max 5000 (delay-ms every)))
-                       (some? note) (assoc :note (str note))
-                       (= :quiet mode) (dissoc :report)
-                       (and mode (not= :quiet mode)) (assoc :report mode)
-                       max-runs-per-day (assoc :max-runs-per-day max-runs-per-day)))))
-    {:error (str "no schedule '" id "'")}))
+  (or (change! project id
+       (fn [s]
+         (let [now (or now (System/currentTimeMillis))
+               watch? (= :watch (:kind s))
+               parsed (when-not (str/blank? (str cron)) (parse-cron cron))
+               mode (some-> report (#(if (keyword? %) % (keyword (str %)))))
+               error (cond
+                       (limits-error changes) (limits-error changes)
+                       (and (not (str/blank? (str cron))) (nil? parsed))
+                       (str "invalid :cron '" cron "' — five fields: minute hour day-of-month month day-of-week")
+                       (and watch? (not (str/blank? (str prompt)))) "a watch has no prompt: change its :cmd, :every or :note"
+                       (and (not watch?) (or cmd every note)) "only a watch has a :cmd, an :every or a :note"
+                       (and (some? every) (not (pos? (or (delay-ms every) 0)))) (str "invalid :every '" every "' — 30s, 5m, 1h"))]
+           (if error
+             [nil {:error error}]
+             (let [s' (cond-> s
+                        (not (str/blank? (str prompt))) (assoc :prompt (str prompt))
+                        (not (str/blank? (str title))) (assoc :title (str title))
+                        parsed (-> (assoc :cron (str/trim (str cron)) :next-fire (next-fire-after parsed now)) (dissoc :fire-at))
+                        (not (str/blank? (str cmd))) (assoc :probe {:type :shell :cmd (str cmd)} :last-observation nil)
+                        (some? every) (assoc :every (max 5000 (delay-ms every)))
+                        (some? note) (assoc :note (str note))
+                        (= :quiet mode) (dissoc :report)
+                        (and mode (not= :quiet mode)) (assoc :report mode)
+                        max-runs-per-day (assoc :max-runs-per-day max-runs-per-day))]
+               [s' s'])))))
+      (no-schedule id)))
 
 (defn- mine? [s session] (or (nil? (:session s)) (nil? session) (= (str session) (:session s))))
 
@@ -362,9 +440,11 @@
   by then, and so not counted."
   [project id cost & [now]]
   (when (and id (number? cost) (pos? cost))
-    (when-let [s (read-spec project id)]
-      (write-spec! project (update (today s (or now (System/currentTimeMillis))) :usd-today
-                                   #(+ (double (or % 0)) (double cost)))))))
+    (change! project id
+             (fn [s]
+               (let [s' (update (today s (or now (System/currentTimeMillis))) :usd-today
+                                #(+ (double (or % 0)) (double cost)))]
+                 [s' s'])))))
 
 (declare fill)
 
@@ -395,20 +475,24 @@
   ;; the one due longest first: a run-now, then the earliest fire
   (loop [due (sort-by (juxt #(if (:run-now %) 0 1) #(or (:next-fire %) 0) #(or (:created %) 0))
                       (filter #(and (not= :watch (:kind %)) (mine? % session) (due? % now)) (specs project)))]
-    (when-let [s (first due)]
-      (let [s (if (:cron s) (today s now) s)
-            next-minute #(some-> (parse-cron (:cron s)) (next-fire-after now))]
-        (if (and (:cron s) (capped? s))
-          (do (write-spec! project (-> s (dissoc :run-now) (assoc :last-status :capped :next-fire (next-minute))))
-              (recur (rest due)))
-          (do (if (:cron s)
-                (write-spec! project (-> s (dissoc :run-now)
-                                         (assoc :last-run now :last-status :fired
-                                                :runs-today (inc (or (:runs-today s) 0))
-                                                :next-fire (if (:run-now s) (:next-fire s) (next-minute)))))
-                (remove! project (:id s)))
-              (fire! project session s)
-              (:prompt s)))))))
+    (when-let [{:keys [id]} (first due)]
+      (if-let [s (change! project id
+                          (fn [s]
+                            ;; due still: not disabled, nor fired by another session, since it was listed
+                            (when (due? s now)
+                              (let [s (if (:cron s) (today s now) s)
+                                    next-minute #(some-> (parse-cron (:cron s)) (next-fire-after now))]
+                                (cond
+                                  (not (:cron s)) [:remove s]
+                                  (capped? s) [(-> s (dissoc :run-now) (assoc :last-status :capped :next-fire (next-minute))) nil]
+                                  :else [(-> s (dissoc :run-now)
+                                             (assoc :last-run now :last-status :fired
+                                                    :runs-today (inc (or (:runs-today s) 0))
+                                                    :next-fire (if (:run-now s) (:next-fire s) (next-minute))))
+                                         s])))))]
+        (do (fire! project session s)
+            (:prompt s))
+        (recur (rest due))))))
 
 (defn ready-turn!
   "The turn to run next for `session` in `project`, at `now` — or nil. A front
@@ -427,15 +511,17 @@
       (remove! project (:id s)))
     ;; a watch that fired is told first: what it saw is news (byj-gly.331) —
     ;; but one past its day's cap is dropped, saying :capped (byj-6psj.6)
-    (or (some (fn [w]
-                (let [w (today w now)]
-                  (if (capped? w)
-                    (do (write-spec! project (-> w (dissoc :pending) (assoc :last-status :capped))) nil)
-                    (do (if (:once w)
-                          (remove! project (:id w))
-                          (write-spec! project (-> w (dissoc :pending) (update :runs-today #(inc (or % 0))))))
-                        (fire! project session w)
-                        (:pending w)))))
+    (or (some (fn [{:keys [id]}]
+                (when-let [w (change! project id
+                                      (fn [w]
+                                        (when (:pending w)
+                                          (let [w (today w now)]
+                                            (cond
+                                              (capped? w) [(-> w (dissoc :pending) (assoc :last-status :capped)) nil]
+                                              (:once w) [:remove w]
+                                              :else [(-> w (dissoc :pending) (update :runs-today #(inc (or % 0)))) w])))))]
+                  (fire! project session w)
+                  (:pending w)))
               (filter #(and (= :watch (:kind %)) (mine? % session) (:pending %)) (specs project)))
         (do (watch-due! project session now run-bg)
             (ready-job! project session now)))))
@@ -553,36 +639,51 @@
   the turn it fires with waits in `:pending` for the session's next idle
   moment (`ready-turn!`). `asked?`: it was run now (`run-now!`), and fires
   though its predicate does not hold, saying so — the person asked to hear
-  what it sees (byj-6psj.15). Blocks while it probes; run it off the poll."
+  what it sees (byj-6psj.15). Blocks while it probes; run it off the poll. The
+  watch as kept, or nil when it was removed meanwhile, which it stays. One
+  told meanwhile to look at something else keeps nothing of this look."
   [project id & [now-fn asked?]]
   (when-let [s (read-spec project id)]
     (let [obs (probe! project (:probe s))
           now ((or now-fn #(System/currentTimeMillis)))
           held? (and (nil? (:error obs)) (predicate-met? (:when s) (:last-observation s) obs))
           fire? (and (nil? (:error obs)) (or held? (boolean asked?)))
-          s' (cond-> (-> (read-spec project id)    ; as it is now: removed meanwhile is gone
-                         (assoc :probing nil :last-run now
-                                :last-status (cond (:error obs) :error fire? :fired :else :ok)
-                                :last-observation (when-not (:error obs) (select-keys obs [:value :exit]))))
-               fire? (assoc :pending (fired-text s obs (and asked? (not held?))) :last-fired now))]
-      (when (read-spec project id) (write-spec! project s'))
-      s')))
+          text (when fire? (fired-text s obs (and asked? (not held?))))]
+      (change! project id
+               (fn [w]
+                 (let [w' (if (= (:probe s) (:probe w))
+                            (cond-> (assoc w :probing nil :last-run now
+                                           :last-status (cond (:error obs) :error fire? :fired :else :ok)
+                                           :last-observation (when-not (:error obs) (select-keys obs [:value :exit])))
+                              fire? (assoc :pending text :last-fired now))
+                            (cond-> (assoc w :probing nil)
+                              asked? (assoc :run-now true)))]
+                   [w' w']))))))
+
+(defn- look-due?
+  "Is watch `s` to be looked at now: enabled, nothing it saw waiting, no look
+  running (one that has not ended in twice its time is dead), and run now or
+  its next look come?"
+  [s now]
+  (and (:enabled s) (not (:pending s))
+       (or (nil? (:probing s)) (> (- now (:probing s)) (* 2 probe-timeout-ms)))
+       (or (:run-now s) (and (number? (:next-fire s)) (<= (:next-fire s) now)))))
 
 (defn- watch-due!
   "Start the probe of each due watch of `session` in the background, its next
   look set first, so the poll that found it never waits on it. One run now
   (`run-now!`) is due at once, its next look left as it was (byj-6psj.15)."
   [project session now run-bg]
-  (doseq [s (specs project)
-          :when (and (= :watch (:kind s)) (mine? s session) (:enabled s) (not (:pending s))
-                     (or (nil? (:probing s)) (> (- now (:probing s)) (* 2 probe-timeout-ms)))
-                     (or (:run-now s) (and (number? (:next-fire s)) (<= (:next-fire s) now))))]
-    (let [asked? (boolean (:run-now s))]
-      (write-spec! project (cond-> (assoc (dissoc s :run-now) :probing now)
-                             (not asked?) (assoc :next-fire (if (:cron s)
-                                                              (some-> (parse-cron (:cron s)) (next-fire-after now))
-                                                              (+ now (:every s 30000))))))
-      (run-bg #(run-watch! project (:id s) nil asked?)))))
+  (doseq [{:keys [id]} (filter #(and (= :watch (:kind %)) (mine? % session) (look-due? % now)) (specs project))]
+    (when-let [s (change! project id
+                          (fn [s]
+                            (when (look-due? s now)
+                              [(cond-> (assoc (dissoc s :run-now) :probing now)
+                                 (not (:run-now s)) (assoc :next-fire (if (:cron s)
+                                                                        (some-> (parse-cron (:cron s)) (next-fire-after now))
+                                                                        (+ now (:every s 30000)))))
+                               s])))]
+      (run-bg #(run-watch! project id nil (boolean (:run-now s)))))))
 
 (defn watches-since
   "The enabled watches of `session` in `project` set at or after `since`

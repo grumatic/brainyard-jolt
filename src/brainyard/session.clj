@@ -3207,7 +3207,11 @@
   (let [project (or (:project-dir config) (:working-dir config) ".")
         sid (some-> (:session-id config) str)]
     (when-let [job (when sid (schedule/take-fired! project sid question))]
-      (schedule/spent! project (:id job) (get-in result [:usage :cost]))
+      (try (schedule/spent! project (:id job) (get-in result [:usage :cost]))
+           (catch Throwable e
+             (when (fx/cancelled? e) (throw e))
+             (emit ctx :error (str "routine " (or (:title job) (:id job)) ": its cost was not counted against its day: "
+                                   (or (ex-message e) (str e))))))
       (let [leader (not-empty (str (:session-leader config)))
             mode (:report job)
             answer (str/trim (str (:answer result)))]

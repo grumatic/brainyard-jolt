@@ -123,6 +123,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   copy could not be written it went on, and what the file had held was lost;
   now it says why and changes nothing (byj-gwdg).
 
+- **A scheduled job you remove stays removed.** A watch removed just as it was
+  looking could come back and keep running. Two changes to one job at the same
+  moment, from a session and from `byj schedule`, are now both kept as well
+  (byj-r0ke).
+
 ## v0.3.25 — 2026-12-14
 
 - **Typing Hangul in the full-screen view no longer breaks into Latin
