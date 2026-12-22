@@ -472,3 +472,26 @@
         (is (= {:design ["s-1"]} (:bindings m)))
         (is (= #inst "2026-11-18T01:02:03Z" (:at (first (:handed m)))))
         (is (= :schema (:stage (deps/write! dir :local (js {"handed" [{"from" "a" "to" "b" "at" "yesterday"}]}) {:registry []}))))))))
+
+(deftest writes-in-quick-succession-each-keep-their-own-snapshot
+  ;; byj-5ykw: a name was unique only to the second, so the later of two
+  ;; writes in one second copied its snapshot over the earlier's
+  (let [dir (tmp "quick")
+        d (projects/runtime-path dir "deps-snapshots")
+        write (fn [n] (deps/write! dir :local {:bindings {:design [(str "s-" n)]}} {:registry []}))
+        held (fn [f] (get-in (edn/read-string (slurp f)) [:bindings :design 0]))
+        rs (mapv write (range 8))
+        snaps (vec (keep :snapshot rs))]
+    (is (every? :ok rs))
+    (is (= 7 (count (distinct snaps))))
+    (is (= (mapv #(str "s-" %) (range 7)) (mapv held snaps)) "each :snapshot holds what its write replaced")
+    (is (= snaps (vec (sort snaps))) "and their names sort in the order they were written")
+    (testing "one named with a literal SSS still sorts by its time, and is dropped first"
+      (doseq [i (range 20)]
+        (spit (io/file d (format "20200101-0000%02d-SSS-deps-local.edn" i)) "{}"))
+      (let [r (write 8)
+            kept (sort (map #(.getName %) (.listFiles d)))]
+        (is (= deps/snapshot-retention (count kept)))
+        (is (= "20200101-000008-SSS-deps-local.edn" (first kept)))
+        (is (= (.getName (io/file (:snapshot r))) (last kept)))
+        (is (= "s-7" (held (:snapshot r))))))))

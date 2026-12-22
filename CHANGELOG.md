@@ -107,6 +107,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   another session (`session$ask`, `byj ask --attach`) now waits five minutes
   rather than two, `:ask-timeout-ms`.
 
+- **Every write keeps its own snapshot.** Two `byj deps write`s of one file
+  within a second, or two settings changed within a second for the same
+  reason, kept one snapshot between them, so what the first had replaced
+  could not be put back. Each now has a name of its own, with milliseconds
+  in it, and settings snapshots list in the order they were made
+  (byj-5ykw).
+
 ## v0.3.25 — 2026-12-14
 
 - **Typing Hangul in the full-screen view no longer breaks into Latin

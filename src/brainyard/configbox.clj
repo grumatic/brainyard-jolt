@@ -278,10 +278,6 @@
       :local (io/file (.getParentFile f) "config-snapshots" "local")
       (io/file (.getParentFile f) "config-snapshots"))))
 
-(defn- stamp []
-  (let [f (java.text.SimpleDateFormat. "yyyyMMdd-HHmmss")]
-    (.format f (java.util.Date.))))
-
 (defn- slugify [s n]
   (let [s (-> (str/lower-case (str s)) (str/replace #"[^a-z0-9]+" "-") (str/replace #"^-|-$" ""))]
     (if (> (count s) n) (subs s 0 n) s)))
@@ -310,7 +306,7 @@
       (try
         (let [d (snapshots-dir config scope)
               _ (.mkdirs d)
-              dest (io/file d (str (stamp) "-" (slugify (or reason "snapshot") 60) ".edn"))]
+              dest (projects/snapshot-dest d (slugify (or reason "snapshot") 60))]
           (io/copy f dest)
           ;; retention, oldest first out
           (let [all (sort-by #(.getName %) (filter #(str/ends-with? (.getName %) ".edn") (.listFiles d)))

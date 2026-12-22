@@ -347,6 +347,10 @@ folder of the home, `~/.brainyard/projects/<slug>/config-snapshots/`
 `.brainyard/`, which its repository shares; one an older byj left there is
 moved the first time it is asked for (byj-kt49,
 `configbox-test/a-projects-snapshots-are-kept-in-its-folder-of-the-home`).
+It is named `<yyyyMMdd-HHmmss-mmm>-<reason>.edn` by `projects/snapshot-dest`
+(RFC-074), which never gives a name already taken, so writes within one second
+each keep theirs and are listed in the order they were made (divergence
+`snapshot-names-carry-milliseconds`).
 
 ### Scope
 
@@ -582,6 +586,7 @@ a config map by hand cannot store a relative path either.
 | **`:auto` writes the project; the user's file only when named.** | `configbox-test/auto-is-the-project-never-the-users-own-config` |
 | A wrong type, an unknown key and a secret-shaped value are refused, the secret masked. | `configbox-test/a-value-of-the-wrong-type-is-refused`, `configbox-test/an-unknown-key-is-refused-rather-than-written`, `configbox-test/a-secret-shaped-value-is-refused-and-not-echoed` |
 | A write preserves the rest of the file, leaves no temp file, and can be undone. | `configbox-test/the-rest-of-the-file-survives-a-write`, `configbox-test/a-write-leaves-no-half-written-file`, `configbox-test/a-write-can-be-undone` |
+| Writes in quick succession each keep their own snapshot, listed newest first whatever their reasons. | `configbox-test/writes-in-quick-succession-each-keep-their-own-snapshot` |
 | A file changed underneath is not clobbered. | `configbox-test/a-file-that-changed-underneath-is-not-overwritten` |
 | `byj config --json` gives every key with its type, enum, default, value, source, doc and whether it may be written and why not, what a file held that was dropped a key at a time, and the providers, models (each with the effort levels it takes) and permission modes to choose from; `byj config set` writes a JSON value as the key's type through every check `config$set` makes, a permission key, a wrong type and an unknown key refused with the stage, and `unset` puts the default back. Its shape is `contract/config/config.json`. | `main-test/byj-config-gives-the-settings-as-data-and-writes-as-config-set-does`, `contract-test/the-settings-are-byjs-contract` |
 | Writing can be switched off without losing reading. | `configbox-test/writing-can-be-switched-off-without-losing-reading` |

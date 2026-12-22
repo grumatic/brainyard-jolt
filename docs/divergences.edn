@@ -330,6 +330,9 @@
  {:id "config-writes-are-atomic"
   :brainyard "agent/core/config.clj write-edn-config! (spit of pprint output, no temp file, no rename)"
   :test "brainyard.configbox-test/a-write-leaves-no-half-written-file"}
+ {:id "snapshot-names-carry-milliseconds"
+  :brainyard "agent/common/config.clj snapshot-filename (now-ts, to the second, then the slug of the reason; a file of that name is copied over)"
+  :test "brainyard.configbox-test/writes-in-quick-succession-each-keep-their-own-snapshot"}
  {:id "config-auto-scope-is-the-project"
   :brainyard "agent/core/config.clj resolve-scope (:auto = the project file when it EXISTS, else the user's) vs write-edn-config!'s own :auto (the project DIRECTORY when it resolves)"
   :test "brainyard.configbox-test/auto-is-the-project-never-the-users-own-config"}

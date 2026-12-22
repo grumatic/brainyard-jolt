@@ -1196,6 +1196,15 @@ defaults on — including the defaults for whatever the file had been carefully
 set to. Here the map is written to a temp file beside it and renamed. Comments
 are lost either way: the file is re-rendered from parsed EDN, in both.
 
+<!-- divergence: snapshot-names-carry-milliseconds -->
+**A config snapshot is named to the millisecond, and never by a name already
+taken.** brainyard names one `<yyyyMMdd-HHmmss>-<slug>.edn`, so two writes in
+one second with the same reason copy the second snapshot over the first, and
+two with different reasons are listed by the reason rather than by which came
+first, which is the order a revert counts back in. Here the name is
+`<yyyyMMdd-HHmmss-mmm>-<slug>.edn`, at the first millisecond no snapshot in the
+folder has (`byj-5ykw`). An older snapshot's name still lists and reverts.
+
 <!-- divergence: compaction-summary-is-a-model-call -->
 **The span a compaction collapses is summarized by a model, not printed.**
 brainyard's `:collapse-iterations` keeps the last three iterations and replaces

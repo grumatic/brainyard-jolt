@@ -217,7 +217,8 @@ an entry for its pair; the latest is the one shown.
 `at` to an instant, a spec's missing `schema-version` to 1. It refuses any
 problem the reading would have dropped (stage `schema`), and a spec with a
 cycle or a dangling role (stage `check`); snapshots the old file under
-`~/.brainyard/projects/<slug>/deps-snapshots/` (the newest 20 of each kept); writes the new
+`~/.brainyard/projects/<slug>/deps-snapshots/` (the newest 20 of each kept),
+under a name no other has (`projects/snapshot-dest`, RFC-074); writes the new
 one through a file beside it and a rename, every map in a stable order —
 the keys the file knows in their order, ids by name — so the same map is
 always the same text; and reads it back, putting the old one back when it
@@ -289,6 +290,7 @@ The shape is byj's contract, `contract/deps/deps.json` (RFC-070).
 | A project is found by its path or the registry's origin; its provides, commits since `:seen`, roles' sessions (a worktree's among them), gives and checks are as the model says | `deps-test/a-projects-dependencies-are-read-resolved-and-checked` |
 | What does not fit is dropped and said, a key at a time; an unreadable file is `{}` and a problem | `deps-test/what-does-not-fit-is-dropped-and-said` |
 | A write is held to the schema, refuses a cycle (a handoff's, or through another project's spec) and a dangling role, keeps the old file as a snapshot, and writes a stable order | `deps-test/a-write-is-held-to-the-schema-refuses-a-cycle-and-keeps-the-old-file` |
+| Writes in quick succession each keep their own snapshot; one an older byj named with a literal `SSS` still sorts by its time and is dropped by the retention | `deps-test/writes-in-quick-succession-each-keep-their-own-snapshot` |
 | A workflow's stage plays a role, its links name stages and make no cycle, its master is a role, or it is not written; its links' gives are reported as a handoff's | `deps-test/workflows-are-checked-written-and-reported` |
 | A role and a stage may name `:lm` and `:effort`; an `:lm` that is not `provider/model` of a provider byj knows, or a level that is none, is not written | `deps-test/a-role-and-a-stage-name-the-model-and-effort-their-turns-ask` |
 | An issue give is checked in the tracker of the profile's that holds it — its own, GitHub's for a number, the profile's only one, Linear's or Jira's for a key, else beads — beads through bd and GitHub through gh in the profile's repository; Linear and Jira, and a tracker that cannot be reached, are not ready and say why; it is written with its tracker (`byj-ykq`, #3) | `deps-test/an-issue-give-is-checked-in-the-tracker-that-holds-it` |

@@ -196,6 +196,18 @@
       (is (= 1 (count (.listFiles (io/file (:user-dir c) ".brainyard" "config-snapshots")))))
       (is (= 1 (count (cb/snapshots c :user)))))))
 
+(deftest writes-in-quick-succession-each-keep-their-own-snapshot
+  ;; byj-5ykw: two writes in one second with the same reason kept one
+  ;; snapshot, and with different ones they were listed by the reason
+  (let [c (project+home "configbox-quick")
+        rs (mapv #(cb/set-key! c :auto :max-iterations % {:reason (if (< % 7) "same" (if (odd? %) "a" "z"))})
+                 (range 3 11))
+        held (fn [s] (get-in (read-edn (io/file (:path s))) [:agent :config :max-iterations]))]
+    (is (every? :ok? rs))
+    (is (= (vec (range 9 2 -1)) (mapv held (cb/snapshots c :auto))) "every one kept, the newest first")
+    (is (true? (:ok? (cb/revert! c :auto {:steps 1}))))
+    (is (= 9 (get-in (read-edn (config/config-file (:project-dir c))) [:agent :config :max-iterations])))))
+
 (deftest unsetting-gives-the-default-back
   (let [c (project+home "configbox-unset")
         f (config/config-file (:project-dir c))]

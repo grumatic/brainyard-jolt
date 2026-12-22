@@ -1042,9 +1042,6 @@
                      x))
                  m))
 
-(defn- stamp []
-  (.format (java.text.SimpleDateFormat. "yyyyMMdd-HHmmss-SSS") (java.util.Date.)))
-
 (defn- snapshot!
   "File `f` copied under `~/.brainyard/projects/<slug>/deps-snapshots/` before it is
   replaced: `{:path}`, `{:skipped? true}` when there is none yet, or
@@ -1055,8 +1052,8 @@
     (try
       (let [d (projects/runtime-path dir "deps-snapshots")
             base (str/replace (.getName ^java.io.File f) #"\.edn$" "")
-            dest (io/file d (str (stamp) "-" base ".edn"))]
-        (.mkdirs d)
+            _ (.mkdirs d)
+            dest (projects/snapshot-dest d base)]
         (io/copy f dest)
         (doseq [x (drop-last snapshot-retention
                              (sort-by #(.getName ^java.io.File %)

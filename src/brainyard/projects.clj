@@ -535,6 +535,24 @@
                                  n)
               :else 0))))
 
+(defn snapshot-dest
+  "The file a snapshot called `label` is copied to in the directory `d`:
+  `<yyyyMMdd-HHmmss-mmm>-<label>.edn`, in local time, at the first
+  millisecond from now that no file in `d` is named by. So a snapshot never
+  takes another's name, and names sort in the order they were taken, whatever
+  their labels. The milliseconds are worked out here: jolt's SimpleDateFormat
+  leaves an `S` in its pattern as the letter (provenance P-70)."
+  [d label]
+  (let [seconds (java.text.SimpleDateFormat. "yyyyMMdd-HHmmss")
+        stamp (fn [ms] (str (.format seconds (java.util.Date. (long ms))) "-" (format "%03d" (mod ms 1000))))
+        taken (set (map (fn [f] (let [n (.getName ^java.io.File f)] (subs n 0 (min 19 (count n)))))
+                        (.listFiles (io/file d))))]
+    (loop [ms (System/currentTimeMillis)]
+      (let [s (stamp ms)]
+        (if (contains? taken s)
+          (recur (inc ms))
+          (io/file d (str s "-" label ".edn")))))))
+
 (defn migrate-kind!
   "`kind` of what the project at `cp` kept in its own `.brainyard/` moved to
   `to`: a file whole when `to` is not there; a folder entry by entry, what
