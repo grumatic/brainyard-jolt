@@ -1205,6 +1205,13 @@ first, which is the order a revert counts back in. Here the name is
 `<yyyyMMdd-HHmmss-mmm>-<slug>.edn`, at the first millisecond no snapshot in the
 folder has (`byj-5ykw`). An older snapshot's name still lists and reverts.
 
+<!-- divergence: a-revert-reads-its-snapshot-first -->
+**A revert reads the snapshot it puts back before it takes its own.** brainyard
+snapshots the current file first, and that snapshot's rotation keeps the last
+20: with 20 kept, a revert to the oldest deletes it, then fails to copy it.
+Here it is copied to a temp file beside `config.edn` first, and renamed over it
+once the current file is saved (`byj-wdyd`).
+
 <!-- divergence: compaction-summary-is-a-model-call -->
 **The span a compaction collapses is summarized by a model, not printed.**
 brainyard's `:collapse-iterations` keeps the last three iterations and replaces

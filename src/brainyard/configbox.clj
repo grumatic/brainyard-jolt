@@ -442,12 +442,18 @@
                                       (str "steps must be 1.." (count available)))}
       (not (.isFile src)) {:ok? false :error (str "no such snapshot: " (.getPath src))}
       :else
-      (let [before (take-snapshot! config scope "before-revert")]
-        (try
-          (io/copy src f)
+      (try
+        ;; copied out before the snapshot below is taken: its retention may
+        ;; delete `src`, when that is the oldest one kept (byj-wdyd)
+        (let [tmp (io/file (.getParentFile f) (str "." (.getName f) ".tmp"))
+              _ (io/copy src tmp)
+              before (take-snapshot! config scope "before-revert")]
+          (when-not (.renameTo tmp f)
+            (io/copy tmp f)
+            (.delete tmp))
           {:ok? true :restored-from (.getPath src) :path (.getPath f)
-           :scope (resolved-scope config scope) :snapshot (:path before)}
-          (catch Throwable e {:ok? false :error (ex-message e)}))))))
+           :scope (resolved-scope config scope) :snapshot (:path before)})
+        (catch Throwable e {:ok? false :error (ex-message e)})))))
 
 ;; --- what the file means now --------------------------------------------------------------
 

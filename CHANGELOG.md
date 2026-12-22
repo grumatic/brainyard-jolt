@@ -114,6 +114,10 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   in it, and settings snapshots list in the order they were made
   (byj-5ykw).
 
+- **The oldest settings snapshot can be put back.** With 20 kept, the most
+  there are, `config$revert` to the oldest deleted it before reading it: the
+  revert failed and that snapshot was gone (byj-wdyd).
+
 ## v0.3.25 — 2026-12-14
 
 - **Typing Hangul in the full-screen view no longer breaks into Latin

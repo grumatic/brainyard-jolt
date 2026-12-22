@@ -350,7 +350,9 @@ moved the first time it is asked for (byj-kt49,
 It is named `<yyyyMMdd-HHmmss-mmm>-<reason>.edn` by `projects/snapshot-dest`
 (RFC-074), which never gives a name already taken, so writes within one second
 each keep theirs and are listed in the order they were made (divergence
-`snapshot-names-carry-milliseconds`).
+`snapshot-names-carry-milliseconds`). A revert takes a snapshot too, and reads
+the one it puts back first, since the retention may delete that one (byj-wdyd,
+divergence `a-revert-reads-its-snapshot-first`).
 
 ### Scope
 

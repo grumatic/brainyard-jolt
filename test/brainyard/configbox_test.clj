@@ -208,6 +208,27 @@
     (is (true? (:ok? (cb/revert! c :auto {:steps 1}))))
     (is (= 9 (get-in (read-edn (config/config-file (:project-dir c))) [:agent :config :max-iterations])))))
 
+(deftest the-oldest-snapshot-kept-can-be-put-back
+  ;; byj-wdyd: the before-revert snapshot's retention deleted the one asked
+  ;; for before it was read, so the revert failed and that snapshot was gone
+  (doseq [by [:steps :path]]
+    (testing (str "by " by)
+      (let [c (project+home (str "configbox-oldest-" (name by)))
+            held (fn [f] (get-in (read-edn (io/file f)) [:agent :config :max-iterations]))
+            newest (+ 3 cb/snapshot-retention)
+            _ (doseq [n (range 3 (inc newest))]
+                (cb/set-key! c :auto :max-iterations n {:reason "t"}))
+            kept (cb/snapshots c :auto)
+            oldest (:path (last kept))
+            _ (is (= cb/snapshot-retention (count kept)))
+            _ (is (= 3 (held oldest)))
+            r (cb/revert! c :auto (if (= :steps by) {:steps (count kept)} {:path oldest}))]
+        (is (true? (:ok? r)) (str (:error r)))
+        (is (= oldest (:restored-from r)))
+        (is (= 3 (held (config/config-file (:project-dir c)))) "what the oldest held is in force")
+        (is (= newest (held (:snapshot r))) "and what it replaced can be put back")
+        (is (= cb/snapshot-retention (count (cb/snapshots c :auto))) "no more kept than before")))))
+
 (deftest unsetting-gives-the-default-back
   (let [c (project+home "configbox-unset")
         f (config/config-file (:project-dir c))]
