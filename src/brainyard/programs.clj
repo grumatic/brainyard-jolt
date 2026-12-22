@@ -26,6 +26,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.config :as config]
+            [brainyard.cost :as cost]
             [brainyard.evaluate :as ev]
             [brainyard.llm :as llm]
             [brainyard.optimize :as opt]
@@ -243,16 +244,34 @@
 
 ;; --- running a predictor as a program -----------------------------------------------
 
+(defn- used-lm
+  "The model a predictor's calls run on under `run-opts`, resolved as each call
+  resolves it: a params file's :lm or a :tier beats the ambient `lm`."
+  [p run-opts lm]
+  (or (predictor/resolve-lm p (:params (predictor/resolve-params p run-opts)) run-opts) lm))
+
 (defn predictor-program
   "A program (RFC-021) that runs one predictor. The trace comes back with the
   result instead of through a dynamic var, so the caller owns it and a parallel
-  evaluation needs no binding conveyance."
-  [p opts]
-  (fn [inputs]
-    (let [trace (atom [])
-          on-event (fn [e d] (when (= :predictor/call e) (swap! trace conj d)))
-          result (predictor/run p inputs (assoc opts :on-event on-event))]
-      {:result result :trace @trace})))
+  evaluation needs no binding conveyance. Each entry has the call's `:cost`,
+  USD by `:prices` (`cost/table`; the bundled ones when none), nil when nobody
+  can say. A call that failed carries its trace in the failure: a reply that
+  could not be used was paid for."
+  [p {:keys [prices] :as opts}]
+  (let [priced (fn [trace usage {:keys [provider model]}]
+                 (let [c (:total-cost (cost/of (or prices @cost/bundled) usage provider model))]
+                   (mapv #(assoc % :usage usage :cost c) trace)))]
+    (fn [inputs]
+      (let [trace (atom [])
+            on-event (fn [e d] (when (= :predictor/call e) (swap! trace conj d)))]
+        (try
+          (let [result (predictor/run p inputs (assoc opts :on-event on-event))]
+            {:result result :trace (priced @trace (:usage result) result)})
+          (catch Throwable e
+            (let [lm (try (used-lm p opts (:lm opts)) (catch Throwable _ nil))]
+              (throw (ex-info (or (ex-message e) (str e))
+                              (assoc (or (ex-data e) {}) :trace (priced @trace (:usage (ex-data e)) lm))
+                              e)))))))))
 
 (defn- lm-label [lm] (when lm (str (name (:provider lm)) "/" (:model lm))))
 
@@ -294,12 +313,6 @@
                               (take 5)
                               (mapv #(select-keys % [:index :score :scores :spread]))))))
 
-(defn- used-lm
-  "The model a predictor's calls run on under `run-opts`, resolved as each call
-  resolves it: a params file's :lm or a :tier beats the ambient `lm`."
-  [p run-opts lm]
-  (or (predictor/resolve-lm p (:params (predictor/resolve-params p run-opts)) run-opts) lm))
-
 (defn predictor-roots
   "Where a predictor is looked for: the run's `:predictor-roots` — an
   agent's own `predictors/` first when the run is that agent's
@@ -313,7 +326,7 @@
 (defn eval-predictor
   "Measure a predictor on a dataset and write the report. Returns
   `{:report-path :summary}`."
-  [config id dataset-name metric-name {:keys [split repeats parallel max-calls max-tokens] :as opts}]
+  [config id dataset-name metric-name {:keys [split repeats parallel max-calls max-tokens max-usd] :as opts}]
   (let [p (predictor/load-predictor id (predictor-roots config))
         metric (resolve-metric metric-name)
         ds (load-dataset config id dataset-name)
@@ -322,11 +335,11 @@
             (throw (ex-info (str "split " (or split "all") " is empty") {:dataset dataset-name})))
         lm (resolve-eval-lm opts config (:lm opts))
         ;; an evaluation must not feed the log the next dataset is built from
-        run-opts {:lm lm :lm-tiers (:agent-lm-tiers config)
+        run-opts {:lm lm :lm-tiers (:agent-lm-tiers config) :prices (cost/table config)
                   :params-roots [(.getPath (programs-root config))]}
         report (ev/evaluate (predictor-program p run-opts) examples metric
                             :repeats (or repeats 1) :parallel (or parallel 1)
-                            :max-calls max-calls :max-tokens max-tokens)
+                            :max-calls max-calls :max-tokens max-tokens :max-usd max-usd)
         ts (System/currentTimeMillis)
         ;; the model the calls ran on: a params file's :lm or a :tier beats the
         ;; ambient LM (predictor/resolve-lm), so stamping the ambient one said
@@ -361,7 +374,8 @@
   (merge {:candidate cname}
          (select-keys (ev/evaluate program examples metric
                                    :repeats (:repeats opts 1) :parallel (:parallel opts 1)
-                                   :max-calls (:max-calls opts) :max-tokens (:max-tokens opts))
+                                   :max-calls (:max-calls opts) :max-tokens (:max-tokens opts)
+                                   :max-usd (:max-usd opts) :unpriced-before (:unpriced-before opts 0))
                       ev/leaderboard-row-keys)
          extra))
 
@@ -377,7 +391,7 @@
   per example, paired, not per pass.
   A proposal whose winner is zero-shot is a RESULT, not a failure."
   [config id dataset-name {:keys [optimizer metric max-bootstrapped seed threshold
-                                  teacher-baseline? repeats parallel max-calls max-tokens
+                                  teacher-baseline? repeats parallel max-calls max-tokens max-usd
                                   trials]
                            :or {optimizer "bootstrap-few-shot" metric "exact-match"
                                 max-bootstrapped 4 seed 0 threshold 1.0 teacher-baseline? true
@@ -407,10 +421,13 @@
                                     p {:params-roots [(.getPath (programs-root config))]}))
                           [:instructions :field-descs])
         prog-for (fn [lm params]
-                   (predictor-program p {:lm lm :lm-tiers (:agent-lm-tiers config)
+                   (predictor-program p {:lm lm :lm-tiers (:agent-lm-tiers config) :prices (cost/table config)
                                          :params {id params}}))
         opt-opts {:max-bootstrapped max-bootstrapped :predictor-id id :seed seed
-                  :threshold threshold :max-calls max-calls :max-tokens max-tokens}
+                  :threshold threshold :max-calls max-calls :max-tokens max-tokens
+                  ;; the dollar cap is the whole compile's: the pool may have
+                  ;; half, and the rows share what it leaves
+                  :max-usd (when max-usd (/ max-usd 2.0))}
         one (fn [{:keys [params report]}] {:candidates [{:params params}] :report report})
         {:keys [candidates report]}
         (case optimizer
@@ -438,13 +455,19 @@
         row-opts (cond-> opts
                    max-calls (assoc :max-calls (share max-calls))
                    max-tokens (assoc :max-tokens (share max-tokens)))
-        rows (cond-> [(candidate-row :zero-shot (prog-for student-lm base) val metric-fn row-opts {})]
-               teacher-baseline?
-               (conj (candidate-row :teacher (prog-for teacher-lm base) val metric-fn row-opts {:reference? true}))
-               :always
-               (into (mapv (fn [[label params]]
-                             (candidate-row label (prog-for student-lm params) val metric-fn row-opts {}))
-                           labelled)))
+        spent-on (fn [xs] {:cost (reduce + 0.0 (keep :cost xs)) :unpriced (reduce + 0 (keep :unpriced xs))})
+        planned (concat [[:zero-shot student-lm base {}]]
+                        (when teacher-baseline? [[:teacher teacher-lm base {:reference? true}]])
+                        (for [[label params] labelled] [label student-lm params {}]))
+        rows (reduce (fn [rows [label lm params extra]]
+                       (let [{:keys [cost unpriced]} (spent-on (cons report rows))]
+                         (conj rows (candidate-row label (prog-for lm params) val metric-fn
+                                                   (cond-> row-opts
+                                                     max-usd (assoc :max-usd (/ (- max-usd cost) (- n-rows (count rows)))
+                                                                    :unpriced-before unpriced))
+                                                   extra))))
+                     [] planned)
+        spent (spent-on (cons report rows))
         [best leaderboard] (ev/select-best rows)
         no-winner? (contains? #{:zero-shot nil} (:candidate best))
         candidate (or (get (into {} labelled) (:candidate best))
@@ -471,6 +494,8 @@
                             :leaderboard leaderboard
                             :valset (ev/dataset-hash val)
                             :repeats (or repeats 1)
+                            ;; the pool's and every row's
+                            :cost (:cost spent) :unpriced (:unpriced spent)
                             :meta {:proposal-id (str ts) :optimizer optimizer :metric metric
                                    :dataset dataset-name :label-source (:label-source ds)
                                    :student (lm-label student-lm) :teacher (lm-label teacher-lm)
@@ -499,6 +524,8 @@
      :demos (count (:demos pid-params))
      :no-op no-winner?
      :calls (reduce + (keep :calls leaderboard))
+     :cost (:cost spent)
+     :unpriced (:unpriced spent)
      :stopped (some-> (some :stopped leaderboard) name)}))
 
 ;; --- the dossier -------------------------------------------------------------------
@@ -537,7 +564,11 @@
          "| student | `" (:student m) "` |\n"
          "| teacher | `" (:teacher m) "`"
          (if (:teacher-is-student? m) " ⚠ teacher is the student" "") " |\n"
-         "| repeats | " (:repeats report 1) " |\n\n"
+         "| repeats | " (:repeats report 1) " |\n"
+         (when (:cost report)
+           (str "| cost | " (format "$%.4f" (double (:cost report)))
+                (when (pos? (:unpriced report 0)) (str ", and " (:unpriced report) " call(s) with no price")) " |\n"))
+         "\n"
          (when-let [scores (:scores report)]
            (str "Teacher passed " (:passed report) "/" (:attempted report)
                 " training examples (threshold " (:threshold report) ").\n"
@@ -720,7 +751,8 @@
                           [:lm {:optional true} [:string {:desc (tool-words/description "program$eval :lm")}]]
                           [:tier {:optional true} [:string {:desc (tool-words/description "program$eval :tier")}]]
                           [:max-calls {:optional true} [:int {:desc (tool-words/description "program$eval :max-calls")}]]
-                          [:max-tokens {:optional true} [:int {:desc (tool-words/description "program$eval :max-tokens")}]]]
+                          [:max-tokens {:optional true} [:int {:desc (tool-words/description "program$eval :max-tokens")}]]
+                          [:max-usd {:optional true} [:double {:desc (tool-words/description "program$eval :max-usd")}]]]
       :output-schema [:or
                 [:map [:report-path :string]
                  [:summary [:map
@@ -728,7 +760,7 @@
                           [:ci95 [:maybe [:tuple number? number?]]]
                           [:repeats :int] [:completed-repeats :int] [:repeat-scores [:vector number?]]
                           [:n :int] [:attempted :int] [:errors :int] [:stopped [:maybe :keyword]]
-                          [:calls :int] [:tokens [:map [:in :int] [:out :int]]] [:elapsed-ms :int]
+                          [:calls :int] [:tokens [:map [:in :int] [:out :int]]] [:cost number?] [:unpriced :int] [:elapsed-ms :int]
                           [:example-scores [:vector number?]]
                           [:predictor-id :string] [:dataset-hash :string] [:label-source [:maybe :keyword]]
                           [:split :string] [:metric :string] [:model [:maybe :string]]
@@ -744,7 +776,7 @@
       :effects #{:fs/read :fs/write :net/http}
       :fn (fn [{:keys [predictor-id dataset metric] :as a} ctx]
             (try (eval-predictor (:config ctx) predictor-id dataset (or metric "exact-match")
-                                 (-> (select-keys a [:split :repeats :parallel :lm :tier :max-calls :max-tokens])
+                                 (-> (select-keys a [:split :repeats :parallel :lm :tier :max-calls :max-tokens :max-usd])
                                      (assoc :lm (or (:lm a) (:lm ctx)))))
                  (catch Throwable e (err e))))}
 
@@ -762,18 +794,19 @@
                           [:teacher-lm {:optional true} [:string {:desc (tool-words/description "program$compile :teacher-lm")}]]
                           [:teacher-tier {:optional true} :string]
                           [:max-calls {:optional true} :int]
-                          [:max-tokens {:optional true} :int]]
+                          [:max-tokens {:optional true} :int]
+                          [:max-usd {:optional true} [:double {:desc (tool-words/description "program$compile :max-usd")}]]]
       :output-schema [:or {:desc (tool-words/description "program$compile result")}
                 [:map [:proposal-id :string] [:review :string] [:best [:maybe :string]]
                  [:best-score [:maybe number?]] [:zero-shot-score [:maybe number?]]
                  [:teacher-score [:maybe number?]] [:demos :int] [:no-op :boolean]
-                 [:calls :int] [:stopped [:maybe :string]]]
+                 [:calls :int] [:cost number?] [:unpriced :int] [:stopped [:maybe :string]]]
                 [:map [:error :string]]]
       :effects #{:fs/read :fs/write :net/http}
       :fn (fn [{:keys [predictor-id dataset] :as a} ctx]
             (try (compile-predictor (:config ctx) predictor-id dataset
                                     (-> (select-keys a [:optimizer :metric :max-bootstrapped :repeats :parallel
-                                                        :lm :tier :teacher-lm :teacher-tier :max-calls :max-tokens])
+                                                        :lm :tier :teacher-lm :teacher-tier :max-calls :max-tokens :max-usd])
                                         (update :optimizer #(or % "bootstrap-few-shot"))
                                         (update :metric #(or % "exact-match"))
                                         (update :max-bootstrapped #(or % 4))

@@ -953,15 +953,17 @@ the t has nothing to divide by, and the question becomes how many examples
 agreed: a two-sided sign test, which needs six. Neither path reports
 `:tested? true` without something that weighed the direction.
 
-<!-- divergence: spend-cap-is-not-dollars -->
-**Evaluation is capped in calls and tokens, not dollars.** brainyard checks
-`:budget-usd` against `[:usage :cost :total-cost]` from the trace. Nothing in
-this port's provider layer prices a call — `llm/chat` returns
-`{:input-tokens :output-tokens}` and no cost — and the provider most likely to
-run an evaluation here is `claude-code`, a subscription with no per-call price
-at all. `:max-calls` and `:max-tokens` are the cap instead: both are checked
-before an example starts, so with `:parallel n` the overshoot is bounded by
-n−1 examples, exactly as brainyard's is.
+<!-- divergence: a-dollar-cap-stops-at-an-unpriced-call -->
+**A dollar cap stops at a call nobody can price.** brainyard checks
+`:budget-usd` against `[:usage :cost :total-cost]` from the trace, where a
+model its table does not have costs 0.0, so such a run never reaches its cap.
+Here `:max-usd` counts what `brainyard.cost` says of each call (what the
+provider billed, else the price table), and a call neither can price ends the
+run as `:unpriced`: what is left of the cap is not known after it. Without
+`:max-usd` such calls are counted (`:unpriced`) and stop nothing. `:max-calls`
+and `:max-tokens`, which brainyard lacks, are caps beside it, for a model with
+no price. All are checked before an example starts, so with `:parallel n` the
+overshoot is bounded by n−1 examples, exactly as brainyard's is.
 
 <!-- divergence: seeded-shuffle-is-fisher-yates -->
 **The seeded shuffle is written out.** brainyard uses

@@ -15,6 +15,7 @@
             [clojure.test :refer [deftest is testing]]
             [brainyard.agent :as agent]
             [brainyard.eventlog :as el]
+            [brainyard.cost :as cost]
             [brainyard.evaluate :as ev]
             [brainyard.json :as json]
             [brainyard.optimize :as opt]
@@ -577,6 +578,59 @@
       (is (<= (calls search) (* 2 (calls single)))
           (str "single " (calls single) " vs search " (calls search)
                " — the cap is shared across rows, not applied to each")))))
+
+;; --- a cap in dollars (byj-60wn.21) ----------------------------------------------------
+
+(defn- billed-lm
+  "Answers `content` to every call, for which its provider bills ten cents."
+  [content]
+  {:provider :mock :format :mock :model "billed"
+   :responses (fn [_] {:content content :usage {:input-tokens 1 :output-tokens 1 :cost-usd 0.1}})})
+
+(def ^:private two "{\"reasoning\":\"r\",\"doubled\":\"2\"}")
+
+(defn- near? [x y] (< (abs (- x y)) 1e-6))
+
+(deftest a-dollar-cap-stops-at-what-nobody-can-price
+  (let [exs (mapv ex (range 4))
+        at (fn [c] (fn [_] {:result {:outputs {:doubled "x"}} :trace [{:usage {:input-tokens 1 :output-tokens 1} :cost c}]}))
+        run (fn [prog & opts] (apply ev/evaluate prog exs (ev/exact-match) opts))
+        said (juxt :stopped :calls :unpriced)]
+    (testing "no example starts once the calls so far cost it, over every pass"
+      (is (= [:budget 3 0] (said (run (at 0.1) :max-usd 0.25))))
+      (let [r (run (at 0.1) :max-usd 0.65 :repeats 3)]
+        (is (= [:budget 7 0 1] (conj (said r) (:completed-repeats r))))
+        (is (near? 0.7 (:cost r)))))
+    (testing "a call with no price is not a free one: it ends a run capped in dollars, and only such a run"
+      (is (= [:unpriced 1 1] (said (run (at nil) :max-usd 5))))
+      (is (= [nil 4 4] (said (run (at nil)))))
+      (is (= [:unpriced 1 1] (said (ev/evaluate (at nil) [(ex 1)] (ev/exact-match) :max-usd 5 :repeats 2))) "in a pass's last example too")
+      (is (= [:unpriced 1 1] (said (run (fn [_] (throw (ex-info "bad" {:kind :malformed}))) :max-usd 5)))))
+    (testing "a call that cost nothing has a price"
+      (is (= [nil 4 0] (said (run (at 0.0) :max-usd 5)))))))
+
+(deftest a-predictor-is-measured-and-compiled-under-a-dollar-cap
+  (let [dir (write-predictor! (fresh-dir "usd-cap"))
+        config {:project-dir dir :working-dir dir}
+        _ (seed-dataset! config 30)
+        measure (fn [content] (:summary (programs/eval-predictor config "user/double" "d" "exact-match"
+                                                                 {:lm (billed-lm content) :max-usd 0.25})))
+        compile! (fn [] (programs/compile-predictor config "user/double" "d" {:lm (billed-lm two) :teacher-lm (billed-lm two) :max-usd 1.0}))]
+    (testing "by what the provider billed, a reply that could not be used included"
+      (doseq [content [two "no json at all"]]
+        (let [s (measure content)]
+          (is (= [:budget 3 {:in 3 :out 3} 0] ((juxt :stopped :calls :tokens :unpriced) s)) content)
+          (is (near? 0.3 (:cost s))))))
+    (testing "the cap is the whole compile's, the teacher's pool and every row, over by a call at most"
+      (let [r (compile!)
+            d (io/file (programs/proposals-dir config "user/double") (:proposal-id r))]
+        (is (= "budget" (:stopped r)))
+        (is (< 0.9 (:cost r) 1.1001))
+        (is (near? (:cost r) (:cost (edn/read-string (slurp (io/file d "report.edn"))))))
+        (is (str/includes? (slurp (io/file d "REVIEW.md")) "| cost | $"))))
+    (testing "one call nobody can price ends it"
+      (let [r (with-redefs [cost/of (fn [& _] nil)] (compile!))]
+        (is (= ["unpriced" 1 0] ((juxt :stopped :unpriced :calls) r)))))))
 
 ;; --- the notice (byj-gly.57) -----------------------------------------------------------
 

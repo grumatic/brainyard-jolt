@@ -256,9 +256,9 @@
   :brainyard "clj-llm/core/evaluate.clj compare-scores (Welch's t over the two runs' per-pass means)"
   :test "brainyard.programs-test/a-comparison-is-paired-over-examples"}
 
- {:id "spend-cap-is-not-dollars"
+ {:id "a-dollar-cap-stops-at-an-unpriced-call"
   :brainyard "clj-llm/core/evaluate.clj :budget-usd, from the trace's [:usage :cost :total-cost]"
-  :test "brainyard.programs-test/what-a-failing-call-costs-the-run"}
+  :test "brainyard.programs-test/a-dollar-cap-stops-at-what-nobody-can-price"}
 
  {:id "seeded-shuffle-is-fisher-yates"
   :brainyard "clj-llm/core/optimize.clj shuffle-seeded (java.util.Collections/shuffle)"

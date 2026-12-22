@@ -43,6 +43,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   `loops propose` or `loops attach` stages carries it. The verdict does not
   change: you may have reason to name a file that a task names.
 
+- **`byj programs eval` and `compile` take `--max-usd`**, a cap in dollars
+  beside `--max-calls` and `--max-tokens`, and their reports say what was
+  spent. A call whose price nobody knows ends a run capped in dollars, rather
+  than counting as free.
+
 - **`byj loops eval --words` refuses a wording that changes what a permission
   gate decides by**: `prompts/permission.edn`, the permission classifier's
   words, or those of the judge a team's leader answers its members with. A

@@ -2363,13 +2363,13 @@
       ;; as `exam`'s are, not as an unhandled exception and its trace (byj-gly.440)
       "eval" (try (out (programs/eval-predictor config a b (or (:metric opts) "exact-match")
                                                 (-> (select-keys opts [:split :repeats :parallel :tier
-                                                                       :max-calls :max-tokens])
+                                                                       :max-calls :max-tokens :max-usd])
                                                     (assoc :lm (or (:lm opts) lm)))))
                   (catch clojure.lang.ExceptionInfo e (err-println (str "programs eval: " (ex-message e))) (*exit* 1)))
       "compile" (try (out (programs/compile-predictor config a b
                                                       (-> (select-keys opts [:optimizer :repeats :parallel :tier
                                                                              :teacher-lm :teacher-tier
-                                                                             :max-bootstrapped :max-calls :max-tokens])
+                                                                             :max-bootstrapped :max-calls :max-tokens :max-usd])
                                                           (assoc :metric (or (:metric opts) "exact-match")
                                                                  :lm (or (:lm opts) lm)))))
                      (catch clojure.lang.ExceptionInfo e (err-println (str "programs compile: " (ex-message e))) (*exit* 1)))

@@ -72,7 +72,7 @@
   trace. The cost is candidate diversity, which only a search would spend.
 
   opts: `:threshold` (1.0), `:max-per-predictor` (16), `:max-calls`,
-  `:max-tokens`.
+  `:max-tokens`, `:max-usd` (`evaluate/over-budget`).
 
   Returns `{:pool {predictor-id [demo …]} :report {…}}`; `:scores` holds every
   teacher score in trainset order, `nil` where the example errored — the row
@@ -80,10 +80,8 @@
   [teacher trainset metric & {:keys [threshold max-per-predictor]
                               :or {threshold 1.0 max-per-predictor 16}
                               :as opts}]
-  (let [calls (atom 0) tokens (atom {:in 0 :out 0})
-        over? (fn [] (or (and (:max-calls opts) (>= @calls (:max-calls opts)))
-                         (and (:max-tokens opts)
-                              (>= (+ (:in @tokens) (:out @tokens)) (:max-tokens opts)))))]
+  (let [calls (atom 0) tokens (atom {:in 0 :out 0}) cost (atom {:cost 0.0 :unpriced 0})
+        over (fn [] (ev/over-budget (merge {:calls @calls :tokens @tokens} @cost) opts))]
     (loop [[[i ex] & more] (map-indexed vector trainset)
            pool {} scores [] attempted 0 passed 0 errors 0 stopped nil]
       (cond
@@ -93,19 +91,21 @@
                   :attempted attempted :passed passed :errors errors
                   :threshold threshold
                   :calls @calls :tokens @tokens
+                  :cost (:cost @cost) :unpriced (:unpriced @cost)
                   :scores scores :stopped stopped}}
 
         (and (seq pool) (every? #(>= (count %) max-per-predictor) (vals pool)))
         (recur nil pool scores attempted passed errors :full)
 
-        (over?) (recur nil pool scores attempted passed errors :budget)
+        (over) (recur nil pool scores attempted passed errors (over))
 
         :else
         (let [{:keys [result trace error fatal?]}
               (try (let [r (teacher (:inputs ex))] (assoc r :error nil))
                    (catch Throwable e
-                     {:error (ex-message e) :fatal? (:fatal? (ex-data e)) :trace []}))]
+                     {:error (ex-message e) :fatal? (:fatal? (ex-data e)) :trace (:trace (ex-data e))}))]
           (swap! calls + (max 1 (count trace)))
+          (swap! cost #(merge-with + % (if (and error (nil? trace)) {:cost 0.0 :unpriced 1} (ev/trace-cost trace))))
           (swap! tokens #(reduce (fn [acc t]
                                    (-> acc (update :in + (or (get-in t [:usage :input-tokens]) 0))
                                        (update :out + (or (get-in t [:usage :output-tokens]) 0))))

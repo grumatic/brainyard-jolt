@@ -202,9 +202,14 @@ property is unchanged here.
 | a metric that throws | scores 0; a broken metric must not fail a run that produced answers |
 
 A transient failure is **not** retried here: `llm/chat` already retried it
-(divergence `evaluation-does-not-re-retry`). Spend is capped in `:max-calls` and
-`:max-tokens` rather than dollars, because the provider layer does not price a
-call (divergence `spend-cap-is-not-dollars`). Both are checked *before* an
+(divergence `evaluation-does-not-re-retry`). Spend is capped in `:max-calls`,
+`:max-tokens` and `:max-usd` (`byj-60wn.21`), the last by what
+`brainyard.cost` says each call cost, a reply that could not be used included.
+A call nobody can price is counted in `:unpriced`, never as free, and ends a
+run that has a dollar cap (divergence
+`a-dollar-cap-stops-at-an-unpriced-call`). A compile's `:max-usd` is the whole
+compile's: the teacher's pool may have half, and the leaderboard's rows share
+what it leaves. All are checked *before* an
 example starts, so `:parallel n` overshoots by at most n−1.
 
 ### A proposal
@@ -247,7 +252,8 @@ RFC-071), `select-split` (by content, or by a fn that says which split an
 example is in: a task set's own record),
 `dataset-hash`, `exact-match`, `schema-valid`, `set-f1`, `channel-choice`,
 `segment-f1`, `weighted`, `all-of`,
-`score->double`, `t-critical`, `compare-scores`, `evaluate`,
+`score->double`, `t-critical`, `compare-scores`, `evaluate`, `trace-cost`,
+`over-budget`,
 `leaderboard-row-keys`, `select-best`.
 
 `brainyard.optimize`: `shuffle-seeded`, `labeled-few-shot`, `bootstrap-pool`,
@@ -293,6 +299,7 @@ CLI: `by programs list|build-dataset|eval|compile|proposals|accept|reject`;
 | An unlabelled example cannot score 1.0. | `programs-test/metrics-score-what-they-say` |
 | Repeats report every pass and its spread; a difference inside the noise is reported as untested or not better. | `programs-test/a-score-without-a-spread-is-not-a-result` |
 | Malformed scores 0 and continues; fatal stops the run; a spend cap stops it; a broken metric costs 0, not the run. | `programs-test/what-a-failing-call-costs-the-run` |
+| A dollar cap holds a measurement over every pass and a compile over its pool and rows; a call with no price ends it and is named, not counted as free. | `programs-test/a-dollar-cap-stops-at-what-nobody-can-price`, `programs-test/a-predictor-is-measured-and-compiled-under-a-dollar-cap` |
 | A metric is named, with its arguments in the name: `set-f1:<field>` or `set-f1:<field>:<key>` (items compared by one key — `set-f1:tool-calls:tool-name`), `channel-choice[:<field>]` (tool or answer, one bit). An unknown name lists those that exist. A reply that does not decode needs no metric of its own: it is an error of class `:malformed`, scored 0 and counted (byj-gly.125). | `programs-test/a-metric-is-named-and-an-unknown-one-says-what-exists` |
 | An optimizer proposes and applies nothing; the teacher runs once per example, and every teacher score is reported. | `programs-test/optimizers-propose-demos-and-apply-nothing` |
 | Demos win only by beating zero-shot; `params.edn` is always the winner. | `programs-test/demos-are-proposed-only-when-they-beat-no-demos`, `programs-test/zero-shot-winning-is-a-result-not-a-failure` |

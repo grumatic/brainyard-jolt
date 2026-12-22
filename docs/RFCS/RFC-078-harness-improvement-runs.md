@@ -756,6 +756,4 @@ Planned; **nothing enforces these yet**, and each comes with its bead's test:
   would not.
 - **No proposer but a person** (`byj-60wn.18`); whether a model's earns its
   place is measured after (`byj-60wn.19`, which takes `byj-ng7.6` up again).
-- **Programs cap calls and tokens, not dollars** (`byj-60wn.21`), so params
-  cannot join a run's one budget.
 - **No instruction proposal** (`byj-60wn.23`).

@@ -266,6 +266,15 @@
                           (update :out + (or (get-in t [:usage :output-tokens]) 0))))
           {:in 0 :out 0} trace))
 
+(defn trace-cost
+  "What the calls of `trace` cost: `{:cost :unpriced}`, the dollars known, by
+  each entry's `:cost`, and how many calls say none. A call nobody could price
+  is not a free one (RFC-025)."
+  [trace]
+  (reduce (fn [acc {:keys [cost]}]
+            (if (number? cost) (update acc :cost + cost) (update acc :unpriced inc)))
+          {:cost 0.0 :unpriced 0} trace))
+
 (defn- run-one
   "One example, once. Never throws: a failure is a scored row."
   [program metric ex idx]
@@ -282,26 +291,40 @@
                  :outputs (:outputs result)
                  :calls (count trace)
                  :tokens (trace-usage trace)
+                 :cost (:cost (trace-cost trace))
+                 :unpriced (:unpriced (trace-cost trace))
                  :elapsed-ms (- (System/currentTimeMillis) t0)}
           (map? score) (assoc :metric-error (::metric-error score))))
       (catch Throwable e
-        (let [cls (error-class e)]
+        (let [cls (error-class e)
+              ;; an unusable reply was paid for: a program that knows what its
+              ;; calls used says so in the failure's :trace
+              trace (:trace (ex-data e))
+              {:keys [cost unpriced]} (if trace (trace-cost trace) {:cost 0.0 :unpriced 1})]
           {:index idx
            ;; a malformed reply is the program being wrong, so it scores 0
            ;; rather than counting as the harness failing
            :score 0.0
            :error (ex-message e)
            :error-class cls
-           :calls 1
-           :tokens {:in 0 :out 0}
+           :calls (max 1 (count trace))
+           :tokens (trace-usage trace)
+           :cost cost
+           :unpriced unpriced
            :elapsed-ms (- (System/currentTimeMillis) t0)})))))
 
 ;; --- one pass ----------------------------------------------------------------------
 
-(defn- over-budget?
-  [{:keys [calls tokens]} {:keys [max-calls max-tokens]}]
-  (or (and max-calls (>= @calls max-calls))
-      (and max-tokens (>= (+ (:in @tokens) (:out @tokens)) max-tokens))))
+(defn over-budget
+  "Why no more may start, or nil: `:budget`, a cap is reached; `:unpriced`,
+  there is a cap in dollars and a call nobody could price, after which what is
+  left of it is not known. The first map is what is spent, the second the caps."
+  [{:keys [calls tokens cost unpriced]} {:keys [max-calls max-tokens max-usd]}]
+  (cond
+    (and max-usd (pos? (or unpriced 0))) :unpriced
+    (or (and max-calls (>= calls max-calls))
+        (and max-tokens (>= (+ (:in tokens) (:out tokens)) max-tokens))
+        (and max-usd (>= cost max-usd))) :budget))
 
 (defn- evaluate-pass
   "One pass over `examples`. Budgets are checked BEFORE an example starts, so
@@ -309,17 +332,19 @@
   `may-start?`."
   [program examples metric {:keys [parallel] :or {parallel 1} :as opts}]
   (let [t0 (System/currentTimeMillis)
-        spent {:calls (atom 0) :tokens (atom {:in 0 :out 0})}
+        spent (atom {:calls 0 :tokens {:in 0 :out 0} :cost 0.0 :unpriced (:unpriced-before opts 0)})
         stopped (atom nil)
         record! (fn [r]
-                  (swap! (:calls spent) + (:calls r 0))
-                  (swap! (:tokens spent) #(merge-with + % (:tokens r {:in 0 :out 0})))
+                  (swap! spent (fn [s] (-> s (update :calls + (:calls r 0))
+                                           (update :tokens #(merge-with + % (:tokens r {:in 0 :out 0})))
+                                           (update :cost + (:cost r 0.0))
+                                           (update :unpriced + (:unpriced r 0)))))
                   (when (= :fatal (:error-class r)) (reset! stopped :fatal))
                   r)
         one (fn [idx ex]
               (cond
                 @stopped nil
-                (over-budget? spent opts) (do (compare-and-set! stopped nil :budget) nil)
+                (over-budget @spent opts) (do (compare-and-set! stopped nil (over-budget @spent opts)) nil)
                 :else (record! (run-one program metric ex idx))))
         rows (if (<= (long parallel) 1)
                (vec (keep-indexed (fn [i ex] (one i ex)) examples))
@@ -335,8 +360,10 @@
      :attempted (count rows)
      :errors (count (filter :error rows))
      :stopped @stopped
-     :calls @(:calls spent)
-     :tokens @(:tokens spent)
+     :calls (:calls @spent)
+     :tokens (:tokens @spent)
+     :cost (:cost @spent)
+     :unpriced (- (:unpriced @spent) (:unpriced-before opts 0))
      :dataset (dataset-hash examples)
      :elapsed-ms (- (System/currentTimeMillis) t0)
      :per-example rows}))
@@ -350,22 +377,26 @@
     :repeats    passes over the whole set (default 1). Two or more give the
                 spread without which a comparison is not a comparison.
     :parallel   examples in flight at once (default 1)
-    :max-calls  / :max-tokens — the spend cap, SHARED across every pass
+    :max-calls  / :max-tokens / :max-usd — the spend cap, SHARED across every
+                pass; :max-usd by what each trace entry's :cost says
+    :unpriced-before  calls before this run nobody could price: with a
+                :max-usd, none of it runs
 
   Returns the per-pass means and their spread:
 
       {:score :repeats :completed-repeats :repeat-scores :stddev :stderr :ci95
-       :n :attempted :errors :stopped :calls :tokens :dataset :elapsed-ms
+       :n :attempted :errors :stopped :calls :tokens :cost :unpriced :dataset
+       :elapsed-ms
        :per-example [{:index :score :scores :spread :outputs :error :error-class
                       :calls :tokens} …]}
 
-  `:stopped` is nil, `:budget` or `:fatal`. A pass cut short by the budget is
+  `:stopped` is nil, `:budget`, `:unpriced` (`over-budget`) or `:fatal`. A pass cut short by the budget is
   left out of `:score` when any complete pass exists — half a pass is not a
   score of the dataset.
 
-  brainyard caps in dollars (`:budget-usd`); the provider layer here does not
-  price a call, and the CLI provider is a subscription with no per-call price
-  at all, so the cap is calls and tokens (divergence `spend-cap-is-not-dollars`)."
+  brainyard caps in dollars alone (`:budget-usd`) and counts a call it cannot
+  price as free; here one ends a run that has such a cap (divergence
+  `a-dollar-cap-stops-at-an-unpriced-call`)."
   [program examples metric & {:keys [repeats] :or {repeats 1} :as opts}]
   (let [t0 (System/currentTimeMillis)
         reps (max 1 (long repeats))
@@ -374,12 +405,15 @@
                    acc
                    (let [p (evaluate-pass program examples metric budget)
                          used-calls (reduce + (map :calls acc))
-                         used-tok (reduce + (map #(+ (:in (:tokens %)) (:out (:tokens %))) acc))]
+                         used-tok (reduce + (map #(+ (:in (:tokens %)) (:out (:tokens %))) acc))
+                         all (conj acc p)]
                      (recur (inc i) (conj acc p)
                             (cond-> budget
                               (:max-calls opts) (assoc :max-calls (- (:max-calls opts) used-calls (:calls p)))
                               (:max-tokens opts) (assoc :max-tokens (- (:max-tokens opts) used-tok
-                                                                       (+ (:in (:tokens p)) (:out (:tokens p))))))))))
+                                                                       (+ (:in (:tokens p)) (:out (:tokens p)))))
+                              (:max-usd opts) (assoc :max-usd (- (:max-usd opts) (reduce + (map :cost all)))
+                                                     :unpriced-before (reduce + (:unpriced-before opts 0) (map :unpriced all))))))))
         complete (filterv #(and (nil? (:stopped %)) (= (:attempted %) (:n %))) passes)
         scoring (if (seq complete) complete passes)
         means (mapv :score scoring)
@@ -415,6 +449,8 @@
      :stopped (some :stopped passes)
      :calls (reduce + (map :calls passes))
      :tokens (reduce (partial merge-with +) {:in 0 :out 0} (map :tokens passes))
+     :cost (reduce + 0.0 (map :cost passes))
+     :unpriced (reduce + 0 (map :unpriced passes))
      :dataset (dataset-hash examples)
      :elapsed-ms (- (System/currentTimeMillis) t0)
      :per-example (mapv by-index (range (count examples)))
@@ -424,7 +460,7 @@
 
 (def leaderboard-row-keys
   "What a candidate row keeps from its evaluation."
-  [:score :attempted :n :calls :tokens :stopped :errors
+  [:score :attempted :n :calls :tokens :cost :unpriced :stopped :errors
    :repeats :completed-repeats :repeat-scores :stddev :stderr :ci95
    :example-scores])
 

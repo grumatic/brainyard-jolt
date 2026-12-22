@@ -56,9 +56,9 @@
              :summary "predictors, their params source and datasets"}
             {:name "build-dataset" :args "ID NAME [--session S] [--max-examples N] [--json]"
              :summary "a dataset from the predictor's calls the event log recorded, for eval and compile"}
-            {:name "eval" :args "ID DATASET [--metric M] [--split S] [--repeats R] [--parallel N] [--lm LM] [--tier T] [--max-calls N] [--max-tokens N]"
+            {:name "eval" :args "ID DATASET [--metric M] [--split S] [--repeats R] [--parallel N] [--lm LM] [--tier T] [--max-calls N] [--max-tokens N] [--max-usd USD]"
              :summary "measure a predictor on a dataset"}
-            {:name "compile" :args "ID DATASET [--lm LM] [--tier T] [--optimizer O] [--teacher-lm LM] [--teacher-tier T] [--max-bootstrapped N] [--repeats R] [--metric M]"
+            {:name "compile" :args "ID DATASET [--lm LM] [--tier T] [--optimizer O] [--teacher-lm LM] [--teacher-tier T] [--max-bootstrapped N] [--repeats R] [--metric M] [--max-calls N] [--max-tokens N] [--max-usd USD]"
              :summary "propose demos, as a proposal to review"}
             {:name "proposals" :args "ID"
              :summary "a predictor's proposals and their status"}
@@ -287,7 +287,7 @@
   :repeats {:flags "--repeats N" :doc "runs of each case per side (agent eval, loops eval)"}
   :max-cost {:flags "--max-cost USD" :doc "no run starts once the runs so far cost this (agent eval, loops eval)"}
   :mechanical {:flags "--mechanical" :doc "improve run: the candidates are a sweep over loop options, no model proposing"}
-  :max-usd {:flags "--max-usd USD" :doc "improve run: the most the whole run may spend; a live model needs one"}
+  :max-usd {:flags "--max-usd USD" :doc "improve run: the most the whole run may spend; a live model needs one. programs eval, compile: no call starts once those so far cost this, and one with no known price ends it"}
   :aim {:flags "--aim cost" :doc "what a candidate is to improve: not worse and cheaper, rather than more checks passed"}
   :params {:flags "--params FILE" :doc "EDN {predictor-id params}: the highest-precedence params layer"}
   :todo {:flags "--todo SLUG" :doc "continue this checklist instead of planning a new one (brainyard/loops/plan-act-eval.edn)"}
