@@ -1846,3 +1846,18 @@
           r (call c "bash" {:command "test -f .brainyard/profile.edn && echo yes"})]
       (is (not (str/includes? (str (:error r)) "Tool call refused (profile)")) (pr-str r))
       (is (str/includes? (pr-str r) "yes") (pr-str r)))))
+
+(deftest an-improvement-run-is-started-by-no-tool
+  ;; RFC-078, byj-60wn.16: over the command's own refusal, whose variable a line could unset
+  (doseq [line ["byj improve run --mechanical" "cd /p && /opt/bin/byj -C . -p mock improve run --mechanical --max-usd 3"
+                "BYJ_TOOL_SHELL= byj improve run" "env -u BYJ_TOOL_SHELL byj improve --json run" "true; jolt run:byj improve run"]]
+    (is (permission/starts-improvement-run? line) line))
+  (doseq [line ["byj improve status" "byj improve archive run-1" "grep 'byj improve run' README.md" "echo byj improve run" "byj loops eval run"]]
+    (is (not (permission/starts-improvement-run? line)) line))
+  (let [dir (.getAbsolutePath (io/file (fresh-dir "improve-run")))]
+    (doseq [mode [:auto-approve :auto :ask-each-time :deny-by-default]]
+      (is (str/includes? (str (:error (call (ctx {:working-dir dir :project-dir dir :allowed-dirs [dir] :permission-mode mode}
+                                                 :permission-fn (fn [_] {:allowed true}))
+                                            "bash" {:command "env -u BYJ_TOOL_SHELL byj improve run --mechanical"})))
+                         "which a person starts")
+          mode))))

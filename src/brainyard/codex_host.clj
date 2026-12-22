@@ -152,7 +152,7 @@
     (-> (into (ah/new-session-argv name dir)
               (concat ["env"] (mapcat #(vector "-u" %) unset)
                       (when home [(str "CODEX_HOME=" home)])
-                      (for [[k v] (sort (fx/noninteractive {}))] (str k "=" v))))
+                      (for [[k v] (sort (fx/noninteractive {fx/tool-shell-var "1"}))] (str k "=" v))))
         (into (str/split (str/trim (or codex "codex")) #"\s+"))
         (cond-> resume (into ["resume"]))
         (cond-> model (into ["-m" model]))

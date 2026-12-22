@@ -225,6 +225,25 @@
       (and cmd (not (str/includes? cmd "BatchMode"))) (assoc "GIT_SSH_COMMAND" (str cmd " -o BatchMode=yes"))
       (and (nil? cmd) (nil? (get env "GIT_SSH"))) (assoc "GIT_SSH_COMMAND" "ssh -o BatchMode=yes"))))
 
+;; --- a shell a tool started (RFC-078, byj-60wn.16) --------------------------------
+
+(def tool-shell-var
+  "The variable that says a process came from a shell an agent started."
+  "BYJ_TOOL_SHELL")
+
+(defn tool-shell-env
+  "`env`, or this process's when nil, for a shell that runs what a model or a
+  schedule wrote: marked with `tool-shell-var`, which everything started from
+  it inherits. A guard and not a boundary: whoever writes the command can
+  unset it."
+  [env]
+  (assoc (or env (into {} (System/getenv))) tool-shell-var "1"))
+
+(defn tool-shell?
+  "Did this process come from such a shell? `getenv` is a fn of a name."
+  [getenv]
+  (= "1" (getenv tool-shell-var)))
+
 (def ^:private carried-properties
   "The properties that keep a process off the person's own stores, each with
   the environment variable a process it starts reads in its place: the

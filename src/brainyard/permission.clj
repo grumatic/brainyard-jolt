@@ -969,6 +969,18 @@
                          :when (re-find agent-installing (segment-text seg))]
                      ".brainyard/agents/*/agent.edn")))))
 
+(def ^:private improve-running
+  ;; `byj improve run`: byj by any path, through env or a checkout's `jolt run:byj`, options anywhere before `run`
+  #"^(?:(?:\S*/)?env(?:\s+(?:-u\s+\S+|-\S+|[A-Za-z_]\w*=\S*))*\s+)?(?:(?:\S*/)?byj|(?:\S*/)?jolt\s+run:byj)(?:\s+-\S+(?:\s+[^-\s]\S*)?)*?\s+improve(?:\s+-\S+(?:\s+[^-\s]\S*)?)*?\s+run(?:\s|$)")
+
+(defn starts-improvement-run?
+  "Does shell `command` start an improvement run (RFC-078), which a person
+  does? `byj improve status` and `archive` only read, and are not counted. A
+  tripwire over the command's own refusal (`improve-sweep/refused`), which
+  goes by a variable a line could unset (byj-60wn.16)."
+  [command]
+  (boolean (some #(re-find improve-running (segment-text %)) (command-segments command))))
+
 (defn named-words-files
   "The project's own words a shell `command` names, `.brainyard/words` or
   anything under it, in a segment that may change them: one that only reads
@@ -1611,6 +1623,12 @@
        ;; (byj-60wn.1); a line naming only a task set's cases is asked below
        (when (and (seq evaluator-named) (not cases-line))
          (evaluator-refusal "bash-command-gate" (first evaluator-named) (said :refused-evaluator-command)))
+       ;; an improvement run is a person's to start, in any mode (RFC-078)
+       (when (some starts-improvement-run? commands)
+         (deny-replace {:by "bash-command-gate" :display tool-name :reason (said :refused-improve-run)
+                        :reason-prefix "Command refused"
+                        :error-prefix "Tool call refused (command)"
+                        :hint (said :improve-run)}))
        ;; a line that may change the project's profile: the person's, asked
        ;; every time and never in :deny-by-default or headless; what only
        ;; reads it passes (RFC-073, byj-bdd)

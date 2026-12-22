@@ -55,6 +55,9 @@
  :refused-evaluator-path "it is what scores a candidate or argues for one, which no tool writes"
  :refused-evaluator-command "it may change what scores a candidate or argues for one, which no tool writes"
  :refused-evaluator-dir "it removes or moves the directory holding what scores a candidate or argues for one, which no tool writes"
+ ;; an improvement run, which spends unattended (RFC-078, byj-60wn.16)
+ :improve-run "Only the person starts an improvement run: nothing in this session counts what it spends. Say what you would run, and they run it in a terminal of their own. byj improve status and byj improve archive only read, and are yours to run."
+ :refused-improve-run "it starts an improvement run, which a person starts"
  :cases "A task set's cases (.brainyard/loops/tasks/<set>.cases.edn) hold the questions a candidate loop is measured on and the check that scores each, so the person decides each write of them (RFC-071): a file tool or a shell line writing one is asked of them every time. Without the person, say what the case should be, and they write it."
  :refused-cases-deny-by-default "it may change a task set's cases, which score a candidate loop and which the person decides, and the mode is :deny-by-default"
  :refused-cases-headless "it may change a task set's cases, which score a candidate loop and which the person decides, and there is no interactive permission channel (headless)"

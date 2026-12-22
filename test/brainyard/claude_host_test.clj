@@ -91,13 +91,14 @@
     (is (= (into ah/*tmux* ["new-session" "-d" "-s" "byj-cc-s-1" "-x" "200" "-y" "50" "-c" "/w"
             "env" "-u" "CLAUDECODE" "-u" "CLAUDE_CODE_SESSION_ID"
             ;; a pane takes the tmux server's environment: told not to prompt
-            "GCM_INTERACTIVE=never" "GIT_SSH_COMMAND=ssh -o BatchMode=yes" "GIT_TERMINAL_PROMPT=0"
+            ;; and that what it runs is an agent's (byj-60wn.16)
+            "BYJ_TOOL_SHELL=1" "GCM_INTERACTIVE=never" "GIT_SSH_COMMAND=ssh -o BatchMode=yes" "GIT_TERMINAL_PROMPT=0"
             "SSH_ASKPASS_REQUIRE=never"
             "npx" "claude" "--session-id" "s-1" "--model" "haiku" "--permission-mode" "acceptEdits"
             "--settings" "/s.json" "--effort" "low" "--" "line one\nline two"])
            argv)
         "the brief whole, as the last argument, past `--` so no option takes it")
-    (is (= ["claude" "--resume" "s-1"] (subvec (host/start-argv {:id "s-1" :dir "/w" :resume? true} []) 20))
+    (is (= ["claude" "--resume" "s-1"] (subvec (host/start-argv {:id "s-1" :dir "/w" :resume? true} []) 21))
         "resumed, no brief")))
 
 (deftest the-trust-dialog-is-read-from-the-screen

@@ -1,0 +1,35 @@
+;; What `byj improve run --mechanical` tries (RFC-078 "The mechanical sweep"):
+;; options of the loop in force, one value of one option a candidate, each
+;; made from what is in force. A project changes it whole, in
+;; improve/sweep.edn of its folder of the home, with no rebuild; a run reads
+;; it once, as it starts. `improve-sweep` knows no option by name.
+;;
+;; An axis:
+;;   :nodes    the nodes the option is on. One setting that several nodes
+;;             read is one change, made on each of them
+;;   :opt      the option
+;;   :default  what the leaf goes by when a node does not say the option, so
+;;             it can be tried on a node without it; with none, such a node
+;;             is skipped. A value or a :config/… key
+;;   :values   each :to, tried, and what it is expected to do: which :metric
+;;             (:score, or a guard's: :cost :tokens :iterations :wall-ms
+;;             :tool-errors :refusals) moves, and which :direction
+;;
+;; A value equal to what is in force is no candidate; a node or an option the
+;; loop in force does not have is named and skipped.
+{:axes
+ [;; room to go on, or a stop to what goes round
+  {:nodes [:react/iterate] :opt :max-n
+   :values [{:to 50 :metric :iterations :direction :down}
+            {:to 200 :metric :score :direction :up}]}
+
+  ;; when the prompt is compacted: the ceiling both measuring nodes go by
+  {:nodes [:react/budget :react/rebudget] :opt :max-prompt-tokens :default :config/max-prompt-tokens
+   :values [{:to 200000 :metric :tokens :direction :down}
+            {:to 100000 :metric :tokens :direction :down}]}
+
+  ;; the order the system prompt's zones are read in: what the session did
+  ;; before, last and so nearest the question
+  {:nodes [:react/think-act] :opt :zones
+   :values [{:to [:agent-core :session-context :user-context :history-context]
+             :metric :score :direction :up}]}]}

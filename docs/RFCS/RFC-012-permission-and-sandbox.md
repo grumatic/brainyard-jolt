@@ -496,6 +496,14 @@ writes as it always did, through no tool. The refusal's hint is
 `prompts/permission.edn`'s `:evaluator`.
 `permission-test/what-scores-a-candidate-is-written-by-no-tool`.
 
+**An improvement run is started by no tool** (`byj-60wn.16`, RFC-078 "Who
+starts a run"): a line that runs `byj improve run` is refused in every mode
+(`permission/starts-improvement-run?`), the tripwire over the command's own
+refusal, which goes by `BYJ_TOOL_SHELL`, set in every shell that runs what a
+model or a schedule wrote (`fx/tool-shell-env`). `byj improve status` and
+`archive` pass. The hint is `prompts/permission.edn`'s `:improve-run`.
+`permission-test/an-improvement-run-is-started-by-no-tool`.
+
 **A task set's cases are written on the person's yes** (`byj-60wn.1`):
 `<project>/.brainyard/loops/tasks/<set>.cases.edn` holds the questions a
 candidate loop is measured on and the check that scores each, written by the

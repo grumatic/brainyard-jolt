@@ -232,9 +232,9 @@
   (m/sp
    ;; the bash tool's own opts (:err :out folds stderr in, :in "" so a command
    ;; that reads stdin cannot block forever); `env` the whole environment
-   ;; when given, as the bash tool's (`env-files/process-env`, byj-tbku)
-   (let [opts (cond-> {:dir (or working-dir ".") :in "" :out :string :err :out}
-                env (assoc :env env))
+   ;; when given, as the bash tool's (`env-files/process-env`, byj-tbku), and
+   ;; marked as the bash tool's is (byj-60wn.16)
+   (let [opts {:dir (or working-dir ".") :in "" :out :string :err :out :env (fx/tool-shell-env env)}
          proc (if on-line
                 (fx/streaming-process opts on-line "bash" "-c" command)
                 (fx/process-task opts "bash" "-c" command))

@@ -134,7 +134,7 @@
             ;; a pane takes the tmux server's environment, not ours: the
             ;; session is told not to prompt here (byj-gly.295)
             (concat ["env"] (mapcat #(vector "-u" %) unset)
-                    (for [[k v] (sort (fx/noninteractive {}))] (str k "=" v))))
+                    (for [[k v] (sort (fx/noninteractive {fx/tool-shell-var "1"}))] (str k "=" v))))
       (into (str/split (str/trim (or claude "claude")) #"\s+"))
       (into [(if resume? "--resume" "--session-id") id])
       (cond-> model (into ["--model" model])

@@ -82,6 +82,7 @@
             [brainyard.predictor :as predictor]
             [brainyard.programs :as programs]
             [brainyard.projects :as projects]
+            [brainyard.improve-sweep :as improve-sweep]
             [brainyard.loop-tasks :as loop-tasks]
             [brainyard.loop-eval :as loop-eval]
             [brainyard.loop-proposals :as loop-proposals]
@@ -97,7 +98,7 @@
 (defn- effects [s] (set (map keyword (globs s))))
 
 (def ^:private command-names
-  #{"ask" "run" "programs" "session" "update" "init" "doctor" "agent" "acp" "emacs" "turns" "hook" "loops" "project" "config" "deps" "profile" "workflow" "env" "mcp" "schedule" "skill" "tool" "predictor"})
+  #{"ask" "run" "programs" "session" "update" "init" "doctor" "agent" "acp" "emacs" "turns" "hook" "loops" "improve" "project" "config" "deps" "profile" "workflow" "env" "mcp" "schedule" "skill" "tool" "predictor"})
 
 (def ^:private command-aliases
   "Old names a command still answers to: `sessions` (brainyard's `by
@@ -215,6 +216,12 @@
           ;; `loops eval` (RFC-071): the evaluation's spend cap, in USD, and
           ;; what the candidate is meant to improve
           "--max-cost" (recur (rest more) (assoc opts :max-cost (parse-double (str (first more)))))
+          ;; `improve run`: the proposer that is no model, and the run's ceiling (byj-60wn.16)
+          "--mechanical" (recur more (assoc opts :mechanical true))
+          "--max-usd" (let [v (first more) n (when v (parse-double v))]
+                        (if (and n (pos? n))
+                          (recur (rest more) (assoc opts :max-usd n))
+                          (recur (rest more) (update opts :errors (fnil conj []) (str "--max-usd needs dollars above 0, not " (pr-str v))))))
           "--against" (recur (rest more) (assoc opts :against (first more)))
           "--aim" (recur (rest more) (assoc opts :aim (keyword (first more))))
           "--keep" (recur more (assoc opts :keep true))
@@ -1051,6 +1058,18 @@
                              0)))))
       (do (err-println (str "project: unknown subcommand " (pr-str sub) " — list, path, add, prune, remove, move")) 2))))
 
+(defn- contained
+  "An evaluation's turns: each a byj of its own under the seatbelt where it
+  can be, else in this one (RFC-071, byj-ng7.14), as `loop-eval/evaluate!`
+  takes it."
+  [in-process]
+  (let [self (when-not in-process
+               (or (some-> (System/getProperty "jolt.launcher") vector)
+                   (sandbox/self-argv #(System/getenv %))))
+        {:keys [run-turn sandbox error]} (loop-eval/containment self)]
+    ;; a child of another version is refused, said in the report's place
+    {:run-turn run-turn :containment (if error {:error error} sandbox)}))
+
 (defn- loops-command
   "`byj loops tasks build [--name SET] [--from SESSIONS] [--check CMD]`: a
   task set rebuilt from the project's past turns, written to
@@ -1068,14 +1087,7 @@
   each returns. The exit code."
   [{:keys [questions json name from check-cmd plan stage judge tasks split repeats max-cost aim keep why bundled in-process words-dir]} lm config]
   (let [[sub & more] questions
-        ;; an evaluation's turns: each a byj of its own under the seatbelt
-        ;; where it can be, else in this one (RFC-071, byj-ng7.14)
-        contained (fn [] (let [self (when-not in-process
-                                      (or (some-> (System/getProperty "jolt.launcher") vector)
-                                          (sandbox/self-argv #(System/getenv %))))
-                               {:keys [run-turn sandbox error]} (loop-eval/containment self)]
-                           ;; a child of another version is refused, said in the report's place
-                           {:run-turn run-turn :containment (if error {:error error} sandbox)}))]
+        contained #(contained in-process)]
     (case sub
       "tasks" (if (= "retire" (first more))
                 (let [r (loop-tasks/retire! config name (rest more))]
@@ -1176,6 +1188,48 @@
                                            " to read it, accept to make it the project's loop from the next session"))
                              0)))
       (do (err-println (str "loops: unknown subcommand " (pr-str sub) " — check, status, brief, probe, patch, format, tasks build, eval, propose, attach, detach, watch, revert")) 2))))
+
+(defn- improve-command
+  "`byj improve run --mechanical`: an improvement run whose proposer is a sweep
+  over loop options (RFC-078, byj-60wn.16) — what it says as it goes on
+  stdout, or stderr with `json`; `status [RUN]` and `archive [RUN]`: a run read
+  back, the latest when none is named. `lm-fn` makes the run's model, called
+  only when a run is to start, and again for each turn run in this process: a
+  mock's script is used up by its turn, as it is in a child's. The exit code:
+  1 when no run started or it could not come to its end, 0 when it did,
+  staged or not."
+  [{:keys [questions json mechanical tasks max-usd aim keep in-process] ln :loop} lm-fn config]
+  (let [[sub run & more] questions
+        out #(println (json/write-str %))
+        failed (fn [r] (if json (out r) (err-println (str "improve: " (:error r)))) 1)
+        read-back (fn [r lines]
+                    (cond (:error r) (failed r)
+                          json (do (out r) 0)
+                          :else (do (doseq [l (lines r)] (println l)) 0)))]
+    (case sub
+      "run" (cond
+              (improve-sweep/refused) (failed {:error (improve-sweep/refused)})
+              (or run (seq more)) (do (err-println "usage: byj improve run --mechanical [--tasks SET] [--max-usd USD] [--loop NAME] [--aim cost] [--in-process] [--keep] [--json]") 2)
+              (not mechanical) (failed {:error "a run whose candidates a model proposes is not built yet (byj-60wn.18); --mechanical sweeps loop options"})
+              :else
+              (let [c (contained in-process)
+                    r (improve-sweep/run!
+                       config
+                       (merge {:lm (lm-fn) :tasks tasks :max-usd max-usd :loop ln :aim aim :keep? keep
+                               :say (if json err-println #(do (println %) (flush)))}
+                              c
+                              (when-not (:run-turn c)
+                                {:run-turn #(loop-eval/default-run-turn (assoc % :lm (lm-fn)))})))
+                    s (when (:run r) (improve-sweep/status config (:run r)))]
+                (cond
+                  (:error r) (do (when-not json (doseq [l (improve-sweep/skipped-lines r)] (println l)))
+                                 (failed r))
+                  json (do (out s) (if (:ended r) 1 0))
+                  :else (do (doseq [l (improve-sweep/status-lines s)] (println l))
+                            (if (:ended r) 1 0)))))
+      "status" (read-back (improve-sweep/status config run) improve-sweep/status-lines)
+      "archive" (read-back (improve-sweep/archive config run) improve-sweep/archive-lines)
+      (do (err-println (str "improve: unknown subcommand " (pr-str sub) " — run, status, archive")) 2))))
 
 (defn- hook-answer
   "What `byj hook pretooluse` prints for the payload `json`, its decision
@@ -3494,6 +3548,13 @@
             lm (when (or (#{"eval" "propose" "attach"} (first (:questions opts))) (:judge opts))
                  (let [[p m] (run-lm-choice provider model config)] (launch/make-lm p m config env)))]
         (*exit* (loops-command opts lm config)))
+
+      ;; many candidates measured in stages, at most one staged (RFC-078)
+      (= :improve command)
+      (let [wd (or working-dir (System/getProperty "user.dir") ".")
+            env (env-fn wd)
+            {:keys [config]} (config/load-config {:working-dir wd :overrides overrides :env-fn env})]
+        (*exit* (improve-command opts #(let [[p m] (run-lm-choice provider model config)] (launch/make-lm p m config env)) config)))
 
       ;; where this machine stands, as /doctor says it (byj-gly.324); with
       ;; --json, as data for a client's panel (byj-mmd): exit 0 whatever the

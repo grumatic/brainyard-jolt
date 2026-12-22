@@ -142,10 +142,10 @@
                                                                            :in "" :err :out}
                                                                     ;; what the run's .env files give,
                                                                     ;; a session's own over the project's
-                                                                    ;; (`env-files/process-env`, byj-tbku)
-                                                                    (:env-fn ctx) (as-> o (if-let [e (env-files/process-env (:env-fn ctx))]
-                                                                                            (assoc o :env e)
-                                                                                            o)))
+                                                                    ;; (`env-files/process-env`, byj-tbku),
+                                                                    ;; marked as a tool's shell (byj-60wn.16)
+                                                                    true (assoc :env (fx/tool-shell-env
+                                                                                      (some-> (:env-fn ctx) env-files/process-env))))
                                              ;; and said as it comes, so the person
                                              ;; sees it while the call runs (byj-gly.364)
                                              (fn [line]

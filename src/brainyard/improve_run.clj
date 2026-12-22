@@ -35,6 +35,7 @@
             [brainyard.loop-eval :as loop-eval]
             [brainyard.loop-proposals :as loop-proposals]
             [brainyard.loop-tasks :as loop-tasks]
+            [brainyard.persist :as persist]
             [brainyard.profile :as profile]
             [brainyard.project-loops :as project-loops]
             [brainyard.version :as version]
@@ -491,8 +492,11 @@
   opts: `:lm`; `:tasks` (a set's name); `:loop` (react); `:max-usd`, which a
   live model needs; `:aim` (`:cost`); `:run-turn` and `:containment` as
   `loop-eval/containment` gives them (in process when none); `:check-opts`,
-  `:keep?`, `:work` as `loop-eval/evaluate!`'s."
-  [config {:keys [lm tasks max-usd aim containment] :as opts}]
+  `:keep?`, `:work` as `loop-eval/evaluate!`'s; `:about`, a map kept in the
+  run's state as `:about` from its start, before anything is measured: what
+  proposes, and what it means to try. The state names this process (`:pid`,
+  `:started-ms`), so a reader can tell a run at work from one cut off."
+  [config {:keys [lm tasks max-usd aim containment about] :as opts}]
   (let [tasks (or tasks loop-tasks/default-set)
         ln (project-loops/loop-name (or (:loop opts) "react"))
         data (try (stages config) (catch Throwable e {:error (ex-message e)}))
@@ -518,6 +522,7 @@
         (improve/update-run! config run merge
                              {:tasks tasks :set (of-set s) :loop ln :in-force (in-force config ln) :model (model-of lm)
                               :aim aim :stages data :byj (version/version) :started (now)
+                              :pid (persist/own-pid) :started-ms (System/currentTimeMillis) :about about
                               :cap max-usd :profile-usd limit :ceiling (when (seq caps) (double (apply min caps)))
                               :spent 0.0 :dearest 0.0})
         ;; the loop's copy, whatever a candidate is to change: both arms are

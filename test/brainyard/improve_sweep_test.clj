@@ -1,0 +1,267 @@
+;; Copyright (c) 2026 Grumatic, Inc. and byj contributors
+;; SPDX-License-Identifier: MIT
+
+(ns brainyard.improve-sweep-test
+  "`byj improve run --mechanical` takes a sweep over loop options from
+  candidate to staged proposal, and `status` and `archive` say what a run did
+  (RFC-078, byj-60wn.16). Every run goes through the command, on a scripted
+  mock: a turn looks about twice, writes the file its check asks for, and
+  answers, so a loop does the task when its bound lets it get to the third
+  iteration. Projects are temporary directories."
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
+            [brainyard.agent :as agent]
+            [brainyard.effect :as fx]
+            [brainyard.improve :as improve]
+            [brainyard.improve-run :as improve-run]
+            [brainyard.improve-run-test]
+            [brainyard.improve-sweep :as sweep]
+            [brainyard.json :as json]
+            [brainyard.loop-eval :as loop-eval]
+            [brainyard.loop-proposals :as loop-proposals]
+            [brainyard.main :as main]
+            [brainyard.persist :as persist]
+            [brainyard.project-loops :as project-loops]
+            [brainyard.schedule :as schedule]
+            [brainyard.tasks :as tasks]
+            [brainyard.tools :as tools]
+            [brainyard.workflow]))
+
+(def ^:private fixture @#'brainyard.improve-run-test/fixture)
+(def ^:private bounded @#'brainyard.improve-run-test/bounded)
+
+(defn byj
+  "`byj args…` in this process, from a person's terminal unless `env` says
+  otherwise: `{:exit :out :err}`."
+  [env & args]
+  (let [err (java.io.StringWriter.)
+        code (atom nil)
+        out (with-out-str
+              (binding [*err* err
+                        sweep/*getenv* (or env {})
+                        main/*exit* (fn [c] (throw (ex-info "exit" {::exit c})))]
+                (try (apply #'main/main* args)
+                     (catch clojure.lang.ExceptionInfo e
+                       (if-let [c (::exit (ex-data e))] (reset! code c) (throw e))))))]
+    {:exit @code :out out :err (str err)}))
+
+(defn- bound-to [& ns]
+  {:nodes [:react/iterate] :opt :max-n
+   :values (vec (for [n ns] {:to n :metric :score :direction :up}))})
+
+(defn- project
+  "A project whose loop has room for two iterations, the turn's script, and
+  `axes` its sweep: `{:config :dir :script}`."
+  [axes & [{:keys [counts] :or {counts [[:train 1] [:val 6] [:test 6]]}}]]
+  (let [config (fixture {:in-force (bounded 2) :counts counts})
+        dir (:project-dir config)
+        script (str (io/file dir ".brainyard" "script.edn"))
+        call (fn [tool args] {:reasoning "r" :tool-calls [{:name tool :args args}] :answer ""})]
+    (spit script (pr-str [(call "list-dir" {:path "."}) (call "list-dir" {:path ".git"})
+                          (call "write-file" {:path "out" :content "yes\n"})
+                          {:reasoning "r" :tool-calls [] :answer "Done."}]))
+    (when axes (spit (io/file (improve/improve-dir config) "sweep.edn") (pr-str {:axes axes})))
+    {:config config :dir dir :script script}))
+
+(defn- run [{:keys [dir script]} & args]
+  (apply byj nil "-C" dir "-p" "mock" "-m" (str "script:" script) "improve" "run" "--mechanical" "--in-process" args))
+
+(defn- reports
+  "Every evaluation's report of the project."
+  [config]
+  (for [f (.listFiles (loop-eval/evals-dir config)) :when (str/ends-with? (.getName f) ".edn")] (edn/read-string (slurp f))))
+
+(defn- files-of
+  "Every file of the project's runs with what it holds: to see that a reader
+  writes nothing."
+  [config]
+  (into {} (for [f (file-seq (improve/improve-dir config)) :when (.isFile f)] [(str f) (slurp f)])))
+
+;; --- from candidate to proposal ---------------------------------------------------------
+
+(deftest a-sweep-stages-the-one-value-that-wins
+  (let [{:keys [config dir] :as p} (project [(bound-to 1 2 3 5)
+                                             {:nodes [:react/none] :opt :max-n :values [{:to 1 :metric :score :direction :up}]}
+                                             {:nodes [:react/think-act] :opt :no-such :values [{:to 1 :metric :score :direction :up}]}])
+        {:keys [exit out]} (run p)
+        [r & others] (improve/runs config)
+        entries (improve/read-archive config r)
+        proposals (loop-proposals/list-proposals config)]
+    (is (= [0 nil] [exit others]) out)
+    (testing "each value but the one in force is a candidate, made from what is in force, stopped where it fails"
+      (is (= [[1 :s1] [3 :s4] [5 :s2]] (map (juxt (comp :to :change) :stage-reached) entries)))
+      (is (= [nil nil nil] (map :parent entries))))
+    (testing "what the loop does not have, or has already, is named and skipped"
+      (is (str/includes? out "skipped: :max-n of :react/none: the react loop in force has no such node"))
+      (is (str/includes? out "skipped: :no-such of :react/think-act: the node does not say the option"))
+      (is (str/includes? out "skipped: :max-n of :react/iterate → 2: it is what is in force")))
+    (testing "exactly that candidate is staged, its why naming the one change, and nothing is in force"
+      (is (= 1 (count proposals)))
+      (let [{:keys [tree why report status]} (loop-proposals/read-proposal config (:name (first proposals)))]
+        (is (= (bounded 3) (update tree 1 dissoc :based-on)))
+        (is (str/includes? (str why) "One change: :max-n of :react/iterate, 2 → 3."))
+        (is (= [:better :test] [(:verdict report) (get-in report [:split :name])]))
+        (is (= "pending" status)))
+      (is (= (bounded 2) (update (agent/resolve-tree "react" dir) 1 dissoc :based-on))))
+    (testing "the held-out split was asked once, for it"
+      (is (= 1 (count (filter #(= :test (get-in % [:split :name])) (reports config)))))
+      (is (= ["c02"] (get-in (improve/read-run config r) [:final :asked]))))
+    (testing "status and archive say so, and write nothing"
+      (let [before (files-of config)
+            {:keys [exit out]} (byj nil "-C" dir "improve" "status")
+            a (:out (byj nil "-C" dir "improve" "archive" r))]
+        (is (= 0 exit))
+        (doseq [s [(str r ": finished") "spent $0.0000, with no ceiling" "3 of 3 candidate(s) tried; held-out split asked, about c02"
+                   (str "staged loop/" (:name (first proposals)) " from c02")]]
+          (is (str/includes? out s)))
+        (doseq [s ["c01  :max-n of :react/iterate, 2 → 1" "stopped at s1: a turn did not end in an answer"
+                   "predicted score up; on test it went 0.000 → 1.000, as predicted" "passed every stage"
+                   "stopped at s2: a guard regressed: iterations"]]
+          (is (str/includes? a s)))
+        (let [j (json/read-str (:out (byj nil "-C" dir "improve" "status" "--json")))]
+          (is (= [r "finished" 3 (:name (first proposals))] ((juxt :run :phase :candidates :staged) j))))
+        (is (= 3 (count (:entries (json/read-str (:out (byj nil "-C" dir "improve" "archive" "--json")))))))
+        (is (= before (files-of config)))))))
+
+(deftest a-sweep-with-nothing-better-stages-nothing
+  (let [{:keys [config] :as p} (project [(bound-to 1)
+                                         {:nodes [:react/think-act] :opt :zones
+                                          :values [{:to [:agent-core :session-context :user-context :history-context] :metric :score :direction :up}]}])
+        {:keys [exit out]} (run p)]
+    (is (= 0 exit))
+    (is (str/includes? out "nothing staged: no candidate passed every stage before the held-out split, which was not asked"))
+    (is (= [:s1 :s3] (map :stage-reached (improve/read-archive config (first (improve/runs config))))))
+    (is (empty? (loop-proposals/list-proposals config)))
+    (is (not-any? #(= :test (get-in % [:split :name])) (reports config)))))
+
+;; --- what is swept is data ------------------------------------------------------------------
+
+(defn- nodes-of [tree]
+  (into {} (for [x (tree-seq coll? seq tree) :when (and (vector? x) (map? (second x)))] [(:id (second x)) (second x)])))
+
+(deftest a-candidate-is-one-change
+  (let [config (assoc (fixture {:in-force nil}) :max-iterations 100 :max-prompt-tokens 400000)
+        base (nodes-of (project-loops/bundled-tree "react"))
+        {:keys [candidates skipped]} (sweep/candidates config "react" (sweep/sweep config))]
+    (testing "the bundled sweep is all of it on the bundled loop"
+      (is (= [[:max-n 100 50] [:max-n 100 200] [:max-prompt-tokens 400000 200000] [:max-prompt-tokens 400000 100000]]
+             (take 4 (map (juxt :opt :from :to) candidates))))
+      (is (= :zones (:opt (last candidates))))
+      (is (= [] skipped)))
+    (doseq [{:keys [nodes opt to tree prediction]} candidates]
+      (let [now (nodes-of tree)]
+        (is (= (set nodes) (set (for [[id o] now :when (not= o (base id))] id))) "no other node")
+        (is (every? #(= (assoc (base %) opt to) (now %)) nodes) "and no other option")
+        (is (= (set (keys base)) (set (keys now))))
+        (is (= #{:metric :direction} (set (keys prediction))) "each says what it expects")
+        (is (nil? (loop-proposals/problems config tree nil)))))
+    (testing "a value in force through the config is no candidate"
+      (is (= [200] (map :to (:candidates (sweep/candidates (assoc config :max-iterations 50) "react" {:axes [(bound-to 50 200)]}))))))))
+
+(deftest a-sweep-is-data-a-project-replaces-and-bad-data-starts-no-run
+  (let [{:keys [config] :as p} (project [(bound-to 7)])
+        f (io/file (improve/improve-dir config) "sweep.edn")]
+    (is (= [7] (map :to (:candidates (sweep/candidates config "react" (sweep/sweep config))))))
+    (doseq [[text why] {"{:axes" "does not read"
+                        "[]" "is no map"
+                        "{:axes []}" ":axes is a vector of maps"
+                        (pr-str {:axes [(assoc (bound-to 1) :opt :fn)]}) "not its :id or :fn"
+                        (pr-str {:axes [(bound-to 1 1)]}) "there twice"
+                        (pr-str {:axes [(bound-to)]}) ":values"
+                        (pr-str {:axes [(assoc (bound-to) :values [{:to 1 :direction :up}])]}) "predicts a :metric"
+                        (pr-str {:axes [(assoc (bound-to) :values [{:to 1 :metric :score}])]}) "predicts a :direction"
+                        (pr-str {:axes [(bound-to 2)]}) "nothing to try"}]
+      (spit f text)
+      (let [{:keys [exit err]} (run p)]
+        (is (= 1 exit) text)
+        (is (str/includes? err why) text)))
+    (is (= [] (improve/runs config)))
+    (is (empty? (reports config)))))
+
+;; --- who may start one, and on what ------------------------------------------------------------
+
+(deftest a-run-is-started-by-a-person
+  (let [{:keys [config dir script]} (project [(bound-to 3)])
+        from-tool {"BYJ_TOOL_SHELL" "1"}
+        {:keys [exit err]} (byj from-tool "-C" dir "-p" "mock" "-m" (str "script:" script) "improve" "run" "--mechanical" "--in-process")]
+    (is (= 1 exit))
+    (is (str/includes? err "started by a person"))
+    (is (= [[] []] [(improve/runs config) (vec (reports config))]) "no run is there, and nothing was run")
+    (is (:error (binding [sweep/*getenv* from-tool] (sweep/run! config {}))) "whoever calls")
+    (testing "status and archive only read, and answer from there too"
+      (doseq [sub ["status" "archive"]]
+        (is (= [0 "no improvement run in this project yet\n"] ((juxt :exit :out) (byj from-tool "-C" dir "improve" sub))))))
+    (testing "an agent's shell, a background one, a schedule's watch and a workflow's check are marked"
+      (let [echo "echo mark=$BYJ_TOOL_SHELL"]
+        (is (str/includes? (:output (tools/bash {:command echo} {:config {:working-dir dir}})) "mark=1"))
+        (is (str/includes? (:output (fx/run-value!! (tasks/bash-task {:command echo :working-dir dir}))) "mark=1"))
+        (is (= "mark=1" (:value (schedule/probe! dir {:type :shell :cmd echo}))))
+        (is (str/includes? (:tail (#'brainyard.workflow/run-check echo dir 20000)) "mark=1"))))))
+
+(deftest a-run-that-may-not-start-says-why
+  (let [{:keys [config dir script] :as p} (project [(bound-to 3)])
+        no-run? (fn [{:keys [exit err]} code part]
+                  (is (= code exit) part)
+                  (is (str/includes? err part))
+                  (is (= [] (improve/runs config)) part))]
+    (no-run? (byj nil "-C" dir "-p" "ollama" "-m" "x" "improve" "run") 1 "byj-60wn.18")
+    (no-run? (with-redefs [brainyard.launch/make-lm (fn [& _] {:provider :anthropic :model "claude-sonnet-5"})]
+               (byj nil "-C" dir "improve" "run" "--mechanical" "--in-process"))
+             1 "needs a cap of its own")
+    (no-run? (run p "--max-usd" "lots") 2 "--max-usd needs dollars above 0")
+    (no-run? (run p "--tasks" "none") 1 "no task set none")
+    (no-run? (run p "surprise") 2 "usage: byj improve run")
+    (let [{:keys [config] :as p} (project [(bound-to 3)] {:counts [[:train 1] [:val 1]]})
+          {:keys [exit err]} (run p)]
+      (is (= [1 []] [exit (improve/runs config)]))
+      (is (str/includes? err "the test split of task set default has no task to score")))
+    (is (= 1 (:exit (byj nil "-C" dir "improve" "status" "run-0"))) "a run that is not there")))
+
+;; --- a run that did not come to its end -----------------------------------------------------------
+
+(deftest an-ended-run-says-why
+  (let [{:keys [config dir] :as p} (project [(bound-to 3 5)] {:counts [[:train 1] [:val 2] [:test 1]]})
+        n (atom 0)
+        ;; the A/A's four turns cost nothing; the fifth, with no cap, does
+        {:keys [exit out]} (with-redefs [loop-eval/default-run-turn
+                                         (let [real loop-eval/default-run-turn]
+                                           (fn [m] (cond-> (real m)
+                                                     (not= "scripted" (get-in m [:lm :model]))
+                                                     (assoc :usage {:cost (if (< 4 (swap! n inc)) 0.25 0.0)}))))]
+                             (run p))
+        status (:out (byj nil "-C" dir "improve" "status"))]
+    (is (= 1 exit))
+    (is (str/includes? out "ended before it was done: it spent money and has no cap"))
+    (is (str/includes? status "spent $0.2500, with no ceiling"))
+    (is (str/includes? status "1 of 2 candidate(s) tried; held-out split not asked"))
+    (is (str/includes? status "nothing staged"))
+    (is (str/includes? (:out (byj nil "-C" dir "improve" "archive")) "stopped at s2: it spent money and has no cap"))
+    (is (empty? (loop-proposals/list-proposals config)))))
+
+(defn run-and-die!
+  "What the process of `an-interrupted-run-is-read-and-explained` does: the
+  command, killed (`kill -9`) in the turn after the A/A's four."
+  [dir script]
+  (let [n (atom 0) real loop-eval/default-run-turn]
+    (with-redefs [loop-eval/default-run-turn
+                  (fn [m]
+                    (when (and (not= "scripted" (get-in m [:lm :model])) (= 5 (swap! n inc)))
+                      (spit (io/file dir "at-work") (:out (byj nil "-C" dir "improve" "status")))
+                      (fx/sh {} "kill" "-9" (str (persist/own-pid))))
+                    (real m))]
+      (byj nil "-C" dir "-p" "mock" "-m" (str "script:" script) "improve" "run" "--mechanical" "--in-process"))
+    (println "survived")))
+
+(deftest an-interrupted-run-is-read-and-explained
+  (let [{:keys [dir script]} (project [(bound-to 3)] {:counts [[:train 1] [:val 2] [:test 1]]})
+        {:keys [out err]} (fx/sh {:out :string :err :string} "jolt" "-A:test" "-e"
+                                 (str "(require 'brainyard.improve-sweep-test) "
+                                      (pr-str (list 'brainyard.improve-sweep-test/run-and-die! dir script))))
+        status (byj nil "-C" dir "improve" "status")]
+    (is (str/includes? (slurp (io/file dir "at-work")) "running, taking c01 through s2, candidate 1 of 1") err)
+    (is (not (str/includes? out "survived")))
+    (is (= 0 (:exit status)))
+    (is (str/includes? (:out status) "interrupted: its process is gone. It was taking c01 through s2, candidate 1 of 1"))
+    (is (str/includes? (:out (byj nil "-C" dir "improve" "archive")) "not finished: the run stopped with s1 passed"))))

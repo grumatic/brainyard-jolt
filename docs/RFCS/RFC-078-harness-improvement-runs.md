@@ -5,9 +5,10 @@ beads of epic `byj-60wn` build. Built: what a run stands on — one candidate
 evaluated and staged (RFC-071), on one split of a set when asked
 (`byj-60wn.12`), by an evaluator no tool writes (`byj-60wn.1` to `.10`), the
 leakage critic (`byj-60wn.13`), the archive with the choice of the next
-parent (`byj-60wn.14`), and the stages with their budget (`byj-60wn.15`,
-`brainyard.improve-run`), which no command calls yet. Planned: the command
-and the proposer. Each section says which it describes. It
+parent (`byj-60wn.14`), the stages with their budget (`byj-60wn.15`,
+`brainyard.improve-run`), and the command with its first proposer, a sweep
+that asks no model (`byj-60wn.16`, `brainyard.improve-sweep`). Planned: the
+proposer that is a model. Each section says which it describes. It
 replaces Part 3 of `docs/rsi-harness-proposal.md`, whose Parts 1 and 2 hold
 the research and the survey this rests on.
 
@@ -54,7 +55,7 @@ one.
 
 | what | a run may | how | state |
 |---|---|---|---|
-| a loop tree: its shape, a node's opts, a step written as data | change it | a copy of the tree in the candidate's directory | evaluated and staged today (RFC-071); proposed by a run: planned |
+| a loop tree: its shape, a node's opts, a step written as data | change it | a copy of the tree in the candidate's directory | evaluated and staged today (RFC-071); a node's opts proposed by the sweep (`byj-60wn.16`), the rest: planned |
 | words: prompts, tool descriptions, predictor field descriptions | change them | a directory laid out as `.brainyard/words/` | evaluated today (`--words`); never staged ("Open decisions") |
 | predictor params: instructions, demos | change them, later | a program proposal (RFC-021) | planned (`byj-60wn.23`) |
 | `src/` | never | a gap in the mechanism is a line in the run's report, for a person to file | — |
@@ -76,8 +77,7 @@ Three rules hold over the table:
 
 ### The stages
 
-Built (`byj-60wn.15`, `brainyard.improve-run`), called by no command yet
-(`byj-60wn.16`). It is a namespace beside `brainyard.improve`, not in it: the
+Built (`byj-60wn.15`, `brainyard.improve-run`). It is a namespace beside `brainyard.improve`, not in it: the
 archive is told what to keep and judges nothing, which is what makes it
 worth trusting, and the runner is as long again and judges at every step.
 
@@ -197,6 +197,83 @@ simulation, Terminal-Bench — is no stage of a run. It is RFC-071's
 or as a held-out check, never to search on: harness searches have been run
 on them already.
 
+### The mechanical sweep
+
+Built (`byj-60wn.16`, `brainyard.improve-sweep`): `byj improve run
+--mechanical`, whose proposer is an enumerator. It exercises every stage with
+no model proposing, and does by itself what a person did by hand with
+RFC-071.
+
+**What is swept is data**: `resources/brainyard/improve/sweep.edn`, which a
+project replaces in `improve/sweep.edn` of its folder of the home, as
+`stages.edn` is. An axis names the `:nodes`, the `:opt` and the `:values`, each
+with the metric it is expected to move and which way; the code knows no option
+by name. A file that does not read or is no sweep starts no run.
+
+- **Each candidate is made from what is in force, in one pass**, not from
+  `improve-run/parent`. Every stage compares with what is in force, so a
+  candidate made from another would be measured on two changes at once, and a
+  win could not be attributed to one. A sweep also learns nothing from its
+  earlier candidates that would choose the next. Choosing a parent is for a
+  proposer that does (`byj-60wn.18`).
+- **The tree edited is the loop's file as written**, its includes and
+  attachments not spliced: what is staged replaces that file, and a spliced
+  attachment would be in it twice.
+- **One change may be on several nodes.** The two compaction nodes read one
+  threshold, so a value is put on both; on one alone the prompt would be
+  measured by two thresholds, which nobody would propose.
+- **The compaction threshold is a node opt now.** It was only the config's
+  (`:max-prompt-tokens`), read by the leaf `:context/enforce`, and a candidate
+  is a tree, not a config. So the leaf takes an optional `:max-prompt-tokens`,
+  the config's when a node says none (RFC-014): what the node works on is the
+  node's to say (RFC-001). The other way, leaving it out, would leave the
+  sweep without the option that moves cost most directly.
+- **What an axis does not fit is named, and skipped**: a node the loop does
+  not have; an option a node does not say, unless the axis gives the
+  `:default` its leaf goes by; a value that is in force already, one read
+  through a `:config/…` key included. A sweep with nothing left to try starts
+  no run.
+- **A prediction names no task.** An enumerator has read none, so it says only
+  the metric and the direction, over the split. `archive` holds it against
+  the last split the candidate ran.
+- **The flow**: `start!`, `add!` and `evaluate!` for each, `finish!` once, and
+  the winner staged by `loop-eval/stage-evaluated!`, its why naming the one
+  change. A refusal or an end anywhere stops it, with nothing staged.
+- **A scripted mock starts its script again each turn**, in this process as in
+  a child's: otherwise `--in-process` would play one script over the whole run.
+
+`byj improve status` says what a run is doing or why it is over, and what it
+spent; `archive`, what became of each candidate. Both only read, the latest
+run when none is named. A run keeps the process that started it (`:pid`,
+`:started-ms`) before anything is measured, so one that was killed reads as
+**interrupted**, with what it was at, and not as running. The command exits 0
+when the run came to its end, staged or not, and 1 when it did not start or
+could not go on, so a script can tell "nothing was better" from "nothing was
+decided".
+
+### Who starts a run
+
+A person, in a terminal. Refused, before anything is read or spent:
+
+- **By a variable** (`improve-sweep/refused`). Nothing marked a process an
+  agent had started, so the shells that run what a model or a schedule wrote
+  now set `BYJ_TOOL_SHELL=1` (`fx/tool-shell-env`), which everything under
+  them inherits: the bash tool's, a background task's, a schedule watch's
+  probe, a workflow stage's check, and the Claude Code and Codex sessions byj
+  drives. A scheduled turn is covered by the first, being a turn.
+- **By the command gate** (RFC-012, `permission/starts-improvement-run?`), in
+  every mode, since whoever writes a line can unset the variable in it.
+
+**Both are guards, not a boundary.** A script that hides the command from the
+gate and unsets the variable gets past both. So does what byj did not start:
+the system's cron, or another agent's own shell. What holds then is the rest:
+a live run's cap, and that nothing is in force until a person accepts it.
+
+**A command asked for in a session is refused too.** A session has no way to
+run a shell line but through the model's tool, so the two cannot be told
+apart; the refusal says to run it in a terminal. `status` and `archive` answer
+from anywhere.
+
 ### The leakage critic
 
 Built (`byj-60wn.13`, `brainyard.leakage`), and called at S0. A candidate that quotes the tasks it is
@@ -294,7 +371,9 @@ of the home (RFC-016), since traces hold the project's work:
 `run.edn` holds `:tasks`, `:set` (its hashes), `:in-force`, `:loop`, `:model`,
 `:aim`, `:stages`, `:cap`, `:profile-usd`, `:ceiling`, `:spent`, `:dearest`,
 `:unpriced?`, `:aa` (`{:split :report :spread {:score :cost} :scores}`),
-`:final` (`{:at :asked}`) once S4 is asked and `:ended` (`{:why :at}`) once the
+`:pid` and `:started-ms`, the process that started it, `:about`, what proposes
+and means to try, `:final` (`{:at :asked}`) once S4 is asked, `:done` (`{:at}`
+with `:staged` or `:not-staged`) once the command is through, and `:ended` (`{:why :at}`) once the
 run can go no further. What a turn cost is in it before the next turn starts.
 A stage's scores are of the tasks that ran, from its report's runs: a stopped
 evaluation's summary gives 0.0 to a task that never did.
@@ -358,8 +437,8 @@ Three cases the order alone does not settle:
 Built (`byj-60wn.15`), but for the proposer's own turns, which come with it
 (`byj-60wn.18`).
 
-**A run has a USD cap of its own, given by the person who starts it, and a
-live run without one is refused.** Everything the run pays for counts: its
+**A run has a USD cap of its own, given by the person who starts it
+(`--max-usd`), and a live run without one is refused.** Everything the run pays for counts: its
 proposer's turns, A/A, and every stage.
 
 **A run's cost also counts towards the profile's `:stop {:usd}`: its ceiling
@@ -445,24 +524,37 @@ The proposal's open questions (3.12), each checked against the code.
 ## API
 
 ```
-; planned
-byj improve run --mechanical [--tasks SET] --max-usd USD     ; byj-60wn.16
-byj improve run [--tasks SET] --max-usd USD                  ; a model proposes, byj-60wn.18
-byj improve status | archive [RUN]                           ; byj-60wn.16
+byj improve run --mechanical [--tasks SET] [--max-usd USD] [--loop NAME]
+                [--aim cost] [--in-process] [--keep] [--json]
+byj improve status | archive [RUN] [--json]
+; planned: a model proposes (byj-60wn.18); refused today, exit 1
+byj improve run [--tasks SET] --max-usd USD
 ```
+
+Built: `brainyard.improve-sweep`. `config` names the project.
+
+- `(run! config {…start!'s opts :say})` → `{:run :skipped}` with `:staged` (the
+  proposal's id) and `:candidate`, or `:not-staged`, why, and `:ended` when the
+  run could not come to its end; or `{:error}`, no run started. `:say` is given
+  a line as each thing happens.
+- `(sweep config)` → the data; `(candidates config loop data)` → `{:candidates
+  [{:nodes :opt :from :to :prediction :tree}] :skipped [{:nodes :opt :to?
+  :why}]}`. An entry keeps its `:change`, `{:nodes :opt :from :to}`.
+- `(status config run)`, `(archive config run)` → what `--json` prints, and
+  `status-lines`, `archive-lines` in words; `refused`.
 
 Built: `(brainyard.leakage/leaks tasks in-force candidate {:n}?)` →
 `[{:task :split :kind :text}]`; `words-in-a-row`, `text-of`, `dir-texts`,
 `task-identifiers`.
 
-Built: `brainyard.improve-run`, what `byj-60wn.16` calls. Every fn takes the
+Built: `brainyard.improve-run`, what the sweep calls. Every fn takes the
 project's `config` and the run's name, and reads the rest from its files, so
 any of them may be called in a new process. `opts` are `:lm`, the same model
 throughout, `:run-turn` and `:containment` as `loop-eval/containment` gives
 them, and `:check-opts`, `:keep?`, `:work` as `evaluate!`'s. What may not be
 done is `{:error why}`, with nothing run.
 
-- `(start! config {…opts :tasks :loop :max-usd :aim})` → `result`'s state with
+- `(start! config {…opts :tasks :loop :max-usd :aim :about})` → `result`'s state with
   `:run`, its name, the A/A measured; `:ended` when that stopped it.
 - `(add! config run {:kind :prediction :parent} change)` → the entry:
   `improve/add-candidate!` with the loop, model, byj, set, hashes and
@@ -505,9 +597,7 @@ throws, with a `:type` in its `ex-data`, and leaves the archive as it was.
 - `improve-dir`, `run-dir`, `run-file`, `archive-file`, `candidate-dir`: where.
 
 The proposer is a loop, `loops/improve.edn`, with its
-predictors and agent spec (`byj-60wn.18`). The first proposer is no model:
-an enumerator over node opts (`byj-60wn.16`), which exercises every stage at
-no cost.
+predictors and agent spec (`byj-60wn.18`).
 
 ## Protocol
 
@@ -566,17 +656,27 @@ Built, and what a run relies on:
 | A run stages nothing itself, and a report that is no win is not staged | `improve-run-test/a-candidate-that-passes-every-stage-is-handed-back-to-be-staged` |
 | The stages are data a project changes with no rebuild, and a file that is none starts no run | `improve-run-test/the-stages-are-data-a-project-changes-with-no-rebuild` |
 
+| A run is started by a person: refused from a tool's shell and a schedule's, in any mode, with nothing spent; status and archive are not | `improve-sweep-test/a-run-is-started-by-a-person`, `permission-test/an-improvement-run-is-started-by-no-tool` |
+| A sweep stages exactly the candidate that wins, its why naming the one change, with the held-out split asked once; with none better it stages nothing and says so | `improve-sweep-test/a-sweep-stages-the-one-value-that-wins`, `improve-sweep-test/a-sweep-with-nothing-better-stages-nothing` |
+| A swept candidate is what is in force with one option changed, and has a prediction; a value in force already is none | `improve-sweep-test/a-candidate-is-one-change` |
+| A node or option the loop does not have is skipped and named | `improve-sweep-test/a-sweep-stages-the-one-value-that-wins` |
+| The sweep is data a project replaces with no rebuild, and data that is none starts no run | `improve-sweep-test/a-sweep-is-data-a-project-replaces-and-bad-data-starts-no-run` |
+| A run that may not start says why, and none is there: no cap on a live model, no such set, a split with no task | `improve-sweep-test/a-run-that-may-not-start-says-why` |
+| Status and archive say what a finished, an ended and an interrupted run did, and write nothing | `improve-sweep-test/a-sweep-stages-the-one-value-that-wins`, `improve-sweep-test/an-ended-run-says-why`, `improve-sweep-test/an-interrupted-run-is-read-and-explained` (another process, killed part way) |
+
 Planned; **nothing enforces these yet**, and each comes with its bead's test:
 
 | invariant | bead |
 |---|---|
-| A run is started by a person: refused from a tool's shell and from a schedule | `byj-60wn.16` |
 | A proposer reads no val or test question, check, trace or per-task score, and writes only in a working directory of its own, never in the archive | `byj-60wn.18` |
 | The improve loop, its predictors and its agent spec are no candidate | `byj-60wn.18` |
 
 ## Known gaps
 
-- **No command** (`byj-60wn.16`), so nothing starts a run.
+- **An interrupted run is not taken up again** (`byj-60wn.26`): the command starts a
+  new one, and what the first spent is spent again. Going on with one also
+  needs a guard against two processes on one archive, which no command makes
+  reachable today, each having a run of its own.
 - **`byj loops eval` does not ask the leakage critic** (`byj-60wn.24`): a
   person's candidate that quotes its tasks is evaluated as any other.
 - **A run aimed at cost can drop a winner** (`byj-60wn.25`): the front is by

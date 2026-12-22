@@ -6,6 +6,26 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **`byj improve run --mechanical` tries a sweep of changes to a loop, and
+  stages at most one.** Each candidate is the loop in force with one option
+  changed: its iteration bound, when its prompt is compacted, the order of its
+  prompt's zones, or what a project's own `improve/sweep.edn` says. It goes
+  through static checks, a smoke run on a scripted model, a few train tasks
+  and all of val, and the best through the held-out test split, asked once a
+  run. The winner waits at `/proposals` for you to accept. A live model needs
+  `--max-usd`, the most the whole run may spend. `byj improve status` says
+  what a run is doing or why it is over, and `byj improve archive` what became
+  of each candidate. You start a run, in a terminal: from an agent's shell or
+  a schedule it is refused. The task set needs a scored task in each of train,
+  val and test, which `byj loops tasks build` does not yet promise.
+
+- **A loop can say when its prompt is compacted.** `:max-prompt-tokens` on a
+  `:context/enforce` node is that node's ceiling, in place of the config's.
+
+- **What an agent's shell runs can tell that it is one**: `BYJ_TOOL_SHELL=1`
+  is set for the bash tool, background commands, schedule watches, workflow
+  checks and the Claude Code and Codex sessions byj drives.
+
 - **`byj loops eval --split train|val|test` measures a loop on one split of
   a task set**, so one can be tried on some tasks and confirmed on others it
   was never tried on. Only that split's tasks run, and every canary; the

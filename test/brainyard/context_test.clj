@@ -562,3 +562,13 @@
   (is (= 400000 (context/budget (assoc config/defaults :max-context-tokens 1000000))) "a 1M window, at the ceiling")
   (is (= 172627 (context/budget config/defaults)) "a 200K window is under it, as before")
   (is (= 892627 (context/budget (assoc config/defaults :max-context-tokens 1000000 :max-prompt-tokens nil))) "unset: the window's"))
+
+(deftest a-node-may-say-its-own-ceiling
+  ;; byj-60wn.16: a loop is a candidate with another threshold only if the
+  ;; tree can say one; the config's is what a node that does not goes by
+  (let [budget (fn [config node]
+                 (:budget (context/enforce-action {:config config :zones {} :node node
+                                                   :st-memory (atom {:question "q" :iterations []})})))]
+    (is (= 5000 (budget {:max-prompt-tokens 5000} {:id :b})))
+    (is (= 700 (budget {:max-prompt-tokens 5000} {:id :b :max-prompt-tokens 700})))
+    (is (= 5000 (budget {:max-prompt-tokens 5000} {:id :b :max-prompt-tokens :config/max-prompt-tokens})))))

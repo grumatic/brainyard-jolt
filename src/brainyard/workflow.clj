@@ -891,7 +891,7 @@
   its result."
   [cmd pdir timeout]
   (let [t0 (System/currentTimeMillis)
-        r (fx/run!! (fx/process-task {:dir (str pdir) :in "" :out :string :err :out} "bash" "-c" cmd) timeout)
+        r (fx/run!! (fx/process-task {:dir (str pdir) :in "" :out :string :err :out :env (fx/tool-shell-env nil)} "bash" "-c" cmd) timeout)
         s (quot (- (System/currentTimeMillis) t0) 1000)]
     (cond
       (:interrupted r) (throw (InterruptedException. "interrupted while a stage's check ran"))

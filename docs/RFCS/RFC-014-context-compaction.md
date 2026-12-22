@@ -435,7 +435,10 @@ nodes (RFC-001):
 ```
 
 So a loop can drop compaction entirely, or budget on a different cadence,
-without a rebuild. brainyard rebudgets every `:rebudget-every-n-iter` (10)
+without a rebuild; and `:max-prompt-tokens` on a node, a number or a
+`:config/…` key, is that node's ceiling in place of the config's, so a loop can
+be measured with another threshold (`byj-60wn.16`, RFC-078,
+`context-test/a-node-may-say-its-own-ceiling`). brainyard rebudgets every `:rebudget-every-n-iter` (10)
 iterations; ours defaults to 4, because our results are larger relative to the
 window.
 

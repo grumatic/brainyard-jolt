@@ -454,7 +454,7 @@
   time. `{:value :exit}` or `{:error}`. Blocks up to `probe-timeout-ms`."
   [project {:keys [type cmd path]}]
   (case (keyword (or type :shell))
-    :shell (let [r (fx/run!! (fx/process-task {:dir (str project) :out :string :err :string :in ""} "sh" "-c" (str cmd))
+    :shell (let [r (fx/run!! (fx/process-task {:dir (str project) :out :string :err :string :in "" :env (fx/tool-shell-env nil)} "sh" "-c" (str cmd))
                              probe-timeout-ms)]
              (cond (:timeout r) {:error (str "no answer in " (quot probe-timeout-ms 1000) " s")}
                    (:err r) {:error (str (ex-message (:err r)))}

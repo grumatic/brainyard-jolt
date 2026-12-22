@@ -501,18 +501,23 @@
     [:action {:id :react/rebudget :fn :context/enforce :every-n 4}]     ; per iteration
 
   `:every-n` runs it on every nth iteration (brainyard's rebudget cadence), as
-  a number or a `:config/…` key. `:enable-context-budget` false makes it a
-  no-op.
+  a number or a `:config/…` key. `:max-prompt-tokens`, the same way, is this
+  node's ceiling on the prompt, past which it is compacted, in place of the
+  config's: so a loop can be tried with another threshold (byj-60wn.16).
+  `:enable-context-budget` false makes it a no-op.
 
   First, what the record window let go since the last measurement is folded
   into the summary at the head (`fold-window`, `:summarize-window?`,
   byj-jl43); then the budget."
   [{:keys [st-memory config node on-event] :as ctx}]
   (let [mem @st-memory
-        every-n (let [v (:every-n node)]
-                  (if (and (keyword? v) (= "config" (namespace v)))
-                    (get config (keyword (name v)))
-                    v))
+        opt (fn [k] (let [v (get node k)]
+                      (if (and (keyword? v) (= "config" (namespace v)))
+                        (get config (keyword (name v)))
+                        v)))
+        every-n (opt :every-n)
+        ceiling (opt :max-prompt-tokens)
+        ctx (cond-> ctx ceiling (assoc-in [:config :max-prompt-tokens] ceiling))
         iter (:iteration-count mem 0)]
     (when (and (:enable-context-budget config true)
                (or (nil? every-n) (zero? (mod (max 1 iter) (max 1 every-n)))))

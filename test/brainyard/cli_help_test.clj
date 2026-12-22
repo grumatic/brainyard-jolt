@@ -39,7 +39,7 @@
     ;; eval, exam and app are Share's (RFC-070 D4), byj-share's
     (doseq [[cmd f] {"programs" 'programs-command
                      "session" 'session-command
-                     "emacs" 'emacs-command "loops" ['loops-command 'loop-author-command]
+                     "emacs" 'emacs-command "improve" 'improve-command "loops" ['loops-command 'loop-author-command]
                      "project" 'project-command}]
       (testing cmd
         (let [d (apply clojure.set/union (map #(dispatched forms %) (if (vector? f) f [f])))]
@@ -85,8 +85,8 @@
       ;; `acp`, byj-g5n.4, and `agent`, byj-1wv.47), and
       ;; -p, -m and -C among the global options since they stand before the
       ;; command (byj-gly.420)
-      ;; `skill`, `tool` and `predictor`, a line each (byj-2ijm), the page's fifty-third
-      (is (<= (count (str/split-lines t)) 53) "a screen, not 130 lines")))
+      ;; `skill`, `tool` and `predictor`, a line each (byj-2ijm), the page's fifty-third, and `improve`, byj-60wn.16
+      (is (<= (count (str/split-lines t)) 54) "a screen, not 130 lines")))
   (testing "a command with subcommands lists them"
     (let [t (cli-help/text ["turns" "-h"] nil)]
       (is (str/includes? t "COMMANDS:"))
