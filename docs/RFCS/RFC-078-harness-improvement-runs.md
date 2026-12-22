@@ -655,7 +655,6 @@ Built, and what a run relies on:
 | A live run has a cap; a run never spends past the lower of its cap and the profile's `:usd` by more than one turn, the A/A counted, and stops when its spend cannot be priced | `improve-run-test/the-ceiling-is-the-lower-of-the-cap-and-the-profiles`, `improve-run-test/a-run-stops-at-its-ceiling-the-a-a-counted`, `improve-run-test/a-run-whose-spend-cannot-be-priced-stops-and-says-so`, `improve-run-test/a-scripted-mock-that-is-billed-stops-at-the-caps`, `improve-run-test/a-scripted-mock-no-table-prices-stops-the-run` |
 | A run stages nothing itself, and a report that is no win is not staged | `improve-run-test/a-candidate-that-passes-every-stage-is-handed-back-to-be-staged` |
 | The stages are data a project changes with no rebuild, and a file that is none starts no run | `improve-run-test/the-stages-are-data-a-project-changes-with-no-rebuild` |
-
 | A run is started by a person: refused from a tool's shell and a schedule's, in any mode, with nothing spent; status and archive are not | `improve-sweep-test/a-run-is-started-by-a-person`, `permission-test/an-improvement-run-is-started-by-no-tool` |
 | A sweep stages exactly the candidate that wins, its why naming the one change, with the held-out split asked once; with none better it stages nothing and says so | `improve-sweep-test/a-sweep-stages-the-one-value-that-wins`, `improve-sweep-test/a-sweep-with-nothing-better-stages-nothing` |
 | A swept candidate is what is in force with one option changed, and has a prediction; a value in force already is none | `improve-sweep-test/a-candidate-is-one-change` |
@@ -677,6 +676,14 @@ Planned; **nothing enforces these yet**, and each comes with its bead's test:
   new one, and what the first spent is spent again. Going on with one also
   needs a guard against two processes on one archive, which no command makes
   reachable today, each having a run of its own.
+- **A swept value can change nothing on the run's model** (`byj-60wn.27`): a
+  value is skipped only when it equals the one in force. On a model with a
+  200K window the prompt is compacted at about 172,600 tokens already, so
+  `:max-prompt-tokens` 200000 is evaluated, and paid for, though it behaves
+  as what is in force does.
+- **A run that stopped on an error can read as finished** (`byj-60wn.28`):
+  when a winner cannot be staged the command exits 1, but `byj improve
+  status` says `finished` and `nothing staged: <the error>`.
 - **`byj loops eval` does not ask the leakage critic** (`byj-60wn.24`): a
   person's candidate that quotes its tasks is evaluated as any other.
 - **A run aimed at cost can drop a winner** (`byj-60wn.25`): the front is by
