@@ -51,10 +51,10 @@
          {:id (str (name split) i) :split split :question (str "do the " (name split) " work, number " i)
           :start start :checks a-check})))
 
-(defn- write-set! [config ts]
-  (let [f (loop-tasks/set-file config "default")]
+(defn- write-set! [config ts & [nm]]
+  (let [f (loop-tasks/set-file config (or nm "default"))]
     (io/make-parents f)
-    (spit f (pr-str {:version 1 :set "default" :hash (loop-tasks/set-hash ts) :tasks ts}))))
+    (spit f (pr-str {:version 1 :set (or nm "default") :hash (loop-tasks/set-hash ts) :tasks ts}))))
 
 (defn- fixture
   "A project of its own: a repository of one commit, `in-force` its loop (the
@@ -398,6 +398,72 @@
      (is (= [0.0 1.0] (map #(get-in e [:scores :val %]) ["val0" "val1"])) "what is in force does better on one, and worse on none")
      (is (= [id] (mapv :id (run/finalists (improve/read-run config r) (improve/read-archive config r)))))
      (is (= [id :cheaper] ((juxt :id (comp :verdict :report :evaluation)) (:winner (run/finish! config r opts)))))))))
+
+;; byj-60wn.20
+(defn- proven!
+  "A loop accepted for the project on a report over task set `nm` as it is."
+  [config nm]
+  (let [{:keys [hash tasks]} (loop-tasks/read-set config nm)
+        {:keys [id error]} (loop-proposals/stage! config {:loop "react" :tree (candidate (str "won-" nm)) :why "it won"
+                                                          :report {:set nm :set-hash hash :checks-hash (loop-tasks/checks-hash tasks)
+                                                                   :verdict :better :tasks (count tasks) :repeats 1}})]
+    (is (nil? error))
+    (is (nil? (:error (loop-proposals/accept! config id))))
+    (str "loop/" id)))
+
+(deftest a-winner-is-run-again-on-what-earlier-loops-were-proven-on
+ (quickly (fn []
+   (let [go (fn [{:keys [docs loses prepare max-usd] :or {docs ["new"] loses #{} prepare (fn [_])  max-usd 100}}]
+              (let [config (fixture)
+                    start (:start (first (:tasks (loop-tasks/read-set config "default"))))
+                    old (fn [n] (write-set! config (tasks start [[:old n]]) "old"))
+                    _ (old 6)
+                    by (proven! config "old")
+                    _ (prepare {:config config :old old})
+                    seen (atom {})
+                    opts {:lm mock :max-usd max-usd
+                          :run-turn (turn (fn [doc split _] (if (= "old" split) (not (loses doc)) (some #{doc} docs)))
+                                          {:seen seen :usage {:cost 0.01}})}
+                    r (:run (run/start! config opts))
+                    ids (mapv #(add! config r (candidate %)) docs)]
+                (doseq [id ids] (is (= :s3 (:passed (:entry (run/evaluate! config r id opts))))))
+                (let [res (run/finish! config r opts)]
+                  {:res res :by by :seen @seen :ids ids :entries (mapv #(entry config r %) ids)})))
+         rows (fn [e] (map (juxt :set :outcome) (:earlier e)))]
+     (testing "worse on it: no winner, and its entry names the set and who won there"
+       (let [{:keys [res by] [e] :entries} (go {:loses #{"new"}})]
+         (is (= [nil nil] [(:winner res) (:ended res)]))
+         (is (= [:s4 :earlier] [(:passed e) (:stage-reached e)]))
+         (is (= [["old" :regressed]] (rows e)))
+         (is (str/includes? (:why e) (str "task set old, which " by " was proven on: worse than what is in force, checks passed 0.000 against 1.000")))))
+     (testing "and the next finalist is asked"
+       (let [{:keys [res ids]} (go {:docs ["new" "also"] :loses #{"new"}})]
+         (is (= (second ids) (:id (:winner res))))))
+     (testing "no worse: it wins, its report says so, and those turns are on the run's account"
+       (let [{:keys [res seen] [e] :entries} (go {})]
+         (is (= [["old" :held]] (rows e) (rows (get-in res [:winner :evaluation :report]))))
+         (is (= :test (get-in res [:winner :evaluation :report :split :name])) "its evidence is the held-out split's")
+         (is (= 24 (get seen "old")) "six tasks, two arms, stages.edn's two repeats")
+         (is (near? (* 0.01 (reduce + (vals seen))) (:spent res)))
+         (is (near? 0.54 (:cost e)) "S2, S3, S4 and the earlier set")))
+     (testing "a set that is gone or has changed is named, not run, and stops nothing"
+       (doseq [[prepare why] [[(fn [{:keys [config]}] (.delete (loop-tasks/set-file config "old"))) "gone"]
+                              [(fn [{:keys [old]}] (old 5)) "changed"]]]
+         (let [{:keys [res seen] [e] :entries} (go {:prepare prepare})]
+           (is (some? (:winner res)) why)
+           (is (= [["old" :not-run]] (rows e)))
+           (is (str/includes? (run/earlier-line (first (:earlier e))) why))
+           (is (nil? (get seen "old"))))))
+     (testing "the run's own set has been measured already"
+       (let [{:keys [res] [e] :entries} (go {:prepare (fn [{:keys [config]}] (proven! config "default"))})]
+         (is (some? (:winner res)))
+         (is (= [["old" :held] ["default" :this-run]] (rows e)))))
+     (testing "a ceiling reached there leaves no winner"
+       ;; 42 turns to the end of S4, and room for two more
+       (let [{:keys [res] [e] :entries} (go {:max-usd 0.445})]
+         (is (nil? (:winner res)))
+         (is (str/includes? (str (:why (:ended res))) "the spend cap"))
+         (is (= [:s4 :earlier] [(:passed e) (:stage-reached e)]))))))))
 
 (deftest the-finalists-are-few-in-order-and-end-at-the-first-winner
  (quickly (fn []

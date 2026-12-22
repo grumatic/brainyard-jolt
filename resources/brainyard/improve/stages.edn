@@ -39,6 +39,11 @@
  ;; first; it stops at the first that wins
  :finalists 2
 
+ ;; what wins the last stage is run again, this many times a task, on every
+ ;; task set an earlier accepted loop was proven on; worse on one, it is not
+ ;; staged
+ :earlier {:repeats 2}
+
  ;; the share of the ceiling kept back while no run's cost has been seen;
  ;; after that, the dearest run seen
  :first-reserve 0.1}

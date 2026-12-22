@@ -21,6 +21,7 @@
             [brainyard.json :as json]
             [brainyard.loop-eval :as loop-eval]
             [brainyard.loop-proposals :as loop-proposals]
+            [brainyard.loop-tasks :as loop-tasks]
             [brainyard.main :as main]
             [brainyard.persist :as persist]
             [brainyard.project-loops :as project-loops]
@@ -124,6 +125,27 @@
           (is (= [r "finished" 3 (:name (first proposals))] ((juxt :run :phase :candidates :staged) j))))
         (is (= 3 (count (:entries (json/read-str (:out (byj nil "-C" dir "improve" "archive" "--json")))))))
         (is (= before (files-of config)))))))
+
+;; byj-60wn.20: what the accepted loops are, and the verdict there, are stood in for
+(deftest a-sweep-says-what-came-of-earlier-wins
+  (let [go (fn [worse?]
+             (let [{:keys [config] :as p} (project [(bound-to 3)] {:counts [[:train 1] [:val 6] [:test 6]]})
+                   {:keys [hash tasks]} (loop-tasks/read-set config "default")]
+               (@#'brainyard.improve-run-test/write-set! config (vec (take 1 tasks)) "old")
+               (with-redefs [loop-proposals/accepted (fn [& _] [{:id "react-1" :report {:set "old" :set-hash (loop-tasks/set-hash (take 1 tasks))}}
+                                                                {:id "react-2" :report {:set "lost" :set-hash hash}}])
+                             loop-eval/outdone? (constantly worse?)]
+                 (assoc (run p) :config config :proposals (loop-proposals/list-proposals config)))))]
+    (testing "staged, its why naming each set"
+      (let [{:keys [exit out config proposals]} (go false)
+            why (:why (loop-proposals/read-proposal config (:name (first proposals))))]
+        (is (= [0 1] [exit (count proposals)]) out)
+        (is (str/includes? (str why) "- task set old, which loop/react-1 was proven on: not worse"))
+        (is (str/includes? (str why) "- task set lost, which loop/react-2 was proven on: not run, it is gone"))))
+    (testing "not staged, and said"
+      (let [{:keys [exit out proposals]} (go true)]
+        (is (= [0 0] [exit (count proposals)]) out)
+        (is (str/includes? out "nothing staged: c01 won the held-out split and lost an earlier win: task set old"))))))
 
 (deftest a-sweep-with-nothing-better-stages-nothing
   (let [{:keys [config] :as p} (project [(bound-to 1)

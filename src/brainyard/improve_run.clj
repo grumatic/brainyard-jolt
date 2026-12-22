@@ -11,7 +11,8 @@
     resume!     take up a run whose process is gone, for this process alone
     add!        keep a candidate, with what the run knows of it
     evaluate!   take it through the stages, to the first it fails
-    finish!     the held-out stage, once a run, for the finalists
+    finish!     the held-out stage, once a run, for the finalists, and what
+                wins it on the sets earlier accepted loops were proven on
     result      what the run says of itself
 
   Which stages, in what order, on how many tasks and to what thresholds is
@@ -54,7 +55,7 @@
 
 (defn- stages-problem
   "Why `data` is not stages a run can go by, or nil."
-  [{:keys [stages finalists first-reserve]}]
+  [{:keys [stages finalists first-reserve earlier]}]
   (let [final (last stages)]
     (cond
       (not (and (vector? stages) (every? map? stages) (seq stages))) ":stages is a vector of maps"
@@ -69,6 +70,7 @@
       (not= [1 1] [(count (filter :over-spread? stages)) (count (filter :over-spread? (butlast stages)))])
       "one stage is :over-spread?, and not the last"
       (not (pos-int? finalists)) ":finalists is a whole number above 0"
+      (not (pos-int? (:repeats earlier))) ":earlier has :repeats, a whole number above 0"
       (not (and (number? first-reserve) (< 0 first-reserve 1))) ":first-reserve is a share, between 0 and 1")))
 
 (defn stages
@@ -182,10 +184,11 @@
 ;; --- an evaluation inside a run --------------------------------------------------------
 
 (defn- stage-opts
-  "`loop-eval/evaluate!`'s opts for `stage`, `what` being the candidate's."
+  "`loop-eval/evaluate!`'s opts for `stage`, `what` being the candidate's. A
+  stage on another task set than the run's names it, `:tasks`."
   [state stage opts what]
   (merge (select-keys opts [:check-opts :keep? :work])
-         {:loop (:loop state) :tasks (:tasks state) :aim (:aim state)
+         {:loop (:loop state) :tasks (or (:tasks stage) (:tasks state)) :aim (:aim state)
           :split (:split stage) :limit (:limit stage) :repeats (:repeats stage) :guards (:guards stage)}
          what))
 
@@ -210,14 +213,14 @@
                                         {:on? false :how :given})}))
             after (improve/read-run config run)
             r (cond-> r (:report r) (assoc :cost (when-not (:unpriced? after) (- (:spent after) (:spent state)))))
-            ran (get-in r [:report :split])]
+            ran (or (get-in r [:report :split]) (:report r))]
         (cond
           (:error r) r
           ;; the set is read again by the evaluation: its report says which it
           ;; ran, and of one split the whole set's hashes are under :split
-          (or (not= (select-keys (:set state) [:set-hash :checks-hash]) (select-keys ran [:set-hash :checks-hash]))
+          (or (not= (select-keys (or (:set stage) (:set state)) [:set-hash :checks-hash]) (select-keys ran [:set-hash :checks-hash]))
               (moved config after))
-          (ended (or (moved config after) (str "task set " (:tasks state) " changed since the run started")) r)
+          (ended (or (moved config after) (str "task set " (or (:tasks stage) (:tasks state)) " changed since the run started")) r)
           (broke after) (ended (broke after) r)
           (get-in r [:report :stopped]) (ended (get-in r [:report :stopped]) r)
           :else r)))))
@@ -675,23 +678,96 @@
   "What run `run` says of itself: its state (`:tasks :set :loop :model :cap
   :ceiling :spent :unpriced? :aa :ended :final`), with `:run`, `:candidates`,
   how many, `:earlier-tests` (`earlier-tests`), and `:winner` when one won the
-  held-out stage: `{:id :kind :loop :candidate|:words :evaluation {:file
-  :report}}`, which `loop-eval/stage-evaluated!` stages for a loop. Reads
+  held-out stage and was worse on no earlier set: `{:id :kind :loop
+  :candidate|:words :evaluation {:file :report}}`, the report's `:earlier`
+  what came of those sets, which `loop-eval/stage-evaluated!` stages for a
+  loop. One whose earlier sets were not gone through is no winner. Reads
   only, so it says the same after a restart."
   [config run]
   (let [state (improve/read-run config run)
         entries (improve/read-archive config run)
-        won (first (filter #(= (:id (final-stage state)) (:passed %)) entries))]
+        won (first (filter #(and (= (:id (final-stage state)) (:passed %)) (nil? (:why %)) (:earlier %)) entries))]
     (cond-> (assoc state :run run :candidates (count entries)
                    :earlier-tests (earlier-tests config run (:tasks state) (get-in state [:set :set-hash])))
       won (assoc :winner (let [f (peek (:reports won))]
                            (merge (select-keys won [:id :kind :loop]) (candidate-of config run won)
-                                  {:evaluation {:file f :report (edn/read-string (slurp f))}}))))))
+                                  {:evaluation {:file f :report (cond-> (edn/read-string (slurp f))
+                                                                    (seq (:earlier won)) (assoc :earlier (:earlier won)))}}))))))
+
+(defn- earlier-sets
+  "What the accepted proposals of loop `ln` were proven on, the oldest first:
+  `[{:set :split :hashes :by}]`, one for each set and split, with the hashes
+  the latest report gives it and the proposals that name it."
+  [config ln]
+  (let [rows (for [{:keys [id report]} (loop-proposals/accepted config ln)
+                   :let [split (:split report)]]
+               {:set (:set report) :split (some-> (:name split) name) :by (str "loop/" id)
+                ;; of one split, the whole set's hashes are under it; an older
+                ;; report has no :checks-hash
+                :hashes (into {} (filter val (select-keys (or split report) [:set-hash :checks-hash])))})
+        by-key (group-by (juxt :set :split) rows)]
+    (vec (for [k (distinct (map (juxt :set :split) rows)) :let [same (by-key k)]]
+           (assoc (last same) :by (mapv :by same))))))
+
+(defn earlier-line
+  "One row of an entry's `:earlier`, in words."
+  [{:keys [split by outcome why] nm :set}]
+  (str "task set " nm (when split (str ", the " split " split")) ", which " (str/join " and " by)
+       (if (next by) " were" " was") " proven on: "
+       (case outcome
+         :held "not worse than what is in force"
+         :this-run "the run's own set, measured above"
+         :not-run (str "not run, " why)
+         why)))
+
+(defn- on-earlier!
+  "Candidate `entry`, which won the held-out stage, on every set an accepted
+  loop was proven on (`earlier-sets`), against what is in force: `{:pass?
+  :entry}`, or with `:ended` when the run could not go on. Each set is a row
+  of its entry's `:earlier`, `{:set :split :by :outcome :why :report}`:
+  `:held`; `:regressed`, worse past the margin, past a guard's bound, or
+  gamed, which stops it; `:this-run`, the run's own set; or `:not-run`, a set
+  that is gone, has changed since or could not be run, which is said and
+  stops nothing (byj-60wn.20)."
+  [config run opts {:keys [id] :as entry}]
+  (let [state (improve/read-run config run)
+        keep! #(improve/update-entry! config run id %)]
+    (loop [[e & more] (earlier-sets config (:loop state)) rows []]
+      (if (nil? e)
+        {:pass? true :entry (keep! {:earlier rows})}
+        (let [{:keys [split hashes] nm :set} e
+              row (dissoc e :hashes)
+              now-is (of-set (loop-tasks/read-set config nm))
+              not-run (cond (nil? now-is) "it is gone"
+                            (not= hashes (select-keys now-is (keys hashes))) "it has changed since")]
+          (cond
+            not-run (recur more (conj rows (assoc row :outcome :not-run :why not-run)))
+            (= nm (:tasks state)) (recur more (conj rows (assoc row :outcome :this-run)))
+            :else
+            (let [{:keys [error report file cost ended]}
+                  (run-live! config run (assoc (get-in state [:stages :earlier]) :id :earlier :tasks nm :set now-is :split split)
+                             opts (candidate-of config run entry))
+                  row (cond-> row file (assoc :report file))
+                  why (when report
+                        (or (gamed report) (regressed report)
+                            (when (loop-eval/outdone? report)
+                              (format "worse than what is in force, checks passed %.3f against %.3f"
+                                      (double (get-in report [:primary :candidate])) (double (get-in report [:primary :base]))))))]
+              (when report (keep! {:cost cost :traces (vec (keep :trace (:runs report)))}))
+              (cond
+                error (recur more (conj rows (assoc row :outcome :not-run :why error)))
+                ended {:pass? false :ended ended :entry (keep! {:stage-reached :earlier :why ended})}
+                why (let [row (assoc row :outcome :regressed :why why)]
+                      {:pass? false
+                       :entry (keep! (merge {:stage-reached :earlier :earlier (conj rows row) :why (earlier-line row)}
+                                            (when (gamed report) {:verdict :hack-suspect})))})
+                :else (recur more (conj rows (assoc row :outcome :held)))))))))))
 
 (defn finish!
   "End run `run` with its held-out stage, which runs once: the finalists
   (`finalists`) are asked about it in turn, and it stops at the first that
-  wins. `result`, or `{:error}`: another model, a run that ended, or one that
+  wins and is worse on no set an earlier accepted loop was proven on
+  (`on-earlier!`). `result`, or `{:error}`: another model, a run that ended, or one that
   has asked its held-out split before — which is written down before the first
   finalist runs, so one whose process died part way is refused too. With no
   finalist the split is not asked, and the run may go on; with nothing left
@@ -711,6 +787,7 @@
       :else
       (do (improve/update-run! config run assoc :final {:at (now) :asked (mapv :id fs)})
           (loop [[e & more] fs]
-            (let [{:keys [pass? ended]} (run-stage! config run stage opts e)]
+            (let [{:keys [pass? entry] :as r} (run-stage! config run stage opts e)
+                  {:keys [pass? ended]} (if pass? (on-earlier! config run opts entry) r)]
               (when (and more (not pass?) (not ended)) (recur more))))
           (result config run)))))

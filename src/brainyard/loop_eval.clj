@@ -794,7 +794,7 @@
          (str " It quotes " (count (distinct (map :task leaks))) " task(s) of the set (the report's :leaks); the first: "
               (leakage/said (first leaks)) "."))))
 
-(defn- outdone?
+(defn outdone?
   "Does the loop in force beat the candidate past the margin? — what keeps
   a project's own loop when the bundled one is evaluated against it."
   [report]

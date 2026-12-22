@@ -13,7 +13,9 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   that would change nothing on the run's model is skipped, and named. It goes
   through static checks, a smoke run on a scripted model, a few train tasks
   and all of val, and the best through the held-out test split, asked once a
-  run. The winner waits at `/proposals` for you to accept. A live model needs
+  run. What wins there is run again on each task set an earlier accepted loop
+  was proven on, and is dropped when it is worse on one. The winner waits at
+  `/proposals` for you to accept. A live model needs
   `--max-usd`, the most the whole run may spend. `byj improve status` says
   what a run is doing or why it is over, and `byj improve archive` what became
   of each candidate. A run cut off goes on with `byj improve run --resume RUN`,

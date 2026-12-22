@@ -91,7 +91,7 @@ this is the table's.)
 | **S1** smoke | what is in force and the candidate, on a scripted mock (`launch/scripted-lm`) | none | each run ends in an answer with no error, no guard past its bound |
 | **S2** train | three train tasks, one repeat | live | not worse than what is in force by two tasks net, no guard regressed, not `:hack-suspect` |
 | **S3** val | the whole val split, two repeats or more | live | `loop-eval/wins?`, and the lead is larger than the A/A spread |
-| **S4** test | the held-out test split, two repeats, once a run, finalists only | live | `loop-eval/wins?`; it is then handed back to be staged |
+| **S4** test | the held-out test split, two repeats, once a run, finalists only | live | `loop-eval/wins?`, and then no worse on any set an earlier accepted loop was proven on; it is handed back to be staged |
 
 A candidate stops at the first stage it fails, and the archive keeps it with
 the stage reached (`:stage-reached`), the last it passed (`:passed`) and why it
@@ -182,12 +182,24 @@ on a split no other stage asks, starts no run: a threshold is not guessed at.
 - **The winner is handed back, not staged.** `loop-eval/propose!` evaluates
   and stages in one, so the runner could only call it by giving up what it
   adds: the set compared after the stage, and stopping at the first of
-  several. And what stands between a win and a proposal is not the runner's —
-  a wording is not staged at all, and `byj-60wn.20` runs a winner on earlier
-  sets first. So `finish!` gives the winner with its test report, `result`
+  several. And a wording is not staged at all. So `finish!` gives the winner with its test report, `result`
   gives it again after a restart, and `loop-eval/stage-evaluated!`, which
   `propose!` itself now stages through, stages it without asking the test
   split again.
+- **What wins S4 is run again on what earlier loops won** (`byj-60wn.20`): a
+  loop better on this set can lose what an accepted one gained on another. The
+  sets are those the reports of this loop's accepted proposals name
+  (`loop-proposals/accepted`), attachments included and reverts not, each on
+  the split it was proven on, against what is in force, with `stages.edn`'s
+  `:earlier` repeats (2). A proposal reverted since still counts. **Worse
+  past the margin, a guard past its bound, or a gamed check stops it**: its
+  entry's `:why` names the set and the proposals proven on it, and the next
+  finalist is asked. It need not win there, only not lose. A set that is gone,
+  whose hashes have changed or that cannot be run is `:not-run`, named in the
+  entry and in the proposal's why, and stops nothing: there is no longer
+  anything to compare with. The run's own set is `:this-run`, measured
+  already. It comes after S4, so only a winner pays for it, on the run's own
+  account; a ceiling reached there ends the run with nothing staged.
 - **`:hack-suspect` ends a candidate at any stage** (RFC-071 "Gaming"). It
   is kept, marked so, and is never a parent.
 
@@ -402,6 +414,8 @@ of the home (RFC-016), since traces hold the project's work:
  :stage-reached :s3 :passed :s2 :verdict :not-better
  :why "it did not win (not-better)"  ; nil while it has failed nothing
  :lead {:metric :score :by 0.2}      ; once it has won a stage; :by of :cost is USD a run
+ :earlier [{:set "live15" :split "test" :by ["loop/react-…"] :outcome :held :report "…"}]
+                                    ; once it won S4: :held | :regressed | :this-run | :not-run, with :why
  :flags [{:node … :lm … :why …}] :problems […]   ; S0's, when there are any
  :scores {:train {"<task>" 1.0} :val {"<task>" 0.5}}
  :cost 0.41                         ; USD, all its stages; nil: not all could be priced
@@ -617,7 +631,8 @@ done is `{:error why}`, with nothing run.
 - `(evaluate! config run id opts)` → `{:entry}`: S0 to S3, to the first it
   fails, from the one after the last it passed; with `:ended`, why, when the
   run could not go on.
-- `(finish! config run opts)` → `result`: S4, once. With no finalist it asks
+- `(finish! config run opts)` → `result`: S4, once, and the earlier sets for
+  what wins it (`earlier-line` says a row of them). With no finalist it asks
   nothing, and the run may go on.
 - `(result config run)` → the run's state, `:candidates` (how many),
   `:earlier-tests`, and `:winner` `{:id :kind :loop :candidate|:words
@@ -665,7 +680,8 @@ predictors and agent spec (`byj-60wn.18`).
    written as each ends.
 4. Steps 2 and 3 repeat until the proposer ends, the cap is reached, or the
    number of candidates the data allows is made.
-5. The finalists go through S4 once, in turn, to the first that wins. A loop
+5. The finalists go through S4 once, in turn, to the first that wins and is
+   no worse on the sets earlier accepted loops were proven on. A loop
    that wins is staged with its test-split report as evidence; a wording is
    reported.
 6. The run's report says what was tried, what each prediction came to, what
@@ -707,6 +723,7 @@ Built, and what a run relies on:
 | A guard regressed, or a gamed check, ends a candidate at any stage | `improve-run-test/a-guard-or-a-gamed-check-stops-a-candidate-at-any-stage` |
 | A win on val whose lead is no larger than the A/A's spread is none | `improve-run-test/s3-asks-a-win-and-a-lead-over-the-noise`, `improve-run-test/the-spread-is-what-the-noise-can-show` |
 | S4 is asked once a run, also after its process died part way, only for entries of the front that passed S3, and ends at the first winner | `improve-run-test/a-held-out-stage-that-died-part-way-is-not-asked-again`, `improve-run-test/a-restarted-run-is-refused-its-held-out-split` (another process, killed part way), `improve-run-test/a-restarted-scripted-run-is-refused-its-held-out-split` (the same, its turns on a scripted mock), `improve-run-test/the-finalists-are-few-in-order-and-end-at-the-first-winner` |
+| What wins S4 and is worse on a set an accepted loop was proven on is no winner, the set named; a set gone or changed is named and stops nothing; what it costs is the run's | `improve-run-test/a-winner-is-run-again-on-what-earlier-loops-were-proven-on`, `improve-sweep-test/a-sweep-says-what-came-of-earlier-wins` |
 | A set that changes, a task moved between splits included, ends the run; so does another loop or wording put in force | `improve-run-test/a-set-that-changes-ends-the-run`, `improve-run-test/a-set-changed-while-a-scripted-mock-runs-ends-the-run` |
 | A live run has a cap; a run never spends past the lower of its cap and the profile's `:usd` by more than one turn, the A/A counted, and stops when its spend cannot be priced | `improve-run-test/the-ceiling-is-the-lower-of-the-cap-and-the-profiles`, `improve-run-test/a-run-stops-at-its-ceiling-the-a-a-counted`, `improve-run-test/a-run-whose-spend-cannot-be-priced-stops-and-says-so`, `improve-run-test/a-scripted-mock-that-is-billed-stops-at-the-caps`, `improve-run-test/a-scripted-mock-no-table-prices-stops-the-run` |
 | A run stages nothing itself, and a report that is no win is not staged | `improve-run-test/a-candidate-that-passes-every-stage-is-handed-back-to-be-staged` |
@@ -739,8 +756,6 @@ Planned; **nothing enforces these yet**, and each comes with its bead's test:
   would not.
 - **No proposer but a person** (`byj-60wn.18`); whether a model's earns its
   place is measured after (`byj-60wn.19`, which takes `byj-ng7.6` up again).
-- **Earlier wins are not run again** (`byj-60wn.20`): a candidate can lose
-  what an accepted loop won on another set.
 - **Programs cap calls and tokens, not dollars** (`byj-60wn.21`), so params
   cannot join a run's one budget.
 - **No instruction proposal** (`byj-60wn.23`).

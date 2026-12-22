@@ -879,7 +879,7 @@ stages through it.
 :max-cost :stop? :aim :guards :run-turn :containment :work :check-opts :keep? :say})` → `{:file
 :report}` | `{:error}`; `run-one!`, `put-words!`, `words-of`, `trace-home`, `make-clone!`, `clone-config`,
 `run-metrics`, `failed-calls`, `noted-calls`, `failed-call-lines`, `process-run-turn`, `containment`, `child-config`,
-`child-argv`, `arm-summary`, `verdict`, `guard-regressions`, `wins?`,
+`child-argv`, `arm-summary`, `verdict`, `guard-regressions`, `wins?`, `outdone?`,
 `default-guards`, `loop-of`, `summary-lines`, `named-paths`, `unplaced-paths`, `check-files`,
 `changed-since`, `touched-check-files`, `suspicions` (byj-60wn.4), `quoted`; files
 `.brainyard/loops/evals/<loop>-<ms>.edn`, and `<loop>-words-<ms>.edn` for a
@@ -887,7 +887,7 @@ wording.
 
 `(loop-proposals/stage! config {:loop :tree :action :report :why
 :check-opts})` → `{:id :dir}` | `{:error :problems}`; `list-proposals`,
-`read-proposal`, `(accept! config id {:check-opts}?)` → the history line with `:in-force
+`read-proposal`, `accepted`, `(accept! config id {:check-opts}?)` → the history line with `:in-force
 :next-session :said` | `{:error :problems?}`, `reject!`, `stage-revert!`, `problems`,
 `evidence-files`, `evidence-hashes`, `evidence-problems` (byj-60wn.2; hashed by
 `proposal-evidence`, which every proposal kind shares, byj-60wn.5),

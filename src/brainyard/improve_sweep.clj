@@ -188,7 +188,9 @@
          "Candidate " id " of improvement run " run ", a mechanical sweep. Predicted: " (said-prediction prediction)
          ". On the held-out " (name (get-in report [:split :name])) " split: " (name (:verdict report))
          (format ", checks passed %.3f against %.3f in force, over %d task(s) × %d."
-                 (double candidate) (double base) (:tasks report) (:repeats report)))))
+                 (double candidate) (double base) (:tasks report) (:repeats report))
+         (when-let [es (seq (:earlier report))]
+           (str "\n\nEarlier wins:\n" (str/join "\n" (map #(str "- " (improve-run/earlier-line %)) es)))))))
 
 (defn- conclude!
   "Run `run` is over: `m`, `{:staged id}` or `{:not-staged why}`, kept as
@@ -244,7 +246,10 @@
                      (done! {:staged id :candidate (:id winner)})))
           ended (stop! (:why ended))
           :else (done! {:not-staged (if final
-                                      "no finalist won the held-out split"
+                                      (or (last (for [{:keys [id why stage-reached]} (improve/read-archive config run)
+                                                      :when (and why (= :earlier stage-reached))]
+                                                  (str id " won the held-out split and lost an earlier win: " why)))
+                                          "no finalist won the held-out split")
                                       "no candidate passed every stage before the held-out split, which was not asked")}))))))
 
 (defn run!
@@ -431,7 +436,7 @@
     (cons
      (str run ": " (count entries) " candidate(s)")
      (mapcat
-      (fn [{:keys [id change kind parent prediction came-to stage-reached passed why cost flags]}]
+      (fn [{:keys [id change kind parent prediction came-to stage-reached passed why cost flags earlier]}]
         (concat
          [(str id "  " (if change (said-change change) (str "a change of kind " (name kind)))
                (when parent (str ", made from " parent)))
@@ -446,5 +451,7 @@
                      (= :running phase) (str "under way" (when passed (str ", passed " (name passed))))
                      :else (str "not finished: the run stopped with " (if passed (str (name passed) " passed") "no stage passed")))
                " · " (usd cost))]
-         (for [{:keys [node why]} flags] (str "     flagged " node ": " why))))
+         (for [{:keys [node why]} flags] (str "     flagged " node ": " why))
+         ;; one that regressed is the why above
+         (for [e earlier :when (not= :regressed (:outcome e))] (str "     " (improve-run/earlier-line e)))))
       entries))))

@@ -257,6 +257,19 @@
        " (in force: " (name (:from base)) " " (:hash base) ")"
        (when report (str " — " (report-line report)))))
 
+(defn accepted
+  "The proposals accepted for loop `ln` that an evaluation argued for, a loop's
+  or an attachment's, the oldest decision first: what the project's loop was
+  proven on. A revert proves nothing, and is none."
+  [config ln]
+  (vec (sort-by #(or (:decided-ts %) 0)
+                (for [f (or (seq (.listFiles (proposals-dir config))) [])
+                      :when (.isDirectory f)
+                      :let [p (proposal config (.getName f))]
+                      :when (and (= "accepted" (:status p)) (= ln (:loop p)) (#{:accept :attach} (:action p))
+                                 (get-in p [:report :set]))]
+                  p))))
+
 (defn pending
   "Every pending loop proposal's meta, with its `:id`."
   [config]
