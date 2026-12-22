@@ -249,7 +249,9 @@ run when none is named. A run keeps the process that started it (`:pid`,
 **interrupted**, with what it was at, and not as running. The command exits 0
 when the run came to its end, staged or not, and 1 when it did not start or
 could not go on, so a script can tell "nothing was better" from "nothing was
-decided".
+decided". The two agree: whatever stops the command short, an error in staging
+the winner included, ends the run in its state (`improve-run/end!`), so it
+reads as **ended**, with why, and never as finished.
 
 ### Who starts a run
 
@@ -661,6 +663,7 @@ Built, and what a run relies on:
 | A node or option the loop does not have is skipped and named | `improve-sweep-test/a-sweep-stages-the-one-value-that-wins` |
 | The sweep is data a project replaces with no rebuild, and data that is none starts no run | `improve-sweep-test/a-sweep-is-data-a-project-replaces-and-bad-data-starts-no-run` |
 | A run that may not start says why, and none is there: no cap on a live model, no such set, a split with no task | `improve-sweep-test/a-run-that-may-not-start-says-why` |
+| A run stopped by an error, a winner that cannot be staged included, reads as ended with why, in status, its `--json` and archive, as the command's exit code 1 says | `improve-sweep-test/a-run-stopped-by-an-error-does-not-read-as-finished` |
 | Status and archive say what a finished, an ended and an interrupted run did, and write nothing | `improve-sweep-test/a-sweep-stages-the-one-value-that-wins`, `improve-sweep-test/an-ended-run-says-why`, `improve-sweep-test/an-interrupted-run-is-read-and-explained` (another process, killed part way) |
 
 Planned; **nothing enforces these yet**, and each comes with its bead's test:
@@ -681,9 +684,6 @@ Planned; **nothing enforces these yet**, and each comes with its bead's test:
   200K window the prompt is compacted at about 172,600 tokens already, so
   `:max-prompt-tokens` 200000 is evaluated, and paid for, though it behaves
   as what is in force does.
-- **A run that stopped on an error can read as finished** (`byj-60wn.28`):
-  when a winner cannot be staged the command exits 1, but `byj improve
-  status` says `finished` and `nothing staged: <the error>`.
 - **`byj loops eval` does not ask the leakage critic** (`byj-60wn.24`): a
   person's candidate that quotes its tasks is evaluated as any other.
 - **A run aimed at cost can drop a winner** (`byj-60wn.25`): the front is by

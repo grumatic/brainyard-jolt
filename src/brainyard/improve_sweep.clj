@@ -221,7 +221,11 @@
         (doseq [s skipped] (say (said-skipped s)))
         (say (str (count cs) " candidate(s) to try; first what is in force is measured against its own copy"))
         (let [{:keys [run error ended]} (improve-run/start! config (assoc opts :about {:proposer :sweep :planned (count cs) :skipped skipped}))
-              stop! (fn [why] (assoc (conclude! config run {:not-staged why}) :skipped skipped :ended why))]
+              ;; ended in its state too, whoever stopped it: what reads the run
+              ;; back must not take an error for an end with no winner (byj-60wn.28)
+              stop! (fn [why]
+                      (improve-run/end! config run why)
+                      (assoc (conclude! config run {:not-staged why}) :skipped skipped :ended why))]
           (cond
             error {:error error}
             ended (stop! (:why ended))
@@ -239,7 +243,7 @@
                                                      (assoc winner :why (why-staged run entry (:evaluation winner))
                                                             :check-opts (:check-opts opts)))]
                              (if error
-                               (stop! error)
+                               (stop! (str (:id winner) " won the held-out split and could not be staged: " error))
                                (assoc (conclude! config run {:staged id :candidate (:id winner)}) :skipped skipped)))
                     ended (stop! (:why ended))
                     :else (assoc (conclude! config run

@@ -115,8 +115,9 @@
   [lm]
   (not (contains? cost/free (:provider lm))))
 
-(defn- end!
-  "Run `run` ended, because `why`; nothing is evaluated in it after. Its state."
+(defn end!
+  "Run `run` ended, because `why`; nothing is evaluated in it after. The first
+  why is kept. Its state."
   [config run why]
   (improve/update-run! config run #(if (:ended %) % (assoc % :ended {:why why :at (now)}))))
 

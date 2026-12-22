@@ -136,6 +136,31 @@
     (is (empty? (loop-proposals/list-proposals config)))
     (is (not-any? #(= :test (get-in % [:split :name])) (reports config)))))
 
+(deftest a-run-stopped-by-an-error-does-not-read-as-finished
+  (let [says (fn [{:keys [config dir]} {:keys [exit out]} why]
+               (let [r (first (improve/runs config))
+                     read-back #(json/read-str (:out (byj nil "-C" dir "improve" % "--json")))]
+                 (is (= 1 exit) out)
+                 (doseq [o [out (:out (byj nil "-C" dir "improve" "status"))]]
+                   (is (str/includes? o (str r ": ended before it was done: " why)))
+                   (is (str/includes? o "\nnothing staged\n"))
+                   (is (not (str/includes? o (str r ": finished")))))
+                 (is (= ["ended" why nil] ((juxt :phase :why :staged) (read-back "status"))))
+                 (is (= "ended" (:phase (read-back "archive"))))
+                 (is (empty? (loop-proposals/list-proposals config)))))]
+    (testing "a winner that cannot be staged"
+      (let [p (project [(bound-to 3)])]
+        (says p (with-redefs [loop-eval/stage-evaluated! (fn [& _] {:error "no room to keep it"})] (run p))
+              "c01 won the held-out split and could not be staged: no room to keep it")))
+    (testing "a candidate whose stages cannot be run"
+      (let [p (project [(bound-to 3)])]
+        (says p (with-redefs [improve-run/evaluate! (fn [& _] {:error "no such candidate"})] (run p))
+              "no such candidate")))
+    (testing "a held-out split that cannot be asked"
+      (let [p (project [(bound-to 3)])]
+        (says p (with-redefs [improve-run/finish! (fn [& _] {:error "another model"})] (run p))
+              "another model")))))
+
 ;; --- what is swept is data ------------------------------------------------------------------
 
 (defn- nodes-of [tree]
