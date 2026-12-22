@@ -229,6 +229,37 @@
         (is (= newest (held (:snapshot r))) "and what it replaced can be put back")
         (is (= cb/snapshot-retention (count (cb/snapshots c :auto))) "no more kept than before")))))
 
+(deftest a-revert-that-cannot-save-the-current-file-changes-nothing
+  ;; byj-gwdg: the before-revert snapshot's failure was ignored: the file was replaced
+  ;; and what it had held was kept nowhere
+  (doseq [by [:steps :path]]
+    (testing (str "by " by)
+      (let [c (project+home (str "configbox-unsaved-" (name by)))
+            f (config/config-file (:project-dir c))
+            held (fn [] (get-in (read-edn f) [:agent :config :max-iterations]))
+            _ (doseq [n [7 9]] (cb/set-key! c :auto :max-iterations n {:reason "t"}))
+            kept (cb/snapshots c :auto)
+            to (if (= :steps by) {:steps 1} {:path (:path (first kept))})
+            r (with-redefs [projects/snapshot-dest (fn [d _] (io/file d "no-such-folder" "x.edn"))]
+                (cb/revert! c :auto to))]
+        (is (false? (:ok? r)))
+        (is (str/includes? (str (:error r)) "could not snapshot") "and says why")
+        (is (= 9 (held)) "the file is as it was")
+        (is (= kept (cb/snapshots c :auto)) "and so are the snapshots")
+        (is (not-any? #(str/ends-with? (.getName %) ".tmp") (.listFiles (.getParentFile f)))
+            "no temp file is left beside it")
+        (is (true? (:ok? (cb/revert! c :auto to))) "once it can be saved, the same revert works")
+        (is (= 7 (held))))))
+  (testing "with no file at the scope there is nothing to save, and the revert goes on"
+    (let [c (project+home "configbox-unsaved-none")
+          f (config/config-file (:project-dir c))]
+      (doseq [n [7 9]] (cb/set-key! c :auto :max-iterations n {:reason "t"}))
+      (io/delete-file f)
+      (let [r (cb/revert! c :auto {:steps 1})]
+        (is (true? (:ok? r)) (str (:error r)))
+        (is (nil? (:snapshot r)))
+        (is (= 7 (get-in (read-edn f) [:agent :config :max-iterations])))))))
+
 (deftest unsetting-gives-the-default-back
   (let [c (project+home "configbox-unset")
         f (config/config-file (:project-dir c))]

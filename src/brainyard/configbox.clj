@@ -429,7 +429,8 @@
                                          :by :person})))))
 
 (defn revert!
-  "Put a snapshot back. `steps` 1 is the most recent."
+  "Put a snapshot back. `steps` 1 is the most recent. The current file is
+  saved first, and one that cannot be saved is not replaced."
   [config scope {:keys [path steps]}]
   (let [f (scope-file config scope)
         available (snapshots config scope)
@@ -448,11 +449,16 @@
         (let [tmp (io/file (.getParentFile f) (str "." (.getName f) ".tmp"))
               _ (io/copy src tmp)
               before (take-snapshot! config scope "before-revert")]
-          (when-not (.renameTo tmp f)
-            (io/copy tmp f)
-            (.delete tmp))
-          {:ok? true :restored-from (.getPath src) :path (.getPath f)
-           :scope (resolved-scope config scope) :snapshot (:path before)})
+          (if (:error before)
+            ;; nothing would hold what this replaces (byj-gwdg)
+            (do (.delete tmp)
+                {:ok? false :error (str "could not snapshot " (.getPath f) " before the revert, so it is as it was: "
+                                        (:error before))})
+            (do (when-not (.renameTo tmp f)
+                  (io/copy tmp f)
+                  (.delete tmp))
+                {:ok? true :restored-from (.getPath src) :path (.getPath f)
+                 :scope (resolved-scope config scope) :snapshot (:path before)})))
         (catch Throwable e {:ok? false :error (ex-message e)})))))
 
 ;; --- what the file means now --------------------------------------------------------------

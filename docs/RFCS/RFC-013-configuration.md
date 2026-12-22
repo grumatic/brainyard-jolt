@@ -352,7 +352,9 @@ It is named `<yyyyMMdd-HHmmss-mmm>-<reason>.edn` by `projects/snapshot-dest`
 each keep theirs and are listed in the order they were made (divergence
 `snapshot-names-carry-milliseconds`). A revert takes a snapshot too, and reads
 the one it puts back first, since the retention may delete that one (byj-wdyd,
-divergence `a-revert-reads-its-snapshot-first`).
+divergence `a-revert-reads-its-snapshot-first`). When its own cannot be taken
+the revert stops with the file as it was, as a write does (byj-gwdg,
+`configbox-test/a-revert-that-cannot-save-the-current-file-changes-nothing`).
 
 ### Scope
 

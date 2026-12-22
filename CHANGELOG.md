@@ -118,6 +118,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   there are, `config$revert` to the oldest deleted it before reading it: the
   revert failed and that snapshot was gone (byj-wdyd).
 
+- **A settings revert that cannot save the current file stops.**
+  `config$revert` keeps a copy of config.edn before it replaces it. When that
+  copy could not be written it went on, and what the file had held was lost;
+  now it says why and changes nothing (byj-gwdg).
+
 ## v0.3.25 — 2026-12-14
 
 - **Typing Hangul in the full-screen view no longer breaks into Latin
