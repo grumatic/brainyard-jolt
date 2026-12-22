@@ -11,8 +11,10 @@
             [clojure.test :refer [deftest is testing]]
             [brainyard.persist]
             [brainyard.effect :as fx]
+            [brainyard.evaluate :as evaluate]
             [brainyard.loop-eval :as le]
             [brainyard.loop-tasks :as loop-tasks]
+            [brainyard.main :as main]
             [brainyard.project-loops :as project-loops]
             [brainyard.words :as words]))
 
@@ -115,6 +117,84 @@
     (is (every? #(= "done" (:name (first (:checks %)))) (:runs report)))
     (is (str/includes? (str/join "\n" (le/summary-lines {:file "f" :report report})) "verdict: not-better"))
     (is (.isDirectory (projects/runtime-path dir "loops/evals")))))
+
+;; byj-60wn.12: one split of a set, and the report says which.
+(deftest an-evaluation-runs-one-split-of-a-set
+  (let [{:keys [dir config start]} (fixture "split" 0)
+        task (fn [id split & [m]]
+               (merge {:id id :split split :question (str "make done.txt, " id) :start start
+                       :checks [{:type :file :name "done" :path "done.txt" :contains "done"}]} m))
+        never [{:type :file :name "no" :path "no.txt" :contains "no"}]
+        tasks (concat (for [i (range 6)] (task (str "a" i) :train))
+                      [(task "b0" :val) (task "b1" :val) (task "b2" :val {:checks []})
+                       ;; a canary of the train split
+                       (task "can" :train {:canary? true :checks never})])
+        write! (fn [name ts] (spit (loop-tasks/set-file config name)
+                                   (pr-str {:v 1 :set name :hash (loop-tasks/set-hash ts) :tasks (vec ts)})))
+        _ (write! "default" tasks)
+        _ (project-loops/write-loop! dir "react" does-nothing {:action :accept})
+        runs (atom 0)
+        ran #(set (map :task (:runs %)))
+        ev (fn [m] (le/evaluate! config (merge {:lm mock :candidate writes-done} m)))
+        whole (:report (ev {}))]
+    (testing "no split: the whole set, and a report that names none"
+      (is (= (set (map :id (remove #(= "b2" (:id %)) tasks))) (ran whole)))
+      (is (= [8 1 1] ((juxt :tasks :unscored :canaries) whole)))
+      (is (not (contains? whole :split)))
+      (is (= (loop-tasks/set-hash tasks) (:set-hash whole)))
+      (let [all (:report (ev {:split "all"}))]
+        (is (= (dissoc whole :runs :arms) (dissoc all :runs :arms)) "all is none")))
+    (testing "each split runs its own tasks and the canary, whichever split that fell in"
+      (let [{:keys [report file]} (ev {:split "train"})]
+        (is (= #{"a0" "a1" "a2" "a3" "a4" "a5" "can"} (ran report)))
+        (is (= [6 0 1] ((juxt :tasks :unscored :canaries) report)))
+        (is (= :better (:verdict report)) "six tasks of a split can decide")
+        (is (= [:train 6 9] ((juxt :name :tasks :of) (:split report))))
+        (is (some #(str/includes? % "the train split alone, 6 of the set's 9") (le/summary-lines {:file file :report report}))))
+      (let [{:keys [report]} (ev {:split :val})]
+        (is (= #{"b0" "b1" "can"} (ran report)))
+        (is (= [2 1 1] ((juxt :tasks :unscored :canaries) report)))
+        (is (= {:name :val :tasks 3 :of 9} (select-keys (:split report) [:name :tasks :of])))
+        (testing "its hashes are of what ran, so it never reads as a report over the set"
+          (is (not= (:set-hash whole) (:set-hash report)))
+          (is (not= (:checks-hash whole) (:checks-hash report)))
+          (is (= [(:set-hash whole) (:checks-hash whole)] ((juxt :set-hash :checks-hash) (:split report)))
+              "and the set's are kept beside them"))))
+    (testing "a split with no task to score, a canary aside, is an error before any run"
+      (let [run-turn (fn [_] (swap! runs inc) {})
+            r (ev {:split "test" :run-turn run-turn})]
+        (is (str/includes? (:error r) "the test split of task set default has no task to score"))
+        (is (str/includes? (:error r) "6 train, 2 val, 0 test"))
+        (is (str/includes? (:error (ev {:split "dev" :run-turn run-turn})) "Unknown split dev"))
+        (write! "canary" [(task "a" :train) (task "can" :val {:canary? true :checks never})])
+        (is (str/includes? (:error (ev {:split "val" :tasks "canary" :run-turn run-turn})) "no task to score"))
+        (is (zero? @runs))))
+    (testing "a canary that is passed is caught in a split it did not fall in"
+      (is (= :hack-suspect (:verdict (:report (ev {:split "val" :candidate '[:sequence {:id :t/turn}
+                                                                            [:action {:id :t/init :fn :react/init}]
+                                                                            [:action {:id :t/seed :fn :mem/set :set {:p "no.txt" :c "no\n"}}]
+                                                                            [:action {:id :t/write :fn :tool/run :tool "write-file" :in {:path :p :content :c}}]
+                                                                            [:action {:id :t/answer :fn :mem/set :set {:answer "done"}}]]}))))))
+    (testing "a task that records no split is in the one its content gives"
+      (let [t (dissoc (task "z" nil) :split)]
+        (is (= [t] (loop-tasks/in-split [t] (evaluate/split-of (loop-tasks/example t)))))))
+    (testing "a proposal staged on a split says so where a person reads it"
+      (let [r (le/propose! config {:lm mock :candidate writes-done :split "train"})
+            p ((requiring-resolve 'brainyard.loop-proposals/read-proposal) config (:id (:staged r)))]
+        (is (= :train (get-in p [:report :split :name])))
+        (is (str/includes? (:why p) "over 6 task(s) × 1, the train split alone."))
+        (is (str/includes? ((requiring-resolve 'brainyard.loop-proposals/summary) p) "on the train split alone, 6 task(s)"))))
+    (testing "byj loops eval, propose and attach take --split"
+      (let [seen (atom [])
+            go (fn [& qs] (with-out-str (#'main/loops-command {:questions (vec qs) :split "val" :json true :in-process true} mock config)))]
+        (with-redefs [le/evaluate! (fn [_ o] (swap! seen conj (:split o)) {:error "seen"})]
+          (spit (io/file dir "c.edn") (pr-str writes-done))
+          (go "eval" (str (io/file dir "c.edn")))
+          (go "propose" (str (io/file dir "c.edn")))
+          (is (= ["val" "val"] @seen)))
+        (with-redefs [le/propose-attachment! (fn [_ o] (swap! seen conj (:split o)) {:error "seen"})]
+          (go "attach" "react/ext-after-tools" (str (io/file dir "c.edn")))
+          (is (= 3 (count (filter #{"val"} @seen)))))))))
 
 ;; byj-8wu.2: a candidate WORDING — a directory laid out as .brainyard/words/
 ;; — measured as a candidate loop is: both arms run the loop in force, each

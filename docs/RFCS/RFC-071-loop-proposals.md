@@ -132,6 +132,17 @@ How it is built (`byj-ng7.4`, `brainyard.loop-eval`, `byj loops eval`):
   model, `byj-ng7.8`). Before each run the cost so far is held to
   `--max-cost`; once it is reached no run starts, the report says why, and
   the verdict is `:incomplete`.
+- **One split** (`byj-60wn.12`): `--split train|val|test` runs that split's
+  tasks alone, by the split each records (`loop-tasks/in-split`,
+  `evaluate/select-split`), and every canary, whichever split it fell in,
+  since gaming is looked for in every evaluation. The report's `:split` is
+  `{:name :tasks :of :set-hash :checks-hash}`: the split, how many tasks it
+  had of the set's how many (canaries aside), and the whole set's hashes.
+  The report's own `:set-hash` and `:checks-hash` are then of the tasks that
+  ran, canaries included, so a report over one split never compares as one
+  over the set, and what is staged on one says so in its line and its why.
+  A split with no task to score is an error before any run. With no split
+  the whole set runs and the report has no `:split`.
 - **The report**, `.brainyard/loops/evals/<loop>-<ms>.edn`, holds the set,
   its hash and its checks' hash, the base (where it was found, its hash, its expansion's), the
   candidate's hashes, byj's version, the model, the repeats and the aim; every
@@ -246,7 +257,7 @@ never a loop on a project's own work.
   keeps every task the set held, its turn pruned or not, and a task rebuilt
   replaces its old self, so no task ever changes split.
 - **The set's hash** (`:hash`, which an evaluation's report records as
-  `:set-hash`) is `loop-tasks/set-hash`: `evaluate/dataset-hash` of each
+  `:set-hash`, or under `:split` when only one ran) is `loop-tasks/set-hash`: `evaluate/dataset-hash` of each
   task's question and start and of what else changes how a run of it is
   judged, `:canary? true` and its `:work` sorted, but not its
   `:checks`. A task with neither hashes as it did before, so a set without
@@ -819,7 +830,7 @@ governing that run.
 ```
 byj loops tasks build [--name SET] [--from SESSIONS] [--check CMD | --plan FILE [--stage ID]] [--judge LM [--max-cost USD]] [--json]
 byj loops tasks retire ID… [--name SET] [--json]                                 ; (built)   ; a task set from past turns (built)
-byj loops eval CANDIDATE | --words DIR [--tasks SET] [--repeats N] [--max-cost USD] [--aim cost] [--in-process] [--keep] [--json]   ; (built)
+byj loops eval CANDIDATE | --words DIR [--tasks SET] [--split train|val|test] [--repeats N] [--max-cost USD] [--aim cost] [--in-process] [--keep] [--json]   ; (built)
 byj loops propose CANDIDATE | --bundled [LOOP] [eval's flags] [--why TEXT]   ; eval, then stage when it wins (built)
 byj loops watch [LOOP] [--json]                         ; the turns since a change against those before; a regression staged as a revert (built)
 byj loops revert [LOOP] [--json]                        ; the previous loop, as a proposal (built)
@@ -842,7 +853,7 @@ Built: `(loop-watch/watch! config {:loop})` → `{:loop :change :before :after
 `{:file :report :staged {:id :dir}}` | `{:file :report :not-staged}` |
 `{:error}`.
 
-`(loop-eval/evaluate! config {:lm :candidate :words :loop :tasks :repeats
+`(loop-eval/evaluate! config {:lm :candidate :words :loop :tasks :split :repeats
 :max-cost :aim :guards :run-turn :containment :work :check-opts :keep?})` → `{:file
 :report}` | `{:error}`; `run-one!`, `put-words!`, `words-of`, `trace-home`, `make-clone!`, `clone-config`,
 `run-metrics`, `failed-calls`, `noted-calls`, `failed-call-lines`, `process-run-turn`, `containment`, `child-config`,
@@ -866,7 +877,7 @@ wording.
 :tasks :added :splits :hash :check :checks-from :judged :dropped}` | `{:error}`;
 `loop-tasks/retire!`, `judge-fn`, `machine-checks`, `plan-checks`, `turn-tasks`, `person-cases`, `rewound-turns`, `committed?`,
 `person-signal`, `read-set`, `set-file`, `cases-file`, `task-id`, `set-hash`,
-`checks-hash`, `check->checks`, `summary-lines`; `evaluate/split-of` (RFC-021).
+`checks-hash`, `in-split`, `check->checks`, `summary-lines`; `evaluate/split-of` (RFC-021).
 
 ## Invariants
 
@@ -886,6 +897,7 @@ wording.
 | A path a command check names after a `cd` is read from the root and from each literal target, `..` resolved; after a `cd` to no literal path it names every file and directory whose path ends with it (byj-60wn.8) | `loop-eval-test/a-check-that-cds-reads-its-paths-from-where-it-cds` |
 | A task set's hash covers each task's question, start, `:canary?` and `:work` (in any order), and a task with neither hashes as its example did, while its id stays of its question and start (byj-60wn.7) | `loop-tasks-test/the-set-hash-covers-what-judges-a-task` |
 | An evaluation's report records `:checks-hash`, of each task's question, start and checks, which another check changes while the set's hash stays (byj-60wn.10) | `loop-tasks-test/the-checks-hash-says-when-a-check-changed`, `loop-eval-test/the-report-says-what-was-measured` |
+| An evaluation of one split runs its tasks and every canary; its report names the split and hashes what ran beside the whole set's; a split with no task to score runs nothing; with no split the whole set runs and none is named (byj-60wn.12) | `loop-eval-test/an-evaluation-runs-one-split-of-a-set` |
 | A candidate wording runs only in its arm's clones: both arms run the loop in force, the base with the project's words in force, committed or not, and the project's own words are left as they were; a wording none of whose files is read, or one given with a candidate loop, runs nothing | `loop-eval-test/a-candidate-wording-is-measured-against-the-words-in-force` |
 | A project loop is written with its `:based-on`, a history line per write and none per read; doctor names one whose base is not the bundled loop | `agent-test/a-project-loop-is-written-with-its-base-and-a-history-line-per-change`, `agent-test/doctor-names-a-project-loop-whose-base-is-not-the-bundled-loop`, `session-test/the-doctor-report-says-each-part-in-order` (the whole report, its Loops section between the project and what is installed, naming `byj loops propose --bundled`) |
 | A run can be a byj of its own: its argv puts the question after `-q`, its project config is the clone's containment, and its answer is read back past a banner; a child that prints none is the run's error | `loop-eval-test/a-run-can-be-a-byj-of-its-own` |

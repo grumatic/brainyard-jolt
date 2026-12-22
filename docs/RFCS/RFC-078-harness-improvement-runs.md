@@ -3,7 +3,7 @@
 **Status:** draft, 2026-12-22 (`byj-60wn.11`). It specifies what the later
 beads of epic `byj-60wn` build. Built: what a run stands on — one candidate
 evaluated and staged (RFC-071), and an evaluator no tool writes
-(`byj-60wn.1` to `.10`). Planned: the run itself, its archive, its stages
+(`byj-60wn.1` to `.10`), on one split of a set at a time (`byj-60wn.12`). Planned: the run itself, its archive, its stages
 and its proposer. Each section says which it describes. It replaces Part 3 of
 `docs/rsi-harness-proposal.md`, whose Parts 1 and 2 hold the research and
 the survey this rests on.
@@ -40,7 +40,7 @@ axis of the project's profile (RFC-073) accepts what it stages.
 **It must not change itself.** The improve loop, its predictors and the
 evaluator are fixed for every run.
 
-**It hands** a candidate and a split to `loop-eval/evaluate!`, a finalist to
+**It hands** a candidate and a split (`:split`) to `loop-eval/evaluate!`, a finalist to
 `loop-eval/propose!` (both RFC-071), and an archive to whoever reads one.
 
 ## Model
@@ -99,7 +99,9 @@ finalists are data, not `src/` (RFC-001).
   an A/A spread as large as the effect it measured.
 - **The set is fixed.** The set's `loop-tasks/set-hash` and `checks-hash`
   are taken as the run starts and compared before each stage; a set that
-  changed ends the run.
+  changed ends the run. A stage's own report hashes only the tasks it ran, and
+  keeps the whole set's hashes under `:split` (RFC-071), so those are what
+  is compared.
 - **S4 once.** The finalists are taken from the front ("Choosing a parent")
   as the run ends. A second S4 in the run is refused: a split
   asked twice is a split selected on. It also wears out over many runs, so
@@ -294,6 +296,7 @@ Built, and what a run relies on:
 | An evaluation its cap stopped decides nothing, and no run starts past the cap | `loop-eval-test/the-spend-cap-stops-the-evaluation-and-decides-nothing` |
 | A task never changes split | `loop-tasks-test/a-split-never-moves-a-task` |
 | A report says which checks its tasks had | `loop-tasks-test/the-checks-hash-says-when-a-check-changed` |
+| An evaluation of one split runs its tasks and every canary, says which it was, and is an error when the split is empty | `loop-eval-test/an-evaluation-runs-one-split-of-a-set` |
 | A loop and a wording are not changed at once | `loop-eval-test/a-candidate-wording-is-measured-against-the-words-in-force` |
 
 Planned; **nothing enforces these yet**, and each comes with its bead's test:
@@ -313,8 +316,6 @@ Planned; **nothing enforces these yet**, and each comes with its bead's test:
 
 ## Known gaps
 
-- **`byj loops eval` runs every task whatever its split** (`byj-60wn.12`), so
-  S2, S3 and S4 cannot be told apart.
 - **No leakage critic** (`byj-60wn.13`).
 - **No archive and no parent choice** (`byj-60wn.14`). `improve/` is also to
   join the directories no tool writes (RFC-012).

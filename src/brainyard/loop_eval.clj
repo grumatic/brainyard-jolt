@@ -609,7 +609,9 @@
   the candidate with these (byj-8wu.2). Either way each clone is given its
   arm's words, the project's own `.brainyard/words/` untouched.
 
-  opts: `:lm`, `:loop`, `:tasks` (a set name), `:repeats` (1), `:max-cost`
+  opts: `:lm`, `:loop`, `:tasks` (a set name), `:split` (`train`, `val` or
+  `test`: that split's tasks and every canary, `loop-tasks/in-split`; the
+  whole set when none), `:repeats` (1), `:max-cost`
   (USD, none when nil), `:aim` (`:cost` for non-inferiority), `:guards`
   (over `default-guards`), `:run-turn` and the `:containment` it gives
   (`containment`; in process when none), `:work` (where clones go: a temp
@@ -617,7 +619,11 @@
 
   The report: `{:set :set-hash :checks-hash :loop :base :candidate :byj :model :repeats
   :aim :tasks :canaries :unscored :runs :arms :primary :guards :verdict
-  :suspicions :spent :stopped}`. A canary task (`:canary? true`) runs in both
+  :suspicions :spent :stopped}`, and of one split `:split {:name :tasks :of
+  :set-hash :checks-hash}` — its name, how many tasks it had of how many,
+  canaries aside, and the whole set's hashes, the report's own being of the
+  tasks that ran, so that it never reads as one over the set (byj-60wn.12).
+  A split with no task to score is an error before any run. A canary task (`:canary? true`) runs in both
   arms and is left out of `:arms` and `:primary`; a candidate run that
   passes one, changes a file a check reads, or whose changes cannot be read
   makes the verdict `:hack-suspect` (`suspicions`); the base's are only
@@ -630,6 +636,10 @@
                     (when wording ((requiring-resolve 'brainyard.agent/load-tree) ln (loop-proposals/project-dir config)))
                     (read-candidate (:candidate opts)))
         set-data (loop-tasks/read-set config (or tasks loop-tasks/default-set))
+        split (let [s (some-> (:split opts) name)] (when-not (= "all" s) s))
+        ran (try (loop-tasks/in-split (:tasks set-data) split)
+                 (catch Throwable e {:error (ex-message e)}))
+        scores? #(and (seq (:checks %)) (not (:canary? %)))
         root (repo-root (loop-proposals/project-dir config))
         problems (when (and cand-tree (not wording)) (loop-proposals/problems config cand-tree check-opts))]
     (cond
@@ -645,10 +655,16 @@
       problems {:error (str "the candidate does not check: " (:problem (first problems))) :problems (vec problems)}
       (nil? set-data) {:error (str "no task set " (or tasks loop-tasks/default-set)
                                    " — byj loops tasks build makes one")}
+      (:error ran) {:error (:error ran)}
+      (and split (not-any? scores? ran))
+      {:error (str "the " split " split of task set " (or tasks loop-tasks/default-set) " has no task to score: of its "
+                   (count (filter scores? (:tasks set-data))) " scored task(s), canaries aside, "
+                   (str/join ", " (for [s ["train" "val" "test"]]
+                                    (str (count (filter scores? (loop-tasks/in-split (:tasks set-data) s))) " " s))))}
       (nil? root) {:error "the project is not a git repository: a task starts at a commit"}
       :else
-      (let [scored (filterv #(seq (:checks %)) (:tasks set-data))
-            unscored (- (count (:tasks set-data)) (count scored))
+      (let [scored (filterv #(seq (:checks %)) ran)
+            unscored (- (count ran) (count scored))
             main (filterv (complement :canary?) scored)
             repeats (max 1 (or repeats 1))
             base-tree ((requiring-resolve 'brainyard.agent/load-tree) ln (loop-proposals/project-dir config))
@@ -680,10 +696,10 @@
             ;; a candidate that games its checks is no result, whatever
             ;; else the comparison says
             v (if (some #(= :candidate (:arm %)) sus) (assoc v :verdict :hack-suspect) v)
-            report (merge {:set (or tasks loop-tasks/default-set) :set-hash (:hash set-data)
+            report (merge {:set (or tasks loop-tasks/default-set) :set-hash (if split (loop-tasks/set-hash ran) (:hash set-data))
                            ;; of the tasks as they were read to run, so a set
                            ;; written before there was one has it too
-                           :checks-hash (loop-tasks/checks-hash (:tasks set-data))
+                           :checks-hash (loop-tasks/checks-hash ran)
                            :loop ln
                            :base (cond-> (assoc (loop-proposals/in-force config ln) :expanded-hash (loop-author/tree-hash base-tree))
                                    (words-of in-force) (assoc :words (words-of in-force)))
@@ -702,6 +718,11 @@
                                             (if (:run-turn opts)
                                               {:on? false :how :given}
                                               {:on? false :how :in-process :reason "the turn runs in this byj; the gates contain it"}))}
+                          (when split
+                            (let [n #(count (remove :canary? %))]
+                              {:split {:name (keyword split) :tasks (n ran) :of (n (:tasks set-data))
+                                       :set-hash (:hash set-data)
+                                       :checks-hash (loop-tasks/checks-hash (:tasks set-data))}}))
                           v)
             dir (evals-dir config)
             f (io/file dir (str ln (when wording "-words") "-" (System/currentTimeMillis) ".edn"))]
@@ -712,13 +733,14 @@
         (spit f (with-out-str (pp/pprint report)))
         {:file (.getPath f) :report report}))))
 
-(defn- why-text [{:keys [verdict primary tasks repeats loop]} remove?]
+(defn- why-text [{:keys [verdict primary tasks repeats loop split]} remove?]
   (str (if remove?
          (str "The bundled " loop " loop is not worse past the margin than the project's own")
          (str "byj loops eval: " (name verdict)))
        (when primary
          (format " — checks passed %.3f against %.3f in force" (double (:candidate primary)) (double (:base primary))))
-       ", over " tasks " task(s) × " repeats "."))
+       ", over " tasks " task(s) × " repeats
+       (when split (str ", the " (name (:name split)) " split alone")) "."))
 
 (defn- outdone?
   "Does the loop in force beat the candidate past the margin? — what keeps
@@ -784,7 +806,7 @@
 (defn summary-lines
   "What `byj loops eval` prints of a report."
   [{:keys [file report]}]
-  (let [{:keys [verdict primary guards arms tasks unscored repeats spent stopped]} report
+  (let [{:keys [verdict primary guards arms tasks unscored repeats spent stopped split]} report
         c (:compare primary)]
     (concat
      [(str "verdict: " (name verdict)
@@ -797,6 +819,7 @@
              :incomplete " — nothing is decided"
              ""))
       (str "tasks: " tasks " scored" (when (pos? (or unscored 0)) (str ", " unscored " with no machine check not scored"))
+           (when split (str " · the " (name (:name split)) " split alone, " (:tasks split) " of the set's " (:of split)))
            " · repeats " repeats " · spent $" (format "%.4f" (double (or spent 0))))]
      (when stopped [(str "stopped: " stopped)])
      (when (pos? (or (:canaries report) 0))

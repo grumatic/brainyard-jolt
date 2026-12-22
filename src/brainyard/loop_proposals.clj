@@ -201,8 +201,13 @@
              :report (read-edn (io/file d "report.edn"))
              :why (let [f (io/file d "why.md")] (when (.isFile f) (str/trim (slurp f))))))))
 
-(defn- report-line [{:keys [verdict primary]}]
-  (str/join " · " (remove nil? [(some-> verdict name) (some-> primary pr-str)])))
+(defn- report-line
+  "The evidence in a line: the verdict, the split when only one was run
+  (byj-60wn.12), and the comparison."
+  [{:keys [verdict primary split tasks]}]
+  (str/join " · " (remove nil? [(some-> verdict name)
+                                (when split (str "on the " (name (:name split)) " split alone, " tasks " task(s)"))
+                                (some-> primary pr-str)])))
 
 (defn summary
   "One line of what a proposal would do."

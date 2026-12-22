@@ -243,7 +243,8 @@ untested.
 
 `brainyard.evaluate`: `example`, `content-hash`, `split`, `split-of` (one
 example's split, as `split` buckets it: what a loop's task set records,
-RFC-071), `select-split`,
+RFC-071), `select-split` (by content, or by a fn that says which split an
+example is in: a task set's own record),
 `dataset-hash`, `exact-match`, `schema-valid`, `set-f1`, `channel-choice`,
 `segment-f1`, `weighted`, `all-of`,
 `score->double`, `t-critical`, `compare-scores`, `evaluate`,

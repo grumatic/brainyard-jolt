@@ -1066,7 +1066,7 @@
   attached to a slot of the ReAct loop, evaluated, and staged when it wins;
   `byj loops detach SLOT NAME`: a detach staged (RFC-072); `json` for what
   each returns. The exit code."
-  [{:keys [questions json name from check-cmd plan stage judge tasks repeats max-cost aim keep why bundled in-process words-dir]} lm config]
+  [{:keys [questions json name from check-cmd plan stage judge tasks split repeats max-cost aim keep why bundled in-process words-dir]} lm config]
   (let [[sub & more] questions
         ;; an evaluation's turns: each a byj of its own under the seatbelt
         ;; where it can be, else in this one (RFC-071, byj-ng7.14)
@@ -1096,10 +1096,10 @@
                     (:error r) (do (err-println (:error r)) 1)
                     :else (do (doseq [l (loop-tasks/summary-lines r)] (println l)) 0)))))
       "eval" (if (and (str/blank? (str (first more))) (str/blank? (str words-dir)))
-               (do (err-println "usage: byj loops eval CANDIDATE | --words DIR [--tasks SET] [--repeats N] [--max-cost USD] [--aim cost] [--in-process] [--keep] [--json]") 2)
+               (do (err-println "usage: byj loops eval CANDIDATE | --words DIR [--tasks SET] [--split S] [--repeats N] [--max-cost USD] [--aim cost] [--in-process] [--keep] [--json]") 2)
                (let [r (loop-eval/evaluate! config (merge {:lm lm :candidate (first more) :words words-dir
                                                             :loop (if (first more) (loop-eval/loop-of (first more)) "react")
-                                                            :tasks tasks :repeats repeats :max-cost max-cost
+                                                            :tasks tasks :split split :repeats repeats :max-cost max-cost
                                                             :aim aim :keep? keep}
                                                            (contained)))]
                  (cond
@@ -1117,11 +1117,11 @@
                   words-dir (do (err-println "a wording is not staged: byj loops eval --words DIR measures it, and a person copies DIR into .brainyard/words/") 2)
                   :else
                   (if (and (not bundled) (str/blank? (str (first more))))
-                  (do (err-println "usage: byj loops propose CANDIDATE | --bundled [LOOP]  [--tasks SET] [--repeats N] [--max-cost USD] [--aim cost] [--why TEXT] [--json]") 2)
+                  (do (err-println "usage: byj loops propose CANDIDATE | --bundled [LOOP]  [--tasks SET] [--split S] [--repeats N] [--max-cost USD] [--aim cost] [--why TEXT] [--json]") 2)
                   (let [r (loop-eval/propose! config (merge {:lm lm :candidate (when-not bundled (first more))
                                                              :loop (if bundled (or (first more) "react") (loop-eval/loop-of (first more)))
                                                              :remove? (boolean bundled) :why why
-                                                             :tasks tasks :repeats repeats :max-cost max-cost :aim aim :keep? keep}
+                                                             :tasks tasks :split split :repeats repeats :max-cost max-cost :aim aim :keep? keep}
                                                             (contained)))]
                     (cond
                       json (do (println (json/write-str (if (:error r) r (-> r (update :report dissoc :runs)))))
@@ -1140,9 +1140,9 @@
       "attach" (let [[slot file] more
                      sid (loop-eval/slot-id slot)]
                  (if (or (nil? sid) (str/blank? (str file)))
-                   (do (err-println "usage: byj loops attach SLOT FILE [--name NAME] [--tasks SET] [--repeats N] [--max-cost USD] [--aim cost] [--why TEXT] [--json]") 2)
+                   (do (err-println "usage: byj loops attach SLOT FILE [--name NAME] [--tasks SET] [--split S] [--repeats N] [--max-cost USD] [--aim cost] [--why TEXT] [--json]") 2)
                    (let [r (loop-eval/propose-attachment! config (merge {:lm lm :slot sid :candidate file :name name :why why
-                                                                         :tasks tasks :repeats repeats :max-cost max-cost :aim aim :keep? keep}
+                                                                         :tasks tasks :split split :repeats repeats :max-cost max-cost :aim aim :keep? keep}
                                                                         (contained)))]
                      (cond
                        json (do (println (json/write-str (if (:error r) r (-> r (update :report dissoc :runs)))))

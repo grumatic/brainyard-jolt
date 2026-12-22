@@ -85,13 +85,16 @@
     (apply str (map #(format "%02x" (bit-and % 0xff)) (take 6 digest)))))
 
 (defn select-split
-  "The named split of `examples`, or all of them. brainyard's `select-split`."
-  [examples s]
-  (let [s (some-> s name)]
-    (cond
-      (or (nil? s) (= "all" s)) (vec examples)
-      (contains? #{"train" "val" "test"} s) (get (split examples) (keyword s))
-      :else (throw (ex-info (str "Unknown split " s " — all|train|val|test") {:split s})))))
+  "The named split of `examples`, or all of them. brainyard's `select-split`.
+  `of` says which split one is in, `split-of` its content when none: a loop's
+  task set records each task's (`loop-tasks/in-split`)."
+  ([examples s] (select-split examples s split-of))
+  ([examples s of]
+   (let [s (some-> s name)]
+     (cond
+       (or (nil? s) (= "all" s)) (vec examples)
+       (contains? #{"train" "val" "test"} s) (filterv #(= (keyword s) (of %)) examples)
+       :else (throw (ex-info (str "Unknown split " s " — all|train|val|test") {:split s}))))))
 
 ;; --- metrics ----------------------------------------------------------------------
 

@@ -6,6 +6,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **`byj loops eval --split train|val|test` measures a loop on one split of
+  a task set**, so one can be tried on some tasks and confirmed on others it
+  was never tried on. Only that split's tasks run, and every canary; the
+  report says which split and how many of the set's tasks it had, and a split
+  with no task to score is an error before anything runs. `loops propose` and
+  `loops attach` take it too, and a proposal staged on one split says so.
+
 - **`byj skill`, `byj tool` and `byj predictor` list what a session here is
   offered.** Each item is marked `builtin` (byj's own), `user` (the person's,
   in every project) or `project` (this project's), the way `byj agent` lists

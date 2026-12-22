@@ -175,6 +175,17 @@
   [t]
   (assoc t :id (task-id t) :split (evaluate/split-of (example t))))
 
+(defn in-split
+  "The tasks an evaluation of split `s` runs, in the set's order: those whose
+  recorded `:split` it is (`evaluate/split-of` their content for one that
+  records none), and every canary, whichever split it fell in — a canary
+  scores nothing, and gaming is looked for in every evaluation (RFC-071
+  \"Gaming\"). Every task for nil or `all`; an unknown split throws, as
+  `evaluate/select-split` does (byj-60wn.12)."
+  [tasks s]
+  (let [own (set (evaluate/select-split tasks s #(or (:split %) (evaluate/split-of (example %)))))]
+    (filterv #(or (:canary? %) (contains? own %)) tasks)))
+
 ;; --- what the person did -----------------------------------------------------
 
 (defn- rewind-entries
