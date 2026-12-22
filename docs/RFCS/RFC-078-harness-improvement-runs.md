@@ -286,7 +286,10 @@ from anywhere.
 
 ### The leakage critic
 
-Built (`byj-60wn.13`, `brainyard.leakage`), and called at S0. A candidate that quotes the tasks it is
+Built (`byj-60wn.13`, `brainyard.leakage`), and called at S0, which refuses a
+match, and by `byj loops eval`, `propose` and `attach`, which say it and go on
+(`byj-60wn.24`, RFC-071 "Gaming"); both hold the candidate against the same
+harness (`loop-eval/quoted`). A candidate that quotes the tasks it is
 measured on has memorised them. `leaks` takes the tasks, the harness in force
 and the candidate, calls no model, and returns each match as `{:task :split
 :kind :text}`; none is a clean candidate. It reads only what the candidate
@@ -561,7 +564,7 @@ Built: `brainyard.improve-sweep`. `config` names the project.
 
 Built: `(brainyard.leakage/leaks tasks in-force candidate {:n}?)` →
 `[{:task :split :kind :text}]`; `words-in-a-row`, `text-of`, `dir-texts`,
-`task-identifiers`.
+`task-identifiers`, `said`.
 
 Built: `brainyard.improve-run`, what the sweep calls. Every fn takes the
 project's `config` and the run's name, and reads the rest from its files, so
@@ -695,8 +698,6 @@ Planned; **nothing enforces these yet**, and each comes with its bead's test:
   new one, and what the first spent is spent again. Going on with one also
   needs a guard against two processes on one archive, which no command makes
   reachable today, each having a run of its own.
-- **`byj loops eval` does not ask the leakage critic** (`byj-60wn.24`): a
-  person's candidate that quotes its tasks is evaluated as any other.
 - **No task set can decide a val or test stage** (`byj-60wn.17`). A set
   whose tasks start at a commit that holds its own `<set>.cases.edn` also
   hands every run the checks, since the clone has the file: `meta10` as

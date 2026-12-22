@@ -357,14 +357,12 @@
                 :words (and (not refused) (= (:hash (loop-eval/words-of dir)) (:hash (loop-eval/words-of own-words))))
                 false)
         quoted (when-not refused
-                 (leakage/leaks (:tasks (loop-tasks/read-set config tasks))
-                                (concat (leakage/bundled-texts) [base]
-                                        (when (.isDirectory (io/file (str own-words))) (leakage/dir-texts own-words)))
-                                (if full [full] (leakage/dir-texts dir))))]
+                 (loop-eval/quoted config (:tasks (loop-tasks/read-set config tasks)) base
+                                   (if full {:tree full} {:dir dir})))]
     {:problems (vec (concat refused
                             (when same? [{:node kind :problem "it is what is in force: nothing is changed"}])
-                            (for [{:keys [task split kind text]} quoted]
-                              {:node :leak :problem (str "it quotes task " task ": its " (name kind) " " (pr-str text)) :split split})))
+                            (for [{:keys [split] :as leak} quoted]
+                              {:node :leak :problem (leakage/said leak) :split split})))
      :flags (vec (when full
                    (for [[node k v :as ask] (sort-by pr-str (remove (asks base) (asks full)))
                          :let [why (dearer config lm (subvec ask 1))]

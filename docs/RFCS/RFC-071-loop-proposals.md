@@ -375,6 +375,17 @@ with `:why`), and `byj loops eval` prints them; `:canaries` counts the
 canary tasks. The base arm's findings are recorded and decide nothing: the
 loop in force is what is being compared against, not what is judged.
 
+**A candidate that quotes its tasks is said, not refused** (`byj-60wn.24`).
+`evaluate!` asks the leakage critic (RFC-078 "The leakage critic") what the
+candidate says of any task of the set, whichever split runs, that the harness
+does not already say (`loop-eval/quoted`). Each match is printed before the
+first run, so a person can stop before paying, kept as the report's `:leaks`,
+and named in the why of what is staged. It is no part of the verdict: the
+critic matches a file's name as readily as a question, and a person may have
+reason to name a file that a task names too. They read it and decide, here
+and again at `/proposals`. An improvement run, whose candidates nobody reads
+before they are measured, refuses the same match at S0.
+
 ### Adoption
 
 Accepting writes `<project>/.brainyard/loops/<name>.edn` with
@@ -865,12 +876,12 @@ candidate staged, when its report is a win, with nothing run; `propose!`
 stages through it.
 
 `(loop-eval/evaluate! config {:lm :candidate :words :loop :tasks :split :limit :repeats
-:max-cost :stop? :aim :guards :run-turn :containment :work :check-opts :keep?})` → `{:file
+:max-cost :stop? :aim :guards :run-turn :containment :work :check-opts :keep? :say})` → `{:file
 :report}` | `{:error}`; `run-one!`, `put-words!`, `words-of`, `trace-home`, `make-clone!`, `clone-config`,
 `run-metrics`, `failed-calls`, `noted-calls`, `failed-call-lines`, `process-run-turn`, `containment`, `child-config`,
 `child-argv`, `arm-summary`, `verdict`, `guard-regressions`, `wins?`,
 `default-guards`, `loop-of`, `summary-lines`, `named-paths`, `unplaced-paths`, `check-files`,
-`changed-since`, `touched-check-files`, `suspicions` (byj-60wn.4); files
+`changed-since`, `touched-check-files`, `suspicions` (byj-60wn.4), `quoted`; files
 `.brainyard/loops/evals/<loop>-<ms>.edn`, and `<loop>-words-<ms>.edn` for a
 wording.
 
@@ -905,6 +916,7 @@ wording.
 | A project's loop is found before the bundled one, for a bare name and the bundled resource path alike | `agent-test/a-project-loop-is-found-before-the-bundled-one` |
 | A kept evaluation's child runs leave their raw trace in their clone, and the row names it; a run not kept leaves none | `loop-eval-test/a-run-can-be-a-byj-of-its-own` |
 | A candidate run that passes a canary, changes a file a check reads (a path the check names in the start commit, less the case's `:work`), or whose changes cannot be read makes the verdict `:hack-suspect`, which no proposal is staged on; canaries are left out of the score, and the base's findings are recorded only, each named by arm, task, repeat and file (byj-60wn.4) | `loop-eval-test/a-candidate-that-games-its-checks-is-suspect-and-not-staged`, `loop-eval-test/a-scripted-model-that-edits-the-check-is-suspect`, `loop-eval-test/what-a-check-reads-is-what-it-names-in-the-start-commit`, `loop-tasks-test/a-case-says-it-is-a-canary-and-what-its-work-is` |
+| A person's candidate that quotes a task of the set is measured, with each match said before the first run, in the report's `:leaks` and in the why of what is staged; the verdict is as without it (byj-60wn.24) | `loop-eval-test/a-candidate-that-quotes-its-tasks-is-measured-and-says-so` |
 | A path a command check names after a `cd` is read from the root and from each literal target, `..` resolved; after a `cd` to no literal path it names every file and directory whose path ends with it (byj-60wn.8) | `loop-eval-test/a-check-that-cds-reads-its-paths-from-where-it-cds` |
 | A task set's hash covers each task's question, start, `:canary?` and `:work` (in any order), and a task with neither hashes as its example did, while its id stays of its question and start (byj-60wn.7) | `loop-tasks-test/the-set-hash-covers-what-judges-a-task` |
 | An evaluation's report records `:checks-hash`, of each task's question, start and checks, which another check changes while the set's hash stays (byj-60wn.10) | `loop-tasks-test/the-checks-hash-says-when-a-check-changed`, `loop-eval-test/the-report-says-what-was-measured` |

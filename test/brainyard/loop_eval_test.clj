@@ -373,6 +373,39 @@
                                    :run-turn (fn [_] {:usage {:cost 1.0}})})]
         (is (str/includes? (:not-staged r) "decided nothing"))))))
 
+;; byj-60wn.24: a person's candidate that quotes its tasks is told so, not refused
+(deftest a-candidate-that-quotes-its-tasks-is-measured-and-says-so
+  (let [{:keys [dir config]} (fixture "quotes" 6)
+        events (atom [])
+        tell #(swap! events conj %)
+        lines (fn [r] (str/join "\n" (le/summary-lines r)))]
+    (project-loops/write-loop! dir "react" does-nothing {:action :accept})
+    (testing "one that quotes nothing: nothing is said"
+      (let [r (le/evaluate! config {:lm mock :candidate (with-doc does-nothing "same") :say tell})]
+        (is (= [] (:leaks (:report r)) @events))
+        (is (not (str/includes? (lines r) "the candidate quotes")))))
+    (testing "one that names each task's file: said before the first run, kept in the report, and staged with it"
+      (let [real le/run-one!
+            r (with-redefs [le/run-one! (fn [& args] (tell :run) (apply real args))]
+                (le/propose! config {:lm mock :candidate writes-done :say tell}))
+            p ((requiring-resolve 'brainyard.loop-proposals/read-proposal) config (:id (:staged r)))]
+        (is (= (for [i (range 6)] {:task (str "t" i) :kind :identifier :text "done.txt"})
+               (map #(dissoc % :split) (:leaks (:report r)))))
+        (is (= :better (:verdict (:report r))) "it is no part of the verdict")
+        (let [[said ran] (split-with string? @events)]
+          (is (str/includes? (str/join "\n" said) "it quotes task t0: its identifier \"done.txt\""))
+          (is (= [12 #{:run}] [(count ran) (set ran)])))
+        (is (str/includes? (lines r) "it quotes task t5"))
+        (is (= 6 (count (get-in p [:report :leaks]))))
+        (is (str/includes? (:why p) "It quotes 6 task(s) of the set"))))
+    (testing "a wording that quotes a question whole"
+      (let [f (loop-tasks/set-file config "default")
+            q "write the word done into a new file"]
+        (spit f (pr-str (assoc-in (edn/read-string (slurp f)) [:tasks 0 :question] q)))
+        (let [d (words-dir (fresh-dir "quotes-words") "w" (str "- when asked to " q ", do it\n"))
+              r (le/evaluate! config {:lm mock :words d :run-turn words-turn})]
+          (is (= [["t0" :question q]] (map (juxt :task :kind :text) (:leaks (:report r))))))))))
+
 (deftest the-bundled-loop-is-proposed-back-when-a-projects-own-no-longer-beats-it
   (let [run-turn (fn [writes?] (fn [{:keys [config tree]}]
                                  (when (writes? tree) (spit (io/file (:project-dir config) "done.txt") "done\n"))

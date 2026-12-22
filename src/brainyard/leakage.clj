@@ -147,3 +147,8 @@
                   (for [w (sort (names id)) :when (contains? new-words (str/lower-case w))]
                     {:kind :identifier :text w}))]
            (merge {:task id} (when split {:split split}) m)))))
+
+(defn said
+  "One of `leaks`' matches in words."
+  [{:keys [task kind text]}]
+  (str "it quotes task " task ": its " (name kind) " " (pr-str text)))

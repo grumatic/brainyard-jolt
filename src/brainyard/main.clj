@@ -1112,7 +1112,7 @@
                (let [r (loop-eval/evaluate! config (merge {:lm lm :candidate (first more) :words words-dir
                                                             :loop (if (first more) (loop-eval/loop-of (first more)) "react")
                                                             :tasks tasks :split split :repeats repeats :max-cost max-cost
-                                                            :aim aim :keep? keep}
+                                                            :aim aim :keep? keep :say err-println}
                                                            (contained)))]
                  (cond
                    json (do (println (json/write-str (if (:error r) r {:file (:file r) :report (dissoc (:report r) :runs)})))
@@ -1133,7 +1133,7 @@
                   (let [r (loop-eval/propose! config (merge {:lm lm :candidate (when-not bundled (first more))
                                                              :loop (if bundled (or (first more) "react") (loop-eval/loop-of (first more)))
                                                              :remove? (boolean bundled) :why why
-                                                             :tasks tasks :split split :repeats repeats :max-cost max-cost :aim aim :keep? keep}
+                                                             :tasks tasks :split split :repeats repeats :max-cost max-cost :aim aim :keep? keep :say err-println}
                                                             (contained)))]
                     (cond
                       json (do (println (json/write-str (if (:error r) r (-> r (update :report dissoc :runs)))))
@@ -1154,7 +1154,7 @@
                  (if (or (nil? sid) (str/blank? (str file)))
                    (do (err-println "usage: byj loops attach SLOT FILE [--name NAME] [--tasks SET] [--split S] [--repeats N] [--max-cost USD] [--aim cost] [--why TEXT] [--json]") 2)
                    (let [r (loop-eval/propose-attachment! config (merge {:lm lm :slot sid :candidate file :name name :why why
-                                                                         :tasks tasks :split split :repeats repeats :max-cost max-cost :aim aim :keep? keep}
+                                                                         :tasks tasks :split split :repeats repeats :max-cost max-cost :aim aim :keep? keep :say err-println}
                                                                         (contained)))]
                      (cond
                        json (do (println (json/write-str (if (:error r) r (-> r (update :report dissoc :runs)))))

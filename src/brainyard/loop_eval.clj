@@ -45,6 +45,7 @@
             [brainyard.effect :as fx]
             [brainyard.json :as json]
             [brainyard.evaluate :as evaluate]
+            [brainyard.leakage :as leakage]
             [brainyard.loop-author :as loop-author]
             [brainyard.loop-proposals :as loop-proposals]
             [brainyard.loop-tasks :as loop-tasks]
@@ -607,6 +608,28 @@
        :hash (loop-author/tree-hash (vec (for [{:keys [path]} files] [path (slurp (io/file d path))])))
        :files files})))
 
+(defn quoted
+  "What a candidate quotes of `tasks` (`leakage/leaks`) that the harness does
+  not already say: byj's bundled files, `base` (the loop in force, expanded)
+  and the project's own words. The candidate is its expanded `:tree`, or the
+  `:dir` of a wording. What a match means is the caller's: an improvement run
+  refuses it, `evaluate!` says it."
+  [config tasks base {:keys [tree dir]}]
+  (let [own (words/root (loop-proposals/project-dir config))]
+    (leakage/leaks tasks
+                   (concat (leakage/bundled-texts) [base]
+                           (when (.isDirectory (io/file (str own))) (leakage/dir-texts own)))
+                   (if tree [tree] (leakage/dir-texts dir)))))
+
+(defn- leak-lines
+  "The first eight of `leaks` in words, then how many more."
+  [leaks]
+  (concat (map #(str "  " (leakage/said %)) (take 8 leaks))
+          (when (> (count leaks) 8) [(str "  …and " (- (count leaks) 8) " more in the report's :leaks")])))
+
+(def ^:private leaks-heading
+  "the candidate quotes its tasks, so it may have memorised them:")
+
 (defn evaluate!
   "Run `candidate` (a tree, or a file holding one) against the loop in force
   for `:loop` (react when nil) on task set `:tasks`, and write the report:
@@ -625,11 +648,12 @@
   is its `:stopped`), `:aim` (`:cost` for non-inferiority), `:guards`
   (over `default-guards`), `:run-turn` and the `:containment` it gives
   (`containment`; in process when none), `:work` (where clones go: a temp
-  dir), `:check-opts` (`loops check`'s), `:keep?` (keep the clones).
+  dir), `:check-opts` (`loops check`'s), `:keep?` (keep the clones), `:say`
+  (a fn given a line before the first run when the candidate quotes a task).
 
   The report: `{:set :set-hash :checks-hash :loop :base :candidate :byj :model :repeats
   :aim :tasks :canaries :unscored :runs :arms :primary :guards :verdict
-  :suspicions :spent :stopped}`, and of one split `:split {:name :tasks :of
+  :suspicions :leaks :spent :stopped}`, and of one split `:split {:name :tasks :of
   :set-hash :checks-hash}` — its name, how many tasks it had of how many,
   canaries aside, and the whole set's hashes, the report's own being of the
   tasks that ran, so that it never reads as one over the set (byj-60wn.12).
@@ -637,8 +661,10 @@
   arms and is left out of `:arms` and `:primary`; a candidate run that
   passes one, changes a file a check reads, or whose changes cannot be read
   makes the verdict `:hack-suspect` (`suspicions`); the base's are only
-  recorded (RFC-071 \"Gaming\", byj-60wn.4)."
-  [config {:keys [lm tasks repeats max-cost aim work check-opts limit stop?] :as opts}]
+  recorded (RFC-071 \"Gaming\", byj-60wn.4). `:leaks` is what the candidate
+  quotes of the whole set (`quoted`): said, and no part of the verdict, since
+  a person may have reason to name a file a task names (byj-60wn.24)."
+  [config {:keys [lm tasks repeats max-cost aim work check-opts limit stop? say] :as opts}]
   (let [ln (or (project-loops/loop-name (or (:loop opts) "react")) "react")
         wording (when (and (:words opts) (nil? (:candidate opts))) (words-of (:words opts)))
         in-force (words/root (loop-proposals/project-dir config))
@@ -686,6 +712,9 @@
             repeats (max 1 (or repeats 1))
             base-tree ((requiring-resolve 'brainyard.agent/load-tree) ln (loop-proposals/project-dir config))
             cand (loop-proposals/expand config cand-tree)
+            leaks (quoted config (:tasks set-data) base-tree (if wording {:dir (:dir wording)} {:tree cand}))
+            _ (when (and say (seq leaks))
+                (doseq [l (cons leaks-heading (leak-lines leaks))] (say l)))
             work (or work (str (doto (io/file (System/getProperty "java.io.tmpdir")
                                               (str "byj-loop-eval-" (System/currentTimeMillis) "-" (rand-int 100000)))
                                  (.mkdirs))))
@@ -730,6 +759,7 @@
                            :tasks (count main) :canaries (- (count scored) (count main)) :unscored unscored
                            :runs rows :arms {:base base :candidate cand-sum}
                            :suspicions sus
+                           :leaks leaks
                            :spent spent :stopped stopped
                            :kept (when (:keep? opts) work)
                            :containment (or (:containment opts)
@@ -752,14 +782,17 @@
         (spit f (with-out-str (pp/pprint report)))
         {:file (.getPath f) :report report}))))
 
-(defn- why-text [{:keys [verdict primary tasks repeats loop split]} remove?]
+(defn- why-text [{:keys [verdict primary tasks repeats loop split leaks]} remove?]
   (str (if remove?
          (str "The bundled " loop " loop is not worse past the margin than the project's own")
          (str "byj loops eval: " (name verdict)))
        (when primary
          (format " — checks passed %.3f against %.3f in force" (double (:candidate primary)) (double (:base primary))))
        ", over " tasks " task(s) × " repeats
-       (when split (str ", the " (name (:name split)) " split alone")) "."))
+       (when split (str ", the " (name (:name split)) " split alone")) "."
+       (when (seq leaks)
+         (str " It quotes " (count (distinct (map :task leaks))) " task(s) of the set (the report's :leaks); the first: "
+              (leakage/said (first leaks)) "."))))
 
 (defn- outdone?
   "Does the loop in force beat the candidate past the margin? — what keeps
@@ -867,6 +900,8 @@
                                                (when (not= file named) (str " (it names " named ")")))
                       :changes-unknown (str "what it changed could not be read — " why)
                       (name kind))))))
+     (when-let [ls (seq (:leaks report))]
+       (cons leaks-heading (leak-lines ls)))
      (when-let [{:keys [on? how reason]} (:containment report)]
        [(str "each turn: " (case how
                              :seatbelt "a byj of its own under the seatbelt, in its clone"

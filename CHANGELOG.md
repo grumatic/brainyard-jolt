@@ -34,6 +34,12 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   with no task to score is an error before anything runs. `loops propose` and
   `loops attach` take it too, and a proposal staged on one split says so.
 
+- **`byj loops eval` says when a candidate quotes the tasks it is measured
+  on**: five words of a question in a row, a task's id, or a name only that
+  task uses. It says so before the first run and in the report, and what
+  `loops propose` or `loops attach` stages carries it. The verdict does not
+  change: you may have reason to name a file that a task names.
+
 - **`byj loops eval --words` refuses a wording that changes what a permission
   gate decides by**: `prompts/permission.edn`, the permission classifier's
   words, or those of the judge a team's leader answers its members with. A
