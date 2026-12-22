@@ -79,6 +79,16 @@
   [config model]
   (or (:max-context-tokens config) (llm/model-context-tokens model) 200000))
 
+(defn budget-for
+  "`budget` for a turn on `lm`: its model's `window`, and the reply's room,
+  which is what the model may write: the max-tokens its LM sends (byj-hzp),
+  which is the setting when one is set (byj-3dr); for an LM that sends none
+  (claude -p), the setting, else 8192."
+  [config lm]
+  (budget (assoc config
+                 :max-context-tokens (window config (:model lm))
+                 :max-output-tokens (or (:max-tokens lm) (:max-output-tokens config)))))
+
 (defn prompt-tokens
   "What the next call will cost: the stable zones, the turn's own text, and the
   printed iteration history — the input the loop builds (RFC-003)."
@@ -447,14 +457,7 @@
   ([ctx mem] (enforce ctx mem nil))
   ([ctx mem summarize]
   (let [config (:config ctx)
-        ;; the reply's room is what the model may write: the max-tokens its
-        ;; LM sends (byj-hzp), which is the setting when one is set (byj-3dr);
-        ;; for an LM that sends none (claude -p), the setting, else 8192
-        b (budget (assoc config
-                         ;; the window: the setting, else the model's own (byj-gm6m)
-                         :max-context-tokens (window config (get-in ctx [:lm :model]))
-                         :max-output-tokens
-                         (or (get-in ctx [:lm :max-tokens]) (:max-output-tokens config))))
+        b (budget-for config (:lm ctx))
         fixed (- (prompt-tokens ctx mem) (estimate-tokens (pr-str (:iterations mem))))
         cost (fn [records] (+ fixed (estimate-tokens (pr-str records))))
         before (cost (:iterations mem))]
@@ -493,7 +496,19 @@
           (when (fx/cancelled? e) (throw e))
           nil)))))
 
-(defn ^{:reads #{:iterations :iteration-count} :writes #{:iterations}}
+(defn ceiling-comes-to
+  "The budget a node's `:max-prompt-tokens` `v` leaves a turn on `lm`: two
+  ceilings above what the window leaves are one budget (byj-60wn.27). `:off`
+  when nothing is measured, and nil when the model's window is not known: a
+  claude-code alias names no version, and says its window only once it has run."
+  [config lm v]
+  (cond
+    (not (:enable-context-budget config true)) :off
+    (or (:max-context-tokens config) (llm/model-context-tokens (:model lm)))
+    (budget-for (cond-> config v (assoc :max-prompt-tokens v)) lm)))
+
+(defn ^{:reads #{:iterations :iteration-count} :writes #{:iterations}
+        :comes-to {:max-prompt-tokens ceiling-comes-to}}
   enforce-action
   "Leaf `:context/enforce` — the tree decides when the prompt is measured:
 

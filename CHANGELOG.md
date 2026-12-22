@@ -9,7 +9,8 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 - **`byj improve run --mechanical` tries a sweep of changes to a loop, and
   stages at most one.** Each candidate is the loop in force with one option
   changed: its iteration bound, when its prompt is compacted, the order of its
-  prompt's zones, or what a project's own `improve/sweep.edn` says. It goes
+  prompt's zones, or what a project's own `improve/sweep.edn` says. A value
+  that would change nothing on the run's model is skipped, and named. It goes
   through static checks, a smoke run on a scripted model, a few train tasks
   and all of val, and the best through the held-out test split, asked once a
   run. The winner waits at `/proposals` for you to accept. A live model needs

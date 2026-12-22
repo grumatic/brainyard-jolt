@@ -231,8 +231,16 @@ by name. A file that does not read or is no sweep starts no run.
 - **What an axis does not fit is named, and skipped**: a node the loop does
   not have; an option a node does not say, unless the axis gives the
   `:default` its leaf goes by; a value that is in force already, one read
-  through a `:config/…` key included. A sweep with nothing left to try starts
-  no run.
+  through a `:config/…` key included; a value that comes to what is in force
+  on the run's model. A sweep with nothing left to try starts no run.
+- **The leaf says what a value comes to** (`byj-60wn.27`), so the sweep still
+  knows no option by name: `:comes-to` in the leaf fn's metadata, beside its
+  `:reads` and `:writes` (RFC-022). `:context/enforce` gives the budget its
+  `:max-prompt-tokens` leaves: with a 200K window, 400000 and 200000 both
+  come to 172,627 tokens. Where the window is not known the leaf cannot tell,
+  and the value is tried: a claude-code alias (`sonnet`) names no version and
+  reports its window only once it has run, and taking it for the 200000 it is
+  budgeted at until then would skip a value that does matter on a 1M model.
 - **A prediction names no task.** An enumerator has read none, so it says only
   the metric and the direction, over the split. `archive` holds it against
   the last split the candidate ran.
@@ -539,7 +547,7 @@ Built: `brainyard.improve-sweep`. `config` names the project.
   proposal's id) and `:candidate`, or `:not-staged`, why, and `:ended` when the
   run could not come to its end; or `{:error}`, no run started. `:say` is given
   a line as each thing happens.
-- `(sweep config)` → the data; `(candidates config loop data)` → `{:candidates
+- `(sweep config)` → the data; `(candidates config loop data lm?)` → `{:candidates
   [{:nodes :opt :from :to :prediction :tree}] :skipped [{:nodes :opt :to?
   :why}]}`. An entry keeps its `:change`, `{:nodes :opt :from :to}`.
 - `(status config run)`, `(archive config run)` → what `--json` prints, and
@@ -660,6 +668,7 @@ Built, and what a run relies on:
 | A run is started by a person: refused from a tool's shell and a schedule's, in any mode, with nothing spent; status and archive are not | `improve-sweep-test/a-run-is-started-by-a-person`, `permission-test/an-improvement-run-is-started-by-no-tool` |
 | A sweep stages exactly the candidate that wins, its why naming the one change, with the held-out split asked once; with none better it stages nothing and says so | `improve-sweep-test/a-sweep-stages-the-one-value-that-wins`, `improve-sweep-test/a-sweep-with-nothing-better-stages-nothing` |
 | A swept candidate is what is in force with one option changed, and has a prediction; a value in force already is none | `improve-sweep-test/a-candidate-is-one-change` |
+| A value that comes to what is in force on the run's model is skipped and named, before anything is spent; where the window is larger, or not known, it is tried | `improve-sweep-test/a-value-that-changes-nothing-on-the-runs-model-is-skipped` |
 | A node or option the loop does not have is skipped and named | `improve-sweep-test/a-sweep-stages-the-one-value-that-wins` |
 | The sweep is data a project replaces with no rebuild, and data that is none starts no run | `improve-sweep-test/a-sweep-is-data-a-project-replaces-and-bad-data-starts-no-run` |
 | A run that may not start says why, and none is there: no cap on a live model, no such set, a split with no task | `improve-sweep-test/a-run-that-may-not-start-says-why` |
@@ -679,11 +688,6 @@ Planned; **nothing enforces these yet**, and each comes with its bead's test:
   new one, and what the first spent is spent again. Going on with one also
   needs a guard against two processes on one archive, which no command makes
   reachable today, each having a run of its own.
-- **A swept value can change nothing on the run's model** (`byj-60wn.27`): a
-  value is skipped only when it equals the one in force. On a model with a
-  200K window the prompt is compacted at about 172,600 tokens already, so
-  `:max-prompt-tokens` 200000 is evaluated, and paid for, though it behaves
-  as what is in force does.
 - **`byj loops eval` does not ask the leakage critic** (`byj-60wn.24`): a
   person's candidate that quotes its tasks is evaluated as any other.
 - **A run aimed at cost can drop a winner** (`byj-60wn.25`): the front is by

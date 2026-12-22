@@ -212,6 +212,11 @@ and a var is callable, so the registry holds vars —
 `bt/tick` is unchanged, and the contract cannot drift onto another entry because
 it is attached to the fn it describes.
 
+A leaf may also say what a value of one of its options comes to, in the same
+metadata: `:comes-to {opt (fn [config lm v])}`, nil when it cannot tell. Only
+the mechanical sweep reads it, to skip a value that changes nothing
+(RFC-078, `byj-60wn.27`).
+
 **Three leaves are node-determined**, and reading them from the fn would be
 wrong: `:predictor/run` and `:tool/run` write what their `:out` names and read
 what their `:in` names, and `:hooks/fire` reads what its `:payload` names (minus

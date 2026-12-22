@@ -463,7 +463,8 @@ work, so hooks can observe or a user hook can log the cost.
 
 ## API (proposed)
 
-`brainyard.context`: `estimate-tokens`, `budget`, `window`, `prompt-tokens`, `enforce`
+`brainyard.context`: `estimate-tokens`, `budget`, `budget-for` (a turn's, from its
+config and LM), `ceiling-comes-to`, `window`, `prompt-tokens`, `enforce`
 (`[ctx mem]`, or `[ctx mem summarize]` with tier 2's `(fn [span]) → text`),
 `reduce-history`, `summary-record`, `superseded?`, `spill!`, `stub`,
 `enforce-action` (leaf `:context/enforce`; its node's `:predictor` is tier 2's

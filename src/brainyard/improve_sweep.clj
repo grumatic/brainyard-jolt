@@ -101,18 +101,26 @@
   (walk/postwalk #(if (and (node? %) (contains? ids (:id (second %)))) (update % 1 assoc opt v) %) tree))
 
 (defn candidates
-  "`data` (`sweep`'s) against the loop `ln` in force: `{:candidates [{:nodes
-  :opt :from :to :prediction :tree}] :skipped [{:nodes :opt :to? :why}]}`.
+  "`data` (`sweep`'s) against the loop `ln` in force, for a run on `lm`:
+  `{:candidates [{:nodes :opt :from :to :prediction :tree}] :skipped [{:nodes
+  :opt :to? :why}]}`.
 
   Each candidate is the loop in force — its file as written, includes and
   attachments not spliced — with one option changed to one value, on each node
   of its axis. `:from` is what those nodes come to now: one value, or a vector
   of them where they differ. Skipped, and named: a node the tree does not
-  have, an option a node does not say and the axis has no `:default` for, and
-  a value every node has already."
-  [config ln {:keys [axes]}]
+  have, an option a node does not say and the axis has no `:default` for, a
+  value every node has already, and one that comes to what is in force on this
+  model: the node's leaf says what, in its metadata's `:comes-to`, `{opt (fn
+  [config lm v])}`, nil being that it cannot tell, and then the value is tried
+  (byj-60wn.27)."
+  [config ln {:keys [axes]} & [lm]]
   (let [tree ((requiring-resolve 'brainyard.agent/resolve-tree) ln (loop-proposals/project-dir config))
-        opts (into {} (for [x (tree-seq coll? seq tree) :when (node? x)] [(:id (second x)) (second x)]))]
+        opts (into {} (for [x (tree-seq coll? seq tree) :when (node? x)] [(:id (second x)) (second x)]))
+        leaves @(requiring-resolve 'brainyard.agent/registry)
+        comes-to (fn [id opt v]
+                   (when-let [f (get-in (meta (get leaves (:fn (opts id)))) [:comes-to opt])]
+                     (f config lm v)))]
     (reduce
      (fn [acc {:keys [nodes opt default values]}]
        (let [has? #(or (contains? (opts %) opt) (some? default))
@@ -127,13 +135,24 @@
          (if (empty? there)
            acc
            (reduce (fn [acc {:keys [to] :as v}]
-                     (if (every? #(= (in-config config to) %) now)
-                       (skip acc {:nodes there :to to :why "it is what is in force"})
-                       (update acc :candidates conj
-                               {:nodes there :opt opt :to to
-                                :from (if (apply = now) (first now) now)
-                                :prediction (dissoc v :to)
-                                :tree (with-opt tree (set there) opt to)})))
+                     (let [v* (in-config config to)
+                           ;; per node: [the same value, what it comes to when that is the same]
+                           same (mapv (fn [id n]
+                                        (let [e (comes-to id opt v*)]
+                                          [(= v* n) (when (and (some? e) (= e (comes-to id opt n))) e)]))
+                                      there now)]
+                       (cond
+                         (every? first same) (skip acc {:nodes there :to to :why "it is what is in force"})
+                         (every? #(or (first %) (some? (second %))) same)
+                         (skip acc {:nodes there :to to
+                                    :why (str "it changes nothing on this run's model: it comes to "
+                                              (str/join " and " (distinct (keep second same))) ", as what is in force does")})
+                         :else
+                         (update acc :candidates conj
+                                 {:nodes there :opt opt :to to
+                                  :from (if (apply = now) (first now) now)
+                                  :prediction (dissoc v :to)
+                                  :tree (with-opt tree (set there) opt to)}))))
                    acc values))))
      {:candidates [] :skipped []} axes)))
 
@@ -212,7 +231,7 @@
         {:keys [error skipped] cs :candidates}
         (if-let [why (refused)]
           {:error why}
-          (try (candidates config ln (sweep config)) (catch Throwable e {:error (ex-message e)})))]
+          (try (candidates config ln (sweep config) (:lm opts)) (catch Throwable e {:error (ex-message e)})))]
     (cond
       error {:error error}
       (empty? cs) {:error "the sweep has nothing to try on the loop in force" :skipped skipped}

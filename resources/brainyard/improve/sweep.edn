@@ -15,8 +15,9 @@
 ;;             (:score, or a guard's: :cost :tokens :iterations :wall-ms
 ;;             :tool-errors :refusals) moves, and which :direction
 ;;
-;; A value equal to what is in force is no candidate; a node or an option the
-;; loop in force does not have is named and skipped.
+;; A value equal to what is in force is no candidate, nor is one its leaf says
+;; comes to the same on the run's model; a node or an option the loop in force
+;; does not have is named and skipped.
 {:axes
  [;; room to go on, or a stop to what goes round
   {:nodes [:react/iterate] :opt :max-n

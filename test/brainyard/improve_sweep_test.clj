@@ -185,6 +185,31 @@
     (testing "a value in force through the config is no candidate"
       (is (= [200] (map :to (:candidates (sweep/candidates (assoc config :max-iterations 50) "react" {:axes [(bound-to 50 200)]}))))))))
 
+(deftest a-value-that-changes-nothing-on-the-runs-model-is-skipped
+  ;; byj-60wn.27: a 200K window is compacted at 172,627 tokens whether the
+  ;; ceiling is 400000 or 200000, and a live run paid to compare the two
+  (let [config (assoc (fixture {:in-force nil}) :max-iterations 100 :max-prompt-tokens 400000)
+        axis {:nodes [:react/budget :react/rebudget] :opt :max-prompt-tokens :default :config/max-prompt-tokens
+              :values [{:to 200000 :metric :tokens :direction :down} {:to 100000 :metric :tokens :direction :down}]}
+        on (fn [config model]
+             (let [{:keys [candidates skipped]} (sweep/candidates config "react" {:axes [axis]} {:model model})]
+               [(mapv :to candidates) (mapv (juxt :to :why) skipped)]))
+        nothing [200000 "it changes nothing on this run's model: it comes to 172627, as what is in force does"]]
+    (is (= [[100000] [nothing]] (on config "claude-haiku-4-5")) "a 200K window")
+    (is (= [[200000 100000] []] (on config "claude-opus-4-7")) "a 1M window")
+    (is (= [[200000 100000] []] (on config (str "alias-" (System/nanoTime)))) "a window nobody has said yet: tried")
+    (is (= [[100000] [nothing]] (on (assoc config :max-context-tokens 200000) "claude-opus-4-7")) "the person's own window")
+    (is (= [] (first (on (assoc config :enable-context-budget false) "claude-opus-4-7"))) "nothing is compacted at all")
+    (testing "with nothing else to try no run is started, and it says what was skipped"
+      (let [f (io/file (improve/improve-dir config) "sweep.edn")]
+        (io/make-parents f)
+        (spit f (pr-str {:axes [(update axis :values subvec 0 1)]}))
+        (let [r (binding [sweep/*getenv* {}] (sweep/run! config {:lm {:provider :anthropic :model "claude-haiku-4-5"} :max-usd 1}))]
+          (is (= "the sweep has nothing to try on the loop in force" (:error r)))
+          (is (= [(str "skipped: :max-prompt-tokens of :react/budget and :react/rebudget → 200000: " (second nothing))]
+                 (sweep/skipped-lines r)))
+          (is (= [] (improve/runs config))))))))
+
 (deftest a-sweep-is-data-a-project-replaces-and-bad-data-starts-no-run
   (let [{:keys [config] :as p} (project [(bound-to 7)])
         f (io/file (improve/improve-dir config) "sweep.edn")]
