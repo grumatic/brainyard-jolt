@@ -658,11 +658,22 @@ The proposal's open questions (3.12), each checked against the code.
   It is guidance for the person who copies, and nothing enforces it; a
   proposal kind, if one is built, could.
 
+- **Val and test come to six tasks each by writing enough cases**
+  (`byj-60wn.17`, the cases approved by the person 2026-12-23). The other
+  answer, a case that declares its split, would leave to the case's writer
+  what the content hash decides now. The built `meta10` has 7 train, 3 val
+  and 0 test tasks (2026-12-22), so no S3 or S4 on it can win. `repo34`
+  (`.brainyard/loops/tasks/repo34.cases.edn`) has 34 cases, 18 train, 9 val
+  and 7 test, and two canaries. Each check was seen to fail on the untouched
+  tree and to pass on a worked solution, and each canary to fail on both.
+  Every case starts at a commit before the file was added: one that starts at
+  a commit holding its own `<set>.cases.edn` hands every run the checks,
+  since the clone has the file. `meta10` names no start, so a rebuild of it
+  at HEAD would.
+
 ## Open decisions
 
-- **How val and test come to have six tasks each** (`byj-60wn.17`): about
-  thirty cases, or cases that declare their split. The built `meta10` has
-  7 train, 3 val and 0 test tasks (2026-12-22), so no S3 or S4 on it can win.
+None.
 
 ## API
 
@@ -830,14 +841,10 @@ Built, and what a run relies on:
 | The improve loop, its predictors, prompts and agent spec are no candidate | `improve-propose-test/the-improver-is-no-candidate` |
 | A proposed candidate is its parent with one replacement, and carries a prediction; none is a normal end | `improve-propose-test/a-proposed-change-goes-from-the-traces-to-one-staged-proposal`, `improve-propose-test/no-candidate-is-a-normal-end` |
 | A proposer's turn is on the run's account, and none starts past the ceiling | `improve-propose-test/a-proposers-turn-is-on-the-runs-account` |
+| `repo34`'s val and test splits each hold the six tasks a verdict needs, canaries not counted, and every case names its start | `loop-tasks-test/repo34-can-decide-on-val-and-on-test` |
 
 ## Known gaps
 
-- **No task set can decide a val or test stage** (`byj-60wn.17`). A set
-  whose tasks start at a commit that holds its own `<set>.cases.edn` also
-  hands every run the checks, since the clone has the file: `meta10` as
-  built starts before its cases were committed; one rebuilt at HEAD
-  would not.
 - **Whether a model's candidates earn their place is not measured**
   (`byj-60wn.19`, which takes `byj-ng7.6` up again): the proposer has run on a
   scripted mock alone.

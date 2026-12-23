@@ -376,3 +376,15 @@
       (is (not-any? #(contains? plain %) [:canary? :work]))
       (is (= (loop-tasks/task-id {:question "plain" :start (:start plain)}) (:id plain))
           "neither changes what a task is: its id is of its question and start"))))
+
+(deftest repo34-can-decide-on-val-and-on-test
+  ;; the split is of a case's question and start, so an edit to either may
+  ;; move it out of a split that has none to spare (byj-60wn.17)
+  (let [cases (edn/read-string (slurp ".brainyard/loops/tasks/repo34.cases.edn"))
+        scored (remove :canary? cases)
+        splits (frequencies (map #(evaluate/split-of (evaluate/example (select-keys % [:question :start]))) scored))]
+    (is (= [34 2] [(count scored) (count (filter :canary? cases))]))
+    (is (every? #(and (:check %) (re-matches #"[0-9a-f]{40}" (str (:start %)))) cases)
+        "a case with no start would start at HEAD, whose tree holds the checks")
+    (doseq [split [:val :test]]
+      (is (<= 6 (get splits split 0)) (str split " of " splits)))))
