@@ -173,6 +173,7 @@ Config (RFC-013): `:memory?` (true), `:memory-recall-cmd`, `:memory-read-cmd`,
 |---|---|
 | Each verb runs its configured command with what the model gave it, and blank input is refused before the command runs. | `memory-test/a-store-is-a-command` |
 | A failing store is reported, never thrown, and its output is capped. | `memory-test/a-store-is-a-command` |
+| Where the store is bd and there is no beads database, the three tools answer with one line saying so, never bd's usage-metrics notice or its commands (byj-1v78.32). | `memory-test/bd-with-no-database-is-said-in-a-line` |
 | A store that is not on PATH, `:memory? false`, or an empty command each leave the corresponding tools unregistered. | `memory-test/a-project-without-a-store-has-no-memory-tools` |
 | No memory's content reaches the prompt; the layer's standing cost is three lines while a store exists and nothing when it does not. A matching question's turn is told keys and first lines (RFC-042). | `memory-test/memory-is-never-injected`, `session-test/a-turn-is-told-the-memories-its-question-is-about` |
 | `search` has no memory section, and `memory$recall` answers either way. | `memory-test/search-has-no-memory-section` |

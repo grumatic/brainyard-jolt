@@ -29,6 +29,7 @@
   the model calls, so memory costs the prompt one line until the moment it is
   worth more than that."
   (:require [brainyard.tool-words :as tool-words]
+            [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.effect :as fx]
             [brainyard.json :as json]
@@ -310,6 +311,16 @@
           (pick (first (filter #(= n (:turn %))
                                (try (session-history/turns (:config ctx) id) (catch Throwable _ [])))))))))
 
+(defn- tool-error
+  "What a failed store command gives the model. bd with no database answers with
+  its usage-metrics notice and its own commands, so that is said as the one
+  thing it means (byj-1v78.32; /memory says the same, byj-1v78.8)."
+  [argv r]
+  (if (and (= "bd" (.getName (io/file (str (first argv)))))
+           (str/includes? (str (:error r)) "no beads database"))
+    {:error (tool-words/says "memory/no-beads")}
+    r))
+
 (defn commands
   "`memory$*`. `memory$history` needs nothing but this project's own snapshots;
   the other three need the store's command to exist."
@@ -356,7 +367,7 @@
                (if (str/blank? (str query))
                  {:error "query is required"}
                  (let [r (run-cmd (:config ctx) (conj c (str/trim (str query))) timeout chars)]
-                   (if (:error r) r {:memories (:out r)}))))})
+                   (if (:error r) (tool-error c r) {:memories (:out r)}))))})
 
       (when-let [c (cmd config :memory-read-cmd)]
         {:name "memory$read" :kind :command
@@ -369,7 +380,7 @@
                (if (str/blank? (str key))
                  {:error "key is required"}
                  (let [r (run-cmd (:config ctx) (conj c (str/trim (str key))) timeout chars)]
-                   (if (:error r) r {:key key :memory (:out r)}))))})
+                   (if (:error r) (tool-error c r) {:key key :memory (:out r)}))))})
 
       (when-let [c (cmd config :memory-store-cmd)]
         {:name "memory$remember" :kind :command
@@ -388,4 +399,4 @@
                        r (run-cmd (:config ctx) argv timeout chars)]
                    ;; the session's kept listing is stale now (byj-gly.335)
                    (some-> (:memory-cache ctx) (reset! nil))
-                   (if (:error r) r {:stored (:out r)}))))})])))
+                   (if (:error r) (tool-error argv r) {:stored (:out r)}))))})])))

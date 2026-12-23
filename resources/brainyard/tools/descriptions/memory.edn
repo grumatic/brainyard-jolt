@@ -24,6 +24,8 @@
   "… [cut at {chars} of {total} characters: memory$history with turn {turn} reads it whole]"
  "memory/no-such-turn"
   "this session has no turn {turn} that byj kept: history shows the turns it has"
+ "memory/no-beads"
+  "this project has no beads database, so it keeps no memory to search or write: go on without it — /init sets one up, if the person wants one"
  "memory/history-needs"
   "give query (key nouns, earlier sessions) or turn (a number, this session)"
  "memory$recall :query"

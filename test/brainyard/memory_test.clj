@@ -78,6 +78,18 @@
 (defn- memory-tools [ctx]
   (set (filter #(str/starts-with? % "memory$") (keys @(:tools ctx)))))
 
+(deftest bd-with-no-database-is-said-in-a-line
+  ;; byj-1v78.32: the model got bd's usage-metrics notice and its own commands
+  (let [dir (fresh-dir "no-beads")
+        bd (script! dir "bd" "echo 'Thanks for using bd!'; echo 'Error: no beads database found' >&2; exit 1")
+        ctx (agent/make-ctx {:config (store-config dir :recall bd :read bd :store bd)})]
+    (doseq [[tool args] [["memory$recall" {:query "x"}]
+                         ["memory$read" {:key "k"}]
+                         ["memory$remember" {:content "c"}]]]
+      (let [e (str (:error (call ctx tool args)))]
+        (is (str/includes? e "no beads database") tool)
+        (is (not (str/includes? e "Thanks for using bd")) tool)))))
+
 (deftest a-project-without-a-store-has-no-memory-tools
   (let [dir (fresh-dir "absent")]
     (testing "a command that is not on PATH leaves the STORE tools unregistered"
