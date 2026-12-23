@@ -40,6 +40,13 @@
   haiku before) — the same as `:default-lm`'s own default."
   "claude-code/sonnet")
 
+(defn unknown-provider
+  "What is said of a provider name byj does not have: the name, and those it
+  has (byj-c4j3)."
+  [provider]
+  (str "unknown provider " (pr-str (name provider)) " — one of: "
+       (str/join ", " (sort (map name (keys llm/providers))))))
+
 (defn lm-choice
   "Which provider and model a run asks, as `[provider model]`: `provider`,
   with `model` or that provider's own default; else `:default-lm`
@@ -52,11 +59,17 @@
   (if provider
     [provider model]
     (let [label (:default-lm config)
-          parsed (or (llm/split-lm-label label)
-                     (do (when-not (str/blank? (str label))
-                           (problem! (str "config: :default-lm " (pr-str label)
-                                          " is not provider/model — using " fallback-lm)))
-                         (llm/split-lm-label fallback-lm)))
+          named (llm/split-lm-label label)
+          known? (contains? llm/providers (some-> named first keyword))
+          parsed (if known?
+                   named
+                   (do (when-not (str/blank? (str label))
+                         (problem! (str "config: :default-lm " (pr-str label)
+                                        (if named
+                                          (str ": " (unknown-provider (first named)))
+                                          " is not provider/model")
+                                        " — using " fallback-lm)))
+                       (llm/split-lm-label fallback-lm)))
           [p m] parsed]
       [(keyword p) (or model m)])))
 

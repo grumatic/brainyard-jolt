@@ -62,7 +62,8 @@ wins. Otherwise `:default-lm`, a `provider/model` label in config
 Unset, it is `claude-code/sonnet`, which needs no API key of its own (haiku
 until byj-gly.366; recaps, titles and command rephrasing run on its
 provider's light model instead, RFC-005 "The light tier"). A label
-that is not `provider/model` is reported and the fallback is used. An API key
+that is not `provider/model`, or names a provider byj does not have, is
+reported and the fallback is used. A `-p` naming one is a usage error (byj-c4j3). An API key
 in the environment does not choose the model: that had made
 `openai/gpt-4.1-mini` every session's model for anyone with an OpenAI key in a
 `.env` (divergence `the-default-model-is-config`). A subagent, a team member
@@ -733,7 +734,8 @@ brainyard-playground-apps' Desktop (`claude-usage.ts`).
 | `/doctor` gives the tools, the project, the account and its refresh token's days, and the windows; `/usage` adds the windows when asked, and on another provider in auto does not ask. | `session-test/the-subscription-is-shown-by-usage-and-doctor` |
 | The status line warns of a window at 90% from the last snapshot only. | `tui-test/a-subscription-window-near-its-limit-is-shown-beside-the-counts` |
 | `/login` reaches the front end's terminal through the session (`:hand-terminal`), and a session with none runs nothing. | `session-test/login-signs-in-through-the-front-ends-terminal` |
-| A run asks `-p`/`-m`, else `:default-lm`, else `claude-code/sonnet`; an API key in the environment does not choose; a malformed label falls back. | `main-test/a-run-asks-the-configured-model-not-whichever-key-is-set` |
+| A run asks `-p`/`-m`, else `:default-lm`, else `claude-code/sonnet`; an API key in the environment does not choose; a malformed label, or one naming a provider byj does not have, falls back and is said. | `main-test/a-run-asks-the-configured-model-not-whichever-key-is-set` |
+| A `-p` naming a provider byj does not have is a usage error before anything runs: exit 2 and the providers it has, as `{"error"}` with `--json`; no model is made (byj-c4j3). | `main-test/an-unknown-provider-is-a-usage-error-before-any-model` |
 | Each provider's readiness is read from what it needs, with no model call and never a key's value; each provider has words for what it needs and how it is set up. | `provider-ready-test/each-provider-is-read-from-what-it-needs`, `provider-ready-test/every-provider-has-words-for-a-person` |
 | With no provider ready, a run that names none answers with the mock and says why and what to set up — as a session opens and under each answer, on `byj ask`'s stderr, as an ACP session's `lm.fallback`; a provider named is never replaced; `:mock-when-no-provider? false` asks the default. | `provider-ready-test/a-run-that-names-none-answers-with-the-mock-while-no-provider-is-ready`, `provider-ready-test/a-session-on-the-fallback-says-so-as-it-opens-and-under-each-answer`, `main-test/a-question-naming-no-provider-is-answered-by-the-mock-while-none-is-ready`, `acp-test/a-session-naming-no-provider-runs-on-the-mock-while-none-is-ready` |
 | A character outside the BMP reaches a provider as itself and comes back as itself: `brainyard.json` writes non-ASCII as UTF-8 rather than as escapes, and reads a surrogate-pair escape as one character (provenance P-20). | `json-test/a-character-outside-the-bmp-survives-a-round-trip`, `json-test/a-surrogate-pair-from-a-provider-is-one-character` |

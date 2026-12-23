@@ -226,7 +226,11 @@
     (is (= [:openai nil] (main/run-lm-choice :openai nil {:default-lm "claude-code/haiku"})))
     (is (= [:openai "gpt-5"] (main/run-lm-choice :openai "gpt-5" {:default-lm "claude-code/haiku"}))))
   (testing "a label that is not provider/model is reported and the fallback used"
-    (is (= [:claude-code "sonnet"] (main/run-lm-choice nil nil {:default-lm "bogus"})))))
+    (is (= [:claude-code "sonnet"] (main/run-lm-choice nil nil {:default-lm "bogus"}))))
+  (testing "nor one naming a provider byj does not have: said, with those it has (byj-c4j3)"
+    (let [said (atom [])]
+      (is (= [:claude-code "sonnet"] (launch/lm-choice nil nil {:default-lm "bogus/x"} #(swap! said conj %))))
+      (is (str/includes? (str (first @said)) "unknown provider \"bogus\" — one of: anthropic, bedrock, claude-code")))))
 
 ;; --- a headless session ends with its starter (byj-1wv.42) ---------------------------
 
@@ -721,6 +725,29 @@
         (is (str/starts-with? err "unknown option --bogus"))
         (is (str/includes? err (str "byj " (first (remove #(str/starts-with? % "-") args)))) "with the command's help")
         (is (str/blank? out) "and nothing of the command's own")))))
+
+(deftest an-unknown-provider-is-a-usage-error-before-any-model
+  ;; byj-c4j3: it reached llm/create-lm and ended in a stack trace
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "byj-provider-" (System/nanoTime))) .mkdirs))
+        made (atom 0)
+        make launch/make-lm
+        says "unknown provider \"not-a-provider\" — one of: anthropic, bedrock, claude-code, codex"]
+    (with-redefs [launch/make-lm (fn [& args] (swap! made inc) (apply make args))]
+      (testing "--json: the error as data"
+        (let [{:keys [exit out err]} (run-main "-C" dir "ask" "-p" "not-a-provider" "-m" "x" "--json" "This must not call a model")]
+          (is (= 2 exit))
+          (is (str/includes? (str (:error (json/read-str out))) says))
+          (is (not (str/includes? (str out err) "Unhandled exception")))))
+      (testing "in words otherwise, whatever the command"
+        (doseq [args [["ask" "-p" "not-a-provider" "hi"] ["-p" "not-a-provider"] ["-p" "not-a-provider" "acp"]]]
+          (let [{:keys [exit out err]} (apply run-main "-C" dir args)]
+            (is (= 2 exit))
+            (is (str/starts-with? err (str "byj: " says)))
+            (is (str/blank? out)))))
+      (is (zero? @made) "no model was made to call")
+      (testing "one it has goes on to the answer"
+        (is (str/includes? (:out (run-main "-C" dir "ask" "-p" "mock" "--json" "hi")) "(mock) hi"))
+        (is (= 1 @made))))))
 
 (deftest print-tree-says-where-each-loop-was-found
   ;; RFC-071, byj-ng7.1: the project's own loop is found before the bundled

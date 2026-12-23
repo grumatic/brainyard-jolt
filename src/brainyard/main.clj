@@ -3513,6 +3513,15 @@
           (err-println (str "\n" (cli-help/text (help-words opts) nil)))
           (*exit* 2))
 
+      ;; a provider byj does not have, before anything runs: it reached
+      ;; `llm/create-lm` and ended in a stack trace (byj-c4j3)
+      (and provider (not (contains? llm/providers provider)))
+      (let [problem (launch/unknown-provider provider)]
+        (if (:json opts)
+          (println (json/write-str {:error problem}))
+          (err-println (str "byj: " problem)))
+        (*exit* 2))
+
       ;; shared in the browser through ttyd (byj-gly.22): a session, run again
       ;; inside it — not here, which only launches
       (and (#{:run :ask} command) (empty? questions) (web-share/wanted? opts #(System/getenv %)))

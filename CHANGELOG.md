@@ -6,6 +6,10 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **`-p` with a provider byj does not have says so**, with the ones it has, and
+  exits 2, where it ended in a stack trace. A `:default-lm` naming one is
+  reported and the default used.
+
 - **`byj programs compile --optimizer instruction-propose` rewrites a
   predictor's instructions.** The teacher model is shown train examples the
   instructions fail and writes them again; a rewrite that does better there and
