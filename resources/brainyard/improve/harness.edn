@@ -36,7 +36,8 @@
    "descriptions/stamp.edn" "descriptions/store.edn" "descriptions/tasks.edn"
    "descriptions/teams.edn" "descriptions/terminal.edn" "descriptions/todo.edn"
    "descriptions/toolbox.edn" "descriptions/tools.edn"
-   "descriptions/trajectory-export.edn" "descriptions/workflow.edn" "fetch-url.edn"
+   "descriptions/trajectory-export.edn" "descriptions/web.edn"
+   "descriptions/workflow.edn" "fetch-url.edn"
    "get-tool-info.edn" "grep.edn" "index.edn" "list-dir.edn" "list-tools.edn"
    "read-file.edn" "search.edn" "update-file.edn" "web-search.edn" "write-file.edn"]
  "predictors"
