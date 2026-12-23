@@ -234,7 +234,7 @@
   [presence running?]
   (cond
     (and (nil? presence) (not running?))
-    "not sharing — /share start shares this session, or start one with --share link (or --share class:CODE)"
+    "not sharing — /share start, or byj --share link (or class:CODE)"
     (nil? presence)
     "sharing: the sidecar is starting — nobody has joined yet"
     :else
