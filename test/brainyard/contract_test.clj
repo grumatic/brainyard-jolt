@@ -143,7 +143,9 @@
 
 (defn- a-turn
   "A session in `dir`, its channel open, asked one question over the socket
-  that reads note.txt and answers: `{:status :frames :reply :sid}`."
+  that reads note.txt and answers: `{:status :frames :reply :sid}`. The
+  frames are the turn's: the session's own close, which reaches a subscriber
+  or not by how soon it stops, is left out (byj-e9wp)."
   [dir]
   (spit (io/file dir "note.txt") "hello from the note\n")
   (let [sid (str "s-" (System/currentTimeMillis))
@@ -166,10 +168,16 @@
                        :responses (fn [_] (json/write-str (let [r (first @replies)] (swap! replies #(vec (rest %))) (or r {:answer "done"}))))}
                   :config {:working-dir dir :project-dir dir :max-iterations 4 :recap? false :session-id sid}
                   :read-input read-input :emit (fn [_ _]) :channel ch})
-    (let [{:keys [status reply]} (deref out 30000 nil)]
+    (let [{:keys [status reply]} (deref out 30000 nil)
+          deadline (+ (System/currentTimeMillis) 10000)]
+      ;; frames come on a thread of their own: wait for the turn's last
+      (while (and (not-any? #(= :session.turn/end (:event %)) @frames)
+                  (< (System/currentTimeMillis) deadline))
+        (Thread/sleep 10))
       (stop!)
       (channel/close! ch)
-      {:status status :reply reply :frames @frames :sid sid})))
+      {:status status :reply reply :sid sid
+       :frames (vec (take-while #(not= :session/closed (:event %)) @frames))})))
 
 (deftest the-session-socket-and-the-trajectory-are-byjs-contract
   (let [dir (fresh-dir "turn")
