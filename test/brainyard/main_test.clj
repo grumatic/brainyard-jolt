@@ -1253,6 +1253,13 @@
           (is (= 2 exit))
           (is (str/includes? err "unexpected argument zzz")))))))
 
+(deftest a-missing-session-is-not-resumed
+  ;; byj-1v78.28: it was warned of, a new session opened, and the exit 0
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "byj-nores-" (System/nanoTime))) .mkdirs))
+        {:keys [exit err]} (with-in-str "" (run-main "-C" dir "-p" "mock" "run" "-r" "nosuchid"))]
+    (is (= 1 exit))
+    (is (str/includes? err "no persisted session named 'nosuchid'"))))
+
 (deftest no-command-makes-the-directory-c-names
   ;; byj-1v78.26: config set and env set made it
   (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "byj-noc-" (System/nanoTime))) .mkdirs))

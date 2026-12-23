@@ -633,6 +633,8 @@
       (do (snapshot! ctx)
           (emit ctx :info "restarting byj — what is open comes back")
           (when-not (restart! (str (:session-id config)))
+            ;; resumed next, so kept with no turn run (byj-1v78.30)
+            (swap! (:st-memory ctx) assoc :restarting? true)
             (end ctx))
           nil))))
 
@@ -3889,7 +3891,7 @@
     (persist/unlock! config (:session-id config))
     ;; one that ends with no turn leaves nothing: it has nothing to bring back,
     ;; and a run started and quit would leave a session each time (byj-y6a)
-    (when (zero? (or (:turn-count (mem ctx)) 0))
+    (when (and (zero? (or (:turn-count (mem ctx)) 0)) (not (:restarting? (mem ctx))))
       (persist/remove-empty! config (:session-id config))))
   (events/emit! ctx :session/closed (select-keys (mem ctx) [:turn-count :usage])))
 

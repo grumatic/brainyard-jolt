@@ -3843,6 +3843,13 @@
             lm (launch/on-fallback (launch/make-lm provider model config env) fallback from)
             ;; before the sinks below capture it (`byj-gly.76`)
             config (run-config opts config command)
+            ;; a named session that is not there is not a new one: brainyard's
+            ;; run-tui! stops too (byj-1v78.28). A --serve run still starts
+            ;; fresh, so a team's member comes up
+            _ (when (and (= :run command) (:resume opts) (not (:serve opts))
+                         (not (.isFile (persist/session-file config (:resume opts)))))
+                (err-println (str "Error: no persisted session named '" (:resume opts) "'."))
+                (*exit* 1))
             ;; the project in the person's registry, as brainyard's run-tui! and
             ;; cmd-ask register it: a session or a question, not a loop check or a
             ;; program's evaluation, nor a loop evaluation's clone

@@ -161,6 +161,14 @@ byj run --resume-run        # reopen every session the last full-screen run had 
 byj run --no-persist        # save nothing
 ```
 
+**A named session that is not there stops the run** (byj-1v78.28): `byj run
+-r ID` with no snapshot of ID says so and exits 1, as brainyard's `run-tui!`
+does (`main-test/a-missing-session-is-not-resumed`). A `--serve` run starts
+fresh instead, so a team's member comes up. A session that an inline
+`/restart` ends is kept though it ran no turn, to be resumed
+(`session-test/restart-ends-byj-run-to-start-it-again-resuming-the-session`,
+byj-1v78.30).
+
 **`/restart` ends `byj run` and runs it again in the same process**
 (byj-8uy0), so what a session cannot put in force while it runs is in force
 after: a key read only when a run starts (`config/next-session-keys`, the

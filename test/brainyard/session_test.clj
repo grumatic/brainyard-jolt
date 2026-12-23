@@ -1222,6 +1222,10 @@
         (is (= ["s-restart"] @asked))
         (is (= ["never read"] unread) "nothing after it is read")
         (is (some #(= [:info "restarting byj — what is open comes back"] %) out))))
+    (testing "inline: one restarted before any turn is kept, to be resumed"
+      (run-session ["/restart"] (answer "ok") :config (assoc cfg :session-id "s-restart-empty")
+                   :restart! (fn [_] false))
+      (is (.isFile (persist/session-file cfg "s-restart-empty")) "byj-1v78.30"))
     (testing "a front end that ends the session itself is left to"
       (let [{:keys [unread]} (run-session ["/restart" "/quit"] (answer "ok") :config cfg
                                           :restart! (constantly true))]
