@@ -939,7 +939,7 @@ language anyway — and then the pipeline is `let` with extra syntax.
 | With `:tool-lisp-extensions []` the base language refuses what the tiers add, and each tier alone adds only its own. | `toolbox-test/the-base-language-refuses-what-the-tiers-add` |
 | The extended vocabulary, forms and control evaluate as Clojure. `try` keeps going past a failure, and `throw` stops with a reason. A catch does not swallow an exhausted budget. | `toolbox-test/extended-forms-evaluate-as-clojure` |
 | Special forms, destructuring and tool calls evaluate as in Clojure. | `toolbox-test/evaluation` |
-| String functions reject non-strings; step, generator and tool-call budgets hold; an interrupt stops a body. | `toolbox-test/runtime-guards` |
+| String functions reject non-strings; step, generator and tool-call budgets hold; an interrupt stops a body, whichever step it lands in (provenance P-72). | `toolbox-test/runtime-guards`, `toolbox-test/an-interrupt-is-seen-whichever-step-it-lands-in` |
 | brainyard's three tool files load and return brainyard's results. | `toolbox-test/brainyards-own-tool-files-load-and-run` |
 | A created tool is persisted, callable at once, listed with its `:output-schema`, and reloads. | `toolbox-test/create-persist-reload` |
 | A body on disk is laid out to 80 columns, reads back as the same form, and is kept as written when it holds a comment, `#_` or metadata | `toolbox-test/a-body-is-kept-laid-out`, `toolbox-test/create-persist-reload` |

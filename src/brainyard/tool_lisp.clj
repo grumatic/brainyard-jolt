@@ -783,7 +783,10 @@
 (def ^:dynamic *budget* nil)
 
 (defn- burn! []
-  (when (Thread/interrupted)
+  ;; looked at before it is taken: jolt's `Thread/interrupted` reads the flag
+  ;; and then clears it whatever it read, so an interrupt landing between the
+  ;; two was wiped, and this asks at every step (provenance P-72)
+  (when (and (.isInterrupted (Thread/currentThread)) (Thread/interrupted))
     (throw (InterruptedException. "Tool Lisp evaluation interrupted")))
   (when (neg? (:steps (swap! *budget* update :steps dec)))
     (throw (ex-info "Tool Lisp: evaluation step budget exhausted" {:kind :budget}))))

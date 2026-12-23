@@ -120,6 +120,24 @@
         (.interrupt t)
         (is (= :interrupted (deref out 5000 :timeout)))))))
 
+(deftest an-interrupt-is-seen-whichever-step-it-lands-in
+  ;; jolt's `Thread/interrupted` clears the flag whatever it read, so a check
+  ;; that only called it wiped an interrupt landing in between: about one in
+  ;; five here (provenance P-72). The step check runs with nothing between, so
+  ;; an interrupt lands inside it as often as it can; the first loss ends it.
+  (let [trial (fn []
+                (let [out (promise)
+                      t (Thread. (fn []
+                                   (deliver out (binding [tl/*budget* (atom {:steps 20000000})]
+                                                  (try (loop [] (#'tl/burn!) (recur))
+                                                       (catch InterruptedException _ :interrupted)
+                                                       (catch Throwable e (ex-message e)))))))]
+                  (.start t)
+                  (Thread/sleep 2)
+                  (.interrupt t)
+                  (deref out 60000 :timeout)))]
+    (is (nil? (first (remove #{:interrupted} (repeatedly 60 trial)))))))
+
 ;; --- extensions (byj-gly.258) ------------------------------------------------------------
 
 (defn- with-ext [xs f]
