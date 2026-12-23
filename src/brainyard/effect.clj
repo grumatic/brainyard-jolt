@@ -261,16 +261,22 @@
    "brainyard.changes-skip-root" "BY_CHANGES_SKIP_ROOT"
    ;; nor the person's model providers: a test's run asks the model it names,
    ;; never the mock a machine with none falls back to (byj-1uqz)
-   "brainyard.assume-providers-ready" "BY_ASSUME_PROVIDERS_READY"})
+   "brainyard.assume-providers-ready" "BY_ASSUME_PROVIDERS_READY"
+   ;; nor the person's tmux socket directory: tmux keeps a server's socket
+   ;; file after kill-server, one for every server a test names (provenance P-73)
+   "brainyard.tmux-tmpdir" "TMUX_TMPDIR"})
 
 (defn carried-env
   "`env` with each of `carried-properties` set in this process said as its
-  variable, where `env` does not say it already; nil when there is none to
-  add, so a caller that gave no environment keeps giving none."
+  variable, where `env` says nothing or only what this process inherited (a
+  person's own TMUX_TMPDIR); a value the caller chose is kept. nil when there
+  is none to add, so a caller that gave no environment keeps giving none."
   [env]
   (let [adds (into {} (for [[prop var] carried-properties
                             :let [v (System/getProperty prop)]
-                            :when (and (not-empty v) (nil? (get env var)))]
+                            :let [said (get env var)]
+                            :when (and (not-empty v) (not= v said)
+                                       (or (nil? said) (= said (System/getenv var))))]
                         [var v]))]
     (when (seq adds) (merge env adds))))
 

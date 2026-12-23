@@ -131,7 +131,11 @@ project's sessions too (RFC-016), and the repository whose refs keep no
 turn (`brainyard.changes-skip-root`, provenance P-55) — is put in the child's
 environment as the variable the child reads instead (`BY_PROJECTS_HOME`,
 `BY_CHANGES_SKIP_ROOT`; `carried-env`), unless the
-environment says it already. Only a test run sets them, so a person's run
+caller chose another value: one this process only inherited is replaced. A run's `TMUX_TMPDIR` of its own
+(`brainyard.tmux-tmpdir`) is carried the same way, over the one this process
+inherited: tmux keeps a server's socket file after `kill-server`, and every
+server a test names left one in the person's `/tmp/tmux-<uid>` (provenance
+P-73). Only a test run sets them, so a person's run
 starts its children as before (`effect-test/a-process-started-keeps-off-the-persons-stores-as-this-one-does`).
 
 **`start` never lets a child ask on the terminal** (`byj-gly.295`, provenance

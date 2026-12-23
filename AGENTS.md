@@ -268,7 +268,8 @@ nothing, reads the person's own config from that same home of its own, never
 `~/.brainyard/config.edn` (whose MCP servers a byj a test started once
 launched, byj-tazd), and a test that drives
 `/mcp find` turns `:mcp-registry?` off (provenance P-40). A test that starts
-a tmux server of its own names it with `random-uuid` (provenance P-61).
+a tmux server of its own names it with `random-uuid` (provenance P-61); the
+runner keeps its socket in a directory of the run's own (provenance P-73).
 
 **Live models cost money or quota.** Use the mock provider for everything a
 test can cover. Run a live model to establish parity with brainyard or to

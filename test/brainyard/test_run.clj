@@ -162,6 +162,15 @@
                (fx/sh {:out :string :err :string} "rm" "-rf" (.getPath d))
                (.getCanonicalPath (doto d .mkdirs)))
         _ (System/setProperty "brainyard.projects-home" home)
+        ;; nor the person's /tmp/tmux-<uid>: tmux keeps a server's socket file
+        ;; after kill-server, and a test names a server of its own (P-61), so
+        ;; every run left its files there (provenance P-73). Emptied as the run
+        ;; starts; in /tmp itself, a socket's path being held to about 100 bytes
+        _ (let [d (clojure.java.io/file "/tmp" (str "byjt" (Math/abs (hash (repo-root))) "-"
+                                                     (or (System/getenv "BY_TEST_SHARD") "main")))]
+            (fx/sh {:out :string :err :string} "rm" "-rf" (.getPath d))
+            (.mkdirs d)
+            (System/setProperty "brainyard.tmux-tmpdir" (.getPath d)))
         ;; nor the person's own config (~/.brainyard/config.edn): a byj a test
         ;; started launched its MCP servers, whose output hid the prompt the
         ;; sim waits for (byj-tazd). The same home, carried as the registry is

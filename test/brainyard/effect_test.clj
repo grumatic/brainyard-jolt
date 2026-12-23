@@ -616,9 +616,12 @@
              (str/trim (str (:out (fx/sh {:out :string :err :string} "sh" "-c" "printf %s \"$BY_USER_HOME\"")))))))
     (testing "the providers taken for ready, so a byj a test starts asks the model it names (byj-1uqz)"
       (is (= "true" (get (fx/carried-env {}) "BY_ASSUME_PROVIDERS_READY"))))
+    (testing "a tmux server a test starts keeps its socket in the run's own directory (byj-1v78.40)"
+      (is (= (System/getProperty "brainyard.tmux-tmpdir")
+             (str/trim (str (:out (fx/sh {:out :string :err :string} "sh" "-c" "printf %s \"$TMUX_TMPDIR\"")))))))
     (testing "nothing to carry, nothing added"
       (is (nil? (fx/carried-env {"BY_PROJECTS_HOME" "x" "BY_USER_HOME" "z" "BY_CHANGES_SKIP_ROOT" "y"
-                                 "BY_ASSUME_PROVIDERS_READY" "true"}))))))
+                                 "BY_ASSUME_PROVIDERS_READY" "true" "TMUX_TMPDIR" "w"}))))))
 
 (deftest a-throwing-line-callback-is-not-forgotten
   ;; byj-ku1.6: an on-line that threw was swallowed line by line, and nothing
