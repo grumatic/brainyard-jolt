@@ -554,6 +554,9 @@
                                      :elapsed-ms (- (System/currentTimeMillis) t0)))
         result)
       (catch Throwable e
-        (emit :predictor/call (assoc base :error (ex-message e)
-                                     :elapsed-ms (- (System/currentTimeMillis) t0)))
+        ;; a reply that arrived and could not be used was still paid for: its
+        ;; :usage goes with the event, which is all a footer counts by
+        (emit :predictor/call (cond-> (assoc base :error (ex-message e)
+                                             :elapsed-ms (- (System/currentTimeMillis) t0))
+                                (:usage (ex-data e)) (assoc :usage (:usage (ex-data e)))))
         (throw e)))))

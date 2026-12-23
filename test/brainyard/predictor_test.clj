@@ -490,3 +490,13 @@
     (testing "each listed id loads as the bundled one"
       (doseq [id predictor/bundled-ids]
         (is (= id (:predictor/id (predictor/load-predictor id []))) id)))))
+
+(deftest a-failed-call-s-event-carries-the-reply-s-usage
+  (let [calls (atom [])
+        usage {:input-tokens 7 :output-tokens 3}]
+    (is (thrown? Exception
+                 (predictor/run (predictor/compile-spec summarize-spec) {:text "x"}
+                                {:lm (mock-lm (fn [_] {:content "not json" :usage usage}))
+                                 :on-event (fn [e d] (when (= :predictor/call e) (swap! calls conj d)))})))
+    (is (= [usage] (map :usage @calls)))
+    (is (every? :error @calls))))

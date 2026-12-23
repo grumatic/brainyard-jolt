@@ -415,6 +415,7 @@ mem-key}`, `:out {mem-key field}`, `:zones`).
 |---|---|
 | A user predictor's id is its path under `user/`, at any depth: `list-ids` lists `user/<agent>/<name>` and it loads by that id. | `predictor-test/an-agents-predictor-id-is-named-for-it-and-listed-at-any-depth` |
 | A spec is validated with every problem reported; ids cannot escape a root. | `predictor-test/spec-validation` |
+| A call whose reply arrived and could not be used emits `:predictor/call` with its `:error` and the reply's `:usage`, so what was paid for is counted. | `predictor-test/a-failed-call-s-event-carries-the-reply-s-usage` |
 | An evaluator predictor (`:evaluator? true`, `loops/judge`) is compiled and run with the bundled words: no project's or agent's overlay of its fields, its instructions or what frames its call reaches it, while another predictor's overlay still does; an overlay of one is said to change nothing (byj-60wn.3). | `words-test/an-evaluator-predictor-reads-no-overlay` |
 | An evaluator predictor takes its spec's `:params` alone: a project's or a person's params file and a dynamic record for it are passed over and reported, and its request is the one made without them (byj-60wn.6). | `predictor-test/an-evaluator-predictor-reads-no-params-but-its-specs` |
 | Built-ins win; disk predictors are `user/` only, project root first; a file's `:id` matches its path. | `predictor-test/loading` |
