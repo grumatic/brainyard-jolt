@@ -606,4 +606,7 @@
  {:id "a-turn-has-at-least-one-iteration"
   :brainyard "components/agent/src/ai/brainyard/agent/core/config.clj valid-config-value? (\"integer\" takes any integer)"
   :test "brainyard.config-test/a-turn-has-at-least-one-iteration"}
+ {:id "a-waiting-task-says-so"
+  :brainyard "components/agent/src/ai/brainyard/agent/task/manager.clj (a task's status says nothing of a permission answer it waits for)"
+  :test "brainyard.tasks-test/a-task-waiting-on-a-person-says-so"}
 ]

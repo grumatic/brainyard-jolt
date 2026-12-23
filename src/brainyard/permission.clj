@@ -219,11 +219,14 @@
     (let [id (str "perm-" (swap! ask-counter inc))
           tool (some-> (or (:tool request) (some-> (:action request) name)) str)
           _ (events/emit! ctx :permission/asked {:id id :tool tool :summary (ask-summary request)})
+          waiting events/*awaiting*
+          _ (when waiting (swap! waiting assoc id (ask-summary request)))
           ;; the ask carries how long it may wait (`:permission-ask-timeout-ms`,
           ;; 0 for ever), for a channel that keeps its own time (byj-fyuj)
           resp (try (pfn (assoc request :timeout-ms (get-in ctx [:config :permission-ask-timeout-ms] 300000)))
                     (catch Throwable e
-                      {:denied true :reason (str "permission prompt error: " (ex-message e))}))]
+                      {:denied true :reason (str "permission prompt error: " (ex-message e))})
+                    (finally (when waiting (swap! waiting dissoc id))))]
       (events/emit! ctx :permission/decided (cond-> {:id id :tool tool :decision (if (:allowed resp) :allow :deny)}
                                               (:expired resp) (assoc :expired true)))
       (when-not (:allowed resp)

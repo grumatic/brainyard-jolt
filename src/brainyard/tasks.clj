@@ -126,7 +126,7 @@
 
   `owner` overrides whose task it is (`owner-of` the ctx's config): a task no
   turn owns is one no turn harvests — self-improvement's (byj-gly.247)."
-  [ctx {:keys [name job-type task task-fn on-cancel owner quiet?]}]
+  [ctx {:keys [name job-type task task-fn on-cancel owner quiet? awaiting]}]
   (let [reg (:task-registry ctx)
         config (:config ctx)
         emit (fn [ev data] (events/emit! ctx ev data))
@@ -152,6 +152,7 @@
                          ;; board makes (RFC-032)
                          :quiet? (boolean (or quiet? (:quiet-tasks? ctx)))
                          :owner (or owner (owner-of config)) :created-at now :started-at now})
+    (when awaiting (swap! reg assoc-in [id :awaiting] awaiting))
     (emit :task/created {:id id :name name :job-type job-type})
     (let [cancel (fx/run task
                          (fn [v]
@@ -175,17 +176,19 @@
   whatever its elapsed time says."
   [reg id]
   (when-let [t (get @reg id)]
-    (let [now (System/currentTimeMillis)]
+    (let [now (System/currentTimeMillis)
+          asked (when (= :running (:status t)) (some-> (:awaiting t) deref vals seq))]
       ;; ::settling is finish!'s claim, not part of a task: a snapshot taken
       ;; inside that window is the task as it still stands (provenance P-17)
-      (cond-> (-> (dissoc t :cancel :last-output-at ::settling)
+      (cond-> (-> (dissoc t :cancel :last-output-at ::settling :awaiting)
                   (assoc :elapsed-ms (- (or (:completed-at t) now) (or (:started-at t) now))))
         (and (:last-output-at t) (= :running (:status t)))
-        (assoc :last-output-age-ms (- now (:last-output-at t)))))))
+        (assoc :last-output-age-ms (- now (:last-output-at t)))
+        asked (assoc :waiting-on (str/join "; " (sort asked)))))))
 
 (defn summaries [reg]
   (vec (for [id (sort (keys @reg))]
-         (select-keys (snapshot reg id) [:id :name :status :job-type :elapsed-ms]))))
+         (select-keys (snapshot reg id) [:id :name :status :job-type :elapsed-ms :waiting-on]))))
 
 (defn cancel!
   "Cancel a running task. brainyard's `cancel-task` acts only on a running one
@@ -324,14 +327,16 @@
           ;; dev/brainyard/dev/binding_conveyance_spike.clj). ebb promises no
           ;; conveyance, so the port installs the frame itself rather than
           ;; relying on one (RFC-009 rule 5).
-          frame (get-thread-bindings)]
+          frame (get-thread-bindings)
+          ;; what the work is asking a person, for the task it may become
+          asking (atom {})]
       (fn [s f]
         (let [p (promise)
               ;; delivered when the work ends OR the person releases the wait:
               ;; what both stages wait on, so either ends it
               woke (promise)
               detached? (atom false)
-              work (fx/via-blk (with-bindings frame (binding [*in-task?* true] (thunk))))
+              work (fx/via-blk (with-bindings frame (binding [*in-task?* true events/*awaiting* asking] (thunk))))
               cancel-work (fx/run work #(do (deliver p {:ok %}) (deliver woke :done))
                                   #(do (deliver p {:err %}) (deliver woke :done)))
               _ (when backgrounders
@@ -358,7 +363,8 @@
                                                         ;; promise, unwrapping what fx/run put there
                                                         :task (m/sp (let [r (m/? (fx/from-promise p))]
                                                                       (if (contains? r :ok) (:ok r) (throw (:err r)))))
-                                                        :on-cancel cancel-work})]
+                                                        :on-cancel cancel-work
+                                                        :awaiting asking})]
                                     (if (released?)
                                       ;; released before it was adopted: adopted now,
                                       ;; and the turn carries on
@@ -404,6 +410,7 @@
    [:created-at :int]
    [:started-at :int]
    [:elapsed-ms :int]
+   [:waiting-on {:optional true} :string]
    [:output {:optional true} :string]
    [:last-output-age-ms {:optional true} :int]
    [:result {:optional true} :any]
@@ -633,13 +640,15 @@
 
               (= "tool" job-type)
               (if-let [tool (get @(:tools ctx) (str tool-id))]
-                (let [id (start! ctx {:name (or name (str "tool: " tool-id))
+                (let [asking (atom {})
+                      id (start! ctx {:name (or name (str "tool: " tool-id))
                                       :job-type :tool
                                       :task (fx/timeout
-                                             (fx/task-of #(binding [*in-task?* true]
+                                             (fx/task-of #(binding [*in-task?* true events/*awaiting* asking]
                                                             (tools/call-tool tool (or tool-args {}) ctx)))
                                              timeout
-                                             {:error (str tool-id " timed out after " timeout " ms")})})]
+                                             {:error (str tool-id " timed out after " timeout " ms")})
+                                      :awaiting asking})]
                   {:task-id id :name (:name (snapshot (:task-registry ctx) id))
                    :job-type "tool" :status "running"})
                 {:error (str "tool(ID:" tool-id ") is not defined in system")})
@@ -655,7 +664,8 @@
                                      ;; starts: a team member, a dispatcher, a
                                      ;; session-ask are listed too (byj-gly.301)
                                      [:job-type [:keyword {:desc (tool-words/description "task$list result :tasks :job-type")}]]
-                                     [:elapsed-ms :int]]]]
+                                     [:elapsed-ms :int]
+                                     [:waiting-on {:optional true} :string]]]]
                [:total :int]]
     :effects #{}
     :fn (fn [{:keys [status]} ctx]
@@ -785,5 +795,7 @@
                       (for [t running]
                         (str "[background] " (:id t) " (" (:name t) ") still running, "
                              (took (:elapsed-ms t)) " so far"
-                             " — task$wait for it when you need it.")))]
+                             (if-let [asked (:waiting-on t)]
+                               (fill (:waiting (wakeup-templates)) {:asked asked})
+                               " — task$wait for it when you need it."))))]
     (when (seq lines) (str/join "\n" lines))))

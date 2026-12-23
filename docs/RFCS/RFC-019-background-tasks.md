@@ -175,6 +175,17 @@ task's output cannot be read from disk while it runs; the live view is the
 record, which is capped rather than ringed (divergence
 `task-output-is-not-streamed`).
 
+### A task that waits on a person
+
+A call that became a task can still reach a permission ask. While it waits for
+the answer the task stays `:running`, and its snapshot carries `:waiting-on`,
+what the person is being asked: `task$detail`, `task$wait` and `task$list`
+show it, and the still-running notice says it, so the model neither cancels the
+task as stuck nor runs the command again. The gate records the ask in
+`events/*awaiting*`, which `detachable` and `task$run` bind around the work
+(`tasks-test/a-task-waiting-on-a-person-says-so`, divergence
+`a-waiting-task-says-so`).
+
 ### What finished while the model was looking elsewhere
 
 A detached result is no use if collecting it depends on the model remembering to

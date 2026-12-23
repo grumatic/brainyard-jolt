@@ -25,6 +25,13 @@
   list silently."
   (:require [clojure.string :as str]))
 
+(def ^:dynamic *awaiting*
+  "An atom a background job binds around its work, holding what a person is
+  being asked while the work waits on them, by ask id; nil where no job does
+  (byj-1v78.39). Here because the gate that asks and the task that shows it
+  both require this namespace."
+  nil)
+
 (defn emit!
   "Put `event` on the `:on-event` bus, if anyone is listening.
 

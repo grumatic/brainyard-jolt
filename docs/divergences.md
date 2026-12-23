@@ -2304,3 +2304,10 @@ traces of train tasks (`loops/improve.edn`), measures each in stages against
 the loop in force, and stages at most one at `/proposals`, which only a person
 accepts (RFC-078, `byj-60wn`). The proposer sees no held-out task and is no
 candidate itself.
+
+<!-- divergence: a-waiting-task-says-so -->
+**A background task waiting on a person says so.** brainyard's task record says
+`running` and nothing about a permission answer the work waits for. Here the
+task's snapshot and the still-running notice carry what the person is being
+asked (`:waiting-on`), so the model does not take the task for stuck and cancel
+it or run the command again (RFC-019, `byj-1v78.39`).

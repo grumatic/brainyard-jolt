@@ -11,6 +11,7 @@
             [brainyard.agent :as agent]
             [brainyard.effect :as fx]
             [brainyard.json :as json]
+            [brainyard.permission :as permission]
             [brainyard.persist]
             [brainyard.schema :as schema]
             [brainyard.session :as session]
@@ -916,3 +917,27 @@
         (is (= "waited" (:ok (deref w 2000 nil)))))
       (is (= "quick" (:ok (deref (detach-run (ctx 5000 10000) "bash" (fn [] "quick")) 2000 nil))))
       (is (empty? @bg)))))
+
+(deftest a-task-waiting-on-a-person-says-so
+  ;; byj-1v78.39: a background call at a permission ask looked only :running
+  (let [dir (fresh-dir "waiting")
+        answer (promise)
+        reg (tasks/registry)
+        ctx {:config {:fast-eval-timeout-ms 50 :auto-background-timeout-ms 50
+                      :working-dir dir :project-dir dir}
+             :task-registry reg
+             :permission-fn (fn [_] (deref answer 5000 {:allowed false}))}
+        out (detach-run ctx "bash"
+                        (fn []
+                          (#'permission/ask-person ctx {:type :command :display "sed -i x"}
+                                                   (fn [r] (throw (ex-info r {}))) "headless")
+                          "done"))
+        id (second (re-find #"task-id=(\S+?)\." (str (:ok (deref out 2000 nil)))))]
+    (is (wait-until 2000 #(= "sed -i x" (:waiting-on (tasks/snapshot reg id)))))
+    (is (= ["sed -i x"] (mapv :waiting-on (tasks/summaries reg))))
+    (is (str/includes? (tasks/notice {:running [(tasks/snapshot reg id)]} 100)
+                       "waiting for a person to answer: sed -i x"))
+    (deliver answer {:allowed true})
+    (let [t (tasks/wait reg id 3000)]
+      (is (= :completed (:status t)))
+      (is (not (contains? t :waiting-on))))))

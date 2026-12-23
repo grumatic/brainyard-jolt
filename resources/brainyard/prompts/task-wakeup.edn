@@ -11,4 +11,6 @@
 ;; than this message nested in the next.
 {:message "[task-complete] Background task {task-id} finished ({status}){note}. Pick up what you parked: read its result with task$detail if you need it, then carry on from where you stopped.{request}"
  :note ". Your note: {note}"
+ ;; a running task whose work waits on a person's answer (byj-1v78.39)
+ :waiting ", waiting for a person to answer: {asked} — it goes on once they do, so do not cancel it or run it again."
  :request "\n\nThe request you parked from, in full — finish it as it asks:\n{request}"}

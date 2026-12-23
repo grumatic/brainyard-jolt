@@ -39,7 +39,7 @@
  "task$detail :task-id"
   "e.g. task-mkq8f3x2-7"
  "task$detail result"
-  ":output is what it has printed so far; :result, :completed-at and :output-file arrive once it has finished"
+  ":output is what it has printed so far; :result, :completed-at and :output-file arrive once it has finished. :waiting-on is what a person is being asked while the task waits for their answer: it goes on once they answer, so do not cancel it or run it again"
  "task$wait :timeout-ms"
   "how long to wait before giving up on waiting; at most :auto-background-timeout-ms"
  "task$wait result"
