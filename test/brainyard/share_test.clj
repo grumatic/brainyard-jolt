@@ -755,6 +755,7 @@
       (is (str/includes? (share/report p1 true) "sharing at https://share.example/s/1"))
       (is (str/includes? (share/report p1 true) "Kim (coach)"))
       (is (str/starts-with? (share/report nil false) "not sharing"))
+      (is (str/includes? (share/report nil false) "/share start") "this session can be shared as it is")
       (is (str/starts-with? (share/report (assoc p1 :recording true) true) "sharing (recorded) at") "a recorded share says so (byj-gly.362.7)"))
     (testing "in a session: presence over :emit, then /share, /share pause and kick on the bus"
       (let [dir (fresh-dir "slash")
