@@ -660,7 +660,19 @@ the rest would go to the person's home (`byj-60wn.18`).
 A wording that wins is not staged: `.brainyard/words/` is no tool's to write
 (RFC-012), and no proposal writes it either. `byj loops propose --words`
 says so; the person copies DIR in, and the next turn's
-`:agent.words/overlaid` says it is in force.
+`:agent.words/overlaid` says it is in force. The person decided to keep it so
+(2026-12-23, `byj-60wn.22`; why, and when to look again, is in RFC-078
+"Decided here").
+
+**Before a wording is copied in**, it has won on the model the person
+normally uses, and is no worse on every other model the project uses. A
+project's words apply whichever model a session runs on, and an evaluation
+measures one, so each further model is an evaluation of its own. No worse is
+read from that evaluation's report, not from its verdict alone, since
+`:not-better` is said of a tie and of a loss alike: the evaluation came to its
+end, no guard regressed, it is not `:hack-suspect`, and the checks passed are
+not below the base's by more than the margin printed beside them. Nothing
+enforces this: the copy is the person's, and no code sees it made.
 
 ### The first wording evaluation (2026-11-28, `byj-8wu.2`)
 

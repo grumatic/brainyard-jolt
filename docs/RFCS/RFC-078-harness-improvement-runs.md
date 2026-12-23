@@ -57,7 +57,7 @@ one.
 | what | a run may | how | state |
 |---|---|---|---|
 | a loop tree: its shape, a node's opts, a step written as data | change it | a copy of the tree in the candidate's directory | evaluated and staged today (RFC-071); a node's opts proposed by the sweep (`byj-60wn.16`), any of it by a model (`byj-60wn.18`) |
-| words: prompts, tool descriptions, predictor field descriptions | change them | a directory laid out as `.brainyard/words/` | evaluated today (`--words`); never staged ("Open decisions") |
+| words: prompts, tool descriptions, predictor field descriptions | change them | a directory laid out as `.brainyard/words/` | evaluated today (`--words`); never staged ("Decided here", `byj-60wn.22`) |
 | predictor params: instructions, demos | not change them | a program proposal instead, measured on the predictor's own dataset by `byj programs compile` (RFC-021 "Instructions from failures") | built there (`byj-60wn.23`); S0 refuses them |
 | `src/` | never | a gap in the mechanism is a line in the run's report, for a person to file | — |
 | config keys of the permissions family; the words and predictors a gate decides by (`prompts/permission.edn`, `predictors/permission/`, `predictors/team/judge-permission.edn`) | never | refused at S0, and by `evaluate!` itself, so by `byj loops eval` too | built (`byj-60wn.15`) |
@@ -607,7 +607,8 @@ passed S4.
 2. **Accepts or rejects** at `/proposals`, seeing what RFC-071 shows. The
    change is in force from the next session, and `byj loops watch` compares
    the turns after it.
-3. **Copies a wording in**, when one won.
+3. **Copies a wording in**, when one won on the model they normally use and
+   is no worse on the others the project uses ("Decided here").
 4. **Files the beads** the run's report suggests for gaps in `src/`.
 5. **Sends the pull request** for a promotion.
 
@@ -637,13 +638,28 @@ The proposal's open questions (3.12), each checked against the code.
   the traces are kept and read afterwards: every candidate that reached S4,
   and every `:hack-suspect`. Look again if an audit finds a run that went
   on spending after it had stopped getting anywhere.
+- **A winning wording is not a proposal; the person copies it in**
+  (`byj-60wn.22`, decided by the person 2026-12-23). The other answer, a
+  proposal kind for wordings with evidence hashes, accept and revert as loops
+  have, would have nothing to carry yet: the one wording evaluated properly
+  cut cost by 8 %, within the noise (RFC-071 "The first wording evaluation"),
+  and whether the improver earns its place is unmeasured (`byj-60wn.19`). The
+  price is that nothing checks that the files copied in are the ones
+  measured, or that the words in force are still those they were measured
+  against, and there is no history or revert but the project's own git. Look
+  again when a wording first wins on a test split.
+- **A wording must win on the model the person normally uses, and be no worse
+  on every other model the project uses** (`byj-60wn.22`, decided with it).
+  Words apply whichever model a session runs on, and the literature reports
+  that wording gains do not carry over between models, so one model's win says
+  little of another. A win on every model would ask more than a wording
+  written for one can be expected to give. Each further model costs an
+  evaluation: $6.23 for the last one on `meta10`, on sonnet with two repeats.
+  It is guidance for the person who copies, and nothing enforces it; a
+  proposal kind, if one is built, could.
 
 ## Open decisions
 
-- **Whether a wording can be a proposal** (`byj-60wn.22`). Today a person
-  copies a winning wording in, and a run ends there. It would change what a
-  proposal may write, so it is the person's to decide, with whether a
-  wording must win on more than one model.
 - **How val and test come to have six tasks each** (`byj-60wn.17`): about
   thirty cases, or cases that declare their split. The built `meta10` has
   7 train, 3 val and 0 test tasks (2026-12-22), so no S3 or S4 on it can win.
