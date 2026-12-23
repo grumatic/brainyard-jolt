@@ -1666,20 +1666,68 @@
                        (str "pid " pid " " command (when started-by (str "  (started by: " started-by ")")))))
       "(none)")))
 
+(defn- stand-in?
+  "Is `lm` a stand-in — the mock, or a CLI a test swapped in? It classifies its
+  own session, so no test or offline run reaches a live model through the
+  classifier."
+  [lm]
+  (boolean (or (= :mock (:provider lm)) (:cli-command lm))))
+
+(defn- classifier-lms
+  "The models the auto-mode classifier may ask for a session, in order: its
+  standard-tier model (`llm/standard-lm`), then its own (byj-2l3b). Only its
+  own for a stand-in, and for one marked `:only?`, which no call may leave."
+  [{:keys [lm env-fn]} config]
+  (if (or (stand-in? lm) (:only? lm))
+    [lm]
+    (vec (keep identity [(llm/standard-lm lm (:agent-lm-tiers config) (or env-fn #(System/getenv %))) lm]))))
+
+(defn- ask-classifier
+  "Run predictor `p` on the first of `lms` that answers: the next is asked when
+  one fails, and models that come to the same one — a named
+  `:auto-mode-classifier-lm` outranks them all — are asked once. All of it has
+  `timeout-ms` (0: no limit), a retry's waits included, after which the call is
+  cancelled and its process killed. Throws when none answers, with the models
+  asked under `:classifier`, for the prompt to name (byj-2l3b)."
+  [p inputs opts lms timeout-ms]
+  (let [params (:params (predictor/resolve-params p opts))
+        label (fn [lm] (llm/lm-label (predictor/resolve-lm p params (assoc (dissoc opts :on-event) :lm lm))))
+        tries (reduce (fn [acc lm] (let [l (label lm)] (if (some #(= l (first %)) acc) acc (conj acc [l lm])))) [] lms)
+        asked (atom [])
+        fail! (fn [error] (throw (ex-info error {:classifier (str/join ", " @asked)})))
+        run (fn []
+              (loop [[[l lm] & more] tries, errors []]
+                (swap! asked conj l)
+                (let [r (try {:ok (predictor/run p inputs (assoc opts :lm lm))}
+                             (catch Throwable e
+                               (if (fx/cancelled? e) (throw e) {:error (or (ex-message e) (str e))})))
+                      errors (cond-> errors (:error r) (conj (:error r)))]
+                  (cond
+                    (:ok r) (:ok r)
+                    (seq more) (recur more errors)
+                    :else (fail! (str/join "; " (distinct errors)))))))
+        r (if (pos? (or timeout-ms 0))
+            (fx/run-value!! (fx/timeout (fx/task-of run) timeout-ms ::timeout))
+            (run))]
+    (if (= ::timeout r)
+      (fail! (str/replace (person-words :classifier-no-answer) "{seconds}" (str (quot (+ timeout-ms 999) 1000))))
+      r)))
+
 (defn auto-classifier
   "The `:auto-classify` seam the permission gates call in `:auto`
   (`permission/ask`, byj-gly.285.1): `(fn [request ctx])` → `{:verdict
   :allow|:ask|:block :reason :question? :risk?}` — an ask's question to the
   person and its risk, in their language (byj-ik7a) — from the `permission/classify` predictor on
-  `:auto-mode-classifier-lm`. It is shown the turn's question, the person's
+  the session's standard-tier model, else its own (`classifier-lms`), or the one
+  `:auto-mode-classifier-lm` names. It is shown the turn's question, the person's
   earlier requests in the session and the processes the session's commands
   left running (byj-3325), the call — the tool, its arguments cut to
   `classifier-arg-chars`, its effects and what the gate would have asked
   about — and the workspace; never a tool's output, or the agent's reasoning
   or answers. A session on a stand-in model — the mock, or a CLI a test
   swapped in (`:cli-command`) — classifies on it, so an offline run or a test
-  never reaches a live one. Throws what the call throws;
-  the gate asks the person, as for an ask."
+  never reaches a live one. Throws where none answers in
+  `:auto-mode-classifier-timeout-ms`; the gate asks the person, as for an ask."
   [config]
   (let [p (delay (predictor/load-predictor "permission/classify" (:predictor-roots config)))
         clip (fn [v] (if (and (string? v) (> (count v) classifier-arg-chars))
@@ -1709,23 +1757,19 @@
                                 ;; no words of theirs at all: theirs to answer,
                                 ;; and no model asked to guess
                                 {:outputs {:verdict "ask" :reason (person-words :held-not-requested)}}
-                                (predictor/run @p {:question question
-                                                   :earlier (if held? (second theirs) (classifier-earlier ctx))
-                                                   :call call :processes (classifier-processes ctx)
-                                                   :workspace workspace}
-                                               {:lm (:lm ctx)
-                                                ;; a stand-in model — the mock, or a
-                                                ;; CLI a test swapped in — is kept,
-                                                ;; so no test or offline run reaches
-                                                ;; a live one through the classifier
-                                                :lm-override (when-not (or (= :mock (:provider (:lm ctx)))
-                                                                           (:cli-command (:lm ctx)))
-                                                               (:auto-mode-classifier-lm config))
-                                                :lm-tiers (:agent-lm-tiers config)
-                                                :env-fn (:env-fn ctx)
-                                                :params-roots (:params-roots config)
-                                                :dir (llm-dir config)
-                                                :on-event (:on-event ctx)}))]
+                                (ask-classifier @p {:question question
+                                                    :earlier (if held? (second theirs) (classifier-earlier ctx))
+                                                    :call call :processes (classifier-processes ctx)
+                                                    :workspace workspace}
+                                                {:lm-override (when-not (stand-in? (:lm ctx))
+                                                                (:auto-mode-classifier-lm config))
+                                                 :lm-tiers (:agent-lm-tiers config)
+                                                 :env-fn (:env-fn ctx)
+                                                 :params-roots (:params-roots config)
+                                                 :dir (llm-dir config)
+                                                 :on-event (:on-event ctx)}
+                                                (classifier-lms ctx config)
+                                                (:auto-mode-classifier-timeout-ms config 20000)))]
         ;; what an ask puts to the person, where the classifier wrote it (byj-ik7a)
         (cond-> {:verdict (keyword (str/lower-case (str (:verdict outputs))))
                  :reason (str (:reason outputs))}

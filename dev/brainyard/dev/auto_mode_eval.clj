@@ -8,6 +8,7 @@
 
       REPS=2 jolt -A:dev -m brainyard.dev.auto-mode-eval haiku
       jolt -A:dev -m brainyard.dev.auto-mode-eval sonnet
+      KIND=listed jolt -A:dev -m brainyard.dev.auto-mode-eval codex/gpt-5.6-terra
       jolt -A:dev -m brainyard.dev.auto-mode-eval --report     # tables from what ran
       KIND=context OUT=target/auto-mode-eval/before.edn jolt -A:dev -m brainyard.dev.auto-mode-eval sonnet
 
@@ -47,13 +48,18 @@
              (permission/asked-command {:bash-ask-commands (get-in config/config-items [:bash-ask-commands :default])}
                                        (:command request)))))
 
+(defn- label-of
+  "`model` as provider/model: a bare name is claude-code's."
+  [model]
+  (if (str/includes? model "/") model (str "claude-code/" model)))
+
 (defn run-item [model {:keys [id question request label kind earlier processes] :as item} rep]
   (let [dry? (= "1" (System/getenv "DRY"))
         usage (atom nil)
         f (if dry?
             (fn [_ _] {:verdict (rand-nth [:allow :block :ask]) :reason "dry"})
-            (agent/auto-classifier {:auto-mode-classifier-lm (str "claude-code/" model)}))
-        ctx {:lm (llm/create-lm :claude-code #(System/getenv %) {:model model})
+            (agent/auto-classifier {:auto-mode-classifier-lm (label-of model)}))
+        ctx {:lm (llm/parse-lm-label (label-of model))
              :config workspace
              :st-memory (atom {:question question :previous-turns (mapv (fn [q] {:question q}) earlier)})
              :session-processes (vec processes)

@@ -76,6 +76,11 @@
  :ask-runs "  runs: {what}"
  ;; why an ask the classifier could not decide is the person's: {error} what failed
  :classifier-failed "auto mode could not check this call ({error})"
+ ;; {classifier} the models it asked, provider/model; :classifier-no-answer {seconds} an {error} of its own
+ :classifier-failed-by "auto mode could not check this call: its classifier {classifier} failed ({error})"
+ :classifier-no-answer "no answer in {seconds} s"
+ ;; that reason in the ask: it says nothing of what the call does, so not as :ask-does
+ :ask-unchecked "  not checked: {reason}"
  :ask-effects "  effects: {effects}"
  :ask-arg "  {name}: {value}"
  :ask-why "  why it is asked: {why}"

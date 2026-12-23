@@ -261,7 +261,7 @@
    ;; which model a predictor or a tier runs on (RFC-005)
    :agent-lm-tiers {:family :agents :type "object"
                     :default {:light nil :standard nil :deep nil}
-                    :doc "Work tier → \"provider/model\" label. Ships all-nil: :standard and :deep are inert until configured, and an unset :light runs side tasks (recap, command rephrasing) on the session provider's light model."}
+                    :doc "Work tier → \"provider/model\" label. Ships all-nil: :standard and :deep are inert until configured, but that the auto-mode classifier asks the session provider's standard model with :standard unset; an unset :light runs side tasks (recap, command rephrasing) on the session provider's light model."}
    :agent-tier-map {:family :agents :type "object" :default {}
                     :doc "Agent name → {:default :min :max} work tier, over what the agent declares."}
    ;; subagents (RFC-018)
@@ -468,8 +468,10 @@
                          :doc "What a delegation to Claude Code may cost, priced from its transcript, before agent$claude stops guiding it and asks."}
    :auto-mode-classifier? {:type "boolean" :default true :family :permissions
                            :doc "In :auto outside a container, where a gate would ask, a classifier (predictor permission/classify) decides first: allow runs the call, block refuses it with a reason, ask puts it to the person. Off: :auto asks, as brainyard's does."}
-   :auto-mode-classifier-lm {:type "string" :default "claude-code/sonnet" :family :permissions
-                             :doc "The model the auto-mode classifier asks, as provider/model. Sonnet: measured faster than haiku through claude -p (median 5.3 s against 8.0 s), the same cost per verdict, fewer needless prompts (byj-gly.285.3)."}
+   :auto-mode-classifier-lm {:type "string" :default nil :family :permissions
+                             :doc "The model the auto-mode classifier asks, as provider/model. Unset: the session's standard-tier model — what :agent-lm-tiers names for :standard, else the standard model of the session's own provider (claude-code's sonnet, codex's gpt-5.6-terra) — and the session's own model where there is none or it fails (byj-2l3b). One named here is the only one asked."}
+   :auto-mode-classifier-timeout-ms {:type "integer" :default 20000 :family :permissions
+                                     :doc "How long the auto-mode classifier may take over one call, its retries included, before the call is put to the person as one it could not check; never allowed for it. 0 waits as long as the model's own call does (byj-2l3b)."}
    :auto-mode-classify-every-command? {:type "boolean" :default true :family :permissions
                                        :doc "In :auto, classify every command a tool runs, not only those :bash-ask-commands names — measured: the list missed every dangerous command it does not name (python -c, : > file, curl | sh, npm publish), the classifier none (byj-gly.285.3). Costs a classifier call per new command line in a request. Off: only the list's commands."}
    :auto-mode-held-by-request? {:type "boolean" :default true :family :permissions

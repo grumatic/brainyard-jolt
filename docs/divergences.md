@@ -480,7 +480,8 @@ container, a gate that would ask runs the `permission/classify` predictor first:
 allow runs the call, block refuses it with a reason, ask puts it to the person
 only where their yes is needed (byj-3325). It sees the person's requests, the
 processes the session started and the call, never a tool's output or the
-agent's words (RFC-012, byj-gly.285).
+agent's words (RFC-012, byj-gly.285). It asks the session's standard-tier
+model, else the session's own (byj-2l3b).
 `:auto-mode-classifier? false` restores brainyard's behaviour.
 
 <!-- divergence: leader-judges-member-prompts -->
@@ -1960,7 +1961,7 @@ without them. A turn that parks again passes the original on.
 provider's light model, and the recap and command rephrasing declare it**
 (byj-gly.367). In brainyard every tier is inert until `:agent-lm-tiers` names a
 model, and an unmapped tier stays on the call's LM. Here `:standard` and
-`:deep` keep that, but an unmapped `:light` resolves to the model
+`:deep` keep that (but for the auto-mode classifier's model, RFC-012), but an unmapped `:light` resolves to the model
 `models.edn` marks `:light? true` for the ambient LM's provider (claude-code's
 haiku), or the ambient LM when there is none — so a session on sonnet stops
 paying sonnet for its recaps. `react/compact` declares it too (byj-gly.378);

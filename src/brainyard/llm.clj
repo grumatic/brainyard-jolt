@@ -409,6 +409,14 @@
      (when (and (string? label) (not (str/blank? label)))
        (parse-lm-label label env)))))
 
+(defn- marked-lm
+  "The curated model of `lm`'s own provider that carries `mark` (`:light?`,
+  `:standard?`), resolved as `/model` resolves a label, or nil."
+  [lm mark env]
+  (when-let [{:keys [provider model]} (some #(when (and (mark %) (= (:provider lm) (:provider %))) %)
+                                            @curated-models)]
+    (parse-lm-label (str (name provider) "/" model) env)))
+
 (defn light-lm
   "The light model of `lm`'s own provider, or nil when it names none: the
   curated entry marked `:light? true` in `resources/brainyard/models.edn`
@@ -418,9 +426,17 @@
   label, so credentials come from `env`."
   ([lm] (light-lm lm #(System/getenv %)))
   ([lm env]
-   (when-let [{:keys [provider model]} (some #(when (and (:light? %) (= (:provider lm) (:provider %))) %)
-                                            @curated-models)]
-     (parse-lm-label (str (name provider) "/" model) env))))
+   (marked-lm lm :light? env)))
+
+(defn standard-lm
+  "The standard-tier model of a session on `lm`: what `table`
+  (`:agent-lm-tiers`) names for `:standard`, else the curated entry of `lm`'s
+  own provider marked `:standard? true`, or nil when there is neither. What
+  the auto-mode classifier asks (byj-2l3b); a predictor's `:standard` tier
+  reads the table alone (RFC-005)."
+  [lm table env]
+  (or (tier-lm table :standard env)
+      (marked-lm lm :standard? env)))
 
 ;; --- errors & retry ---------------------------------------------------------
 

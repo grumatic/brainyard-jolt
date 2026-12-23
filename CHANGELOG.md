@@ -6,6 +6,15 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **Auto mode checks calls with your session's own provider.** It asked
+  claude-code's sonnet whatever the session ran on, so a Codex session stopped
+  at Claude's limit. It now asks the session's standard-tier model (the one
+  `:agent-lm-tiers` names, else Sonnet for Claude and gpt-5.6-terra for OpenAI
+  and Codex), then the session's own model. `:auto-mode-classifier-lm` still
+  names one, and is then the only one asked. A check that takes over 20 s
+  (`:auto-mode-classifier-timeout-ms`) is given up and you are asked, and the
+  prompt says which model could not answer and why.
+
 - **`-p` with a provider byj does not have says so**, with the ones it has, and
   exits 2, where it ended in a stack trace. A `:default-lm` naming one is
   reported and the default used.

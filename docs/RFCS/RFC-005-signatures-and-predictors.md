@@ -193,7 +193,10 @@ table are shared.
 **`:standard` and `:deep` are inert until configured.** `:agent-lm-tiers` ships
 `{:light nil :standard nil :deep nil}`, so those tiers resolve to nothing and the
 call stays on the LM it had — brainyard's property, and the reason its own
-feature entry has no gate: it is off by construction.
+feature entry has no gate: it is off by construction. One caller chooses a
+standard model without the table: the auto-mode classifier, which asks the one
+`models.edn` marks `:standard? true` for the session's provider
+(`llm/standard-lm`, RFC-012, byj-2l3b).
 
 **The light tier** is the port's own (divergence `side-tasks-run-light`,
 byj-gly.367). A predictor's `:light` with no table entry runs on the light model

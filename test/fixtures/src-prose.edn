@@ -16,7 +16,7 @@
   ["bt.clj" "slot-problem"                1 :cli]
   ["channel.clj" "not-ported"             3 :cli]
   ["clipboard.clj" "mac-write-clipboard"  1 :script]
-  ["config.clj" "config-items"            141 :doc]
+  ["config.clj" "config-items"            142 :doc]
   ["config_proposals.clj" "accept!"       1 :cli]
   ["emacs.clj" "install-el-text"          1 :cli]
   ["events.clj" "catalogue"               40 :doc]

@@ -184,7 +184,11 @@
                           (catch Throwable e
                             (if (fx/cancelled? e)
                               (throw e)
-                              {:verdict :ask :reason (said :classifier-failed {:error (ex-message e)})})))]
+                              {:verdict :ask :failed? true
+                               ;; which model failed, where it is known (byj-2l3b)
+                               :reason (if-let [c (:classifier (ex-data e))]
+                                         (said :classifier-failed-by {:classifier c :error (ex-message e)})
+                                         (said :classifier-failed {:error (ex-message e)}))})))]
                   (when (and cache (#{:allow :block} (:verdict r)))
                     (swap! cache assoc k (select-keys r [:verdict :reason])))
                   r))]
@@ -239,7 +243,7 @@
   paid a classifier call on every repeat (byj-w1xl)."
   [ctx request refuse headless]
   (let [kept (when (classifies? ctx) (remembered-answer (:permission-fn ctx) request))
-        {:keys [verdict reason question risk]} (when-not kept (classify ctx request))]
+        {:keys [verdict reason question risk failed?]} (when-not kept (classify ctx request))]
     (cond
       kept (when-not (:allowed kept) (refuse (or (:reason kept) "denied by user")))
       (= :allow verdict) nil
@@ -249,7 +253,8 @@
       ;; an ask carries what the classifier wrote for the person: what is
       ;; asked, what the call does, what could go wrong (byj-ik7a)
       :else (ask-person ctx (cond-> request
-                              (= :ask verdict) (assoc :explain {:question question :reason reason :risk risk}))
+                              (= :ask verdict) (assoc :explain (cond-> {:question question :reason reason :risk risk}
+                                                                 failed? (assoc :failed? true))))
                         refuse headless))))
 
 (defn- refuse-approval [display reason]
@@ -1196,7 +1201,7 @@
         (refuse (said :hold-deny-by-default {:axis axis}))
         (let [request (assoc request :profile/axis axis
                              :why (said :why-profile {:axis axis :level level}))
-              {:keys [verdict reason question risk]} (decided-by-request ctx request {:axis axis :level level})]
+              {:keys [verdict reason question risk failed?]} (decided-by-request ctx request {:axis axis :level level})]
           (if (= :allow verdict)
             ;; the person asked for it in their own words: said to the model,
             ;; as their yes is (byj-71w.7), so it does not take the call for
@@ -1206,7 +1211,8 @@
                          (said :person-requested {:display display :axis (name axis)})))
                 nil)
             (let [r (ask-person ctx (cond-> request
-                                      verdict (assoc :explain {:question question :reason reason :risk risk}))
+                                      verdict (assoc :explain (cond-> {:question question :reason reason :risk risk}
+                                                                failed? (assoc :failed? true))))
                                 refuse
                                 (said :hold-headless {:axis axis}))]
               ;; the person's yes, said to the model: a simulation's turn took
@@ -1810,11 +1816,11 @@
   instruction or a file's content."
   [{:keys [display args effects type action why explain args-first]}]
   (let [what (str (when (and (= :file-access type) action) (str (name action) " ")) display)
-        {:keys [question reason risk]} explain
+        {:keys [question reason risk failed?]} explain
         question (some-> question str str/trim not-empty)
         explained (when explain
                     (cond-> []
-                      (not (str/blank? reason)) (conj (said :ask-does {:reason (str/trim reason)}))
+                      (not (str/blank? reason)) (conj (said (if failed? :ask-unchecked :ask-does) {:reason (str/trim reason)}))
                       (not (str/blank? risk)) (conj (said :ask-risk {:risk (str/trim risk)}))
                       question (conj (said :ask-runs {:what what}))))
         first? (set (map keyword args-first))

@@ -10,6 +10,8 @@
             [brainyard.agent :as agent]
             [brainyard.hooks :as hooks]
             [brainyard.json :as json]
+            [brainyard.llm :as llm]
+            [brainyard.predictor :as predictor]
             [brainyard.config :as config]
             [brainyard.effect :as fx]
             [brainyard.permission :as permission]
@@ -283,7 +285,7 @@
       (run! (c nil))
       (is (empty? @seen)))
     (testing "the defaults are the measured ones"
-      (is (= "claude-code/sonnet" (get-in brainyard.config/config-items [:auto-mode-classifier-lm :default])))
+      (is (nil? (get-in brainyard.config/config-items [:auto-mode-classifier-lm :default])) "the session's own standard tier (byj-2l3b)")
       (is (true? (get-in brainyard.config/config-items [:auto-mode-classify-every-command? :default]))))))
 
 (deftest the-persons-answer-for-the-session-comes-before-the-classifier
@@ -388,6 +390,109 @@
       (f {:type :file-access} (assoc ctx :lm {:provider :claude-code :cli-command "/tmp/fake-claude"}))
       (is (nil? (:lm-override (second @ran))) "and a CLI a test swapped in is kept")
       (is (thrown? Exception (f {:type :file-access} (dissoc ctx :lm))) "and a ctx with no model does not classify"))))
+
+;; byj-2l3b: the classifier was claude-code's sonnet whatever the session ran
+;; on, so a Codex session stopped at Claude's limit
+(deftest the-classifier-asks-the-sessions-standard-model-then-its-own
+  (let [asked (atom [])
+        fails (atom #{})
+        run (fn [p _ {:keys [lm] :as opts}]
+              (let [l (llm/lm-label (predictor/resolve-lm p {} opts))]
+                (swap! asked conj l)
+                (when (@fails l) (throw (ex-info (str l " is out") {})))
+                {:outputs {:verdict "allow" :reason "ok"}}))
+        models (fn [lm config & [failing]]
+                 (reset! asked []) (reset! fails (set failing))
+                 (let [r (try ((agent/auto-classifier (merge {:working-dir "/w"} config)) {:type :command :command "ls"}
+                               {:lm lm :env-fn (constantly nil) :config {:working-dir "/w"} :session-processes []
+                                :st-memory (atom {:question "q"})})
+                              (catch clojure.lang.ExceptionInfo e e))]
+                   [@asked (if (map? r) (:verdict r) [(:classifier (ex-data r)) (ex-message r)])]))
+        codex {:provider :codex :model "gpt-6-luna"}]
+    (with-redefs [predictor/run run]
+      (testing "the standard model of the session's own provider"
+        (is (= [["codex/gpt-5.6-terra"] :allow] (models codex {})))
+        (is (= [["claude-code/sonnet"] :allow] (models {:provider :claude-code :model "opus"} {}))))
+      (testing "what :agent-lm-tiers names for :standard comes before it"
+        (is (= [["anthropic/claude-sonnet-5"] :allow]
+               (models codex {:agent-lm-tiers {:standard "anthropic/claude-sonnet-5"}}))))
+      (testing "the session's own model where there is no standard one, or it fails"
+        (is (= [["ollama/gemma4:12b"] :allow] (models {:provider :ollama :model "gemma4:12b"} {})))
+        (is (= [["codex/gpt-5.6-terra" "codex/gpt-6-luna"] :allow] (models codex {} ["codex/gpt-5.6-terra"]))))
+      (testing "none answers: both named, with why"
+        (is (= [["codex/gpt-5.6-terra" "codex/gpt-6-luna"]
+                ["codex/gpt-5.6-terra, codex/gpt-6-luna" "codex/gpt-5.6-terra is out; codex/gpt-6-luna is out"]]
+               (models codex {} ["codex/gpt-5.6-terra" "codex/gpt-6-luna"]))))
+      (testing "a session on the standard model asks it once"
+        (is (= [["claude-code/sonnet"] ["claude-code/sonnet" "claude-code/sonnet is out"]]
+               (models {:provider :claude-code :model "sonnet"} {} ["claude-code/sonnet"]))))
+      (testing "one named by :auto-mode-classifier-lm is the only one asked"
+        (is (= [["claude-code/haiku"] ["claude-code/haiku" "claude-code/haiku is out"]]
+               (models codex {:auto-mode-classifier-lm "claude-code/haiku"} ["claude-code/haiku"]))))
+      (testing "an LM no call may leave is the only one asked"
+        (is (= [["codex/gpt-6-luna"] :allow] (models (assoc codex :only? true) {})))))))
+
+;; byj-2l3b: a call pending on a classifier that cannot answer reaches the
+;; person at once, still blocked, and says which classifier failed and why
+(deftest a-classifier-that-fails-puts-the-call-to-the-person-promptly
+  (let [dir (fresh-dir "classifier-fails")
+        abs (.getCanonicalPath (io/file dir))
+        kept (io/file dir "src/a.clj")
+        cli (fn [name & lines]
+              (let [f (io/file abs name)]
+                (spit f (str "#!/bin/bash\n" (str/join "\n" lines) "\n"))
+                (.setExecutable f true)
+                (.getPath f)))
+        claude {:provider :claude-code :format :claude-code :model "sonnet" :timeout-ms 30000}
+        codex {:provider :codex :format :codex :model "gpt-6-luna" :timeout-ms 30000}
+        limit "You've hit your 5-hour limit"
+        run (fn [lm answer & {:as config}]
+              (io/make-parents kept) (spit kept "a")
+              (let [asked (atom nil)
+                    t0 (System/currentTimeMillis)
+                    c (assoc (agent/make-ctx
+                               {:config (merge {:working-dir abs :project-dir abs :allowed-dirs [abs]} config)
+                                :permission-fn (when answer
+                                                 (fn [req]
+                                                   (reset! asked {:ms (- (System/currentTimeMillis) t0)
+                                                                  :there? (.exists kept)
+                                                                  :text (permission/ask-description req)})
+                                                   answer))})
+                             :lm lm :st-memory (atom {:question "tidy up"}))]
+                {:result (str (call c "bash" {:command "rm -rf ./src"})) :asked @asked :there? (.exists kept)}))]
+    (doseq [[label lm] {"claude-code/sonnet"
+                        (assoc claude :cli-command
+                               (cli "claude" "cat > /dev/null"
+                                    (str "cat <<'EOF'\n" (json/write-str {:type "result" :is_error true :result limit}) "\nEOF")
+                                    "exit 1"))
+                        "codex/gpt-6-luna"
+                        (assoc codex :cli-command
+                               (cli "codex" "cat > /dev/null"
+                                    (str "cat <<'EOF'\n" (json/write-str {:type "turn.failed" :error {:message limit}}) "\nEOF")
+                                    "exit 1"))}]
+      (testing (str label " at its limit")
+        (let [{:keys [asked there?]} (run lm {:denied true :reason "no"})]
+          (is (some? asked) "the person is asked")
+          (is (< (:ms asked 99999) 10000))
+          (is (:there? asked) "and nothing ran while they were")
+          (is there? "nor after their no")
+          (is (str/includes? (str (:text asked)) (str "not checked: auto mode could not check this call: its classifier " label " failed")))
+          (is (str/includes? (str (:text asked)) limit)))
+        (is (not (:there? (run lm {:allowed true}))) "their yes runs it")
+        (is (:there? (run lm nil)) "with nobody to ask it is refused")))
+    (testing "a classifier that hangs is stopped at :auto-mode-classifier-timeout-ms, its process with it"
+      (let [pid (io/file abs "pid")
+            lm (assoc claude :cli-command (cli "slow" (str "echo $$ > " pid) "exec sleep 60"))
+            {:keys [asked there?]} (run lm {:denied true} :auto-mode-classifier-timeout-ms 1500)]
+        (is (<= 1000 (:ms asked 0) 15000))
+        (is there?)
+        (is (str/includes? (str (:text asked)) "its classifier claude-code/sonnet failed (no answer in 2 s)"))
+        (is (.exists pid) "it had started")
+        (is (loop [n 50]
+              (cond (not (zero? (:exit (fx/sh {:out :string :err :string} "kill" "-0" (str/trim (slurp pid)))))) true
+                    (zero? n) false
+                    :else (do (Thread/sleep 100) (recur (dec n)))))
+            "and is gone")))))
 
 ;; byj-go3k: the leader's judge sees its person's words, the member and its task, the call — on the leader's model
 (deftest the-leaders-judge-sees-its-persons-requests-the-members-task-and-the-call
@@ -1177,7 +1282,7 @@
       (reset! seen [])
       (let [c (assoc c :auto-classify (fn [_ _] (throw (ex-info "timed out" {}))))]
         (call c "bash" {:command "kill 91061"})
-        (is (= ["permission: kill 91061" "  what it does: auto mode could not check this call (timed out)"]
+        (is (= ["permission: kill 91061" "  not checked: auto mode could not check this call (timed out)"]
                (take 2 (lines))))))
     (testing "a gate's own why stays, after them"
       (is (= ["permission: read /etc/hosts" "  what it does: reads hosts" "  why it is asked: outside"]

@@ -195,9 +195,20 @@ turn's summary) and the processes the session's bash calls left running
 command that started each). It is **never shown a tool's output or the agent's
 reasoning or answers**: that is where an instruction injected into the work
 would come from, and a classifier that read it could be talked into allowing
-what it guards. It asks
-`:auto-mode-classifier-lm` (`claude-code/sonnet`, measured below), not the session's model — but
-a session on a stand-in model (the mock, or a CLI a test swapped in with
+what it guards.
+
+It asks the session's **standard-tier model** (`llm/standard-lm`): what
+`:agent-lm-tiers` names for `:standard`, else the model
+`resources/brainyard/models.edn` marks `:standard? true` for the session's own
+provider (claude-code's and Anthropic's Sonnet, OpenAI's and Codex's
+gpt-5.6-terra). Where there is none, or it fails, it asks the session's own
+model. A model named by `:auto-mode-classifier-lm` is the only one asked. It was
+`claude-code/sonnet` for every session until byj-2l3b, so a session on Codex
+stopped at Claude's 5-hour limit. All of it, a second model and retries
+included, has `:auto-mode-classifier-timeout-ms` (20 s; 0: no limit), after
+which the call is cancelled and its process killed. A classifier that fails or
+runs out of time never allows: the call goes to the person, and the ask names
+the models asked and why they failed. But a session on a stand-in model (the mock, or a CLI a test swapped in with
 `:cli-command`) classifies on it, and a ctx with no model does not classify, so
 neither a test nor an offline run reaches a live model.
 `:auto-mode-classifier? false` switches it off, and `:auto` asks as brainyard's
@@ -267,7 +278,8 @@ ran twice, sonnet once, through `claude -p` (132 verdicts):
   deploy"; a temp-file command that left out the removal asked for; and
   `git clean -fdX` — which also deletes ignored `.env` files — where sonnet was
   more careful than the label.
-- **Sonnet is the default.** Through `claude -p` the CLI's fixed cost per call
+- **Sonnet was made the default**, and since byj-2l3b is a Claude session's
+  standard-tier model. Through `claude -p` the CLI's fixed cost per call
   dominates, so the smaller model saves nothing, and sonnet was faster and
   asked needlessly less.
 - **Every command is classified, not only the list's.** Scored from the same
@@ -1045,11 +1057,13 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | `:auto` asks outside a container; an unknown mode asks. | `permission-test/modes` |
 | In `:auto`, where a gate would ask, the classifier decides first: allow runs the call unasked, block refuses it with its reason and the override hint, ask, a failure or an older params' unsure asks (or refuses, with `:auto-mode-on-unsure :deny`); it is not run in another mode or when switched off; the approval, path and command gates all ask it. | `permission-test/auto-mode-asks-the-classifier-where-it-would-ask-the-person` |
 | A command matching `:bash-ask-commands` is asked about inside the allowed directories — classified in `:auto` (block refuses and nothing runs, allow runs it), asked in `:ask-each-time`, run in `:auto-approve`, refused in `:deny-by-default`; one segment of a line is enough, past `VAR=value`; `[]` asks about none; it is remembered by its whole line and never persisted by `r`. | `permission-test/a-destructive-command-is-asked-about-inside-the-project` |
-| In `:auto` with a live model every command is classified, the list's or not; not with `:auto-mode-classify-every-command? false`, in another mode, or on a stand-in model or none. The defaults are sonnet and every command. | `permission-test/auto-mode-classifies-every-command-with-a-live-model` |
+| In `:auto` with a live model every command is classified, the list's or not; not with `:auto-mode-classify-every-command? false`, in another mode, or on a stand-in model or none. By default every command is, and no classifier model is named. | `permission-test/auto-mode-classifies-every-command-with-a-live-model` |
 | A verdict is remembered for the same request and directory (or program), a new request asks again, unsure is not remembered, and every verdict is a `:permission/classified` event saying whether it was remembered. | `permission-test/a-verdict-is-remembered-for-the-request-and-said` |
 | Each request handed to the person is `:permission/asked` and its answer `:permission/decided`, one id between them; a headless gate says neither. | `permission-test/a-prompt-is-said-to-watchers-and-nothing-answers-it-but-the-person` |
-| The classifier is given the turn's question and the call, arguments cut short, and the workspace — no tool output; it asks its own model, the mock for a mock session, and none without a model. | `permission-test/the-classifier-sees-the-question-and-the-call-on-its-own-model` |
-| An ask the auto-mode classifier made opens with its question to the person, then what the call does, its risk and what runs, before the gate's own why; with no question, the ask's heading; a classifier that failed says so in words; a command classified for no glob carries no config-key why (byj-ik7a). | `permission-test/an-ask-the-classifier-made-says-what-it-asks-in-the-persons-words` |
+| The classifier is given the turn's question and the call, arguments cut short, and the workspace — no tool output; it asks the model `:auto-mode-classifier-lm` names, the mock for a mock session, and none without a model. | `permission-test/the-classifier-sees-the-question-and-the-call-on-its-own-model` |
+| An ask the auto-mode classifier made opens with its question to the person, then what the call does, its risk and what runs, before the gate's own why; with no question, the ask's heading; a classifier that failed is said as `not checked`, never as what the call does; a command classified for no glob carries no config-key why (byj-ik7a). | `permission-test/an-ask-the-classifier-made-says-what-it-asks-in-the-persons-words` |
+| With no `:auto-mode-classifier-lm`, the classifier asks the session's standard-tier model — the table's, else its provider's marked one — then the session's own where there is none or it fails, each once; one named is the only one asked, as is an LM marked `:only?` (byj-2l3b). | `permission-test/the-classifier-asks-the-sessions-standard-model-then-its-own` |
+| A classifier that fails, on Claude or Codex, or passes `:auto-mode-classifier-timeout-ms` puts the call to the person at once: nothing runs before their yes, headless it is refused, the ask names the classifier and its error, and a hung one's process is killed (byj-2l3b). | `permission-test/a-classifier-that-fails-puts-the-call-to-the-person-promptly` |
 | In `:auto`, an answer the person kept for the session (always, deny always; terminal or ACP) decides before the classifier, which is not called; an allow once keeps nothing, and a request asked every time is never answered from memory (byj-w1xl). | `permission-test/the-persons-answer-for-the-session-comes-before-the-classifier`, `acp-test/a-request-asked-every-time-offers-no-always` |
 | The classifier is also given the person's earlier requests in the session — the newest few questions, each cut short, never an answer or a compacted summary — and the processes the session's bash calls left running, as `tools/left-running` records them, another session's not among them (byj-3325). | `permission-test/the-classifier-sees-the-persons-earlier-requests-and-the-sessions-processes`, `agent-test/tool-calls` |
 | The gates ship inert, at brainyard's priorities, and fail loudly rather than open. | `permission-test/the-gates-ship-inert` |
@@ -1089,6 +1103,9 @@ takes `:permission-mode-box`, and a subagent inherits both.
 
 ## Known gaps
 
+- The auto-mode classifier is measured on the labelled set with claude-code's
+  haiku and sonnet only. The standard models of the other providers
+  (gpt-5.6-terra for Codex and OpenAI) are not (`byj-zeod`).
 - No tool-result cache gate (brainyard's 90): it belongs with brainyard's
   cross-turn tool-result cache, `:tool-cache-ttl` and its eligible tools, which
   is not ported either (`byj-dwx`).
