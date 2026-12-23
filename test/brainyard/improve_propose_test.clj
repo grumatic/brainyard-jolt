@@ -170,6 +170,12 @@
            made (str (io/file (improve/improve-dir config) "made.edn"))
            in-force (slurp own)
            seen (atom [])
+           ;; other namespaces of one image leave folders of this prefix too
+           homes #(set (for [d (.listFiles (io/file (projects/projects-root)))
+                             :let [n (.getName d)]
+                             :when (and (str/starts-with? n "byj-improve-") (not (str/starts-with? n "byj-improve-run-")))]
+                         n))
+           before (homes)
            {:keys [run]} (go config (model seen {:read [(call "read-file" {:path set-file})
                                                        ;; long enough to be kept in a file as well
                                                        (call "read-file" {:path "loop-format.md"})
@@ -192,10 +198,7 @@
            (is (seq spilled))
            (is (every? #(str/includes? % "/.brainyard/long-results/") spilled))
            (is (not-any? #(.exists (io/file %)) spilled) "gone with the directory"))
-         (is (empty? (for [d (.listFiles (io/file (projects/projects-root)))
-                           :let [n (.getName d)]
-                           :when (and (str/starts-with? n "byj-improve-") (not (str/starts-with? n "byj-improve-run-")))]
-                       n))))
+         (is (empty? (remove before (homes)))))
        (is (= in-force (slurp own)))
        (is (not (.exists (io/file made))))
        (testing "and no task it may not see reached a prompt"
