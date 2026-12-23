@@ -1427,8 +1427,10 @@
         _ (.mkdirs (java.io.File. dir))
         path (str dir "/session.txt")
         _ (spit (str dir "/notes.txt") "hello")
+        ;; typed relative: it is the session's directory's, not the process's (byj-1v78.33)
+        typed "session.txt"
         replies (atom [(json/write-str {:reasoning "r" :tool-calls [{:tool-name "list-dir" :tool-args {:path "."}}] :answer ""})])
-        {:keys [out]} (run-session ["what is here" (str "/capture " path)]
+        {:keys [out]} (run-session ["what is here" (str "/capture " typed)]
                                    (fn [m] (or (let [[x] (swap-vals! replies #(vec (rest %)))] (first x))
                                                ((answer "an answer") m)))
                                    :config {:working-dir dir :project-dir dir
@@ -1440,7 +1442,7 @@
     (testing "and the tool calls between them, one line each behind the thought that made them, in the order they ran"
       (is (re-find #"(?s)› what is here\n· r\n⏺ list-dir \{:path \"\.\"\} → .*notes\.txt.*\nan answer" text)))
     (testing "and the session says where it went"
-      (is (some #(and (= :info (first %)) (str/includes? (second %) (str "line(s) to " path))) out)))))
+      (is (some #(and (= :info (first %)) (str/includes? (second %) "line(s) to ") (str/ends-with? (second %) path)) out)))))
 
 (deftest capture-picks-its-own-file-when-nobody-says
   (let [dir (str "target/session-test/capture-default-" (System/currentTimeMillis))

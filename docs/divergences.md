@@ -95,7 +95,9 @@ full-screen renderer has — the same command under `--inline` would capture
 nothing. Here the session records what it said as it says it, so `/capture`
 writes the same conversation under the full-screen renderer, a pipe or a test,
 and takes an optional path (defaulting to `captures/` in the project's folder of the home) rather than
-refusing without one. What it therefore does NOT hold is the event narration a
+refusing without one. A relative path is in the session's working directory
+(`-C`), as a tool's is, where brainyard's is the process's own (byj-1v78.33).
+What it therefore does NOT hold is the event narration a
 `-v` run prints: those go to the event stream (RFC-026) and the event log, not
 through `:emit`.
 

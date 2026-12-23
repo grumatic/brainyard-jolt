@@ -530,7 +530,8 @@ turn's into the session's, and both are windowed at `agent/max-usage-calls`.
 **`/capture`** writes what was said to a file — the session's own transcript,
 recorded as it emits, so it reads the same under any front end (divergence
 `capture-is-the-sessions-transcript`). With no path it names one under
-`captures/` in the project's folder of the home (RFC-016).
+`captures/` in the project's folder of the home (RFC-016). A relative path is in
+the session's working directory, not where byj was launched (byj-1v78.33).
 
 They are **data**: `session/commands` is `[[command doc] …]`, `help-text` is
 rendered from it, and a front end completes from the same list (RFC-028's input
@@ -548,7 +549,7 @@ drift the moment one of them is edited.
 | Commands never reach the model; `/quit` stops reading input; `/clear` empties history. | `session-test/commands` |
 | A command that throws says so and is not put to the model: the tree's fallback would otherwise run it as a turn (provenance P-23). | `session-test/a-command-that-throws-is-not-put-to-the-model` |
 | `/usage` tables the calls its totals are made of, and refuses an argument that is not a window rather than guessing. | `session-test/usage-tables-the-calls-the-totals-are-made-of`, `session-test/parse-usage-args-is-brainyards` |
-| `/capture` writes the conversation, questions included, and names its own file when nobody says. | `session-test/capture-writes-what-was-said`, `session-test/capture-picks-its-own-file-when-nobody-says` |
+| `/capture` writes the conversation, questions included, names its own file when nobody says, and puts a relative path in the session's working directory. | `session-test/capture-writes-what-was-said`, `session-test/capture-picks-its-own-file-when-nobody-says` |
 | `/task`, `/todo` and `/mcp` read the kernel's own state and say plainly when there is none. | `session-test/commands-front-what-the-kernel-already-does` |
 | `:<tool> …` runs the tool without the model, its args kwargs or an EDN map coerced and checked first, through `call-tool` — a deny rule refuses it and ask mode asks; the result is handed to the front end whole and kept in the transcript; the next turn is told the line and its result, a repeat once; `:)` is a question. An application that queued the line is given the result as data (`:direct-result`). | `session-test/a-colon-tool-is-called-directly-and-gated`, `toolshelf-test/*`, `sdk-test/a-prompt-that-is-not-a-question-is-refused` |
 | `/<tool> args` is a turn asking the model to call it, in brainyard's words; with a required argument missing, the usage and no turn; a built-in command keeps its name. | `session-test/a-slash-tool-asks-the-model-to-call-it` |

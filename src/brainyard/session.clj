@@ -1950,9 +1950,16 @@
   report or a paste into an issue. brainyard captures the RENDERER's scrollback,
   which only its full-screen mode has; this captures the session's own
   transcript, so it says the same thing under any front end — and says what it
-  is not: the events a `-v` run prints are not in it."
+  is not: the events a `-v` run prints are not in it. A relative path is in the
+  session's working directory, as a tool's is, not where byj was launched
+  (byj-1v78.33)."
   [{:keys [st-memory config] :as ctx} path]
-  (let [path (or (when-not (str/blank? path) path) (capture-file config))
+  (let [path (if (str/blank? path)
+               (capture-file config)
+               (let [f (io/file path)]
+                 (if (.isAbsolute f)
+                   path
+                   (str (io/file (or (:working-dir config) ".") path)))))
         lines (:transcript @st-memory)
         text (transcript-text lines)]
     (if (empty? lines)
