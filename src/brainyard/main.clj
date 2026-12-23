@@ -2591,7 +2591,12 @@
   draft needs a model, so it is `/init` in a session. The exit code: 1 when a
   required tool is missing, else 0."
   [{:keys [check install prefix no-guide questions]} config]
-  (let [dir (.getCanonicalPath (doto (io/file (or (first questions) (:project-dir config) ".")) .mkdirs))
+  (let [at (io/file (or (first questions) (:project-dir config) "."))
+        ;; --check only reports: it made DIR (byj-1v78.22)
+        _ (when (and check (not (.isDirectory at)))
+            (err-println (str "init: no such directory: " at))
+            (*exit* 2))
+        dir (.getCanonicalPath (doto at .mkdirs))
         before (init/check config {:dir dir})]
     (if check
       (println (str (:text before) "\n\n" (:text (init/next-step config {:dir dir}))))
@@ -3586,6 +3591,16 @@
       (:version opts) (println (str "byj " (version/version-long)))
 
       ;; a newer release: checked, installed, rolled back (RFC-029)
+      ;; an argument none of these reads was dropped unsaid (byj-1v78.23)
+      (let [qs (:questions opts)]
+        (case command
+          (:doctor :acp :update) (seq qs)
+          :project (and (= "list" (first qs)) (next qs))
+          :turns (and (= "list" (first qs)) (nnext qs))
+          false))
+      (do (err-println (str "byj " (name command) ": unexpected argument " (last (:questions opts))))
+          (*exit* 2))
+
       (= :update command)
       (let [wd (or working-dir (System/getProperty "user.dir") ".")
             {:keys [config]} (config/load-config {:working-dir wd :overrides overrides :env-fn (env-fn wd)})]
@@ -3686,7 +3701,7 @@
       (= :init command)
       (let [wd (or working-dir (System/getProperty "user.dir") ".")
             {:keys [config]} (config/load-config {:working-dir wd :overrides overrides :env-fn (env-fn wd)})]
-        (System/exit (init-command opts config)))
+        (*exit* (init-command opts config)))
 
       ;; the tree as it would run here, and where each of its loops was found:
       ;; the project's own before the bundled one (RFC-071)

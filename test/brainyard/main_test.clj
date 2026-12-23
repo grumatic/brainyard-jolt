@@ -1238,3 +1238,17 @@
         (testing (str/join " " args)
           (is (= 1 exit))
           (is (str/includes? (str out err) says)))))))
+
+(deftest a-check-makes-nothing-and-an-unread-argument-is-said
+  ;; byj-1v78.22, byj-1v78.23
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "byj-unread-" (System/nanoTime))) .mkdirs))
+        new (io/file dir "new")]
+    (let [{:keys [exit err]} (run-main "-C" dir "init" (str new) "--check")]
+      (is (= 2 exit))
+      (is (str/includes? err "no such directory"))
+      (is (not (.exists new))))
+    (doseq [args [["doctor" "zzz"] ["project" "list" "zzz"] ["turns" "list" "a" "zzz"]]]
+      (let [{:keys [exit err]} (apply run-main "-C" dir args)]
+        (testing (str/join " " args)
+          (is (= 2 exit))
+          (is (str/includes? err "unexpected argument zzz")))))))

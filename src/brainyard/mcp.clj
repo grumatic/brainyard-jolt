@@ -38,6 +38,7 @@
             [brainyard.effect :as fx]
             [brainyard.env-files :as env-files]
             [brainyard.sandbox :as sandbox]
+            [brainyard.version :as version]
             [brainyard.json :as json]
             [jolt.process :as p]))
 
@@ -293,7 +294,7 @@
                                                              :sampling {}
                                                              :elicitation {}}
                                               :clientInfo {:name "byj"
-                                                           :version "0.1.0"}}})
+                                                           :version (version/version)}}})
                       (await-id client id (or connect-timeout-ms 120000))))]
         (if-let [e (:error reply)]
           (do (p/destroy-tree proc)
