@@ -338,8 +338,8 @@
     (if (:error data)
       {:error (:error data)}
       (do
-        (say "first what is in force is measured against its own copy")
-        (let [{:keys [run error ended] :as state} (improve-run/start! config (assoc opts :about {:proposer :model :settings data}))]
+        (let [starting #(say "first what is in force is measured against its own copy")
+              {:keys [run error ended] :as state} (improve-run/start! config (assoc opts :starting starting :about {:proposer :model :settings data}))]
           (if error
             {:error error}
             (do

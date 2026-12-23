@@ -274,13 +274,14 @@
 
 (deftest a-run-that-may-not-start-says-why
   (let [{:keys [config dir script] :as p} (project [(bound-to 3)])
-        no-run? (fn [{:keys [exit err]} code part]
+        no-run? (fn [{:keys [exit out err]} code part]
                   (is (= code exit) part)
+                  (is (not (str/includes? (str out err) "measured against its own copy")) part)
                   (is (str/includes? err part))
                   (is (= [] (improve/runs config)) part))]
     (no-run? (with-redefs [brainyard.launch/make-lm (fn [& _] {:provider :anthropic :model "claude-sonnet-5"})]
                (byj nil "-C" dir "improve" "run" "--mechanical" "--in-process"))
-             1 "needs a cap of its own")
+             1 "needs a cap of its own, in USD: give --max-usd")
     (no-run? (run p "--max-usd" "lots") 2 "--max-usd needs dollars above 0")
     (no-run? (run p "--tasks" "none") 1 "no task set none")
     (no-run? (run p "surprise") 2 "usage: byj improve run")

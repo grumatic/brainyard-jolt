@@ -286,12 +286,13 @@
       (empty? cs) {:error "the sweep has nothing to try on the loop in force" :skipped skipped}
       :else
       (do
-        (doseq [s skipped] (say (said-skipped s)))
-        (say (str (count cs) " candidate(s) to try; first what is in force is measured against its own copy"))
-        (let [{:keys [run error ended] :as state}
-              (improve-run/start! config (assoc opts :about {:proposer :sweep :planned (count cs) :skipped skipped
-                                                             ;; what `resume!` goes on with, whatever sweep.edn says by then
-                                                             :plan (mapv #(dissoc % :tree) cs)}))]
+        (let [starting (fn []
+                         (doseq [s skipped] (say (said-skipped s)))
+                         (say (str (count cs) " candidate(s) to try; first what is in force is measured against its own copy")))
+              {:keys [run error ended] :as state}
+              (improve-run/start! config (assoc opts :starting starting :about {:proposer :sweep :planned (count cs) :skipped skipped
+                                                                                ;; what `resume!` goes on with, whatever sweep.edn says by then
+                                                                                :plan (mapv #(dissoc % :tree) cs)}))]
           (if error
             {:error error}
             (do

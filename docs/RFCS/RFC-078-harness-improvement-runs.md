@@ -709,8 +709,11 @@ throughout, `:run-turn` and `:containment` as `loop-eval/containment` gives
 them, and `:check-opts`, `:keep?`, `:work` as `evaluate!`'s. What may not be
 done is `{:error why}`, with nothing run.
 
-- `(start! config {…opts :tasks :loop :max-usd :aim :about})` → `result`'s state with
-  `:run`, its name, the A/A measured; `:ended` when that stopped it.
+- `(start! config {…opts :tasks :loop :max-usd :aim :about :starting})` → `result`'s state with
+  `:run`, its name, the A/A measured; `:ended` when that stopped it. `:starting`,
+  a fn of nothing, is called once nothing refuses the run, before anything is
+  measured: a refused run announces nothing
+  (`improve-sweep-test/a-run-that-may-not-start-says-why`).
 - `(resume! config run opts)` → the same, for a run whose process is gone, now
   this one's; or `{:error}`. `(phase state)` → `:running`, `:interrupted`,
   `:ended` or `:finished`.

@@ -563,9 +563,11 @@
   `:keep?`, `:work` as `loop-eval/evaluate!`'s; `:keep-split`, a split whose
   clones are kept whatever `:keep?` says; `:about`, a map kept in the
   run's state as `:about` from its start, before anything is measured: what
-  proposes, and what it means to try. The state names this process (`:pid`,
+  proposes, and what it means to try; `:starting`, a fn of nothing called
+  once the run may start, before anything is measured, so that a run that is
+  refused announces nothing. The state names this process (`:pid`,
   `:started-ms`), so a reader can tell a run at work from one cut off."
-  [config {:keys [lm tasks max-usd aim containment about] :as opts}]
+  [config {:keys [lm tasks max-usd aim containment about starting] :as opts}]
   (let [tasks (or tasks loop-tasks/default-set)
         ln (project-loops/loop-name (or (:loop opts) "react"))
         data (try (stages config) (catch Throwable e {:error (ex-message e)}))
@@ -582,7 +584,7 @@
       (= "improve" ln) {:error "the improve loop proposes the candidates of a run, and is none"}
       (:error containment) {:error (:error containment)}
       (and max-usd (not (and (number? max-usd) (pos? max-usd)))) {:error (str "a cap is dollars above 0, not " (pr-str max-usd))}
-      (and (live? lm) (nil? max-usd)) {:error "a run on a live model needs a cap of its own, in USD"}
+      (and (live? lm) (nil? max-usd)) {:error "a run on a live model needs a cap of its own, in USD: give --max-usd USD"}
       (nil? s) {:error (str "no task set " tasks " — byj loops tasks build makes one")}
       empty-split {:error (str "the " empty-split " split of task set " tasks " has no task to score, and a stage runs it")}
       :else
@@ -594,6 +596,7 @@
                               :pid (persist/own-pid) :started-ms (System/currentTimeMillis) :about about
                               :cap max-usd :profile-usd limit :ceiling (when (seq caps) (double (apply min caps)))
                               :spent 0.0 :dearest 0.0})
+        (when starting (starting))
         (measure-in-force! config run opts)))))
 
 (defn phase
