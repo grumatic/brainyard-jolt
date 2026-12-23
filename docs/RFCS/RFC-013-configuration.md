@@ -386,6 +386,9 @@ from the rules above:
   "Effort", byj-zpx9), and the permission modes (`main/config-choices`). Values in JSON's words: a
   keyword as its name, a set as an array (`configbox/json-value`). Without
   `--json`, as `--print-config`.
+- A `-C` that names no directory is refused by every command but `init`, and
+  nothing is made (`byj-1v78.26`,
+  `main-test/no-command-makes-the-directory-c-names`).
 - **`byj config set KEY VALUE [--scope project|user] [--json]`** writes
   through `set-key!`, every check a session's `/config` makes: writable
   (never a permission key, `:builtin-hooks?` or a per-run key), schema,

@@ -841,7 +841,7 @@
   ;; byj-gly.440: a model or a dataset programs eval cannot have was an
   ;; unhandled exception and its trace. On the mock provider, outside this
   ;; repository, so it spends nothing and leaves nothing here
-  (let [dir (io/file (System/getProperty "java.io.tmpdir") (str "byj-programs-" (System/nanoTime)))
+  (let [dir (io/file (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "byj-programs-" (System/nanoTime))) .mkdirs)))
         ;; a dataset is kept in the project's folder of the home (byj-3p0)
         ds ((requiring-resolve 'brainyard.programs/dataset-file) {:project-dir (.getPath dir)} "react/think-act" "one")
         byj #(apply run-main "-p" "mock" "-C" (str dir) "programs" %&)]
@@ -1252,3 +1252,14 @@
         (testing (str/join " " args)
           (is (= 2 exit))
           (is (str/includes? err "unexpected argument zzz")))))))
+
+(deftest no-command-makes-the-directory-c-names
+  ;; byj-1v78.26: config set and env set made it
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "byj-noc-" (System/nanoTime))) .mkdirs))
+        gone (io/file dir "nowhere")]
+    (doseq [args [["config" "set" "max-iterations" "5"] ["env" "set" "K"]]]
+      (let [{:keys [exit err]} (with-in-str "v" (apply run-main "-C" (str gone) args))]
+        (testing (str/join " " args)
+          (is (= 2 exit))
+          (is (str/includes? err "no such directory")))))
+    (is (not (.exists gone)))))

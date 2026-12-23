@@ -3559,9 +3559,9 @@
           (err-println (str "\n" (cli-help/text (help-words opts) nil)))
           (*exit* 2))
 
-      ;; the directory tools run in, before a turn is asked for in it
-      ;; (byj-1v78.2)
-      (and working-dir (#{:run :ask} command) (not (.isDirectory (java.io.File. (str working-dir)))))
+      ;; a -C that is not there, before any command makes it (byj-1v78.2,
+      ;; byj-1v78.26); init is the one that makes its directory
+      (and working-dir (not= :init command) (not (.isDirectory (java.io.File. (str working-dir)))))
       (let [problem (str "no such directory: " working-dir)]
         (if (:json opts)
           (println (json/write-str {:error problem}))
