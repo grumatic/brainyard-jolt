@@ -157,7 +157,7 @@
       (is (= 4 (:max-iterations config)) "the key under [:agent :config] is the one that counts")
       (is (= 30 (:max-tool-calls config)) "a wrong type falls back to the default")
       (is (= 3 (count problems)))
-      (is (some #(str/includes? % ":max-iterations belong under [:agent :config]") problems))
+      (is (some #(str/includes? % ":max-iterations belongs under [:agent :config]") problems))
       (is (some #(str/includes? % "unknown keys ignored: :nonsense") problems))
       (is (some #(str/includes? % "wrong value, ignored: :max-tool-calls should be an integer") problems))))
   (testing "a key that names its values says which (byj-gly.204)"

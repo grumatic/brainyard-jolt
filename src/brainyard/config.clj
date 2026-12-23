@@ -813,7 +813,8 @@
           {:config (into {} (for [[k v] declared :when (and (config-keys k) (valid? k v))] [k v]))
            :problems (cond-> []
                        (seq misplaced) (conj (str path ": " (str/join ", " misplaced)
-                                                  " belong under [:agent :config] — ignored"))
+                                                  (if (next misplaced) " belong" " belongs")
+                                                  " under [:agent :config] — ignored"))
                        (seq renamed) (conj (str path ": " (str/join ", " (for [k renamed] (str k " is now " (renamed-keys k))))
                                                 " — read as it"))
                        (seq unknown) (conj (str path ": unknown keys ignored: " (str/join ", " unknown)))
