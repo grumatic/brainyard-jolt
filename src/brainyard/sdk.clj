@@ -271,6 +271,58 @@
                          ;; a `:<tool>` line: what the tool gave, as data (byj-6psj.1)
                          direct (assoc :direct direct)))))))
 
+;; --- the commands it takes (byj-t0sf) ---------------------------------------------
+
+(def ^:private commands-check-ms
+  "How often a waiting session looks whether its commands changed."
+  1000)
+
+(def ^:private not-an-applications
+  "The session's commands an application is not offered: `/quit` and `/exit`,
+  which `refusal` refuses since the application ends the session, and
+  `/restart`, which starts `byj run` again and nothing else can do. The others
+  stay: one that opens a picker or an editor in the terminal answers in text
+  where there is none."
+  #{"/quit" "/exit" "/restart"})
+
+(defn client-commands
+  "The slash commands a session of `config` takes from an application:
+  `session/commands-for`'s, `/help`'s own list, less `not-an-applications`.
+  Each `{:name :description :hint}`: the name without its slash, and as
+  `:hint` the arguments its description ends with (`; [KEEP] turns kept
+  whole`, `; WORDS`), absent when it ends with none."
+  [config]
+  (vec (for [[cmd doc] (session/commands-for config)
+             :when (not (not-an-applications cmd))
+             :let [[_ what hint] (re-matches #"([\s\S]*); (\[[\s\S]*|[A-Z]+)" (str doc))]]
+         (cond-> {:name (subs cmd 1) :description (or what (str doc))}
+           hint (assoc :hint hint)))))
+
+(defn- tell-changed-commands!
+  "Tell the watcher of a session's commands (`watch-commands!`), if it has one,
+  the commands it takes now, when they are not those it was last told."
+  [state config]
+  (when-let [{:keys [tell told]} (:commands @state)]
+    ;; the session's own loop calls this: a watcher that fails never ends it
+    (try (let [now (client-commands config)]
+           (when (not= now told)
+             (swap! state assoc-in [:commands :told] now)
+             (tell now)))
+         (catch Throwable _ nil))))
+
+(defn watch-commands!
+  "Call `(tell commands)` with the commands the session takes
+  (`client-commands`) now, and again each time they change, a command file
+  added, edited or removed: looked for as the session begins to wait and every
+  second while it waits, so a change made during a turn is told at its end.
+  A session opened without `:commands?` takes none, and tells nothing."
+  [{:keys [state config commands?]} tell]
+  (when commands?
+    (let [commands (client-commands config)]
+      (tell commands)
+      (swap! state assoc :commands {:tell tell :told commands})))
+  nil)
+
 (defn open-session
   "Open a session in `(:project-dir opts)` and start it on a thread of its
   own. Returns the session: `{:id :config :state :ready :done …}`, for
@@ -356,7 +408,9 @@
                      ;; answered now
                      (answer! state)
                      (deliver ready true)
-                     (loop []
+                     ;; `checked`: when its commands were last looked at, first
+                     ;; as it begins to wait (`watch-commands!`)
+                     (loop [checked 0]
                        (let [{:keys [queue closed?]} @state]
                          (cond
                            closed? nil
@@ -370,7 +424,7 @@
                            (if-let [{:keys [text from]} (channel/next-turn! ch)]
                              (do (swap! state assoc :current {:text text :from from :channel? true})
                                  text)
-                             (recur))
+                             (recur checked))
                            ;; a parked turn whose task finished (RFC-019), or a
                            ;; prompt of this session set to a time now due: no
                            ;; one sent a prompt for it either, so it is marked
@@ -382,7 +436,11 @@
                                                (catch Throwable _ nil)))]
                              (do (swap! state assoc :current {:text t :woken? true})
                                  t)
-                             (do (Thread/sleep poll-ms) (recur)))))))
+                             (let [now (System/currentTimeMillis)
+                                   due? (>= (- now checked) commands-check-ms)]
+                               (when due? (tell-changed-commands! state config))
+                               (Thread/sleep poll-ms)
+                               (recur (if due? now checked))))))))
         done (promise)
         worker (Thread. (fn []
                           (try

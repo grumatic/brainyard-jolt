@@ -109,10 +109,18 @@
     (swap! (:pending conn) dissoc id)
     (notify! conn "$/cancel_request" {:requestId id})))
 
-(defn- answer-request [conn id method params]
+(defn- answer-request
+  "Answer one request of the client's. A result whose metadata has `::answered`,
+  a fn, has it called once the answer is written: what a client can read only
+  after it, as a new session's updates before it knows the session's id."
+  [conn id method params]
   (try
     (if-let [h (get (:handlers conn) method)]
-      (send! conn {:id id :result (h conn params)})
+      (let [result (h conn params)]
+        (send! conn {:id id :result result})
+        ;; answered already: a failure here is no second answer
+        (when-let [then (::answered (meta result))]
+          (try (then) (catch Throwable _ nil))))
       (throw (rpc-error -32601 (str "Method not found: " method))))
     (catch Throwable t
       (let [{::keys [code data]} (ex-data t)]
@@ -1494,6 +1502,25 @@
     (throw (rpc-error -32602 (str "session " sessionId " is already open"))))
   (open! conn params {:resume sessionId :replay? replay?}))
 
+(defn- with-its-commands
+  "`answer`, that of a session just opened, followed by ACP's
+  `available_commands_update`: the slash commands the session takes
+  (`sdk/client-commands`), for the client to offer as they are typed, and one
+  more each time they change. None for a session opened without `commands`,
+  which refuses every command (byj-t0sf)."
+  [conn sid answer]
+  (with-meta answer
+    {::answered
+     (fn []
+       (when-let [s (get-in @(:state conn) [:sessions sid])]
+         (sdk/watch-commands!
+          s
+          (fn [commands]
+            (update! conn sid {:sessionUpdate "available_commands_update"
+                               :availableCommands (vec (for [{:keys [name description hint]} commands]
+                                                         (cond-> {:name name :description description}
+                                                           hint (assoc :input {:hint hint}))))})))))}))
+
 (defn- acp-handlers
   []
   {"initialize"
@@ -1511,9 +1538,13 @@
       :agentInfo {:name "byj" :title "brainyard" :version (version/version)}
       :authMethods []})
    "authenticate" (fn [_ _] {})
-   "session/new" (fn [conn params] (open! conn params {}))
-   "session/load" (fn [conn params] (dissoc (open-saved! conn params true) :sessionId))
-   "session/resume" (fn [conn params] (dissoc (open-saved! conn params false) :sessionId))
+   "session/new" (fn [conn params]
+                   (let [r (open! conn params {})]
+                     (with-its-commands conn (:sessionId r) r)))
+   "session/load" (fn [conn params]
+                    (with-its-commands conn (:sessionId params) (dissoc (open-saved! conn params true) :sessionId)))
+   "session/resume" (fn [conn params]
+                      (with-its-commands conn (:sessionId params) (dissoc (open-saved! conn params false) :sessionId)))
    "session/delete" delete-session
    ;; a session deleted softly listed again (byj-djq); `{sessionId cwd?}`, the
    ;; project the one session/list listed it in, else cwd

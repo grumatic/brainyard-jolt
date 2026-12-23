@@ -19,6 +19,7 @@
             [brainyard.persist :as persist]
             [brainyard.schedule :as schedule]
             [brainyard.sdk :as sdk]
+            [brainyard.session :as session]
             [brainyard.teams :as teams]
             [brainyard.tools :as tools]
             [jolt.process :as p]))
@@ -1316,6 +1317,82 @@
         (is (= n (count (filter #(get-in % [:_meta :brainyard :notice]) (updates c sessionId))))
             "the servers moved no more, so the next turn says nothing of them")))
     (call c "session/close" {:sessionId sessionId})))
+
+(defn- commands-sent
+  "The lists session `sid` sent as `available_commands_update`, waited for, up
+  to 10 s, until there are `n`."
+  [c sid n]
+  (loop [i 0]
+    (let [us (filter #(= "available_commands_update" (:sessionUpdate %)) (updates c sid))]
+      (if (or (>= (count us) n) (> i 1000))
+        (mapv :availableCommands us)
+        (do (Thread/sleep 10) (recur (inc i)))))))
+
+(defn- sent-after-its-answer?
+  "Was the first list of commands sent after answer `r`?"
+  [{:keys [seen]} r]
+  (let [at (fn [pred] (first (keep-indexed (fn [i m] (when (pred m) i)) @seen)))]
+    (< (at #(and (nil? (:method %)) (= (:id r) (:id %))))
+       (at #(= "available_commands_update" (get-in % [:params :update :sessionUpdate]))))))
+
+(deftest a-client-is-told-the-commands-its-session-takes
+  ;; byj-t0sf: a client could run a command typed whole, but nothing told it
+  ;; which there are, so it had none to offer after a /
+  (let [dir (fresh-dir "commands")
+        command! (fn [n e]
+                   (let [f (io/file dir ".brainyard" "commands" (str n ".edn"))]
+                     (io/make-parents f)
+                     (spit f (pr-str e))))
+        _ (command! "ship" {:command "/ship" :purpose "say what would ship"})
+        model (script! dir [{:answer "first answer"}])
+        opts {:provider "mock" :model model :commands true :config {:builtin-agents? false}}
+        named (fn [cs n] (first (filter #(= n (:name %)) cs)))
+        c (client)
+        _ (call c "initialize" {:protocolVersion 1})
+        r (call c "session/new" {:cwd dir :mcpServers [] :_meta {:brainyard opts}})
+        sid (get-in r [:result :sessionId])]
+    (try
+      (let [[cs] (commands-sent c sid 1)]
+        (testing "after session/new's answer, which is what names the session"
+          (is (sent-after-its-answer? c r)))
+        (testing "/help's own list, the project's command in it, but those that end byj or its session"
+          (is (= (remove #{"/quit" "/restart"} (map first (session/commands-for {:project-dir dir})))
+                 (map #(str "/" (:name %)) cs)))
+          (is (= {:name "ship" :description "say what would ship" :input {:hint "WORDS"}} (named cs "ship")))
+          (is (not-any? #{"quit" "exit" "restart"} (map :name cs))))
+        (testing "the arguments a description ends with are the hint; one that ends with none has no input"
+          (is (= {:name "compact" :description "summarize the earlier turns into one, to make room"
+                  :input {:hint "[KEEP] turns kept whole"}}
+                 (named cs "compact")))
+          (is (= {:hint "TURN"} (:input (named cs "undo-turn"))))
+          (is (= {:name "help" :description "this list"} (named cs "help")))
+          (is (nil? (:input (named cs "loop"))))))
+      (testing "a command file added while the session waits reaches the client"
+        (command! "later" {:command "/later" :purpose "say what waits"})
+        (let [[before after] (commands-sent c sid 2)]
+          (is (= ["later"] (remove (set (map :name before)) (map :name after))))))
+      (testing "a list that did not change is not sent again"
+        (is (= "end_turn" (get-in (call c "session/prompt" {:sessionId sid :prompt [{:type "text" :text "/help"}]})
+                                  [:result :stopReason])))
+        (Thread/sleep 1200)
+        (is (= 2 (count (commands-sent c sid 2)))))
+      (testing "a session opened without commands refuses every one, and is sent none"
+        (let [{plain :sessionId} (new-session c dir model)]
+          (call c "session/prompt" {:sessionId plain :prompt [{:type "text" :text "hello"}]})
+          (command! "last" {:command "/last" :purpose "say what is last"})
+          (commands-sent c sid 3)
+          (is (= [] (commands-sent c plain 0)))))
+      (finally (acp/end! (:conn c))))
+    (doseq [method ["session/load" "session/resume"]]
+      (testing method
+        (let [c (client)
+              _ (call c "initialize" {:protocolVersion 1})
+              r (call c method {:sessionId sid :cwd dir :mcpServers [] :_meta {:brainyard opts}})]
+          (try
+            (is (:result r))
+            (is (named (first (commands-sent c sid 1)) "ship"))
+            (is (sent-after-its-answer? c r))
+            (finally (acp/end! (:conn c)))))))))
 
 (deftest a-session-is-forked-before-a-turn-into-a-worktree-of-its-own-over-acp
   ;; byj-8yt: the session forked from and the project's work tree untouched

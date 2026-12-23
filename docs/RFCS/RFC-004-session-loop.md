@@ -385,7 +385,8 @@ out and said under `/help`. Without
 and no turn runs. The table is re-read at every line (`agent-commands`), so a
 file added mid-session runs at once; `/help` lists the project's commands
 with what each stands for (`commands-for`), and a front end is handed them
-for completion when the session starts.
+for completion: the terminal when the session starts, an ACP client then and
+again each time they change (RFC-053, `available_commands_update`).
 
 **A built-in that hands words to a file** (byj-gly.362.1). A session command
 in `yielding-builtins` keeps every line its predicate takes, and hands any

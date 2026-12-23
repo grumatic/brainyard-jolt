@@ -6,6 +6,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **An application over ACP can offer byj's slash commands as they are typed.**
+  A session opened with `commands: true` sends ACP's
+  `available_commands_update`: the commands `/help` lists, a project's own
+  among them, and again when a command file is added, edited or removed.
+
 - **Auto mode checks calls with your session's own provider.** It asked
   claude-code's sonnet whatever the session ran on, so a Codex session stopped
   at Claude's limit. It now asks the session's standard-tier model (the one
