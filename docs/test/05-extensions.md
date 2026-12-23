@@ -1,6 +1,6 @@
 # 확장(MCP·스킬·도구·에이전트)
 
-검증한 빌드: `byj v0.3.25-109-g24bbe5e (24bbe5e, byj-self-test, 2026-12-23T23:43:29+09:00)`
+검증한 빌드: `byj v0.3.25-112-g901b0dd (901b0dd, byj-self-test, 2026-12-24T00:12:21+09:00)`
 
 ## 기능 요구사항
 
@@ -10,6 +10,7 @@
 | FR-EXT-2 | 에이전트·도구·스킬·predictor 를 나열하고 하나를 자세히 본다 | help | 통과 8/8 |
 | FR-EXT-3 | stdio MCP 서버에 연결해 도구를 부르고, `/mcp` 로 상태를 보고 끄고 켠다 | RFC-024 | 통과 6/6 |
 | FR-EXT-4 | 프로젝트 스킬을 부를 수 있고, beads 가 없는 프로젝트의 메모리 도구는 그 사실을 한 줄로 말한다 | RFC-018, RFC-025 | 통과 2/2 |
+| FR-EXT-5 | 모델이 만든 사용자 도구는 `.brainyard/tools/` 에 남고 다음 호출에서 부를 수 있다 | RFC-010 | 통과 2/2 |
 
 ## 테스트 시나리오
 
@@ -34,10 +35,12 @@
 | EXT-17 | FR-EXT-3 | TUI(tmux) | `/mcp qa enable` | 화면에 `enabled in the project config` | 통과 |  |
 | EXT-18 | FR-EXT-4 | TUI(tmux) | `프로젝트 스킬을 부르는 턴` | 화면에 `loaded: true` 와 답 | 통과 |  |
 | EXT-19 | FR-EXT-4 | TUI(tmux) | `beads 가 없는 프로젝트에서 memory$recall` | bd 의 안내 원문 없이 결과와 답 | 통과 | byj-1v78.32 |
+| EXT-20 | FR-EXT-5 | TUI(tmux) | `모델이 tool$create 를 부르는 턴` | `.brainyard/tools/qa-len.clj` 가 생기고 답이 화면에 | 통과 |  |
+| EXT-21 | FR-EXT-5 | TUI(tmux) | `만든 user$tool$qa-len 을 부르는 턴` | 결과 `n: 4` 와 답 | 통과 |  |
 
 ## 검증하지 않은 것
 
 - HTTP·OAuth MCP 연결
 - 스킬 설치
-- 사용자 도구·에이전트 만들기
+- 사용자 에이전트 만들기
 - beads 가 있는 프로젝트의 메모리 저장과 검색
