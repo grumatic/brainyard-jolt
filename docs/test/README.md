@@ -1,0 +1,80 @@
+# byj 기능 검증
+
+기능 요구사항과 테스트 시나리오, 그 결과를 영역별로 적는다. 결함과 개선 항목은 비드 `byj-1v78` 아래에서 관리한다.
+
+검증한 빌드: `byj v0.3.25-103-gdffbb17 (dffbb17, byj-self-test, 2026-12-23T22:34:27+09:00)`
+
+## 방법
+
+- **CLI**: 임시 HOME 과 임시 git 프로젝트에서 빌드한 `target/byj` 를 실행하고 종료 코드와 출력을 확인한다.
+- **TUI(tmux)**: tmux 안의 실제 전체 화면에 키를 보내고 화면을 읽는다.
+- **실제 화면**: cua-driver 로 터미널 창을 캡처해 확인했다. 검증 중의 앞선 빌드에서 했고 위 빌드에서는 다시 하지 않았다. 아래 시나리오 수에는 넣지 않았다.
+- 모델은 mock 제공자와 `claude -p` 를 흉내 내는 대역만 썼다. 실제 모델은 호출하지 않았다.
+
+## 영역별 결과
+
+| 영역 | 요구사항 | 시나리오 | 통과 |
+|---|---|---|---|
+| [명령줄](01-cli.md) | 4 | 23 | 23 |
+| [전체 화면 TUI](02-tui.md) | 6 | 32 | 32 |
+| [세션과 턴](03-sessions-turns.md) | 4 | 21 | 21 |
+| [권한과 설정](04-permissions-config.md) | 7 | 16 | 16 |
+| [확장(MCP·스킬·도구·에이전트)](05-extensions.md) | 2 | 11 | 11 |
+| [자동화와 자기개선](06-automation.md) | 4 | 19 | 19 |
+| [외부 연동](07-integration.md) | 4 | 8 | 8 |
+
+## 전체 검사
+
+| 명령 | exit | 요약 |
+|---|---|---|
+| `dev/cold-load.sh` | 0 | 312 namespaces, 12 at a time, in 38 s  |
+| `jolt test:byj` | 0 | Ran 1899 tests. 18721 assertions passed, 0 failures, 0 errors. |
+| `jolt test:sdk` | 0 | 25 passed in 43.22s  |
+| `dev/acp-interop.sh` | 0 | 14 checks passed  |
+
+## 화면 검증이 없는 영역
+
+- 에이전트 루프의 세부 동작(복구, 압축, 하위 에이전트), 메모리, 팀, 위임 세션: 자동 테스트(`jolt test:byj`)만 있고 화면 시나리오는 없다.
+- 모델 제공자(openai, anthropic, bedrock, openrouter, ollama, freellm, claude-code)의 실제 호출: 확인하지 않았다. 비용이 든다.
+- brainyard 와의 동작 비교: 이번에는 재개(`-r`) 등 결함을 판단할 때만 했다. 전수 비교는 하지 않았다.
+- 남은 검증은 `byj-1v78.31` 에서 추적한다.
+
+## 비드 (`byj-1v78`)
+
+| ID | 우선순위 | 상태 | 제목 |
+|---|---|---|---|
+| byj-1v78.1 | P2 | closed | 숫자 옵션에 숫자가 아닌 값을 주면 조용히 무시된다 (-n abc) |
+| byj-1v78.2 | P2 | closed | 존재하지 않는 -C 디렉터리를 받아들이고 턴을 실행한다 |
+| byj-1v78.3 | P2 | closed | 없는 loop 파일(-l)이 Unhandled exception 과 스택 트레이스로 끝난다 |
+| byj-1v78.4 | P2 | closed | 릴리스 바이너리가 jolt 버전을 dev 로 보고한다 |
+| byj-1v78.5 | P2 | closed | HOME 을 바꿔도 user.home 을 읽는 경로가 실제 홈을 본다 (/usage 가 Codex 플랜을 보임) |
+| byj-1v78.6 | P3 | closed | /mcp 패널 하단 안내에 esc closes 가 없다 |
+| byj-1v78.7 | P3 | closed | 라인 모드 배너가 옛 이름 brainyard-jolt session 을 말한다 |
+| byj-1v78.8 | P3 | closed | beads 가 없는 프로젝트에서 /memory 가 bd 의 오류 원문을 보인다 |
+| byj-1v78.9 | P3 | closed | byj config set 에 음수 값을 줄 수 없고 unknown option 으로 답한다 |
+| byj-1v78.10 | P2 | closed | max-iterations 에 0 이 받아들여지고 모든 턴이 바로 실패한다 |
+| byj-1v78.11 | P3 | closed | Ctrl-C 취소 안내가 그 턴의 출력보다 위에 찍힌다 |
+| byj-1v78.12 | P2 | closed | ACP session/new 가 존재하지 않는 cwd 를 받아들인다 |
+| byj-1v78.13 | P3 | closed | byj turns diff 가 한글 파일 이름을 8진수로 보인다 |
+| byj-1v78.14 | P3 | closed | byj run -r '' 가 빈 ID 를 재개했다고 말한다 |
+| byj-1v78.15 | P2 | closed | byj --print-tree -l 없는파일 이 스택 트레이스로 끝난다 |
+| byj-1v78.16 | P3 | closed | /todo NAME 이 체크리스트가 없을 때 "have:" 뒤를 비워 둔다 |
+| byj-1v78.17 | P3 | closed | /compact 가 숫자가 아닌 KEEP 을 조용히 무시한다 |
+| byj-1v78.18 | P3 | closed | sandbox 배너와 MCP clientInfo 가 옛 이름 brainyard-jolt 를 쓴다 |
+| byj-1v78.19 | P2 | closed | byj env unset 이 --secret 없이는 secret 을 남기고 성공이라 답한다 |
+| byj-1v78.20 | P2 | closed | byj programs accept/reject 가 없는 제안에 스택 트레이스를 내거나 먼저 묻는다 |
+| byj-1v78.21 | P3 | closed | byj mcp remove 가 없는 서버를 지웠다고 답한다 |
+| byj-1v78.22 | P2 | closed | byj init DIR --check 가 DIR 를 만든다 |
+| byj-1v78.23 | P3 | closed | 받지 않는 인자를 조용히 버린다 (doctor, acp, update, project list, turns list) |
+| byj-1v78.24 | P4 | closed | MCP clientInfo.version 이 0.1.0 고정이다 |
+| byj-1v78.25 | P3 | closed | 하단의 호출 수가 /status 와 재개 뒤의 수와 다르다 |
+| byj-1v78.26 | P2 | closed | 없는 -C 디렉터리에 config set, env set 이 그 디렉터리를 만든다 |
+| byj-1v78.27 | P2 | closed | improve-propose-test 가 직렬 스위트에서 실패한다: 앞 네임스페이스가 남긴 byj-improve-* 홈 폴더를 센다 |
+| byj-1v78.28 | P2 | closed | byj run -r <없는 ID> 가 경고만 하고 새 세션을 열어 exit 0 으로 끝난다 |
+| byj-1v78.29 | P3 | closed | 입력창에서 줄 처음의 ctrl-u 가 아무것도 하지 않는다 (여러 줄 초안을 ctrl-u 로 지울 수 없다) |
+| byj-1v78.30 | P3 | closed | 턴 없는 세션에서 인라인 /restart 가 'could not resume' 를 말하고 새 세션을 연다 |
+| byj-1v78.31 | P3 | open | 기능 검증에서 아직 확인하지 않은 영역의 시나리오를 만들고 검증한다 |
+
+## 다시 검증할 때
+
+영역 파일의 시나리오를 새 빌드에서 그대로 실행하고, 결과와 빌드 버전을 고친다. 실패는 `byj-1v78` 아래에 비드로 만들고 표의 비드 열에 적는다.

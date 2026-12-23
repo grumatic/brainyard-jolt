@@ -1,0 +1,41 @@
+# 권한과 설정
+
+검증한 빌드: `byj v0.3.25-103-gdffbb17 (dffbb17, byj-self-test, 2026-12-23T22:34:27+09:00)`
+
+## 기능 요구사항
+
+| ID | 요구사항 | 명세 | 결과 |
+|---|---|---|---|
+| FR-PERM-1 | Shift+Tab 으로 권한 모드를 바꾼다 | RFC-012 | 통과 1/1 |
+| FR-PERM-2 | 확인이 필요한 호출은 대화상자를 띄우고, 거절하면 실행하지 않는다 | RFC-012 | 통과 2/2 |
+| FR-PERM-3 | `--sandbox` 로 실행해도 턴이 돈다 | RFC-012 | 통과 1/1 |
+| FR-CFG-1 | `config set` 은 모르는 키와 잘못된 값을 거절한다 | RFC-013 | 통과 4/4 |
+| FR-CFG-2 | `-C` 가 없는 디렉터리를 가리키면 만들지 않고 거절한다 | RFC-013 | 통과 2/2 |
+| FR-CFG-3 | `env set` / `unset` 은 일반 파일과 비밀 파일(`--secret`)을 구분한다 | RFC-013 | 통과 3/3 |
+| FR-CFG-4 | `profile`, `project` 명령은 데이터를 읽고 쓰며 잘못된 입력을 거절한다 | RFC-073, RFC-074 | 통과 3/3 |
+
+## 테스트 시나리오
+
+| ID | 요구사항 | 방법 | 입력 | 기대 | 결과 | 비드 |
+|---|---|---|---|---|---|---|
+| CFG-01 | FR-CFG-1 | CLI | `byj config set nope 1` | exit 1/2, 출력 `nope` | 통과 |  |
+| CFG-02 | FR-CFG-1 | CLI | `byj config set max-iterations abc` | exit 1/2, 출력 `max-iterations` | 통과 |  |
+| CFG-03 | FR-CFG-1 | CLI | `byj config set max-iterations -5` | exit 1/2, 출력 `max-iterations` | 통과 | byj-1v78.9 |
+| CFG-04 | FR-CFG-1 | CLI | `byj config set max-iterations 0` | exit 1/2, 출력 `max-iterations` | 통과 | byj-1v78.10 |
+| CFG-05 | FR-CFG-2 | CLI | `byj -C <qa>/nowhere-scen config set max-iterations 5` | exit 2, 디렉터리를 만들지 않음 | 통과 | byj-1v78.26 |
+| CFG-06 | FR-CFG-2 | CLI | `echo v \| byj -C <qa>/nowhere-scen env set K` | exit 2, 디렉터리를 만들지 않음 | 통과 | byj-1v78.26 |
+| CFG-07 | FR-CFG-3 | CLI | `echo v \| byj env set QA_SCEN --secret` | exit 0, 출력 `QA_SCEN` | 통과 |  |
+| CFG-08 | FR-CFG-3 | CLI | `byj env unset QA_SCEN` | exit 1/2, 출력 `--secret` | 통과 | byj-1v78.19 |
+| CFG-09 | FR-CFG-3 | CLI | `byj env unset QA_SCEN --secret` | exit 0, 출력 `QA_SCEN` | 통과 |  |
+| CFG-10 | FR-CFG-4 | CLI | `echo 'not json' \| byj profile write` | exit 1, 출력 `not JSON` | 통과 |  |
+| CFG-11 | FR-CFG-4 | CLI | `byj project list` | exit 0, 출력 `SLUG` | 통과 |  |
+| CFG-12 | FR-CFG-4 | CLI | `byj project path zzz` | exit 1/2, 출력 `kind` | 통과 |  |
+| PERM-01 | FR-PERM-3 | CLI | `byj --sandbox -p mock --prompt hi` | exit 0, 출력 `\(mock\) hi` | 통과 | byj-1v78.18 |
+| PERM-02 | FR-PERM-1 | TUI(tmux) | `Shift+Tab` | 하단의 권한 모드 표시가 바뀜 | 통과 |  |
+| PERM-03 | FR-PERM-2 | TUI(tmux) | `확인이 필요한 bash 호출에서 'n'` | 확인 대화상자가 뜨고 실행되지 않음 | 통과 |  |
+| PERM-04 | FR-PERM-2 | TUI(tmux) | `확인이 필요한 bash 호출에서 'y'` | 확인 대화상자가 뜨고 실행됨 | 통과 |  |
+
+## 검증하지 않은 것
+
+- 샌드박스가 막아야 하는 접근의 화면 확인
+- auto 모드의 실제 모델 판정 (가짜 claude 로 대신함)

@@ -1,0 +1,57 @@
+# 전체 화면 TUI
+
+검증한 빌드: `byj v0.3.25-103-gdffbb17 (dffbb17, byj-self-test, 2026-12-23T22:34:27+09:00)`
+
+## 기능 요구사항
+
+| ID | 요구사항 | 명세 | 결과 |
+|---|---|---|---|
+| FR-TUI-1 | 실행하면 입력창과 상태 줄이 뜬다 | RFC-028 | 통과 1/1 |
+| FR-TUI-2 | 질문하면 도구 호출과 답이 보이고 도구의 효과가 작업 트리에 남는다. 한글이 깨지지 않는다 | RFC-028 | 통과 1/1 |
+| FR-TUI-3 | 슬래시 명령은 결과를 보여 주고, 잘못된 인자는 이유를 말한다 | RFC-004, RFC-028 | 통과 25/25 |
+| FR-TUI-4 | 입력창에서 Tab 완성, Alt+Enter 여러 줄, Ctrl-U 삭제가 된다 | RFC-028 | 통과 3/3 |
+| FR-TUI-5 | 좁은 터미널(40열)에서도 명령이 동작한다 | RFC-028 | 통과 1/1 |
+| FR-TUI-6 | Ctrl-C 는 진행 중인 턴을 취소하고, 안내는 순서에 맞는 자리에 나온다 | RFC-004, RFC-028 | 통과 1/1 |
+
+## 테스트 시나리오
+
+| ID | 요구사항 | 방법 | 입력 | 기대 | 결과 | 비드 |
+|---|---|---|---|---|---|---|
+| TUI-01 | FR-TUI-1 | TUI(tmux) | `byj 실행` | 입력창 `ask something` | 통과 |  |
+| TUI-02 | FR-TUI-2 | TUI(tmux) | `파일 작업 — 한글 폭 확인` | write-file 호출과 답이 화면에, 파일 생성 | 통과 |  |
+| TUI-03 | FR-TUI-3 | TUI(tmux) | `/status` | 화면에 `Runtime:\s+jolt v\d` | 통과 | byj-1v78.4 |
+| TUI-04 | FR-TUI-3 | TUI(tmux) | `/help` | 화면에 `/workflow` | 통과 |  |
+| TUI-05 | FR-TUI-3 | TUI(tmux) | `/zzz-no-command` | 화면에 `unknown command /zzz-no-command` | 통과 |  |
+| TUI-06 | FR-TUI-3 | TUI(tmux) | `/history` | 화면에 `파일 작업` | 통과 |  |
+| TUI-07 | FR-TUI-3 | TUI(tmux) | `/usage` | 화면에 `turn\(s\)` | 통과 |  |
+| TUI-08 | FR-TUI-3 | TUI(tmux) | `/config` | 화면에 `type to filter` | 통과 |  |
+| TUI-09 | FR-TUI-3 | TUI(tmux) | `/config max-iterations 0` | 화면에 `max-iterations` | 통과 | byj-1v78.10 |
+| TUI-10 | FR-TUI-3 | TUI(tmux) | `/model` | 화면에 `type to filter` | 통과 |  |
+| TUI-11 | FR-TUI-3 | TUI(tmux) | `/effort zzz` | 화면에 `not an effort level` | 통과 |  |
+| TUI-12 | FR-TUI-3 | TUI(tmux) | `/tools` | 화면에 `tools · \d+` | 통과 |  |
+| TUI-13 | FR-TUI-3 | TUI(tmux) | `/todo zzz` | 화면에 `no checklist zzz` | 통과 | byj-1v78.16 |
+| TUI-14 | FR-TUI-3 | TUI(tmux) | `/memory` | 화면에 `/init` | 통과 | byj-1v78.8 |
+| TUI-15 | FR-TUI-3 | TUI(tmux) | `/mcp` | 화면에 `esc closes` | 통과 | byj-1v78.6 |
+| TUI-16 | FR-TUI-3 | TUI(tmux) | `/rename QA 이름` | 화면에 `QA 이름` | 통과 |  |
+| TUI-17 | FR-TUI-3 | TUI(tmux) | `/compact abc` | 화면에 `KEEP` | 통과 | byj-1v78.17 |
+| TUI-18 | FR-TUI-3 | TUI(tmux) | `/login zzz` | 화면에 `no sign-in target zzz` | 통과 |  |
+| TUI-19 | FR-TUI-3 | TUI(tmux) | `/logout zzz` | 화면에 `no sign-in target zzz` | 통과 |  |
+| TUI-20 | FR-TUI-3 | TUI(tmux) | `/allow-path /nonexistent-x` | 화면에 `(?i)not a directory\|no such\|does not exist\|not there` | 통과 |  |
+| TUI-21 | FR-TUI-3 | TUI(tmux) | `/schedule remove zzz` | 화면에 `(?i)no schedule` | 통과 |  |
+| TUI-22 | FR-TUI-3 | TUI(tmux) | `/task zzz` | 화면에 `(?i)no .*zzz\|zzz` | 통과 |  |
+| TUI-23 | FR-TUI-3 | TUI(tmux) | `/proposals show zzz` | 화면에 `zzz` | 통과 |  |
+| TUI-24 | FR-TUI-3 | TUI(tmux) | `/rewind 99` | 화면에 `99` | 통과 |  |
+| TUI-25 | FR-TUI-3 | TUI(tmux) | `/fork 99` | 화면에 `99` | 통과 |  |
+| TUI-26 | FR-TUI-3 | TUI(tmux) | `/doctor` | 화면에 `git` | 통과 |  |
+| TUI-27 | FR-TUI-4 | TUI(tmux) | `/comp + Tab` | `/compact` 로 완성 | 통과 |  |
+| TUI-28 | FR-TUI-4 | TUI(tmux) | `Alt+Enter 여러 줄 입력` | 두 줄이 입력창에 | 통과 |  |
+| TUI-31 | FR-TUI-4 | TUI(tmux) | `두 줄 초안에서 Ctrl-U 세 번` | 입력창이 비워짐 | 통과 | byj-1v78.29 |
+| TUI-29 | FR-TUI-5 | TUI(tmux) | `/status` | 화면에 `Session` | 통과 |  |
+| TUI-30 | FR-TUI-6 | TUI(tmux) | `긴 도구 실행 중 Ctrl-C` | 취소 안내가 도구 호출 아래에 | 통과 | byj-1v78.11 |
+| TUI-32 | FR-TUI-3 | TUI(tmux) | `/capture cap.md` | 화면에 `cap`, cap.md 파일 생성 | 통과 |  |
+
+## 검증하지 않은 것
+
+- 마우스, 긴 붙여넣기, 이미지 붙여넣기
+- `/loop` `/drive` `/team` `/handover` `/plan` `/review` `/edit` `/assistant` `/claude` `/codex` `/agent-author` `/workflow` `/share` 의 실제 실행
+- `/login` 의 성공 경로
