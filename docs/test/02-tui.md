@@ -1,6 +1,6 @@
 # 전체 화면 TUI
 
-검증한 빌드: `byj v0.3.25-112-g901b0dd (901b0dd, byj-self-test, 2026-12-24T00:12:21+09:00)`
+검증한 빌드: `byj v0.3.25-116-g86d4110 (86d4110, byj-self-test, 2026-12-24T01:12:19+09:00)`
 
 ## 기능 요구사항
 
@@ -54,5 +54,6 @@
 ## 검증하지 않은 것
 
 - 마우스, 긴 붙여넣기, 이미지 붙여넣기
-- `/loop` `/drive` `/team` `/handover` `/plan` `/review` `/edit` `/assistant` `/claude` `/codex` `/agent-author` `/workflow` `/share` 의 실제 실행
+- `/claude` `/codex` `/agent-author` `/share` 의 실제 실행
+- `/drive` `/team` `/handover` `/plan` `/review` `/edit` `/assistant` `/workflow` 가 맡은 일의 완주 (화면에서는 지시문·도구 호출·사용법까지만 확인)
 - `/login` 의 성공 경로

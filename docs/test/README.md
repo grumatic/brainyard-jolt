@@ -2,7 +2,7 @@
 
 기능 요구사항과 테스트 시나리오, 그 결과를 영역별로 적는다. 결함과 개선 항목은 비드 `byj-1v78` 아래에서 관리한다.
 
-검증한 빌드: `byj v0.3.25-112-g901b0dd (901b0dd, byj-self-test, 2026-12-24T00:12:21+09:00)`
+검증한 빌드: `byj v0.3.25-116-g86d4110 (86d4110, byj-self-test, 2026-12-24T01:12:19+09:00)`
 
 ## 방법
 
@@ -17,20 +17,21 @@
 |---|---|---|---|
 | [명령줄](01-cli.md) | 4 | 23 | 23 |
 | [전체 화면 TUI](02-tui.md) | 6 | 33 | 33 |
-| [세션과 턴](03-sessions-turns.md) | 6 | 27 | 27 |
-| [권한과 설정](04-permissions-config.md) | 8 | 17 | 17 |
-| [확장(MCP·스킬·도구·에이전트)](05-extensions.md) | 5 | 21 | 21 |
-| [자동화와 자기개선](06-automation.md) | 4 | 19 | 19 |
+| [세션과 턴](03-sessions-turns.md) | 6 | 28 | 28 |
+| [권한과 설정](04-permissions-config.md) | 9 | 20 | 20 |
+| [확장(MCP·스킬·도구·에이전트)](05-extensions.md) | 6 | 24 | 24 |
+| [자동화와 자기개선](06-automation.md) | 6 | 33 | 33 |
 | [외부 연동](07-integration.md) | 4 | 8 | 8 |
 
 ## 전체 검사
 
 | 명령 | exit | 요약 |
 |---|---|---|
-| `dev/cold-load.sh` | 0 | 312 namespaces, 12 at a time, in 41 s |
-| `jolt test:byj` | 0 | Ran 1902 tests. 18732 assertions passed, 0 failures, 0 errors. |
-| `jolt test:sdk` | 0 | 25 passed in 44.40s |
-| `dev/acp-interop.sh` | 0 | 14 checks passed |
+| `dev/cold-load.sh` | 0 | 312 namespaces, 12 at a time, in 47 s  |
+| `jolt test:byj` | 0 | Ran 1904 tests. 18760 assertions passed, 0 failures, 0 errors.  |
+| `jolt test:sdk` | 0 | 25 passed in 44.45s  |
+| `dev/acp-interop.sh` | 0 | 14 checks passed  |
+| `jolt test-serial:byj` | 0 | 122 namespaces, 1904 tests, 18760 assertions, 0 failures, 0 errors. 704 s, past the 360 s budget (byj-mf8a) |
 
 ## 화면 검증이 없는 영역
 
@@ -79,6 +80,9 @@
 | byj-1v78.34 | P3 | closed | /share 의 "not sharing" 안내가 /share start 를 빼고 세션을 새로 띄우라고만 한다 |
 | byj-1v78.35 | P3 | closed | 바뀌지 않은 config 경고가 턴과 슬래시 명령마다 다시 찍힌다 (/mcp disable 은 한 번에 두 번) |
 | byj-1v78.36 | P3 | closed | 읽을 수 없는 답의 토큰이 TUI 하단 합계에서 빠진다 (/status 와 다름) |
+| byj-1v78.37 | P3 | closed | NO ACTION 안내가 없는 도구를 부른 답에도 아무것도 채우지 않았다고 말한다 |
+| byj-1v78.38 | P2 | closed | 에이전트 명세를 find 로 찾기만 해도 쓰기로 보고 확인을 요청한다 |
+| byj-1v78.39 | P3 | closed | 권한 확인을 기다리는 백그라운드 작업이 running 으로만 보인다 |
 
 ## 다시 검증할 때
 
