@@ -754,7 +754,7 @@
                  (some #(under? % p) (evaluator-roots project-dir)))
         p))))
 
-(declare command-segments segment-text)
+(declare command-segments segment-text program-of lists-names-only?)
 
 (defn- one-of
   "A pattern matching any of `words` as written, alone or before a space."
@@ -775,17 +775,34 @@
   ;; :profile-readers
   (re-pattern (str "^" (one-of (:profile-readers read-only)))))
 
+(defn- redirects-to-file?
+  "Does shell `segment` redirect into a file, not a descriptor or /dev/null."
+  [segment]
+  (str/includes? (str/replace (str segment) #"\d*>>?\s*(?:&\d+|/dev/null)" "") ">"))
+
 (defn- reads-profile-only?
   "Does shell `segment` only read what it names: a reading command, or git
   recording or reading the file as it is, with no redirection but to a
   descriptor or /dev/null, and sed or awk not editing in place."
   [segment]
   (let [t (segment-text segment)]
-    (and (not (str/includes? (str/replace (str segment) #"\d*>>?\s*(?:&\d+|/dev/null)" "") ">"))
+    (and (not (redirects-to-file? segment))
          (or (some? (re-find git-keeping t))
              (and (some? (re-find profile-reading t))
                   (not (and (re-find #"^(?:sed|awk|gawk)\s" t)
                             (some #(re-find #"^(?:-[A-Za-z]*i|--in-place|inplace$)" %) (str/split t #"\s+")))))))))
+
+(defn- only-reads?
+  "Does `segment` of shell `line` only read what it names
+  (`reads-profile-only?`), or is it a `find` that only lists names: nothing in
+  the line that could run, open or remove what it finds (`lists-names-only?`),
+  and no redirection into a file. A `find -name` for a guarded file waited on
+  an answer no one gave (byj-1v78.38)."
+  [segment line]
+  (or (reads-profile-only? segment)
+      (and (= "find" (some-> (program-of segment) (str/replace #"^.*/" "")))
+           (lists-names-only? segment line)
+           (not (redirects-to-file? segment)))))
 
 (def ^:private profile-writing
   ;; byj's own writer of the profile, `byj profile write` (byj-ph3): byj by any path, its options before the command
@@ -967,7 +984,7 @@
   [command]
   (vec (distinct (concat
                    (for [seg (command-segments command)
-                         :when (not (reads-profile-only? seg))
+                         :when (not (only-reads? seg command))
                          [_ f] (re-seq #"(?:^|[\s\"'=:<>])((?:[^\s\"';|&<>)]*/)?agent\.edn)(?:$|[\s\"';|&>)])" (str seg))]
                      f)
                    (for [seg (command-segments command)
@@ -993,7 +1010,7 @@
   counted, so the agent can read what it is told (byj-8wu)."
   [command]
   (vec (distinct (for [seg (command-segments command)
-                       :when (not (reads-profile-only? seg))
+                       :when (not (only-reads? seg command))
                        [_ f] (re-seq #"(\.brainyard/words(?:/[^\s\"';|&>)]*)?)(?:$|[\s\"';|&>)])" (str seg))]
                    f))))
 
@@ -1007,7 +1024,7 @@
   `named-words-files` is."
   [command]
   (vec (distinct (for [seg (command-segments command)
-                       :when (not (reads-profile-only? seg))
+                       :when (not (only-reads? seg command))
                        [_ f] (re-seq #"(\.brainyard/(?:projects/[^\s\"';|&>)/]+/)?(?:loops/(?:tasks|evals|proposals)|programs|improve|predictors/user)(?:/[^\s\"';|&>)]*)?)(?:$|[\s\"';|&>)])" (str seg))]
                    f))))
 

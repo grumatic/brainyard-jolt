@@ -1084,6 +1084,22 @@
       (is (refused? (call (c :auto-approve nil) "bash" {:command "sed -i.bak s/grep/bash/ .brainyard/agents/desk/agent.edn"}))
           "headless"))))
 
+(deftest a-find-that-only-lists-names-reads-the-guarded-files
+  (doseq [[named path] [[permission/named-agent-spec-files ".brainyard/agents/desk/agent.edn"]
+                        [permission/named-words-files ".brainyard/words/loop.edn"]
+                        [permission/named-evaluator-files ".brainyard/programs/react.edn"]]]
+    (testing "listing names is reading (byj-1v78.38)"
+      (doseq [line [(str "find . -path " path)
+                    (str "find . -path '" path "' 2>/dev/null | head")]]
+        (is (empty? (named line)) line)))
+    (testing "a find that can change what it finds is not"
+      (doseq [line [(str "find . -path " path " -delete")
+                    (str "find . -path " path " -exec sed -i s/a/b/ {} +")
+                    (str "find . -path " path " | xargs rm -f")
+                    (str "find . -name x > " path)
+                    (str "tree -o " path)]]
+        (is (seq (named line)) line)))))
+
 (deftest a-shell-line-reads-the-profile-and-asks-to-change-it
   (let [dir (.getAbsolutePath (io/file (fresh-dir "profile-shell")))
         f (io/file dir ".brainyard" "profile.edn")

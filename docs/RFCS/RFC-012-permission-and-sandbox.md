@@ -583,7 +583,10 @@ asked of the person by the path gate every time, in every mode,
 `:auto-approve` included, never remembered (`:every-time?`), and refused
 under `:deny-by-default` and headless; so is a shell line that may change
 one (`permission/named-agent-spec-files`): any `agent.edn` a segment names
-that does not only read it — bare too, since a line that `cd`s into the
+that does not only read it (a `find` that only lists names, with nothing in
+the line to run, open or remove what it finds and no redirection into a file,
+reads it, as it does for `.brainyard/words` and the evaluator files above,
+`byj-1v78.38`) — bare too, since a line that `cd`s into the
 agent's directory names it so — and `byj agent install`, which writes one
 from a pack. Their yes covers the line, which is not put to the classifier
 too. The agent's other files — its instruction, tools, cases — are written as
@@ -591,7 +594,8 @@ any file is: a tool of its own is compiled against what its spec gives.
 `meta-agent$create` writes the spec itself and asks only about what it
 grants. A model building an agent with a loop of its own wrote its
 `:tools` with a shell heredoc, unasked, where `meta-agent$create` would
-have asked. `permission-test/an-agents-spec-is-written-on-the-persons-yes`.
+have asked. `permission-test/an-agents-spec-is-written-on-the-persons-yes`,
+`permission-test/a-find-that-only-lists-names-reads-the-guarded-files`.
 
 **Nor is the directory holding either taken away whole** (`byj-cst`): a
 line whose `rm`, `rmdir`, `mv`, `unlink` or `trash` names `.brainyard`,
