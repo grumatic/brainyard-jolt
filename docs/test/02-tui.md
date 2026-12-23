@@ -1,6 +1,6 @@
 # 전체 화면 TUI
 
-검증한 빌드: `byj v0.3.25-116-g86d4110 (86d4110, byj-self-test, 2026-12-24T01:12:19+09:00)`
+검증한 빌드: `byj v0.3.25-118-g6baf11d (6baf11d, byj-self-test, 2026-12-24T01:55:47+09:00)`
 
 ## 기능 요구사항
 
@@ -12,6 +12,7 @@
 | FR-TUI-4 | 입력창에서 Tab 완성, Alt+Enter 여러 줄, Ctrl-U 삭제가 된다 | RFC-028 | 통과 3/3 |
 | FR-TUI-5 | 좁은 터미널(40열)에서도 명령이 동작한다 | RFC-028 | 통과 1/1 |
 | FR-TUI-6 | Ctrl-C 는 진행 중인 턴을 취소하고, 안내는 순서에 맞는 자리에 나온다 | RFC-004, RFC-028 | 통과 1/1 |
+| FR-TUI-7 | 긴 붙여넣기는 표시로 접히고 전체 내용이 모델에 간다 | RFC-028 | 통과 2/2 |
 
 ## 테스트 시나리오
 
@@ -50,10 +51,12 @@
 | TUI-30 | FR-TUI-6 | TUI(tmux) | `긴 도구 실행 중 Ctrl-C` | 취소 안내가 도구 호출 아래에 | 통과 | byj-1v78.11 |
 | TUI-32 | FR-TUI-3 | TUI(tmux) | `/capture cap.md` | 화면에 `cap`, cap.md 파일 생성 | 통과 |  |
 | TUI-33 | FR-TUI-3 | TUI(tmux) | `/share` | 화면에 `/share start` | 통과 | byj-1v78.34 |
+| TUI-34 | FR-TUI-7 | TUI(tmux) | `60줄 붙여넣기` | 입력창에 `[paste #1 +60 lines]` | 통과 |  |
+| TUI-35 | FR-TUI-7 | TUI(tmux) | `붙여넣은 뒤 Enter` | 60줄 모두가 모델에 가고 답이 화면에 | 통과 |  |
 
 ## 검증하지 않은 것
 
-- 마우스, 긴 붙여넣기, 이미지 붙여넣기
+- 마우스, 이미지 붙여넣기
 - `/claude` `/codex` `/agent-author` `/share` 의 실제 실행
 - `/drive` `/team` `/handover` `/plan` `/review` `/edit` `/assistant` `/workflow` 가 맡은 일의 완주 (화면에서는 지시문·도구 호출·사용법까지만 확인)
 - `/login` 의 성공 경로

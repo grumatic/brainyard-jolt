@@ -1,6 +1,6 @@
 # 세션과 턴
 
-검증한 빌드: `byj v0.3.25-116-g86d4110 (86d4110, byj-self-test, 2026-12-24T01:12:19+09:00)`
+검증한 빌드: `byj v0.3.25-118-g6baf11d (6baf11d, byj-self-test, 2026-12-24T01:55:47+09:00)`
 
 ## 기능 요구사항
 
@@ -9,8 +9,8 @@
 | FR-SES-1 | 세션을 나열하고, 위치를 말하고, 이름을 바꾼다 | RFC-016 | 통과 4/4 |
 | FR-SES-2 | 저장된 세션을 재개·초기화·재시작한다. 없는 세션은 거절한다 | RFC-016 | 통과 5/5 |
 | FR-SES-3 | 라이브 세션·팀·위임 세션을 조회한다 | RFC-031, RFC-032 | 통과 5/5 |
-| FR-SES-4 | 턴을 git 스냅샷으로 남기고 비교·되돌리기·분기한다 | RFC-069 | 통과 7/7 |
-| FR-SES-5 | 에이전트 루프는 없는 도구 호출을 알리고, 하위 에이전트의 답을 받고, 압축 요약을 다음 호출에 싣는다 | RFC-004 | 통과 4/4 |
+| FR-SES-4 | 턴을 git 스냅샷으로 남기고 비교·되돌리기·분기한다 | RFC-069 | 통과 9/9 |
+| FR-SES-5 | 에이전트 루프는 없는 도구 호출을 알리고, 하위 에이전트의 답을 받고(편집 에이전트는 파일을 고친다), 압축 요약을 다음 호출에 싣는다 | RFC-004 | 통과 5/5 |
 | FR-SES-6 | 읽을 수 없는 모델 답은 다시 청하고, 계속 읽을 수 없으면 이유를 말하고 멈춘다. 그 호출들도 호출 수와 토큰에 들어간다 | RFC-004 | 통과 3/3 |
 
 ## 테스트 시나리오
@@ -31,9 +31,9 @@
 | SES-11 | FR-SES-4 | CLI | `byj turns rewind zzz 1` | exit 1, 출력 `not kept` | 통과 |  |
 | SES-12 | FR-SES-4 | CLI | `byj turns undo zzz` | exit 1, 출력 `no rewind` | 통과 |  |
 | SES-13 | FR-SES-4 | CLI | `byj turns fork zzz 1` | exit 1, 출력 `no session zzz` | 통과 |  |
-| SES-14 | FR-SES-1 | CLI | `byj session list` | exit 0, 출력 `1798042498990-0d9e61c0` | 통과 |  |
-| SES-15 | FR-SES-4 | CLI | `byj turns list 1798042498990-0d9e61c0` | exit 0, 출력 `파일 작업` | 통과 |  |
-| SES-16 | FR-SES-4 | CLI | `byj turns diff 1798042498990-0d9e61c0 1` | exit 0, 출력 `docs/새파일.md` | 통과 | byj-1v78.13 |
+| SES-14 | FR-SES-1 | CLI | `byj session list` | exit 0, 출력 `1798045761540-319b0d98` | 통과 |  |
+| SES-15 | FR-SES-4 | CLI | `byj turns list 1798045761540-319b0d98` | exit 0, 출력 `파일 작업` | 통과 |  |
+| SES-16 | FR-SES-4 | CLI | `byj turns diff 1798045761540-319b0d98 1` | exit 0, 출력 `docs/새파일.md` | 통과 | byj-1v78.13 |
 | SES-17 | FR-SES-4 | TUI(tmux) | `/rewind` | 화면에 `파일 작업` | 통과 |  |
 | SES-20 | FR-SES-4 | TUI(tmux) | `/undo-turn 1` | 턴 1 이 만든 docs/새파일.md 가 없어짐 | 통과 |  |
 | SES-18 | FR-SES-2 | TUI(tmux) | `/clear` | 화면에 `(?s).*` | 통과 |  |
@@ -45,10 +45,12 @@
 | SES-26 | FR-SES-6 | TUI(tmux) | `읽을 수 없는 답 연속 3번` | `Agent stopped` 와 그 이유 | 통과 |  |
 | SES-27 | FR-SES-6 | TUI(tmux) | `읽을 수 없는 답이 섞인 두 턴 뒤 /status` | 하단과 /status 의 턴·호출·토큰 수가 같음 | 통과 | byj-1v78.36 |
 | SES-28 | FR-SES-5 | TUI(tmux) | `없는 도구만 부르는 답` | 안내가 없는 도구 호출은 세지 않는다고 말함 | 통과 | byj-1v78.37 |
+| SES-29 | FR-SES-4 | TUI(tmux) | `/fork` | `forked as` 와 옆에 열렸다는 안내 | 통과 |  |
+| SES-30 | FR-SES-4 | TUI(tmux) | `/fork 2` | 턴 2 전의 대화로 분기하고 파일도 그때로 돌아감 | 통과 |  |
+| SES-31 | FR-SES-5 | TUI(tmux) | `agent$edit 를 부르는 턴` | 파일이 바뀌고 두 답이 화면에 | 통과 |  |
 
 ## 검증하지 않은 것
 
 - 라이브 세션 `watch` 의 성공 경로
 - 팀 구성과 재개
 - Claude Code·Codex 위임 세션
-- `/fork` 의 성공 경로

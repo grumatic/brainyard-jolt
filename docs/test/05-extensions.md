@@ -1,6 +1,6 @@
 # 확장(MCP·스킬·도구·에이전트)
 
-검증한 빌드: `byj v0.3.25-116-g86d4110 (86d4110, byj-self-test, 2026-12-24T01:12:19+09:00)`
+검증한 빌드: `byj v0.3.25-118-g6baf11d (6baf11d, byj-self-test, 2026-12-24T01:55:47+09:00)`
 
 ## 기능 요구사항
 
@@ -12,6 +12,9 @@
 | FR-EXT-4 | 프로젝트 스킬을 부를 수 있고, beads 가 없는 프로젝트의 메모리 도구는 그 사실을 한 줄로 말한다 | RFC-018, RFC-025 | 통과 2/2 |
 | FR-EXT-5 | 모델이 만든 사용자 도구는 `.brainyard/tools/` 에 남고 다음 호출에서 부를 수 있다 | RFC-010 | 통과 2/2 |
 | FR-EXT-6 | 모델이 에이전트를 만들고 부를 수 있고, 도구를 주는 에이전트는 확인을 거친다 | RFC-018, RFC-012 | 통과 3/3 |
+| FR-EXT-7 | beads 가 있는 프로젝트에서 메모리를 저장·검색·삭제한다 | RFC-025 | 통과 6/6 |
+| FR-EXT-8 | 스킬을 찾아 설치하면 같은 세션에서 바로 부를 수 있다 (`npx` 대역) | RFC-018 | 통과 3/3 |
+| FR-EXT-9 | mcp-remote 를 거치는 원격 MCP 서버의 로그인 주소를 알리고, 도구를 부르고, `/mcp NAME auth` 로 다시 시작한다 (`npx` 대역) | RFC-024 | 통과 3/3 |
 
 ## 테스트 시나리오
 
@@ -41,9 +44,20 @@
 | EXT-22 | FR-EXT-6 | TUI(tmux) | `에이전트 만들기` | `.brainyard/agents/qa-echo/` 가 생기고 답이 화면에 | 통과 |  |
 | EXT-23 | FR-EXT-6 | TUI(tmux) | `만든 agent$qa-echo 를 부르는 턴` | 하위 턴의 system prompt 에 그 지시문이 실리고 답이 화면에 | 통과 |  |
 | EXT-24 | FR-EXT-6 | TUI(tmux) | `:tools 를 주는 meta-agent$create 에서 'n'` | 확인 대화상자가 뜨고 에이전트를 만들지 않음 | 통과 |  |
+| EXT-25 | FR-EXT-7 | TUI(tmux) | `모델이 memory$remember 를 부르는 턴` | `Remembered [qa-deploy]` 와 답 | 통과 |  |
+| EXT-26 | FR-EXT-7 | TUI(tmux) | `모델이 memory$recall 을 부르는 턴` | 저장한 내용이 화면과 모델에 | 통과 |  |
+| EXT-27 | FR-EXT-7 | TUI(tmux) | `/memory` | 목록에 `qa-deploy` 1개 | 통과 |  |
+| EXT-28 | FR-EXT-7 | TUI(tmux) | `/memory show qa-deploy` | 저장한 내용이 화면에 | 통과 |  |
+| EXT-29 | FR-EXT-7 | TUI(tmux) | `/memory delete qa-deploy 뒤 /memory` | `deleted qa-deploy` 뒤 목록이 비어 있음 | 통과 |  |
+| EXT-30 | FR-EXT-7 | TUI(tmux) | `/memory show nope` | `no memory nope` | 통과 |  |
+| EXT-31 | FR-EXT-9 | TUI(tmux) | `mcp-remote 서버가 설정된 채 실행` | 로그인 주소가 화면에 | 통과 |  |
+| EXT-32 | FR-EXT-8 | TUI(tmux) | `모델이 skills$search 를 부르는 턴` | 찾은 패키지가 화면에 | 통과 |  |
+| EXT-33 | FR-EXT-8 | TUI(tmux) | `모델이 skills$install 을 부르는 턴` | `skill$qa-installed` 가 등록됨 | 통과 |  |
+| EXT-34 | FR-EXT-8 | TUI(tmux) | `설치한 skill$qa-installed 를 부르는 턴` | `loaded: true` 와 답 | 통과 |  |
+| EXT-35 | FR-EXT-9 | TUI(tmux) | `원격 MCP 도구를 부르는 턴` | `echo: hi-remote` 와 답 | 통과 |  |
+| EXT-36 | FR-EXT-9 | TUI(tmux) | `/mcp rem auth` | 서버를 다시 시작했다는 안내 | 통과 |  |
 
 ## 검증하지 않은 것
 
-- HTTP·OAuth MCP 연결
-- 스킬 설치
-- beads 가 있는 프로젝트의 메모리 저장과 검색
+- 실제 원격 HTTP·OAuth MCP 서버 연결 (`mcp-remote` 는 대역)
+- 실제 마켓플레이스에서의 스킬 설치 (`npx` 는 대역)
