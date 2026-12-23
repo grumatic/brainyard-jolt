@@ -1,6 +1,6 @@
 # 전체 화면 TUI
 
-검증한 빌드: `byj v0.3.25-118-g6baf11d (6baf11d, byj-self-test, 2026-12-24T01:55:47+09:00)`
+검증한 빌드: `byj v0.3.25-121-g6ce309d (6ce309d, byj-self-test, 2026-12-24T03:07:08+09:00)`
 
 ## 기능 요구사항
 
@@ -13,6 +13,8 @@
 | FR-TUI-5 | 좁은 터미널(40열)에서도 명령이 동작한다 | RFC-028 | 통과 1/1 |
 | FR-TUI-6 | Ctrl-C 는 진행 중인 턴을 취소하고, 안내는 순서에 맞는 자리에 나온다 | RFC-004, RFC-028 | 통과 1/1 |
 | FR-TUI-7 | 긴 붙여넣기는 표시로 접히고 전체 내용이 모델에 간다 | RFC-028 | 통과 2/2 |
+| FR-TUI-8 | 휠로 대화 기록을 위로 올리고 다시 아래로 내린다 | RFC-028 | 통과 2/2 |
+| FR-TUI-9 | 붙여넣은(끌어다 놓은) 이미지 파일 경로는 첨부가 되어 이미지가 모델에 간다 | RFC-028 | 통과 2/2 |
 
 ## 테스트 시나리오
 
@@ -53,10 +55,14 @@
 | TUI-33 | FR-TUI-3 | TUI(tmux) | `/share` | 화면에 `/share start` | 통과 | byj-1v78.34 |
 | TUI-34 | FR-TUI-7 | TUI(tmux) | `60줄 붙여넣기` | 입력창에 `[paste #1 +60 lines]` | 통과 |  |
 | TUI-35 | FR-TUI-7 | TUI(tmux) | `붙여넣은 뒤 Enter` | 60줄 모두가 모델에 가고 답이 화면에 | 통과 |  |
+| TUI-36 | FR-TUI-8 | TUI(tmux) | `80줄 답 뒤 휠 위로 6번` | 앞쪽 줄이 보이고 `jump to bottom` 안내 | 통과 |  |
+| TUI-37 | FR-TUI-8 | TUI(tmux) | `휠 아래로 20번` | 마지막 줄이 보이고 안내가 사라짐 | 통과 |  |
+| TUI-38 | FR-TUI-9 | TUI(tmux) | `공백이 있는 png 경로를 붙여넣기` | `[image #1]` 표시 | 통과 |  |
+| TUI-39 | FR-TUI-9 | TUI(tmux) | `그대로 보내기` | 모델 입력에 image 블록이 있고 답이 화면에 | 통과 |  |
 
 ## 검증하지 않은 것
 
-- 마우스, 이미지 붙여넣기
+- 마우스 클릭·드래그 선택, ctrl+v 의 클립보드 이미지
 - `/claude` `/codex` `/agent-author` `/share` 의 실제 실행
-- `/drive` `/team` `/handover` `/plan` `/review` `/edit` `/assistant` `/workflow` 가 맡은 일의 완주 (화면에서는 지시문·도구 호출·사용법까지만 확인)
+- `/drive` `/team` `/handover` `/plan` `/review` `/edit` `/assistant` 가 맡은 일의 완주 (화면에서는 지시문·도구 호출·사용법까지만 확인)
 - `/login` 의 성공 경로

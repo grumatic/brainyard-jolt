@@ -2,13 +2,15 @@
 
 기능 요구사항과 테스트 시나리오, 그 결과를 영역별로 적는다. 결함과 개선 항목은 비드 `byj-1v78` 아래에서 관리한다.
 
-검증한 빌드: `byj v0.3.25-118-g6baf11d (6baf11d, byj-self-test, 2026-12-24T01:55:47+09:00)`
+검증한 빌드: `byj v0.3.25-121-g6ce309d (6ce309d, byj-self-test, 2026-12-24T03:07:08+09:00)`
 
 ## 방법
 
 - **CLI**: 임시 HOME 과 임시 git 프로젝트에서 빌드한 `target/byj` 를 실행하고 종료 코드와 출력을 확인한다.
 - **TUI(tmux)**: tmux 안의 실제 전체 화면에 키를 보내고 화면을 읽는다.
 - **실제 화면**: cua-driver 로 터미널 창을 캡처해 확인했다. 검증 중의 앞선 빌드에서 했고 위 빌드에서는 다시 하지 않았다. 아래 시나리오 수에는 넣지 않았다.
+- `6baf11d` 까지의 `--sandbox` 시나리오는 PATH 에 설치된 byj 를 띄워 빌드 대상을 검증하지 못했다(`byj-1v78.44`).
+- QA HOME 에는 Claude 로그인이 없다. 네트워크를 막으면 로컬 Ollama 에도 닿지 않아 mock 으로 바뀌므로, `--sandbox-no-network` 시나리오는 `-p claude-code` 를 지정한다.
 - 모델은 mock 제공자와 `claude -p` 를 흉내 내는 대역만 썼다. 실제 모델은 호출하지 않았다.
 
 ## 영역별 결과
@@ -16,26 +18,26 @@
 | 영역 | 요구사항 | 시나리오 | 통과 |
 |---|---|---|---|
 | [명령줄](01-cli.md) | 4 | 23 | 23 |
-| [전체 화면 TUI](02-tui.md) | 7 | 35 | 35 |
-| [세션과 턴](03-sessions-turns.md) | 6 | 31 | 31 |
-| [권한과 설정](04-permissions-config.md) | 9 | 22 | 22 |
+| [전체 화면 TUI](02-tui.md) | 9 | 39 | 39 |
+| [세션과 턴](03-sessions-turns.md) | 7 | 34 | 34 |
+| [권한과 설정](04-permissions-config.md) | 10 | 28 | 28 |
 | [확장(MCP·스킬·도구·에이전트)](05-extensions.md) | 9 | 36 | 36 |
-| [자동화와 자기개선](06-automation.md) | 6 | 34 | 34 |
+| [자동화와 자기개선](06-automation.md) | 8 | 40 | 40 |
 | [외부 연동](07-integration.md) | 4 | 8 | 8 |
 
 ## 전체 검사
 
 | 명령 | exit | 요약 |
 |---|---|---|
-| `dev/cold-load.sh` | 0 | 312 namespaces, 12 at a time, in 35 s  |
-| `jolt test:byj` | 0 | Ran 1904 tests. 18761 assertions passed, 0 failures, 0 errors.  |
-| `jolt test:sdk` | 0 | 25 passed in 44.89s  |
+| `dev/cold-load.sh` | 0 | 312 namespaces, 12 at a time, in 33 s  |
+| `jolt test:byj` | 0 | Ran 1908 tests. 18770 assertions passed, 0 failures, 0 errors (6458db5) |
+| `jolt test:sdk` | 0 | 25 passed in 43.91s  |
 | `dev/acp-interop.sh` | 0 | 14 checks passed  |
-| `jolt test-serial:byj` | 0 | 122 namespaces, 1904 tests, 18761 assertions, 0 failures, 0 errors. 689 s, past the 360 s budget (byj-mf8a) |
+| `jolt test-serial:byj` | 1 | 1908 tests, 1 failure (the harness.edn one, fixed in 6458db5; not rerun serially), 697 s, past its 360 s budget (byj-mf8a) |
 
 ## 화면 검증이 없는 영역
 
-- 팀, 위임 세션: 자동 테스트(`jolt test:byj`)만 있고 화면 시나리오는 없다.
+- 위임 세션: 자동 테스트(`jolt test:byj`)만 있고 화면 시나리오는 없다.
 - 모델 제공자(openai, anthropic, bedrock, openrouter, ollama, freellm, claude-code)의 실제 호출: 확인하지 않았다. 비용이 든다.
 - brainyard 와의 동작 비교: 이번에는 재개(`-r`) 등 결함을 판단할 때만 했다. 전수 비교는 하지 않았다.
 - 남은 검증은 `byj-1v78.31` 에서 추적한다.
@@ -84,6 +86,11 @@
 | byj-1v78.38 | P2 | closed | 에이전트 명세를 find 로 찾기만 해도 쓰기로 보고 확인을 요청한다 |
 | byj-1v78.39 | P3 | closed | 권한 확인을 기다리는 백그라운드 작업이 running 으로만 보인다 |
 | byj-1v78.40 | P2 | closed | test: each tmux server a test starts leaves its socket file in the persons /tmp/tmux-<uid> |
+| byj-1v78.41 | P3 | closed | --sandbox-no-network 에서 fetch-url, web-search 가 시간 제한까지 기다린 뒤 connect timed out 이라고 답한다 |
+| byj-1v78.42 | P3 | closed | --sandbox-no-network 에서 세션 채널 bind 가 거절되는데 errno 1 만 보인다 |
+| byj-1v78.43 | P4 | open | --sandbox-no-network 에서 다른 http-client 요청(모델 제공자, update, MCP 레지스트리)은 여전히 시간 제한까지 기다린다 |
+| byj-1v78.44 | P2 | closed | --sandbox 가 실행 중인 byj 가 아니라 PATH 의 byj 를 다시 띄운다 |
+| byj-1v78.45 | P2 | closed | improve/harness.edn lacks tools/descriptions/web.edn, so the suite fails |
 
 ## 다시 검증할 때
 

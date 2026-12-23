@@ -1,6 +1,6 @@
 # 자동화와 자기개선
 
-검증한 빌드: `byj v0.3.25-118-g6baf11d (6baf11d, byj-self-test, 2026-12-24T01:55:47+09:00)`
+검증한 빌드: `byj v0.3.25-121-g6ce309d (6ce309d, byj-self-test, 2026-12-24T03:07:08+09:00)`
 
 ## 기능 요구사항
 
@@ -12,6 +12,8 @@
 | FR-AUT-4 | programs 와 improve 의 상태를 조회한다 | RFC-078 | 통과 5/5 |
 | FR-AUT-5 | `/loop` 는 바로 턴을 돌고, 간격을 주면 예약해 그 시각에 다시 돈다. `/schedule` 로 보고 지운다 | RFC-004, RFC-019 | 통과 6/6 |
 | FR-AUT-6 | 작업 슬래시 명령은 지시문이나 도구 호출로 바뀌고, 말이 필요한 명령은 인자가 없으면 사용법을 보인다 | RFC-004 | 통과 9/9 |
+| FR-AUT-7 | 감시 예약은 파일이 바뀌거나 명령 출력이 맞을 때 턴을 돌린다 | RFC-019 | 통과 3/3 |
+| FR-AUT-8 | `/workflow run` 은 단계를 차례로 돌려 넘기고, 멈추면 이유를 남기며, 실행 기록을 둔다 | RFC-076 | 통과 3/3 |
 
 ## 테스트 시나리오
 
@@ -40,7 +42,7 @@
 | AUT-21 | FR-AUT-5 | TUI(tmux) | `/loop QA-LOOP-WORD` | 간격 없는 loop 가 바로 턴을 돎 | 통과 |  |
 | AUT-22 | FR-AUT-5 | TUI(tmux) | `/loop 5m QA-TICK-WORD` | `Scheduled every 5 min` 을 알리고 첫 턴을 돎 | 통과 |  |
 | AUT-23 | FR-AUT-5 | TUI(tmux) | `/schedule` | 예약한 작업이 cron 과 함께 나옴 | 통과 |  |
-| AUT-24 | FR-AUT-5 | TUI(tmux) | `/schedule remove qa-tick-word-1798046129245` | 작업을 지웠다고 알림 | 통과 |  |
+| AUT-24 | FR-AUT-5 | TUI(tmux) | `/schedule remove qa-tick-word-1798049783037` | 작업을 지웠다고 알림 | 통과 |  |
 | AUT-25 | FR-AUT-6 | TUI(tmux) | `/review` | `agent$explore` 를 부르고 답이 화면에 | 통과 |  |
 | AUT-26 | FR-AUT-6 | TUI(tmux) | `/plan` | `agent$plan` 을 부르고 답이 화면에 | 통과 |  |
 | AUT-27 | FR-AUT-6 | TUI(tmux) | `/drive` | 명령이 지시문으로 바뀌어 턴이 돌고 답이 화면에 | 통과 |  |
@@ -51,10 +53,15 @@
 | AUT-32 | FR-AUT-6 | TUI(tmux) | `/handover` | 인자 없이 부르면 모델을 부르지 않고 사용법 | 통과 |  |
 | AUT-33 | FR-AUT-6 | TUI(tmux) | `/assistant` | 인자 없이 부르면 모델을 부르지 않고 사용법 | 통과 |  |
 | AUT-34 | FR-AUT-5 | TUI(tmux) | `/loop 1m LOOP-PING 뒤 75초` | 1분 뒤 프롬프트가 다시 돌아 둘째 답이 화면에 | 통과 |  |
+| AUT-35 | FR-AUT-7 | TUI(tmux) | `파일 감시를 건 뒤 a.txt 수정` | 바뀌기 전에는 조용하고, 바뀌면 메모와 함께 턴이 돎 | 통과 |  |
+| AUT-36 | FR-AUT-7 | TUI(tmux) | `명령 감시를 건 뒤 /schedule` | 목록에 `when matches` 감시 | 통과 |  |
+| AUT-37 | FR-AUT-7 | TUI(tmux) | `출력이 /READY/ 에 맞지 않다가 맞음` | 맞기 전에는 조용하고, 맞으면 턴이 돎 | 통과 |  |
+| AUT-38 | FR-AUT-8 | TUI(tmux) | `/workflow run fix greeting` | 두 단계가 차례로 끝나고 기록 1.edn 이 남음 | 통과 |  |
+| AUT-39 | FR-AUT-8 | TUI(tmux) | `판정이 stop 인 /workflow run` | 다음 단계를 돌리지 않고 이유를 기록함 | 통과 |  |
+| AUT-40 | FR-AUT-8 | TUI(tmux) | `/workflow runs` | 실행 1이 done 으로 나열됨 | 통과 |  |
 
 ## 검증하지 않은 것
 
-- watch 예약(명령·파일 감시)의 발화
-- workflow 실행
+- `/workflow` 의 prepare·review·resume·again, worktree 실행
 - `improve run`, `loops eval` / `propose` 의 실제 측정
 - `programs eval` / `compile`

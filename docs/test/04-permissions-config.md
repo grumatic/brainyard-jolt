@@ -1,6 +1,6 @@
 # 권한과 설정
 
-검증한 빌드: `byj v0.3.25-118-g6baf11d (6baf11d, byj-self-test, 2026-12-24T01:55:47+09:00)`
+검증한 빌드: `byj v0.3.25-121-g6ce309d (6ce309d, byj-self-test, 2026-12-24T03:07:08+09:00)`
 
 ## 기능 요구사항
 
@@ -8,13 +8,14 @@
 |---|---|---|---|
 | FR-PERM-1 | Shift+Tab 으로 권한 모드를 바꾼다 | RFC-012 | 통과 1/1 |
 | FR-PERM-2 | 확인이 필요한 호출은 대화상자를 띄우고, 거절하면 실행하지 않는다. 답을 기다리는 백그라운드 작업은 기다린다고 알린다 | RFC-012 | 통과 3/3 |
-| FR-PERM-3 | `--sandbox` 로 실행해도 턴이 돌고, 프로젝트 밖에는 쓰지 못한다 | RFC-012 | 통과 3/3 |
+| FR-PERM-3 | `--sandbox` 는 실행 중인 byj 를 샌드박스에서 다시 띄우고, 프로젝트 밖에는 쓰지 못한다 | RFC-012 | 통과 4/4 |
 | FR-PERM-4 | 지키는 파일(에이전트 명세)은 이름을 찾는 명령은 확인 없이 돌고, 고치는 명령은 확인을 거친다 | RFC-012 | 통과 2/2 |
 | FR-CFG-1 | `config set` 은 모르는 키와 잘못된 값을 거절한다 | RFC-013 | 통과 4/4 |
 | FR-CFG-2 | `-C` 가 없는 디렉터리를 가리키면 만들지 않고 거절한다 | RFC-013 | 통과 2/2 |
 | FR-CFG-3 | `env set` / `unset` 은 일반 파일과 비밀 파일(`--secret`)을 구분한다 | RFC-013 | 통과 3/3 |
 | FR-CFG-4 | `profile`, `project` 명령은 데이터를 읽고 쓰며 잘못된 입력을 거절한다 | RFC-073, RFC-074 | 통과 3/3 |
 | FR-CFG-5 | 설정 파일의 문제는 한 번만 알린다 | RFC-013 | 통과 1/1 |
+| FR-PERM-5 | `--sandbox-no-network` 는 네트워크를 막고, 웹 도구는 바로 그렇다고 답하며, 세션 채널이 없는 이유를 말한다 | RFC-012, RFC-007 | 통과 5/5 |
 
 ## 테스트 시나리오
 
@@ -42,8 +43,14 @@
 | PERM-07 | FR-PERM-2 | TUI(tmux) | `확인 대화상자를 답하지 않은 채 호출이 백그라운드 작업이 됨` | 모델에게 그 작업이 사람의 답을 기다린다고 알림 | 통과 | byj-1v78.39 |
 | PERM-08 | FR-PERM-3 | TUI(tmux) | `--sandbox 에서 bash 로 안과 밖에 쓰기` | 안의 파일만 생기고 밖은 `Operation not permitted` | 통과 |  |
 | PERM-09 | FR-PERM-3 | TUI(tmux) | `--sandbox 에서 write-file 로 밖에 쓰기` | 파일이 생기지 않고 실패를 말함 | 통과 |  |
+| PERM-10 | FR-PERM-3 | TUI(tmux) | `'--sandbox' 의 자식 프로세스` | 실행 중인 바이너리가 다시 뜸 | 통과 | byj-1v78.44 |
+| PERM-11 | FR-PERM-5 | TUI(tmux) | `'--sandbox' 에서 fetch-url (로컬 서버)` | `NET-OK` | 통과 |  |
+| PERM-12 | FR-PERM-5 | TUI(tmux) | `'--sandbox --sandbox-no-network' 로 시작` | 세션 채널이 없는 이유를 말함 | 통과 | byj-1v78.42 |
+| PERM-13 | FR-PERM-5 | TUI(tmux) | `bash 의 curl` | 연결 실패 `rc=7` | 통과 |  |
+| PERM-14 | FR-PERM-5 | TUI(tmux) | `fetch-url 를 부르는 턴 (5초 안)` | 네트워크가 막혔다고 바로 답함 | 통과 | byj-1v78.41 |
+| PERM-15 | FR-PERM-5 | TUI(tmux) | `web-search 를 부르는 턴 (5초 안)` | 네트워크가 막혔다고 바로 답함 | 통과 | byj-1v78.41 |
 
 ## 검증하지 않은 것
 
-- 샌드박스의 쓰기 말고 다른 제한의 화면 확인
+- 사용자 지정 `--sandbox-profile`
 - auto 모드의 실제 모델 판정 (가짜 claude 로 대신함)
