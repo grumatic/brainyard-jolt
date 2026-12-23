@@ -159,6 +159,21 @@
     (assoc opts k n)
     (update opts :errors (fnil conj []) (str flag " needs " what ", not " (pr-str v)))))
 
+(def ^:private value-flags
+  "The options that mean nothing without the value after them. One the command
+  line ends on was once dropped without a word, and a trailing `-p` undid the
+  `-p` before it, so the default model was asked (byj-1v78.46). The options
+  `number-opt` reads and `-r`, `--prompt` say their own; `--share` and
+  `--report` stand alone."
+  #{"-p" "--provider" "-m" "--model" "-C" "--working-dir" "-l" "--loop" "-q" "--question" "--params" "--print-predictor"
+    "--web-port" "--web-bind" "--web-user" "--web-pass" "--web-max-clients" "--abilities" "--procedures" "--example" "-A" "--attach"
+    "--kind" "--project" "--by" "--judge" "--tasks" "--against" "--aim" "--copy" "--words" "--why" "--scope" "--session" "--plan" "--stage"
+    "--rubric" "--id" "--events" "--agent" "--agent-spec" "--label" "--leader" "--permission-mode" "--skills" "--sandbox-profile"
+    "--sandbox-allow-write" "--ask" "--allow" "--deny" "--ask-effects" "--deny-effects" "--allow-path" "--metric" "--split"
+    "--optimizer" "--lm" "--teacher-lm" "--name" "--teacher-tier" "--tier" "--candidate" "--from" "--reason" "--answer" "--seed"
+    "--paper" "--bank" "--exposure" "--statuses" "--out" "--class" "--title" "--note" "--workspace" "--grade-out" "--grades" "--prefix"
+    "--log" "--socket" "--todo" "--expect-hash"})
+
 (defn parse-args
   "The command line as opts. The command is the first word that is neither an
   option nor an option's value, when it names one; any other first word is
@@ -172,6 +187,8 @@
     (loop [[a & more :as args] args, opts {:command nil :questions []}]
       (cond
         (empty? args) opts
+        (and (empty? more) (or (value-flags a) (and (= "--check" a) (= :loops (:command opts)))))
+        (recur more (update opts :errors (fnil conj []) (str a " needs a value")))
         :else
         (case a
           ("-p" "--provider") (recur (rest more) (assoc opts :provider (keyword (first more))))

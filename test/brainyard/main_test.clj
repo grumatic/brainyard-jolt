@@ -1213,6 +1213,16 @@
         (testing (str/join " " args)
           (is (= 2 exit))
           (is (str/includes? err says))))))
+  (testing "an option the command line ends on needs its value (byj-1v78.46)"
+    (doseq [flag ["-p" "-m" "-C" "-l" "--agent" "--sandbox-profile" "--sandbox-allow-write"
+                  "--allow-path" "--deny-effects"]]
+      (let [{:keys [exit err]} (run-main "-p" "mock" "--prompt" "hi" flag)]
+        (testing flag
+          (is (= 2 exit))
+          (is (str/includes? err (str flag " needs a value"))))))
+    (is (= ["--check needs a value"] (:errors (main/parse-args ["loops" "tasks" "build" "--check"]))))
+    (is (empty? (:errors (main/parse-args ["update" "--check"]))))
+    (is (empty? (:errors (main/parse-args ["--share"])))))
   (testing "a negative number is a value, not an option"
     (is (empty? (:errors (main/parse-args ["config" "set" "max-iterations" "-5"]))))))
 
