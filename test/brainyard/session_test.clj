@@ -483,6 +483,21 @@
                                              l)))))
       (is (= :quiet @box)))))
 
+(deftest a-config-problem-is-said-once-until-it-changes
+  (let [base {:working-dir "." :max-iterations 4 :persist-session? false}
+        problems (atom ["a.edn: first"])
+        in (atom ["/help" "/help" "EDIT" "/help"])
+        {:keys [out]} (run-session [] (answer "a")
+                                   :config base :config-loaded base
+                                   :reload-config (fn [] {:config base :problems @problems})
+                                   :read-input (fn [_] (let [[x] (swap-vals! in #(vec (rest %)))
+                                                             l (first x)]
+                                                         (if (= "EDIT" l)
+                                                           (do (reset! problems ["a.edn: second"]) "/help")
+                                                           l))))]
+    (is (= ["config: a.edn: first" "config: a.edn: second"]
+           (vec (for [[k s] out :when (and (= :error k) (str/starts-with? (str s) "config: "))] s))))))
+
 (deftest the-transcript-keeps-its-configured-window
   (let [{:keys [final]} (run-session ["one" "two" "three"] (answer "an answer")
                                      :config {:working-dir "." :max-iterations 4 :persist-session? false

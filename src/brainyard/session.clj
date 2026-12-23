@@ -2889,13 +2889,16 @@
   A key read only when the run starts (`config/next-session-keys`) keeps the
   value it started with, and the person is told once that it waits for the next
   session. What changed is said either way — a setting that silently took
-  effect, or silently did not, is the thing this exists to stop."
+  effect, or silently did not, is the thing this exists to stop. A file's
+  problems are said once, and again when they change (byj-1v78)."
   [{:keys [st-memory ctx-box reload-config config config-loaded] :as ctx}]
   ;; the environment first: a BY_* key a .env sets is read by the load below
   (refresh-env! ctx)
   (when (and ctx-box reload-config)
    (let [{fresh :config problems :problems} (try (reload-config) (catch Throwable e {:problems [(ex-message e)]}))]
-      (doseq [p problems] (emit ctx :error (str "config: " p)))
+      (when (not= (vec problems) (:config-problems-said @st-memory []))
+        (doseq [p problems] (emit ctx :error (str "config: " p)))
+        (swap! st-memory assoc :config-problems-said (vec problems)))
       (when fresh
         ;; compared LOAD against LOAD: the ctx's config also holds what the run
         ;; worked out from nil (the predictor roots, the allowed dirs), which
@@ -3124,7 +3127,7 @@
                             (some-> (:session-id config) str) input)
            (catch Throwable _ false)) :routine)))
 
-(defn ^{:reads #{:input :command-input :console-activity :previous-turns} :writes #{:turn :turn-count :turn-started-at :turn-start :config-pending-told :injected-by :asked-by :console-activity :history-context}}
+(defn ^{:reads #{:input :command-input :console-activity :previous-turns} :writes #{:turn :turn-count :turn-started-at :turn-start :config-pending-told :config-problems-said :injected-by :asked-by :console-activity :history-context}}
   begin-turn [{:keys [st-memory] :as ctx}]
   ;; what the config files say now, in force from this turn (RFC-013)
   (refresh-config! ctx)

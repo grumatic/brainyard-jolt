@@ -409,7 +409,9 @@ There is no cached global to swap: `make-ctx` builds the registry, zones and
 hooks from config. So `session/refresh-config!` reloads the layers (main's
 `:reload-config`) at the start of every turn and every slash command, compares
 the load with the previous LOAD — never with the ctx's config, whose derived
-keys (`:allowed-dirs`, `:predictor-roots`) would read as changed every time —
+keys (`:allowed-dirs`, `:predictor-roots`) would read as changed every time.
+What a load could not read or ignored (`:problems`) is said once, and again when
+it changes (byj-1v78.35) —
 and, for the keys that changed:
 
 - a key in `config/next-session-keys` (read only while the session is put
@@ -588,6 +590,7 @@ a config map by hand cannot store a relative path either.
 | The project root is the git root above the working dir (a worktree file counts), else outside git the nearest directory whose `.brainyard/` the project shares (never one only a run left, nor byj's home), an explicit dir wins, and the config file, `.brainyard` roots and allowed dirs follow it. | `config-test/the-project-root-is-the-git-root` |
 | Features are a view over the schema; an unknown feature is off; every key has a family, the families listed are the ones used, and every switch is a feature. | `config-test/features-are-a-view-over-the-schema` |
 | A project's config.edn reaches a turn: it can switch a command off and set the iteration ceiling. | `config-test/a-project-config-file-reaches-the-loop` |
+| A config file's problem is said once, and again when it changes, not at every turn and command. | `session-test/a-config-problem-is-said-once-until-it-changes` |
 | **No tool writes a permission key**, and neither is `:builtin-hooks?` or a per-run key written. | `configbox-test/a-permission-key-is-never-written-whoever-asks`, `configbox-test/the-hooks-that-install-the-gates-are-not-writable-either`, `configbox-test/a-key-that-describes-this-run-is-not-a-setting` |
 | `config$read` reports the default beside the effective value, and marks what differs. | `configbox-test/the-commands-say-where-a-setting-came-from` |
 | The prompt's `r` grants three keys and no more, and no command may ask as a person. | `configbox-test/a-person-at-the-prompt-may-grant-what-the-agent-may-not`, `configbox-test/no-command-can-ask-as-a-person` |
