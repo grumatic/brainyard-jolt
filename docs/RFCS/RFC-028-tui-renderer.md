@@ -199,7 +199,8 @@ Four things follow brainyard's renderer rather than the line one:
     on the first and the last row, or whenever a completion menu is up, so the
     container still walks the history and steers the menu.
   - **readline's keys** are line-wise: ctrl-a/e go to the ends of this line,
-    ctrl-u and ctrl-k cut to them, and ctrl-w, alt-b and alt-f work by word.
+    ctrl-u and ctrl-k cut to them (at a line's start or end, the line
+    break there), and ctrl-w, alt-b and alt-f work by word.
   - **ctrl-f** passes through to find.
   - **A paste** — the terminal's own (cmd+v, bracketed) or **ctrl+v**, read
     from the system clipboard (`clipboard/read-text`: pbpaste, wl-paste,

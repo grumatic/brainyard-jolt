@@ -1023,6 +1023,14 @@
     (g/frame!)
     (is (= "" @(:draft c)) "ctrl-u deletes to the start of the line")
     (is (zero? @(:offset c)) "and does not scroll")
+    (testing "at the start of a line it takes the line break before it, as ctrl-k does at the end"
+      (type! "first") (g/press! {:type :alt :base-type :enter}) (type! "second")
+      (g/press! 21)
+      (is (= "first\n" @(:draft c)))
+      (g/press! 21)
+      (is (= "first" @(:draft c)) "byj-1v78.29")
+      (g/press! 21)
+      (is (= "" @(:draft c))))
     (g/press! {:type :page-up})
     (is (pos? @(:offset c)) "pgup is what scrolls")))
 

@@ -2068,7 +2068,7 @@
       (k/match? e ["delete" "ctrl+d"]) (cut c (inc c))
       (k/match? e ["ctrl+w" "alt+backspace"]) (cut (word-back c) c)
       (k/match? e "alt+d") (cut c (word-fwd c))
-      (k/match? e "ctrl+u") (cut ls c)
+      (k/match? e "ctrl+u") (if (= c ls) (cut (dec c) c) (cut ls c))
       (k/match? e "ctrl+k") (if (= c le) (cut c (inc c)) (cut c le))
       ;; a key, not text: let go, typed nowhere (byj-gly.400). A modified key
       ;; glimmer decodes, shift+→ as {:type :right :mods #{:shift}}, matches
