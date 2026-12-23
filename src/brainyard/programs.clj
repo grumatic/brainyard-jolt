@@ -28,7 +28,10 @@
             [brainyard.config :as config]
             [brainyard.cost :as cost]
             [brainyard.evaluate :as ev]
+            [brainyard.json :as json]
+            [brainyard.leakage :as leakage]
             [brainyard.llm :as llm]
+            [brainyard.loop-proposals :as loop-proposals]
             [brainyard.optimize :as opt]
             [brainyard.predictions :as predictions]
             [brainyard.secrets :as secrets]
@@ -379,9 +382,53 @@
                       ev/leaderboard-row-keys)
          extra))
 
+(def ^:private max-shown-chars
+  "How much of one input or output of a failed example its proposer is shown."
+  8000)
+
+(defn- instruction-proposer
+  "`optimize/instruction-propose`'s `propose`: the bundled predictor
+  `programs/propose-instructions` on `lm`, told the fields of `signature` and
+  how `metric` scores. What it writes is redacted here, so the instructions
+  that are measured are the ones a proposal installs."
+  [config lm signature metric]
+  (let [ask (predictor-program (predictor/load-predictor "programs/propose-instructions" [])
+                               {:lm lm :lm-tiers (:agent-lm-tiers config) :prices (cost/table config)})
+        cut (fn [v] (let [s (if (string? v) v (pr-str v))]
+                      (if (> (count s) max-shown-chars) (str (subs s 0 max-shown-chars) "…[truncated]") v)))
+        fields (json/write-str {:inputs (into {} (for [f (:inputs signature) :let [[k props] (sig/field f)]] [k (:desc props)]))
+                                :output (sig/output-json-schema (sig/cot-outputs signature))})
+        doc (get-in metrics [(first (str/split metric #":")) :doc])]
+    (fn [{:keys [instructions failures tried]}]
+      (update-in (ask {:instructions instructions
+                       :fields fields
+                       :metric (str metric ": " doc)
+                       :failures (json/write-str (mapv (fn [f] (reduce (fn [f k] (if (map? (get f k)) (update f k update-vals cut) f))
+                                                                       f [:inputs :expected :got]))
+                                                       failures))
+                       :tried (json/write-str tried)})
+                 [:result :outputs] secrets/redact))))
+
+(defn- quoted
+  "What `instructions` quote of the train examples (`leakage/leaks`, five words
+  in a row) that neither the instructions in force nor byj's own words say:
+  `[{:example i :text s}]`. Said in the dossier and no refusal: an input can be
+  a long text, where five plain words are found by chance, and it is val that
+  says whether a wording only knows its examples."
+  [signature train instructions]
+  (vec (for [{:keys [task kind text]}
+             (leakage/leaks (map-indexed (fn [i {:keys [inputs labels]}]
+                                           {:id i :question (leakage/text-of [inputs labels])})
+                                         train)
+                            (conj (leakage/bundled-texts) (:instructions signature)
+                                  (pr-str (concat (:inputs signature) (:outputs signature))))
+                            [instructions])
+             :when (= :question kind)]
+         {:example task :text text})))
+
 (defn compile-predictor
-  "Propose demos for a predictor and write the proposal for review. Never
-  applies anything.
+  "Propose demos, or new instructions (`instruction-propose`), for a predictor
+  and write the proposal for review. Never applies anything.
 
   The train split bootstraps, the val split selects, the test split is never
   touched. Three rows are always scored so every dossier answers the same
@@ -389,7 +436,13 @@
   cannot win, being a different model), and the proposal — and `select-best`
   gives the proposal the win only if it beats zero-shot past the margin — tested
   per example, paired, not per pass.
-  A proposal whose winner is zero-shot is a RESULT, not a failure."
+  A proposal whose winner is zero-shot is a RESULT, not a failure.
+
+  For `instruction-propose` the baseline is the params in force whole, demos
+  and model included: the rewrite replaces one key of them, and accepting it
+  must not drop the rest. The teacher writes the instructions. When no rewrite
+  did better on train there is nothing for val to select, and no row is run. A
+  predictor a gate decides by is refused (RFC-078 'What a run may change')."
   [config id dataset-name {:keys [optimizer metric max-bootstrapped seed threshold
                                   teacher-baseline? repeats parallel max-calls max-tokens max-usd
                                   trials]
@@ -404,6 +457,9 @@
         _ (when (:evaluator? p)
             (throw (ex-info (str id " is an evaluator predictor: it takes no params")
                             {:id id})))
+        instruct? (= "instruction-propose" optimizer)
+        _ (when (and instruct? (loop-proposals/gate-words? (str "predictors/" id ".edn")))
+            (throw (ex-info (str id " decides permissions: its instructions are not rewritten by a model") {:id id})))
         metric-fn (resolve-metric metric)
         ds (load-dataset config id dataset-name)
         {:keys [train val]} (ev/split (:examples ds))
@@ -417,9 +473,13 @@
         ;; the prompt as it ships today, laid UNDER every candidate — without it
         ;; a zero-shot row would be measured against instructions that will
         ;; never be sent
-        base (select-keys (:params (predictor/resolve-params
-                                    p {:params-roots [(.getPath (programs-root config))]}))
-                          [:instructions :field-descs])
+        in-force (:params (predictor/resolve-params p {:params-roots [(.getPath (programs-root config))]}))
+        base (if instruct? (or in-force {}) (select-keys in-force [:instructions :field-descs]))
+        signature (predictor/apply-params (:signature p) base)
+        ;; params in force may name the model, which then is the student
+        student-label (lm-label (if instruct?
+                                  (used-lm p {:lm student-lm :lm-tiers (:agent-lm-tiers config) :params {id base}} student-lm)
+                                  student-lm))
         prog-for (fn [lm params]
                    (predictor-program p {:lm lm :lm-tiers (:agent-lm-tiers config) :prices (cost/table config)
                                          :params {id params}}))
@@ -436,8 +496,13 @@
                                            (mapcat identity opt-opts)))
           "bootstrap-random-search" (apply opt/bootstrap-random-search (prog-for teacher-lm base) train metric-fn
                                            (mapcat identity (assoc opt-opts :trials trials)))
+          "instruction-propose" (apply opt/instruction-propose
+                                       (fn [text] (prog-for student-lm (assoc base :instructions text)))
+                                       (instruction-proposer config teacher-lm signature metric)
+                                       id (:instructions signature) train metric-fn
+                                       (mapcat identity (assoc opt-opts :trials trials :parallel (or parallel 1))))
           (throw (ex-info (str "unknown optimizer " optimizer " — labeled-few-shot,"
-                               " bootstrap-few-shot, bootstrap-random-search")
+                               " bootstrap-few-shot, bootstrap-random-search, instruction-propose")
                           {:optimizer optimizer})))
         ;; one candidate keeps the name it always had, so a single-proposal
         ;; dossier reads exactly as before; a search names its trial
@@ -456,9 +521,11 @@
                    max-calls (assoc :max-calls (share max-calls))
                    max-tokens (assoc :max-tokens (share max-tokens)))
         spent-on (fn [xs] {:cost (reduce + 0.0 (keep :cost xs)) :unpriced (reduce + 0 (keep :unpriced xs))})
-        planned (concat [[:zero-shot student-lm base {}]]
-                        (when teacher-baseline? [[:teacher teacher-lm base {:reference? true}]])
-                        (for [[label params] labelled] [label student-lm params {}]))
+        planned (when (seq labelled)
+                  (concat [[:zero-shot student-lm base {}]]
+                          (when teacher-baseline?
+                            [[:teacher teacher-lm (cond-> base instruct? (dissoc :lm :tier)) {:reference? true}]])
+                          (for [[label params] labelled] [label student-lm params {}])))
         rows (reduce (fn [rows [label lm params extra]]
                        (let [{:keys [cost unpriced]} (spent-on (cons report rows))]
                          (conj rows (candidate-row label (prog-for lm params) val metric-fn
@@ -474,14 +541,16 @@
                       (second (first labelled)))
         ts (System/currentTimeMillis)
         winner (if no-winner? base candidate)
+        ;; what was tried and lost is kept beside a dossier that changes nothing
+        lost (when no-winner? (if instruct? candidate (when (seq (:demos candidate)) candidate)))
         pid-params (cond-> winner
-                     (seq (:demos winner))
+                     (if instruct? (not no-winner?) (seq (:demos winner)))
                      (assoc :version ts
                             :compiled-by {:optimizer optimizer :metric metric
                                           :dataset dataset-name
                                           :dataset-hash (ev/dataset-hash (:examples ds))
                                           :score (:score best)
-                                          :lm (lm-label student-lm)
+                                          :lm student-label
                                           :teacher (lm-label teacher-lm)}))
         _ (when-let [problems (predictor/validate-params pid-params)]
             (throw (ex-info (str "Optimizer produced invalid params: " (str/join "; " problems))
@@ -498,20 +567,22 @@
                             :cost (:cost spent) :unpriced (:unpriced spent)
                             :meta {:proposal-id (str ts) :optimizer optimizer :metric metric
                                    :dataset dataset-name :label-source (:label-source ds)
-                                   :student (lm-label student-lm) :teacher (lm-label teacher-lm)
+                                   :student student-label :teacher (lm-label teacher-lm)
                                    :teacher-is-student? teacher-is-student?
                                    :zero-shot-score zero-score
                                    :no-op? no-winner?
-                                   :candidate-file? (boolean (and no-winner? (seq (:demos candidate))))}})
+                                   :candidate-file? (some? lost)}}
+                           (when instruct?
+                             {:instructions-in-force (:instructions signature)
+                              :quotes (if candidate (quoted signature train (:instructions candidate)) [])}))
         dir (io/file (proposals-dir config id) (str ts))]
     ;; again on the way out, not because the demos are unredacted — they came
     ;; through records->examples — but because this is the file that becomes
     ;; every later prompt, and it should not depend on one upstream call to be
-    ;; safe. An optimizer that proposes an INSTRUCTION rather than demos
-    ;; (`byj-gly.121`) reaches this line and not the other one.
+    ;; safe. `instruction-propose` writes an INSTRUCTION rather than demos:
+    ;; it reaches this line and not the other one.
     (write-edn! (io/file dir "params.edn") (secrets/redact pid-params))
-    (when (and no-winner? (seq (:demos candidate)))
-      (write-edn! (io/file dir "candidate.edn") (secrets/redact candidate)))
+    (when lost (write-edn! (io/file dir "candidate.edn") (secrets/redact lost)))
     (write-edn! (io/file dir "report.edn") full-report)
     (spit (io/file dir "REVIEW.md") (render-review config p id pid-params full-report))
     (write-edn! (io/file dir "status.edn") {:status :pending :ts ts :staged-hashes (evidence-hashes dir)})
@@ -523,14 +594,46 @@
      :teacher-score teacher-score
      :demos (count (:demos pid-params))
      :no-op no-winner?
-     :calls (reduce + (keep :calls leaderboard))
+     :calls (reduce + (if instruct? (:calls report) 0) (keep :calls leaderboard))
      :cost (:cost spent)
      :unpriced (:unpriced spent)
-     :stopped (some-> (some :stopped leaderboard) name)}))
+     :stopped (some-> (or (some :stopped leaderboard) (when instruct? (:stopped report))) name)}))
 
 ;; --- the dossier -------------------------------------------------------------------
 
 (defn- fmt [x] (if (number? x) (format "%.3f" (double x)) "—"))
+
+(defn- fenced
+  "`s` as a code block, its fence longer than any in it."
+  [s]
+  (let [n (apply max 2 (map count (re-seq #"`+" (str s))))
+        fence (str/join (repeat (inc n) "`"))]
+    (str fence "\n" s "\n" fence "\n\n")))
+
+(defn- render-tried
+  "What `instruction-propose` tried, a row a trial, for a person."
+  [{:keys [tried train train-score failing stopped quotes]}]
+  (str "## What was tried\n\n"
+       (if train-score
+         (str "The instructions in force score " (fmt train-score) " on the " train " train examples and fail " failing ".")
+         (str "The instructions in force were not scored on all " train " train examples."))
+       (case stopped
+         nil "" :no-failures " The search ended before its last trial: no failure was left to show."
+         (str " It stopped early: " (name stopped) "."))
+       "\n\n"
+       (when (seq tried)
+         (str "| trial | made from | cause it gave | on what it was shown | on train | outcome |\n|---|---|---|---|---|---|\n"
+              (str/join (for [{:keys [trial parent cause before after score outcome why]} tried]
+                          (str "| " trial " | " (if (zero? parent) "in force" parent)
+                               " | " (str/replace (str (or why cause)) #"\s*[\n|]\s*" " ")
+                               " | " (if after (str (fmt before) " → " (fmt after)) "—")
+                               " | " (fmt score) " | " (str/replace (name outcome) "-" " ") " |\n")))
+              "\n"))
+       (when (seq quotes)
+         (str "⚠ These instructions repeat text of the train examples, so they may have memorised them:\n\n"
+              (str/join (for [{:keys [example text]} (take 8 quotes)] (str "- example " example ": " (pr-str text) "\n")))
+              (when (> (count quotes) 8) (str "- and " (- (count quotes) 8) " more, in report.edn's `:quotes`\n"))
+              "\n"))))
 
 (defn render-review
   "REVIEW.md — what a person reads before accepting. The demo section is the
@@ -538,6 +641,7 @@
   being accepted is words in a prompt, so the dossier shows the words."
   [_config p id params report]
   (let [m (:meta report)
+        instruct? (= "instruction-propose" (:optimizer m))
         row (fn [r]
               (let [vs (:vs-baseline r)]
                 (format "| %s | %s | %s | %s | %s | %s |"
@@ -552,10 +656,14 @@
                         (str (:attempted r) "/" (:n r))
                         (or (some-> (:stopped r) name) "—"))))]
     (str "# Proposal " (:proposal-id m) " — " id "\n\n"
-         "**" (if (:no-op? m) "No change proposed" "Demos proposed") "** — "
-         (if (:no-op? m)
-           "zero-shot won; accepting installs the current instructions unchanged."
-           (str (count (:demos params)) " demo(s) beat zero-shot on the val split."))
+         "**" (cond (:no-op? m) "No change proposed" instruct? "New instructions proposed" :else "Demos proposed") "** — "
+         (cond
+           (and instruct? (empty? (:leaderboard report)))
+           "no rewrite did better on the train split, so none was tried on val; accepting installs the current params unchanged."
+           (and instruct? (:no-op? m)) "the instructions in force won (zero-shot below); accepting installs the current params unchanged."
+           instruct? "they beat the instructions in force (zero-shot below) on the val split. Nothing else of the params changes."
+           (:no-op? m) "zero-shot won; accepting installs the current instructions unchanged."
+           :else (str (count (:demos params)) " demo(s) beat zero-shot on the val split."))
          "\n\n"
          "| | |\n|---|---|\n"
          "| optimizer | `" (:optimizer m) "` |\n"
@@ -574,6 +682,7 @@
                 " training examples (threshold " (:threshold report) ").\n"
                 "Teacher scores, in trainset order: "
                 (str/join " " (map #(if (nil? %) "—" (fmt %)) scores)) "\n\n"))
+         (when instruct? (render-tried report))
          "## Leaderboard\n\n"
          "| candidate | score | sd | vs zero-shot | examples | stopped |\n"
          "|---|---|---|---|---|---|\n"
@@ -581,6 +690,7 @@
          (let [tested (keep #(get-in % [:vs-baseline :tested?]) (:leaderboard report))
                paired? (some #(get-in % [:vs-baseline :paired?]) (:leaderboard report))]
            (cond
+             (empty? (:leaderboard report)) nil
              (and (seq tested) (not-any? true? tested))
              (str "⚠ No difference here was tested: there was no spread to weigh"
                   " — a single pass per candidate, or identical scores. The"
@@ -598,16 +708,23 @@
              (str "Differences are tested with Welch's t over " (:repeats report 1)
                   " passes of the per-pass means; a candidate wins only past"
                   " the margin.\n\n")))
+         (when (and instruct? (not (:no-op? m)))
+           (str "## Instructions in force\n\n" (fenced (:instructions-in-force report))))
          (when (:instructions params)
-           (str "## Instructions\n\n```\n" (:instructions params) "\n```\n\n"))
+           (str (if (and instruct? (not (:no-op? m))) "## Instructions proposed\n\n" "## Instructions\n\n")
+                (fenced (:instructions params))))
+         (when (and instruct? (:candidate-file? m))
+           "What was tried on val and did not win is in `candidate.edn`.\n\n")
          (let [demos (predictor/prepare-demos params)]
            (if (empty? demos)
              "## Demos\n\nNone — this proposal changes no demos.\n\n"
-             (str "## Demos — exact system-prompt text (" (count demos) ")\n\n```\n"
+             (str (if instruct? "## Demos in force, kept (" "## Demos — exact system-prompt text (") (count demos) ")\n\n```\n"
                   (sig/render-demos (:signature p) demos)
                   "\n```\n\n")))
          "## Review\n\n"
-         "1. Do the demos show the behaviour you want, in the words the model will read?\n"
+         (if instruct?
+           "1. Do the new instructions say what you want, and is anything you need gone from them?\n"
+           "1. Do the demos show the behaviour you want, in the words the model will read?\n")
          "2. Is the win larger than the noise, or is it one lucky pass?\n"
          "3. Are the labels honest — silver labels are the model's own past outputs.\n\n"
          "```\nby programs accept " id " " (:proposal-id m) "\nby programs reject " id " " (:proposal-id m) "\n```\n")))
@@ -787,6 +904,7 @@
                           [:optimizer {:optional true} [:string {:desc (tool-words/description "program$compile :optimizer")}]]
                           [:metric {:optional true} :string]
                           [:max-bootstrapped {:optional true} [:int {:desc (tool-words/description "program$compile :max-bootstrapped")}]]
+                          [:trials {:optional true} [:int {:min 1 :desc (tool-words/description "program$compile :trials")}]]
                           [:repeats {:optional true} :int]
                           [:parallel {:optional true} :int]
                           [:lm {:optional true} [:string {:desc (tool-words/description "program$compile :lm")}]]
@@ -805,7 +923,7 @@
       :effects #{:fs/read :fs/write :net/http}
       :fn (fn [{:keys [predictor-id dataset] :as a} ctx]
             (try (compile-predictor (:config ctx) predictor-id dataset
-                                    (-> (select-keys a [:optimizer :metric :max-bootstrapped :repeats :parallel
+                                    (-> (select-keys a [:optimizer :metric :max-bootstrapped :trials :repeats :parallel
                                                         :lm :tier :teacher-lm :teacher-tier :max-calls :max-tokens :max-usd])
                                         (update :optimizer #(or % "bootstrap-few-shot"))
                                         (update :metric #(or % "exact-match"))

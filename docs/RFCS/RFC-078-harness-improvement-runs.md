@@ -58,7 +58,7 @@ one.
 |---|---|---|---|
 | a loop tree: its shape, a node's opts, a step written as data | change it | a copy of the tree in the candidate's directory | evaluated and staged today (RFC-071); a node's opts proposed by the sweep (`byj-60wn.16`), any of it by a model (`byj-60wn.18`) |
 | words: prompts, tool descriptions, predictor field descriptions | change them | a directory laid out as `.brainyard/words/` | evaluated today (`--words`); never staged ("Open decisions") |
-| predictor params: instructions, demos | change them, later | a program proposal (RFC-021) | planned (`byj-60wn.23`) |
+| predictor params: instructions, demos | not change them | a program proposal instead, measured on the predictor's own dataset by `byj programs compile` (RFC-021 "Instructions from failures") | built there (`byj-60wn.23`); S0 refuses them |
 | `src/` | never | a gap in the mechanism is a line in the run's report, for a person to file | — |
 | config keys of the permissions family; the words and predictors a gate decides by (`prompts/permission.edn`, `predictors/permission/`, `predictors/team/judge-permission.edn`) | never | refused at S0, and by `evaluate!` itself, so by `byj loops eval` too | built (`byj-60wn.15`) |
 | the evaluator: task sets, cases and their checks, reports, staged proposals, runs' archives, evaluator predictors | never | no tool writes them; an evaluator predictor reads no overlay and no params | built (RFC-012, RFC-005) |
@@ -115,7 +115,7 @@ on a split no other stage asks, starts no run: a threshold is not guessed at.
   file of loops, words, tools and predictors (`leakage/bundled-texts`, named
   by `improve/harness.edn` since a binary cannot list a directory). Besides
   what the table names it refuses a candidate that is what is in force, and
-  params, which no stage runs yet.
+  params, which no stage runs: RFC-021 measures those on a dataset.
 - **A dearer model is flagged, not refused** (`improve-run/dearer`): a `:lm`
   or `:tier` the candidate's nodes name and the loop in force does not. It is
   dearer when its input or its output costs more in the price table than the
@@ -825,4 +825,3 @@ Built, and what a run relies on:
 - **Whether a model's candidates earn their place is not measured**
   (`byj-60wn.19`, which takes `byj-ng7.6` up again): the proposer has run on a
   scripted mock alone.
-- **No instruction proposal** (`byj-60wn.23`).

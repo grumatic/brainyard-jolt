@@ -632,6 +632,160 @@
       (let [r (with-redefs [cost/of (fn [& _] nil)] (compile!))]
         (is (= ["unpriced" 1 0] ((juxt :stopped :unpriced :calls) r)))))))
 
+;; --- instructions from failures (byj-60wn.23) --------------------------------------------
+
+(defn- knowing
+  "A student whose instructions name what it can do: it doubles n when the
+  digit n mod 3 is in them."
+  [text]
+  (fn [{:keys [n]}]
+    (let [i (parse-long n)]
+      {:result {:outputs {:doubled (if (str/includes? text (str (mod i 3))) (str (* 2 i)) "wrong")}}
+       :trace [{:cost 0.01}]})))
+
+(defn- proposing
+  "A `propose` that writes `texts` in turn, keeping what it was asked in `asked`."
+  [asked texts]
+  (fn [q]
+    (let [i (count @asked)]
+      (swap! asked conj q)
+      {:result {:outputs {:instructions (nth texts i) :cause "c"}} :trace [{:cost 0.1}]})))
+
+(defn- propose-from [student propose & opts]
+  (apply opt/instruction-propose student propose "user/double" "knows 0" (mapv ex (range 9)) (ev/exact-match) opts))
+
+(deftest instructions-are-rewritten-from-what-they-fail
+  (let [asked (atom [])
+        {:keys [candidates report]} (propose-from knowing (proposing asked ["knows 9" "knows 0 1" "knows 1 2" "knows 0 1"])
+                                                  :failures 6)
+        tried (:tried report)]
+    (testing "what is shown is what failed, with what was expected and what came"
+      (is (= #{"1" "2" "4" "5" "7" "8"} (set (map #(get-in % [:inputs :n]) (:failures (first @asked))))))
+      (is (every? #(and (= "wrong" (get-in % [:got :doubled])) (:expected %) (= 0.0 (:score %))) (:failures (first @asked)))))
+    (testing "a rewrite no better on what it was shown goes no further, and the next is told of it"
+      (is (= [:no-better :measured :measured :repeated] (mapv :outcome tried)))
+      (is (= [{:instructions "knows 9" :before 0.0 :after 0.0}] (:tried (second @asked)))))
+    (testing "one that does better is a parent, and so is one that alone answers some examples"
+      (is (= [0 0 2 3] (mapv :parent tried)))
+      (is (= [2 3] (mapv :trial candidates)))
+      (is (= {:instructions "knows 0 1"} (get-in (first candidates) [:params "user/double"]))))
+    (testing "every call is counted, the proposer's too"
+      (is (= (+ 9 6 9 9 4) (:calls report)))
+      (is (near? 0.73 (:cost report))))))
+
+(deftest the-front-keeps-instructions-no-others-outdo
+  (let [e (fn [t ss] {:trial t :scores ss})]
+    (is (= [1 2] (mapv :trial (opt/front [(e 0 [1.0 0.0 0.0]) (e 1 [1.0 1.0 0.0]) (e 2 [0.0 0.0 1.0])]))))
+    (is (= [0 1] (mapv :trial (opt/front [(e 0 [1.0 0.0]) (e 1 [1.0 0.0])]))) "equals are both kept")))
+
+(deftest rewriting-ends-without-a-candidate-and-says-why
+  (let [failing-with (fn [data] (fn [_] (fn [_] (throw (ex-info "down" data)))))
+        outcomes (fn [r] (mapv :outcome (get-in r [:report :tried])))]
+    (testing "a call the provider failed says nothing of the instructions"
+      (let [asked (atom [])
+            r (propose-from (failing-with {}) (proposing asked []))]
+        (is (= [[] :no-failures []] [(:candidates r) (get-in r [:report :stopped]) @asked]))))
+    (testing "a reply that could not be used does, and is shown as its error"
+      (let [asked (atom [])]
+        (propose-from (failing-with {:kind :malformed}) (proposing asked ["x"]) :trials 1)
+        (is (every? #(= "down" (:error %)) (:failures (first @asked))))
+        (is (= 3 (count (:failures (first @asked)))))))
+    (testing "nothing to change is an answer; a proposer that fails is a trial, or the end when it can go no further"
+      (is (= [:none :none] (outcomes (propose-from knowing (proposing (atom []) ["" " "]) :trials 2))))
+      (is (= [:error :error] (outcomes (propose-from knowing (fn [_] (throw (ex-info "no" {}))) :trials 2))))
+      (let [r (propose-from knowing (fn [_] (throw (ex-info "no" {:fatal? true}))) :trials 2)]
+        (is (= [[:error] :fatal] [(outcomes r) (get-in r [:report :stopped])]))))
+    (testing "the caps hold the proposer's calls with the student's"
+      (let [r (propose-from knowing (proposing (atom []) ["knows 0 1 2"]) :max-calls 10)]
+        (is (= [[:cut-off] :budget 10 []] [(outcomes r) (get-in r [:report :stopped]) (get-in r [:report :calls]) (:candidates r)])))
+      (let [r (propose-from knowing (proposing (atom []) ["knows 0 1 2"]) :max-usd 0.15)]
+        (is (= [[:cut-off] :budget] [(outcomes r) (get-in r [:report :stopped])]))
+        (is (near? 0.19 (get-in r [:report :cost])))))
+    (testing "cut short on the instructions in force, it asks for nothing and claims no score"
+      (let [asked (atom [])
+            {:keys [report]} (propose-from knowing (proposing asked []) :max-calls 5)]
+        (is (= [[] :budget 5 nil nil] [@asked (:stopped report) (:calls report) (:train-score report) (:failing report)]))))))
+
+(defn- told-lm
+  "Doubles only when its system message says `twice`. Asked to rewrite
+  instructions, it writes `text`. Keeps the messages of each kind in `seen`."
+  [seen text]
+  {:provider :mock :format :mock :model "told"
+   :responses (fn [messages]
+                (let [[sys user] (map (comp str :content) messages)]
+                  (if (str/includes? sys "write the instructions again")
+                    (do (swap! seen update :proposer (fnil conj []) user)
+                        (json/write-str {:reasoning "r" :cause "it does not | say how" :instructions text}))
+                    (let [v (parse-long (second (re-find #"n: (\d+)" user)))]
+                      (swap! seen update :student (fnil conj []) sys)
+                      (json/write-str {:doubled (if (str/includes? sys "twice") (str (* 2 v)) "wrong")})))))})
+
+(defn- rewrite! [nm text in-force & [opts]]
+  (let [dir (write-predictor! (fresh-dir nm))
+        config {:project-dir dir :working-dir dir}
+        examples (seed-dataset! config 30)
+        seen (atom {})
+        lm (told-lm seen text)]
+    (when in-force
+      (io/make-parents (programs/params-file-for config "user/double"))
+      (spit (programs/params-file-for config "user/double") (pr-str in-force)))
+    (let [r (programs/compile-predictor config "user/double" "d"
+                                        (merge {:lm lm :teacher-lm lm :optimizer "instruction-propose" :trials 2} opts))
+          d (io/file (programs/proposals-dir config "user/double") (:proposal-id r))
+          file (fn [n] (io/file d n))]
+      {:config config :r r :seen @seen :split (ev/split examples) :file file
+       :review (slurp (file "REVIEW.md"))
+       :params (edn/read-string (slurp (file "params.edn")))
+       :report (edn/read-string (slurp (file "report.edn")))})))
+
+(deftest rewritten-instructions-are-staged-and-a-person-installs-them
+  (let [in-force {:instructions "Double it." :demos [{:inputs {:n "100"} :outputs {:doubled "200"}}] :max-demo-value-chars 500}
+        {:keys [config r seen split review params report]} (rewrite! "instruct-wins" "Answer twice the number." in-force)]
+    (testing "they beat the ones in force on val, and nothing is applied"
+      (is (= ["proposal" false 0.0 1.0] ((juxt :best :no-op :zero-shot-score :best-score) r)))
+      (is (= in-force (edn/read-string (slurp (programs/params-file-for config "user/double"))))))
+    (testing "what writes them is shown train alone"
+      (let [shown (str/join (:proposer seen))
+            has? (fn [e] (str/includes? shown (json/write-str {:n (get-in e [:inputs :n])})))]
+        (is (some has? (:train split)))
+        (is (not-any? has? (concat (:val split) (:test split))))))
+    (testing "one key of the params changes"
+      (is (= (assoc in-force :instructions "Answer twice the number.") (dissoc params :version :compiled-by)))
+      (is (= "instruction-propose" (get-in params [:compiled-by :optimizer]))))
+    (testing "the dossier has both wordings, and what was tried"
+      (doseq [s ["New instructions proposed" "Double it." "Answer twice the number." "it does not say how" "Demos in force, kept"]]
+        (is (str/includes? review s) s))
+      (is (= [] (:quotes report))))
+    (testing "accepting installs them"
+      (programs/accept-proposal! config "user/double" (:proposal-id r))
+      (is (= params (edn/read-string (slurp (programs/params-file-for config "user/double"))))))))
+
+(deftest no-better-instructions-are-a-result-and-cost-no-val-run
+  (let [{:keys [r review params report seen split]} (rewrite! "instruct-noop" "Be careful." nil)]
+    (is (= [nil true] ((juxt :best :no-op) r)))
+    (is (= {} params))
+    (is (= [] (:leaderboard report)))
+    (is (= [:no-better :repeated] (mapv :outcome (:tried report))))
+    (is (= (+ 3 (count (:train split))) (count (:student seen))) "train once, and the three it was shown")
+    (is (= (+ 2 (count (:student seen))) (:calls r)))
+    (is (str/includes? review "none was tried on val"))))
+
+(deftest instructions-that-repeat-an-example-are-named-and-a-secret-is-not-tried
+  (let [n (get-in (first (:train (ev/split (mapv ex (range 30))))) [:inputs :n])
+        secret "ghp_abcdefghijklmnopqrstuvwxyz01"
+        {:keys [review params report seen]} (rewrite! "instruct-quotes" (str "Answer twice: n " n " doubled " (* 2 (parse-long n)) ". " secret) nil)]
+    (is (= 1 (count (:quotes report))))
+    (is (str/includes? review "may have memorised them"))
+    (is (str/includes? (:instructions params) "[REDACTED]"))
+    (is (not-any? #(str/includes? % secret) (:student seen)) "what is measured is what would be installed")))
+
+(deftest what-decides-permissions-is-not-rewritten
+  (let [dir (fresh-dir "instruct-gate")
+        go (fn [id] (programs/compile-predictor {:project-dir dir :working-dir dir} id "d" {:lm (told-lm (atom {}) "x") :optimizer "instruction-propose"}))]
+    (doseq [id ["permission/classify" "team/judge-permission"]]
+      (is (thrown-with-msg? Exception #"decides permissions" (go id)) id))
+    (is (thrown-with-msg? Exception #"evaluator predictor" (go "programs/propose-instructions")))))
+
 ;; --- the notice (byj-gly.57) -----------------------------------------------------------
 
 (deftest the-pool-count-is-what-the-dataset-yields

@@ -1,8 +1,10 @@
 # RFC-021 — Programs: measuring and tuning a predictor
 
 **Status:** implemented (`byj-gly.10`) for datasets, metrics, measurement with
-variance, and three optimizers — the third being `bootstrap-random-search`
-(`byj-gly.57`). Ensemble, `knn-few-shot` and instruction proposal are not here.
+variance, and four optimizers: two that choose demos, `bootstrap-random-search`,
+which searches over them (`byj-gly.57`), and `instruction-propose`, which
+rewrites the instructions (`byj-60wn.23`). Ensemble and `knn-few-shot` are not
+here.
 
 ## Purpose
 
@@ -223,7 +225,7 @@ Three rows are always scored, so every dossier answers the same question:
 |---|---|
 | `:zero-shot` | the student exactly as it ships — **the baseline** |
 | `:teacher` | the teacher, zero-shot — a **reference that cannot win**, being another model |
-| `:proposal` | the student with the candidate demos |
+| `:proposal` | the student with the candidate demos, or the rewritten instructions |
 
 The prompt as it ships today (`:instructions`, `:field-descs`) is laid **under**
 every row; without that, demos would be selected for a prompt that will never
@@ -244,6 +246,50 @@ system-prompt text (`signature/render-demos`), because the thing being accepted
 is words in a prompt, and it warns when a single pass makes every difference
 untested.
 
+### Instructions from failures
+
+`--optimizer instruction-propose` (`optimize/instruction-propose`,
+`byj-60wn.23`) rewrites a predictor's instructions instead of choosing demos.
+The name is from brainyard's design, which left it unbuilt; the method is
+GEPA's: reflect on failures, and keep a Pareto front by example.
+
+1. The instructions in force are scored on the whole train split.
+2. A trial takes a parent from the front (the fewest children, then the higher
+   mean, then the older) and shows the teacher up to three examples it fails:
+   inputs, the output expected, the output got or the error, and the score. The
+   teacher answers `programs/propose-instructions` with a cause and new
+   instructions, or with none when they are not at fault.
+3. The rewrite is scored on those examples first. Only one that does better
+   there is scored on the rest of train and joins the pool.
+4. After `:trials` (4) of them, the front's rewrites whose mean on train is over
+   that of the instructions in force, two at most, are rows on val, where
+   `select-best` decides as it does for demos.
+
+- **The front is by example** (`optimize/front`): instructions that alone answer
+  one example stay a parent, though their mean is lower.
+- **What counts as a failure**: a labelled example scored under `:threshold`, or
+  a reply that could not be used. A call the provider failed says nothing of the
+  instructions and is not shown.
+- **The proposer sees train alone**, and of earlier rewrites of the same parent
+  their text and their scores on what they were shown.
+- **One key changes.** The baseline is the params in force whole, demos and model
+  included, since accepting a rewrite must not drop them. For demos it is still
+  `:instructions` and `:field-descs`.
+- **Nothing better on train is a normal end**: no row is run on val, and the
+  dossier says so.
+- **Every call is on the caps**, the teacher's too. As with a pool, a `:max-usd`
+  gives the search half and the rows what it leaves.
+- **A rewrite that repeats train examples is named in the dossier**
+  (`leakage/leaks`, five words in a row, RFC-078) and is not refused: an input
+  can be a long text, where five plain words are found by chance. Val, which the
+  proposer never saw, is what says whether it only knows its examples.
+- **Refused**: a predictor a gate decides by (`loop-proposals/gate-words?`:
+  `permission/…`, `team/judge-permission`), since fewer refusals are no
+  improvement, and an evaluator predictor, which the proposer's own is.
+
+The dossier shows the instructions in force and the proposed ones, and a row for
+each trial with the cause it gave.
+
 ## API
 
 `brainyard.evaluate`: `example`, `content-hash`, `split`, `split-of` (one
@@ -253,11 +299,11 @@ example is in: a task set's own record),
 `dataset-hash`, `exact-match`, `schema-valid`, `set-f1`, `channel-choice`,
 `segment-f1`, `weighted`, `all-of`,
 `score->double`, `t-critical`, `compare-scores`, `evaluate`, `trace-cost`,
-`over-budget`,
+`trace-usage`, `over-budget`,
 `leaderboard-row-keys`, `select-best`.
 
 `brainyard.optimize`: `shuffle-seeded`, `labeled-few-shot`, `bootstrap-pool`,
-`bootstrap-few-shot`.
+`bootstrap-few-shot`, `bootstrap-random-search`, `front`, `instruction-propose`.
 
 `brainyard.predictions`: `log-file`, `entry->record`, `sink`, `clipped?`,
 `read-predictions`, `sessions`.
@@ -303,6 +349,12 @@ CLI: `by programs list|build-dataset|eval|compile|proposals|accept|reject`;
 | A metric is named, with its arguments in the name: `set-f1:<field>` or `set-f1:<field>:<key>` (items compared by one key — `set-f1:tool-calls:tool-name`), `channel-choice[:<field>]` (tool or answer, one bit). An unknown name lists those that exist. A reply that does not decode needs no metric of its own: it is an error of class `:malformed`, scored 0 and counted (byj-gly.125). | `programs-test/a-metric-is-named-and-an-unknown-one-says-what-exists` |
 | An optimizer proposes and applies nothing; the teacher runs once per example, and every teacher score is reported. | `programs-test/optimizers-propose-demos-and-apply-nothing` |
 | Demos win only by beating zero-shot; `params.edn` is always the winner. | `programs-test/demos-are-proposed-only-when-they-beat-no-demos`, `programs-test/zero-shot-winning-is-a-result-not-a-failure` |
+| `instruction-propose` shows its proposer only what failed, scores a rewrite on that before the rest of train, keeps a parent that alone answers an example, and counts every call. | `programs-test/instructions-are-rewritten-from-what-they-fail`, `programs-test/the-front-keeps-instructions-no-others-outdo` |
+| It ends, saying why, when nothing failed, nothing is to be changed, the proposer fails for good or a cap is reached; a call the provider failed is no failure of the instructions. | `programs-test/rewriting-ends-without-a-candidate-and-says-why` |
+| Rewritten instructions are staged only when they beat the params in force on val; the proposer is shown no val or test example, and nothing else of the params changes. | `programs-test/rewritten-instructions-are-staged-and-a-person-installs-them` |
+| With no rewrite better on train, no val row is run and the proposal changes nothing. | `programs-test/no-better-instructions-are-a-result-and-cost-no-val-run` |
+| Instructions that repeat a train example are named in the dossier, and a secret in them is redacted before they are measured. | `programs-test/instructions-that-repeat-an-example-are-named-and-a-secret-is-not-tried` |
+| The instructions of a predictor a gate decides by are not rewritten. | `programs-test/what-decides-permissions-is-not-rewritten` |
 | Accepting writes the params file RFC-005 reads, keeps the replaced one, and happens once. | `programs-test/a-proposal-is-installed-by-a-person-and-the-runtime-then-reads-it` |
 | An evaluator predictor is not compiled, and nothing is staged for it (byj-60wn.6). | `programs-test/an-evaluator-predictor-is-not-compiled` |
 | **No tool can accept or reject a proposal**, and `:programs? false` removes the family. | `programs-test/accepting-a-proposal-is-not-a-tool` |
@@ -326,7 +378,7 @@ defensive:
 | where | why there |
 |---|---|
 | `records->examples` | the moment a record stops being a log line |
-| the params a proposal writes | an optimizer proposing an **instruction** rather than demos (`byj-gly.121`) reaches this and not the above |
+| the params a proposal writes | `instruction-propose` writes an **instruction** rather than demos: it reaches this and not the above. Its rewrite is redacted as it comes back too, so what is measured is what is installed |
 | `accept-proposal!` | the proposal sat on disk for a person to review, and reviewing means editing |
 
 `build-dataset` reports `:redacted`, because a dataset that quietly differs
@@ -334,10 +386,12 @@ from the log it came from is one someone will be surprised by.
 
 ## Known gaps
 
-- **No `ensemble`, `knn-few-shot` or instruction proposal** (`byj-gly.121`).
-  `knn-few-shot` selects demos per input, which is cache-hostile (RFC-015);
-  instruction proposal writes an instruction rather than demos, which the
-  proposal path already anticipates.
+- **No `ensemble` or `knn-few-shot`** (`byj-gly.121`). `knn-few-shot` selects
+  demos per input, which is cache-hostile (RFC-015).
+- **`instruction-propose` has never run on a real dataset** (`byj-60wn.29`). Every
+  test of it is offline, against a mock, so whether a model's rewrites win on
+  val is not known. brainyard's one measurement of two instruction wordings was
+  a null (above).
 - **`bootstrap-random-search` ships but has never selected on a real dataset**
   (`byj-4p8`). brainyard built it and measured a null: run-to-run noise
   at ±0.05 over twelve examples, and a search cannot separate what an

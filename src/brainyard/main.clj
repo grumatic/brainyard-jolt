@@ -285,6 +285,11 @@
           "--max-calls" (recur (rest more) (assoc opts :max-calls (parse-long (first more))))
           "--max-tokens" (recur (rest more) (assoc opts :max-tokens (parse-long (first more))))
           "--optimizer" (recur (rest more) (assoc opts :optimizer (first more)))
+          ;; how many candidates a search of `programs compile` makes (byj-60wn.23)
+          "--trials" (let [v (first more) n (when v (parse-long v))]
+                       (if (and n (pos? n))
+                         (recur (rest more) (assoc opts :trials n))
+                         (recur (rest more) (update opts :errors (fnil conj []) (str "--trials needs a whole number above 0, not " (pr-str v))))))
           ;; programs eval|compile's model, provider/model (brainyard's --lm);
           ;; programs/resolve-eval-lm reads the label (byj-gly.438)
           "--lm" (recur (rest more) (assoc opts :lm (first more)))
@@ -2374,7 +2379,7 @@
       "compile" (try (out (programs/compile-predictor config a b
                                                       (-> (select-keys opts [:optimizer :repeats :parallel :tier
                                                                              :teacher-lm :teacher-tier
-                                                                             :max-bootstrapped :max-calls :max-tokens :max-usd])
+                                                                             :max-bootstrapped :trials :max-calls :max-tokens :max-usd])
                                                           (assoc :metric (or (:metric opts) "exact-match")
                                                                  :lm (or (:lm opts) lm)))))
                      (catch clojure.lang.ExceptionInfo e (err-println (str "programs compile: " (ex-message e))) (*exit* 1)))

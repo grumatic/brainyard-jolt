@@ -380,7 +380,7 @@
                                (when (every? :problem files)
                                  (or (seq (for [{:keys [path problem]} files] {:node path :problem (str "it changes nothing: " problem)}))
                                      [{:node :words :problem "it holds no file"}]))))
-                  [{:node kind :problem "no stage runs predictor params yet (byj-60wn.23)"}])
+                  [{:node kind :problem "no stage runs predictor params: byj programs compile proposes those (RFC-021)"}])
         full (when (and tree (not refused)) (loop-proposals/expand config tree))
         same? (case kind
                 ;; an accepted loop's file says what it was based on

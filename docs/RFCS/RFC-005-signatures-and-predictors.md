@@ -138,9 +138,11 @@ framed by the bundled `prompts/signature.edn` and `structured-output.md`
 — no project's words and no agent's own (`load-predictor`, `run`,
 `byj-60wn.3`) — so a candidate wording (`byj loops eval --words`) or a
 project's words cannot change what grades it. `words/overlays-in` says an
-overlay of one changes nothing. Only `loops/judge` is one: a drive's,
-a workflow's or the answer gate's judgement is behaviour, a project's to
-word.
+overlay of one changes nothing. `loops/judge` is one, and so are the
+predictors that write candidates, which are none themselves:
+`improve/diagnose` and `improve/propose` (RFC-078) and
+`programs/propose-instructions` (RFC-021). A drive's, a workflow's or the
+answer gate's judgement is behaviour, a project's to word.
 
 Nor does it read any params but its spec's (`byj-60wn.6`). A params record
 changes a predictor's instructions, demos and model, so a file that a project

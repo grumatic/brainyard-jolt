@@ -827,7 +827,16 @@
         (testing (str/join " " args)
           (is (= 1 exit))
           (is (str/includes? err said) err)
-          (is (not (str/includes? err "Unhandled exception"))))))))
+          (is (not (str/includes? err "Unhandled exception"))))))
+    (testing "--trials reaches the compile, and one that is no count starts none (byj-60wn.23)"
+      (let [asked (atom [])]
+        (with-redefs [brainyard.programs/compile-predictor (fn [_ _ _ opts] (swap! asked conj ((juxt :optimizer :trials) opts)) {})]
+          (byj "compile" "react/think-act" "one" "--optimizer" "instruction-propose" "--trials" "3")
+          (doseq [v ["0" "some"]]
+            (let [{:keys [exit err]} (byj "compile" "react/think-act" "one" "--trials" v)]
+              (is (= 2 exit) v)
+              (is (str/includes? err "--trials needs a whole number above 0") err))))
+        (is (= [["instruction-propose" 3]] @asked))))))
 
 (deftest programs-build-dataset-builds-what-the-tool-builds
   ;; byj-pqln: RFC-021 said program$build-dataset was the CLI's too, and

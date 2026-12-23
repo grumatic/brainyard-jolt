@@ -260,7 +260,9 @@
           (:retryable? d) :transient
           :else :error)))
 
-(defn- trace-usage [trace]
+(defn trace-usage
+  "The tokens the calls of `trace` used: `{:in :out}`."
+  [trace]
   (reduce (fn [acc t] (-> acc
                           (update :in + (or (get-in t [:usage :input-tokens]) 0))
                           (update :out + (or (get-in t [:usage :output-tokens]) 0))))

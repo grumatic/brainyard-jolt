@@ -6,6 +6,15 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **`byj programs compile --optimizer instruction-propose` rewrites a
+  predictor's instructions.** The teacher model is shown train examples the
+  instructions fail and writes them again; a rewrite that does better there and
+  on the rest of train is compared with the instructions in force on the val
+  split, and one that wins waits for you as a proposal. Demos and the model in
+  force stay as they are. `--trials N` says how many rewrites it makes (4), and
+  how many candidates `bootstrap-random-search` does. What decides permissions is
+  never rewritten. It has not been measured on a live model yet.
+
 - **`byj improve run` has a model propose the changes to a loop.** It reads the
   raw traces of the loop's runs on the train tasks, makes one change at a time
   with a prediction of what it will do, and sees what became of each before the

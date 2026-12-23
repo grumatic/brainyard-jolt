@@ -230,6 +230,7 @@
    "improve/diagnose" "improve/propose" "init/agents-md" "init/plan" "init/profile"
    "loops/judge"
    "permission/classify"
+   "programs/propose-instructions"
    "react/compact" "react/evaluate-answer" "react/think-act"
    "sdk/structured-answer"
    "session/compact" "session/distill-skill" "session/distill-tool" "session/recap"

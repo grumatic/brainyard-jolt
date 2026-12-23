@@ -2,25 +2,27 @@
 ;; SPDX-License-Identifier: MIT
 
 (ns brainyard.optimize
-  "Choosing demos for a predictor (RFC-021) — brainyard's
-  `clj-llm/core/optimize.clj`, the two optimizers that cost little and taught
-  something.
+  "Choosing demos, or writing instructions, for a predictor (RFC-021) —
+  brainyard's `clj-llm/core/optimize.clj`, and `instruction-propose`, which its
+  design names and leaves unbuilt.
 
   Every optimizer has one shape:
 
       (optimizer …) → {:params {predictor-id params …} :report {…}}
 
+  (a search gives `:candidates`, each with its `:params`, in place of one)
+
   and **applies nothing**. What to do with a proposal is `brainyard.programs`'s
   business, and accepting one is a person's (RFC-021 'Accept is not a tool').
 
-  `bootstrap-random-search`, `ensemble`, `knn-few-shot` and instruction
-  proposal are not here — `byj-gly.57`. brainyard built the first of them and
-  measured it: on its one real dataset the teacher scored BELOW the student
+  `ensemble` and `knn-few-shot` are not here (`byj-gly.121`). brainyard built
+  `bootstrap-random-search` and measured it: on its one real dataset the teacher scored BELOW the student
   (0.427 vs ~0.58), bootstrapped demos lost to no demos (0.476 vs 0.605), and
   every difference sat inside a ±0.05 noise band. A search over candidates buys
   nothing until an evaluation can separate them, so the evaluator got the work
   instead (`evaluate/compare-scores`)."
-  (:require [brainyard.evaluate :as ev]))
+  (:require [brainyard.evaluate :as ev]
+            [clojure.string :as str]))
 
 ;; --- seeded shuffle ------------------------------------------------------------------
 
@@ -223,3 +225,151 @@
                             :seed seed
                             :max-bootstrapped max-bootstrapped
                             :pool (update-vals pool count)})}))
+
+;; --- instruction-propose ---------------------------------------------------------------
+
+(defn- mean [xs] (if (seq xs) (/ (reduce + 0.0 xs) (count xs)) 0.0))
+
+(defn front
+  "The Pareto front of `pool` by example: each entry whose `:scores`, one an
+  example, no other entry equals everywhere and beats somewhere. Instructions
+  that alone answer one example stay, though their mean is lower. Equal scores
+  keep both. (`improve/front` is the same choice over a run's archive.)"
+  [pool]
+  (let [beats? (fn [a b] (and (every? true? (map >= a b)) (boolean (some true? (map > a b)))))]
+    (filterv (fn [m] (not-any? #(beats? (:scores %) (:scores m)) pool)) pool)))
+
+(defn instruction-propose
+  "Instructions rewritten from the examples they fail (byj-60wn.23) — the
+  `instruction-propose` of brainyard's design, which it never built, in GEPA's
+  shape: reflect on failures, keep a Pareto front by example.
+
+  `student` is `(fn [instructions]) → program`. `propose` is asked once a
+  trial with `{:instructions :failures :tried}` and answers as a program does,
+  its outputs `:instructions` (blank: nothing to change) and `:cause`. Both are
+  the caller's, so this knows no prompt and no model.
+
+  The instructions in force are scored on the whole of `trainset`. Then each
+  trial takes a parent from the front — the fewest children, then the higher
+  mean, then the older — shows `propose` some of what it fails, and scores what
+  comes back on those first: only a rewrite that does better there is run on
+  the rest of train. A failure is an example with a label scored under
+  `:threshold`, or a reply that could not be used; a call the provider failed
+  says nothing of the instructions and is not shown.
+
+  **Selection is NOT here**, as in `bootstrap-random-search`: train scores
+  choose what is worth a val row, and `evaluate/select-best` decides on val.
+  `:candidates` are those of the front whose mean on train is over that of the
+  instructions in force, the best first. None is a normal end.
+
+  opts: `:trials` (4), `:failures` shown a trial (3), `:max-candidates` (2),
+  `:threshold` (1.0), `:seed` (0), `:parallel` (1), and `:max-calls`,
+  `:max-tokens`, `:max-usd` (`evaluate/over-budget`), which hold all of it, the
+  proposer's calls included.
+
+  Returns `{:candidates [{:trial :params}] :report {…}}`; the report's `:tried`
+  has a row a trial with its `:outcome`: `:measured` on all of train,
+  `:no-better` on what it was shown, `:repeated`, `:none`, `:error` or
+  `:cut-off`. `:stopped` is why it ended before its last trial, or nil."
+  [student propose predictor-id instructions trainset metric
+   & {:keys [trials failures max-candidates threshold seed parallel]
+      :or {trials 4 failures 3 max-candidates 2 threshold 1.0 seed 0 parallel 1}
+      :as opts}]
+  (let [train (vec trainset)
+        {:keys [max-calls max-tokens max-usd] :as caps} (select-keys opts [:max-calls :max-tokens :max-usd])
+        pay (fn [spent {:keys [calls tokens cost unpriced]}]
+              (-> spent
+                  (update :calls + calls)
+                  (update :tokens #(merge-with + % tokens))
+                  (update :cost + cost)
+                  (update :unpriced + unpriced)))
+        left (fn [{:keys [calls tokens cost unpriced]}]
+               (cond-> {:unpriced-before unpriced}
+                 max-calls (assoc :max-calls (- max-calls calls))
+                 max-tokens (assoc :max-tokens (- max-tokens (:in tokens) (:out tokens)))
+                 max-usd (assoc :max-usd (- max-usd cost))))
+        ;; `text` on the examples at `idxs`, each row with its place in train
+        measure (fn [spent text idxs]
+                  (if (empty? idxs)
+                    {:spent spent :rows []}
+                    (let [r (apply ev/evaluate (student text) (mapv train idxs) metric
+                                   (mapcat identity (assoc (left spent) :parallel parallel)))]
+                      {:spent (pay spent r) :stopped (:stopped r)
+                       :rows (mapv #(assoc %1 :index %2) (:per-example r) idxs)})))
+        entry (fn [trial text rows]
+                (let [rows (vec (sort-by :index rows)) scores (mapv :score rows)]
+                  {:trial trial :instructions text :rows rows :scores scores :score (mean scores)}))
+        failing (fn [{:keys [rows]}]
+                  (filterv (fn [{:keys [index score error error-class]}]
+                             (and (< score (double threshold))
+                                  (if error (= :malformed error-class) (seq (:labels (train index))))))
+                           rows))
+        next-parent (fn [pool tried]
+                      (let [children (frequencies (map :parent tried))]
+                        (first (sort-by (fn [{:keys [trial score]}] [(get children trial 0) (- score) trial])
+                                        (filter (comp seq failing) (front pool))))))
+        ask (fn [parent shown tried]
+              (try (propose {:instructions (:instructions parent)
+                             :failures (mapv (fn [{:keys [index score outputs error]}]
+                                               (let [{:keys [inputs labels]} (train index)]
+                                                 (cond-> {:inputs inputs :score score}
+                                                   (seq labels) (assoc :expected labels)
+                                                   outputs (assoc :got outputs)
+                                                   error (assoc :error error))))
+                                             shown)
+                             :tried (vec (for [r tried :when (and (= (:trial parent) (:parent r)) (:after r))]
+                                           (select-keys r [:instructions :before :after])))})
+                   (catch Throwable e
+                     {:error (or (ex-message e) (str e)) :fatal? (:fatal? (ex-data e)) :trace (:trace (ex-data e))})))
+        ;; one trial: {:spent :row}, with :stopped, and :kept when it was scored on all of train
+        try-one (fn [t pool tried spent parent]
+                  (let [shown (vec (take failures (shuffle-seeded (failing parent) (+ (long seed) t))))
+                        {:keys [result trace error fatal?]} (ask parent shown tried)
+                        spent (pay spent (merge {:calls (max 1 (count trace)) :tokens (ev/trace-usage trace)}
+                                                (if trace (ev/trace-cost trace) {:cost 0.0 :unpriced 1})))
+                        text (str/trim (str (get-in result [:outputs :instructions])))
+                        row {:trial t :parent (:trial parent) :shown (mapv :index shown)
+                             :cause (get-in result [:outputs :cause])}]
+                    (cond
+                      error {:spent spent :stopped (when fatal? :fatal) :row (assoc row :outcome :error :why error)}
+                      (str/blank? text) {:spent spent :row (assoc row :outcome :none)}
+                      (some #(= text (:instructions %)) (concat pool tried)) {:spent spent :row (assoc row :outcome :repeated)}
+                      :else
+                      (let [before (mean (map :score shown))
+                            row (assoc row :instructions text :before before)
+                            {:keys [spent stopped rows]} (measure spent text (mapv :index shown))
+                            after (mean (map :score rows))]
+                        (cond
+                          stopped {:spent spent :stopped stopped :row (assoc row :outcome :cut-off)}
+                          (<= after before) {:spent spent :row (assoc row :after after :outcome :no-better)}
+                          :else
+                          (let [row (assoc row :after after)
+                                more (measure spent text (vec (remove (set (map :index shown)) (range (count train)))))]
+                            (if (:stopped more)
+                              {:spent (:spent more) :stopped (:stopped more) :row (assoc row :outcome :cut-off)}
+                              (let [e (entry t text (into rows (:rows more)))]
+                                {:spent (:spent more) :kept e :row (assoc row :outcome :measured :score (:score e))}))))))))
+        start (measure {:calls 0 :tokens {:in 0 :out 0} :cost 0.0 :unpriced 0} instructions (vec (range (count train))))
+        base (entry 0 instructions (:rows start))]
+    (loop [t 1, pool [base], tried [], spent (:spent start), stopped (:stopped start)]
+      (let [parent (when-not stopped (next-parent pool tried))
+            end (cond stopped stopped
+                      (> t trials) :through
+                      (nil? parent) :no-failures
+                      :else (ev/over-budget spent caps))]
+        (if end
+          {:candidates (->> (front pool)
+                            (filter #(> (:score %) (:score base)))
+                            (sort-by (juxt (comp - :score) :trial))
+                            (take max-candidates)
+                            (mapv (fn [e] {:trial (:trial e) :params {predictor-id {:instructions (:instructions e)}}})))
+           :report (merge spent {:optimizer :instruction-propose
+                                 :train (count train)
+                                 ;; cut short, what never ran is no failure
+                                 :train-score (when-not (:stopped start) (:score base))
+                                 :failing (when-not (:stopped start) (count (failing base)))
+                                 :trials trials :failures failures :seed seed
+                                 :tried tried
+                                 :stopped (when-not (= :through end) end)})}
+          (let [{:keys [row kept stopped] paid :spent} (try-one t pool tried spent parent)]
+            (recur (inc t) (cond-> pool kept (conj kept)) (conj tried row) paid stopped)))))))

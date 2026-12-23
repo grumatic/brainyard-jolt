@@ -78,7 +78,7 @@
        sort
        vec))
 
-(defn- gate-words?
+(defn gate-words?
   "Is `path`, relative to a words directory, what a gate decides by or says:
   the gates' own words, the permission classifier, and the judge a leader
   answers its members' permission prompts with?"

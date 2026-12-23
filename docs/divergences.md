@@ -975,6 +975,16 @@ necessarily select the same demos as brainyard's would, which matters to
 nothing, because a dataset and its proposals never leave the project they were
 measured in.
 
+<!-- divergence: instructions-are-rewritten-from-failures -->
+**An optimizer rewrites a predictor's instructions.** brainyard's design names
+`instruction-propose` as the last optimizer to build and its code has none: its
+optimizers choose demos. Here `byj programs compile --optimizer
+instruction-propose` has the teacher rewrite the instructions from train
+examples they fail, keeps a Pareto front by example, and stages what beats the
+instructions in force on val, for a person to accept (RFC-021 "Instructions
+from failures", `byj-60wn.23`). The design's joint search with demos is not
+done: demos in force are kept as they are.
+
 <!-- divergence: set-f1-is-nameable -->
 **`set-f1` can be named by a command.** brainyard's named metric registry holds
 `exact-match`, `schema-valid` and `graph-extract-f1`; `set-f1`, `weighted` and

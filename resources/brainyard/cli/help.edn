@@ -58,8 +58,8 @@
              :summary "a dataset from the predictor's calls the event log recorded, for eval and compile"}
             {:name "eval" :args "ID DATASET [--metric M] [--split S] [--repeats R] [--parallel N] [--lm LM] [--tier T] [--max-calls N] [--max-tokens N] [--max-usd USD]"
              :summary "measure a predictor on a dataset"}
-            {:name "compile" :args "ID DATASET [--lm LM] [--tier T] [--optimizer O] [--teacher-lm LM] [--teacher-tier T] [--max-bootstrapped N] [--repeats R] [--metric M] [--max-calls N] [--max-tokens N] [--max-usd USD]"
-             :summary "propose demos, as a proposal to review"}
+            {:name "compile" :args "ID DATASET [--lm LM] [--tier T] [--optimizer O] [--teacher-lm LM] [--teacher-tier T] [--max-bootstrapped N] [--trials N] [--repeats R] [--metric M] [--max-calls N] [--max-tokens N] [--max-usd USD]"
+             :summary "propose demos, or instructions rewritten from failures (--optimizer instruction-propose), as a proposal to review"}
             {:name "proposals" :args "ID"
              :summary "a predictor's proposals and their status"}
             {:name "accept" :args "ID PROPOSAL-ID [--yes]"

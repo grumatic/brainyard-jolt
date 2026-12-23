@@ -260,6 +260,10 @@
   :brainyard "clj-llm/core/evaluate.clj :budget-usd, from the trace's [:usage :cost :total-cost]"
   :test "brainyard.programs-test/a-dollar-cap-stops-at-what-nobody-can-price"}
 
+ {:id "instructions-are-rewritten-from-failures"
+  :brainyard "docs/design/dspy-programming-model-proposal.md instruction-propose, not built; clj-llm/core/optimize.clj proposes demos alone"
+  :test "brainyard.programs-test/rewritten-instructions-are-staged-and-a-person-installs-them"}
+
  {:id "seeded-shuffle-is-fisher-yates"
   :brainyard "clj-llm/core/optimize.clj shuffle-seeded (java.util.Collections/shuffle)"
   :test "brainyard.programs-test/optimizers-propose-demos-and-apply-nothing"}
