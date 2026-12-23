@@ -1,6 +1,6 @@
 # 명령줄
 
-검증한 빌드: `byj v0.3.25-121-g6ce309d (6ce309d, byj-self-test, 2026-12-24T03:07:08+09:00)`
+검증한 빌드: `byj v0.3.25-125-g42ceff4 (42ceff4, byj-self-test, 2026-12-24T04:06:26+09:00)`
 
 ## 기능 요구사항
 
@@ -8,8 +8,9 @@
 |---|---|---|---|
 | FR-CLI-1 | 도움말(-h), 버전, 유효 설정(--print-config)을 exit 0 으로 출력한다 | help | 통과 3/3 |
 | FR-CLI-2 | `--prompt` / `ask` 는 질문 하나에 답하고 끝난다. `--json` 은 결과를 JSON 으로 낸다 | help | 통과 2/2 |
-| FR-CLI-3 | 잘못된 명령·플래그·값·인자·파일은 무엇이 틀렸는지 말하고 0 이 아닌 코드로 끝난다. 조용히 무시하지 않는다 | help | 통과 15/15 |
+| FR-CLI-3 | 잘못된 명령·플래그·값·인자·파일은 무엇이 틀렸는지 말하고 0 이 아닌 코드로 끝난다. 조용히 무시하지 않는다 | help | 통과 24/24 |
 | FR-CLI-4 | `doctor`, `init --check`, `update --check` 는 보고만 하고 아무것도 만들지 않는다 | RFC-029, RFC-040 | 통과 3/3 |
+| FR-CLI-5 | `init` 은 AGENTS.md, CLAUDE.md, beads 를 준비하고, 있던 글은 지키며 다시 실행해도 같다 | RFC-040 | 통과 3/3 |
 
 ## 테스트 시나리오
 
@@ -38,8 +39,20 @@
 | CLI-21 | FR-CLI-4 | CLI | `byj doctor` | exit 0, 출력 `git` | 통과 |  |
 | CLI-22 | FR-CLI-4 | CLI | `byj init newdir --check` | exit 2, 출력 `no such directory`, 디렉터리를 만들지 않음 | 통과 | byj-1v78.22 |
 | CLI-23 | FR-CLI-4 | CLI | `byj update --check` | exit 0, 출력 `(?i)release\|up to date` | 통과 |  |
+| CLI-24 | FR-CLI-3 | CLI | `byj -p mock --prompt hi -p` | exit 2, 출력 `needs a value` | 통과 | byj-1v78.46 |
+| CLI-25 | FR-CLI-3 | CLI | `byj -p mock --prompt hi -m` | exit 2, 출력 `needs a value` | 통과 | byj-1v78.46 |
+| CLI-26 | FR-CLI-3 | CLI | `byj -p mock --prompt hi -C` | exit 2, 출력 `needs a value` | 통과 | byj-1v78.46 |
+| CLI-27 | FR-CLI-3 | CLI | `byj -p mock --prompt hi --sandbox-profile` | exit 2, 출력 `needs a value` | 통과 | byj-1v78.46 |
+| CLI-28 | FR-CLI-3 | CLI | `byj -p mock --prompt hi --deny-effects` | exit 2, 출력 `needs a value` | 통과 | byj-1v78.46 |
+| CLI-29 | FR-CLI-3 | CLI | `byj programs proposals` | exit 1, 출력 `usage: byj programs proposals ID` | 통과 | byj-1v78.47 |
+| CLI-30 | FR-CLI-3 | CLI | `byj programs build-dataset react` | exit 1, 출력 `usage: byj programs build-dataset ID NAME` | 통과 | byj-1v78.47 |
+| CLI-31 | FR-CLI-3 | CLI | `byj turns` | exit 2, 출력 `turns: needs a subcommand` | 통과 | byj-1v78.47 |
+| CLI-32 | FR-CLI-3 | CLI | `byj loops` | exit 2, 출력 `loops: needs a subcommand` | 통과 | byj-1v78.47 |
+| CLI-33 | FR-CLI-5 | TUI(tmux) | `새 git 프로젝트에서 init --no-guide` | exit 0, AGENTS.md, CLAUDE.md, .beads 가 생김 | 통과 |  |
+| CLI-34 | FR-CLI-5 | TUI(tmux) | `같은 곳에서 다시 init` | exit 0, 두 파일이 그대로 | 통과 |  |
+| CLI-35 | FR-CLI-5 | TUI(tmux) | `AGENTS.md 가 있는 프로젝트에서 init` | 있던 글이 남음 | 통과 |  |
 
 ## 검증하지 않은 것
 
 - `update` 의 실제 설치·롤백
-- `init` 의 실제 실행
+- `init --install` 의 도구 설치

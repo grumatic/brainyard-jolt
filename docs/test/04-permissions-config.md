@@ -1,6 +1,6 @@
 # 권한과 설정
 
-검증한 빌드: `byj v0.3.25-121-g6ce309d (6ce309d, byj-self-test, 2026-12-24T03:07:08+09:00)`
+검증한 빌드: `byj v0.3.25-125-g42ceff4 (42ceff4, byj-self-test, 2026-12-24T04:06:26+09:00)`
 
 ## 기능 요구사항
 
@@ -16,6 +16,7 @@
 | FR-CFG-4 | `profile`, `project` 명령은 데이터를 읽고 쓰며 잘못된 입력을 거절한다 | RFC-073, RFC-074 | 통과 3/3 |
 | FR-CFG-5 | 설정 파일의 문제는 한 번만 알린다 | RFC-013 | 통과 1/1 |
 | FR-PERM-5 | `--sandbox-no-network` 는 네트워크를 막고, 웹 도구는 바로 그렇다고 답하며, 세션 채널이 없는 이유를 말한다 | RFC-012, RFC-007 | 통과 5/5 |
+| FR-PERM-6 | `--sandbox-profile FILE` 은 생성한 프로필 대신 그 파일로 가두고, 파일이 없으면 실패한다 | RFC-012 | 통과 3/3 |
 
 ## 테스트 시나리오
 
@@ -49,8 +50,10 @@
 | PERM-13 | FR-PERM-5 | TUI(tmux) | `bash 의 curl` | 연결 실패 `rc=7` | 통과 |  |
 | PERM-14 | FR-PERM-5 | TUI(tmux) | `fetch-url 를 부르는 턴 (5초 안)` | 네트워크가 막혔다고 바로 답함 | 통과 | byj-1v78.41 |
 | PERM-15 | FR-PERM-5 | TUI(tmux) | `web-search 를 부르는 턴 (5초 안)` | 네트워크가 막혔다고 바로 답함 | 통과 | byj-1v78.41 |
+| PERM-16 | FR-PERM-6 | CLI | `byj --sandbox --sandbox-profile <qa>/prof3.sb -p mock --prompt hi` | exit 0, 출력 `\(custom\)` | 통과 |  |
+| PERM-17 | FR-PERM-6 | CLI | `byj --sandbox --sandbox-profile <qa>/nosuch.sb -p mock --prompt hi` | exit 65, 출력 `No such file` | 통과 |  |
+| PERM-18 | FR-PERM-6 | TUI(tmux) | `프로필이 막은 locked/ 와 그 밖에 bash 로 쓰기` | locked/ 에는 안 써지고 밖에는 써짐 | 통과 |  |
 
 ## 검증하지 않은 것
 
-- 사용자 지정 `--sandbox-profile`
 - auto 모드의 실제 모델 판정 (가짜 claude 로 대신함)

@@ -1,6 +1,6 @@
 # 자동화와 자기개선
 
-검증한 빌드: `byj v0.3.25-121-g6ce309d (6ce309d, byj-self-test, 2026-12-24T03:07:08+09:00)`
+검증한 빌드: `byj v0.3.25-125-g42ceff4 (42ceff4, byj-self-test, 2026-12-24T04:06:26+09:00)`
 
 ## 기능 요구사항
 
@@ -42,7 +42,7 @@
 | AUT-21 | FR-AUT-5 | TUI(tmux) | `/loop QA-LOOP-WORD` | 간격 없는 loop 가 바로 턴을 돎 | 통과 |  |
 | AUT-22 | FR-AUT-5 | TUI(tmux) | `/loop 5m QA-TICK-WORD` | `Scheduled every 5 min` 을 알리고 첫 턴을 돎 | 통과 |  |
 | AUT-23 | FR-AUT-5 | TUI(tmux) | `/schedule` | 예약한 작업이 cron 과 함께 나옴 | 통과 |  |
-| AUT-24 | FR-AUT-5 | TUI(tmux) | `/schedule remove qa-tick-word-1798049783037` | 작업을 지웠다고 알림 | 통과 |  |
+| AUT-24 | FR-AUT-5 | TUI(tmux) | `/schedule remove qa-tick-word-1798053354913` | 작업을 지웠다고 알림 | 통과 |  |
 | AUT-25 | FR-AUT-6 | TUI(tmux) | `/review` | `agent$explore` 를 부르고 답이 화면에 | 통과 |  |
 | AUT-26 | FR-AUT-6 | TUI(tmux) | `/plan` | `agent$plan` 을 부르고 답이 화면에 | 통과 |  |
 | AUT-27 | FR-AUT-6 | TUI(tmux) | `/drive` | 명령이 지시문으로 바뀌어 턴이 돌고 답이 화면에 | 통과 |  |

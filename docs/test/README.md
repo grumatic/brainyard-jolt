@@ -2,7 +2,7 @@
 
 기능 요구사항과 테스트 시나리오, 그 결과를 영역별로 적는다. 결함과 개선 항목은 비드 `byj-1v78` 아래에서 관리한다.
 
-검증한 빌드: `byj v0.3.25-121-g6ce309d (6ce309d, byj-self-test, 2026-12-24T03:07:08+09:00)`
+검증한 빌드: `byj v0.3.25-125-g42ceff4 (42ceff4, byj-self-test, 2026-12-24T04:06:26+09:00)`
 
 ## 방법
 
@@ -17,10 +17,10 @@
 
 | 영역 | 요구사항 | 시나리오 | 통과 |
 |---|---|---|---|
-| [명령줄](01-cli.md) | 4 | 23 | 23 |
+| [명령줄](01-cli.md) | 5 | 35 | 35 |
 | [전체 화면 TUI](02-tui.md) | 9 | 39 | 39 |
-| [세션과 턴](03-sessions-turns.md) | 7 | 34 | 34 |
-| [권한과 설정](04-permissions-config.md) | 10 | 28 | 28 |
+| [세션과 턴](03-sessions-turns.md) | 7 | 35 | 35 |
+| [권한과 설정](04-permissions-config.md) | 11 | 31 | 31 |
 | [확장(MCP·스킬·도구·에이전트)](05-extensions.md) | 9 | 36 | 36 |
 | [자동화와 자기개선](06-automation.md) | 8 | 40 | 40 |
 | [외부 연동](07-integration.md) | 4 | 8 | 8 |
@@ -29,11 +29,11 @@
 
 | 명령 | exit | 요약 |
 |---|---|---|
-| `dev/cold-load.sh` | 0 | 312 namespaces, 12 at a time, in 33 s  |
-| `jolt test:byj` | 0 | Ran 1908 tests. 18770 assertions passed, 0 failures, 0 errors (6458db5) |
-| `jolt test:sdk` | 0 | 25 passed in 43.91s  |
+| `dev/cold-load.sh` | 0 | 312 namespaces, 12 at a time, in 34 s  |
+| `jolt test:byj` | 0 | Ran 1909 tests. 18811 assertions passed, 0 failures, 0 errors.  |
+| `jolt test:sdk` | 0 | 25 passed in 43.33s  |
 | `dev/acp-interop.sh` | 0 | 14 checks passed  |
-| `jolt test-serial:byj` | 1 | 1908 tests, 1 failure (the harness.edn one, fixed in 6458db5; not rerun serially), 697 s, past its 360 s budget (byj-mf8a) |
+| `jolt test-serial:byj` | 0 | 0 failures, 0 errors.  |
 
 ## 화면 검증이 없는 영역
 
@@ -91,6 +91,8 @@
 | byj-1v78.43 | P4 | open | --sandbox-no-network 에서 다른 http-client 요청(모델 제공자, update, MCP 레지스트리)은 여전히 시간 제한까지 기다린다 |
 | byj-1v78.44 | P2 | closed | --sandbox 가 실행 중인 byj 가 아니라 PATH 의 byj 를 다시 띄운다 |
 | byj-1v78.45 | P2 | closed | improve/harness.edn lacks tools/descriptions/web.edn, so the suite fails |
+| byj-1v78.46 | P2 | closed | 값을 받는 옵션이 값 없이 끝나면 조용히 버린다 (-p 는 앞의 -p mock 을 지우고 기본 모델을 부른다) |
+| byj-1v78.47 | P2 | closed | 빠진 인자나 하위 명령이 nil 로 보이고, byj programs proposals 는 Unhandled exception 으로 끝난다 |
 
 ## 다시 검증할 때
 

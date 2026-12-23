@@ -1,6 +1,6 @@
 # 세션과 턴
 
-검증한 빌드: `byj v0.3.25-121-g6ce309d (6ce309d, byj-self-test, 2026-12-24T03:07:08+09:00)`
+검증한 빌드: `byj v0.3.25-125-g42ceff4 (42ceff4, byj-self-test, 2026-12-24T04:06:26+09:00)`
 
 ## 기능 요구사항
 
@@ -8,7 +8,7 @@
 |---|---|---|---|
 | FR-SES-1 | 세션을 나열하고, 위치를 말하고, 이름을 바꾼다 | RFC-016 | 통과 4/4 |
 | FR-SES-2 | 저장된 세션을 재개·초기화·재시작한다. 없는 세션은 거절한다 | RFC-016 | 통과 5/5 |
-| FR-SES-3 | 라이브 세션·팀·위임 세션을 조회한다 | RFC-031, RFC-032 | 통과 5/5 |
+| FR-SES-3 | 라이브 세션·팀·위임 세션을 조회한다 | RFC-031, RFC-032 | 통과 6/6 |
 | FR-SES-4 | 턴을 git 스냅샷으로 남기고 비교·되돌리기·분기한다 | RFC-069 | 통과 9/9 |
 | FR-SES-5 | 에이전트 루프는 없는 도구 호출을 알리고, 하위 에이전트의 답을 받고(편집 에이전트는 파일을 고친다), 압축 요약을 다음 호출에 싣는다 | RFC-004 | 통과 5/5 |
 | FR-SES-6 | 읽을 수 없는 모델 답은 다시 청하고, 계속 읽을 수 없으면 이유를 말하고 멈춘다. 그 호출들도 호출 수와 토큰에 들어간다 | RFC-004 | 통과 3/3 |
@@ -32,9 +32,9 @@
 | SES-11 | FR-SES-4 | CLI | `byj turns rewind zzz 1` | exit 1, 출력 `not kept` | 통과 |  |
 | SES-12 | FR-SES-4 | CLI | `byj turns undo zzz` | exit 1, 출력 `no rewind` | 통과 |  |
 | SES-13 | FR-SES-4 | CLI | `byj turns fork zzz 1` | exit 1, 출력 `no session zzz` | 통과 |  |
-| SES-14 | FR-SES-1 | CLI | `byj session list` | exit 0, 출력 `1798049414919-32bd6521` | 통과 |  |
-| SES-15 | FR-SES-4 | CLI | `byj turns list 1798049414919-32bd6521` | exit 0, 출력 `파일 작업` | 통과 |  |
-| SES-16 | FR-SES-4 | CLI | `byj turns diff 1798049414919-32bd6521 1` | exit 0, 출력 `docs/새파일.md` | 통과 | byj-1v78.13 |
+| SES-14 | FR-SES-1 | CLI | `byj session list` | exit 0, 출력 `1798052985873-848db81b` | 통과 |  |
+| SES-15 | FR-SES-4 | CLI | `byj turns list 1798052985873-848db81b` | exit 0, 출력 `파일 작업` | 통과 |  |
+| SES-16 | FR-SES-4 | CLI | `byj turns diff 1798052985873-848db81b 1` | exit 0, 출력 `docs/새파일.md` | 통과 | byj-1v78.13 |
 | SES-17 | FR-SES-4 | TUI(tmux) | `/rewind` | 화면에 `파일 작업` | 통과 |  |
 | SES-20 | FR-SES-4 | TUI(tmux) | `/undo-turn 1` | 턴 1 이 만든 docs/새파일.md 가 없어짐 | 통과 |  |
 | SES-18 | FR-SES-2 | TUI(tmux) | `/clear` | 화면에 `(?s).*` | 통과 |  |
@@ -52,9 +52,9 @@
 | SES-32 | FR-SES-7 | TUI(tmux) | `team$create, team$spawn, team$assign` | 팀원이 뜨고 맡긴 일이 팀원의 모델 입력에 감 | 통과 |  |
 | SES-33 | FR-SES-7 | TUI(tmux) | `team$status` | 팀원 tester 가 살아 있음 | 통과 |  |
 | SES-34 | FR-SES-7 | TUI(tmux) | `team$close` | 닫았다고 답하고 팀원 프로세스가 없음 | 통과 |  |
+| SES-35 | FR-SES-3 | TUI(tmux) | `라이브 세션을 session watch 로 보며 한 턴을 돌리고 /quit` | 턴 시작과 답 이벤트가 나오고 세션이 끝나면 exit 0 | 통과 |  |
 
 ## 검증하지 않은 것
 
-- 라이브 세션 `watch` 의 성공 경로
 - 팀 재개, 팀원의 git worktree, `/team` 슬래시 명령
 - Claude Code·Codex 위임 세션
