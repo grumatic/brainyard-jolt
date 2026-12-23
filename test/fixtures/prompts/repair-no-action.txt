@@ -374,6 +374,6 @@ Answer in one sentence.
 - Turn: 1
 === user ===
 question: What does notes.txt say?
-iterations: [{:iteration 1, :thought "r", :channel "none", :notices "NO ACTION: your previous reply populated neither `tool-calls` nor `answer`. Call a tool or write the final answer."}]
+iterations: [{:iteration 1, :thought "r", :channel "none", :notices "NO ACTION: your previous reply populated neither `tool-calls` nor `answer` — a call naming a tool that does not exist does not count. Call a tool or write the final answer."}]
 
 Respond with a JSON object containing the output fields, starting with the field `reasoning`, then `tool-calls`, then `answer`, then `goal-achieved`, then `next-user-prompt`.

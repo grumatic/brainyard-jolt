@@ -14,7 +14,7 @@
 ;;                 detail (brainyard's EvaluateAnswer), kept as the critique
 {:format-error "FORMAT ERROR: your previous reply could not be used ({error}). Reply with ONLY the JSON object described in the response format."
  :prose-tool-calls "it wrote tool calls as <function_calls> markup in prose, so none of them ran and any results it described were invented; list the calls in `tool-calls` and wait for their results"
- :no-action "NO ACTION: your previous reply populated neither `tool-calls` nor `answer`. Call a tool or write the final answer."
+ :no-action "NO ACTION: your previous reply populated neither `tool-calls` nor `answer` — a call naming a tool that does not exist does not count. Call a tool or write the final answer."
  :unbound-tool "UNBOUND TOOL: these tool calls name tools that do not exist and were NOT run: {tools}"
  :channel-conflict "CHANNEL CONFLICT: your previous reply populated `answer` together with `tool-calls`. The tools ran and the answer was DISCARDED — it was written before the tools' output existed, so any results it described were invented. Read the actual results above, then answer in a reply of its own, leaving `tool-calls` empty."
  :native-tool-call "TOOL CHANNEL: your previous reply called tools directly, which fails with \"No such tool available\" — that error does NOT mean the tool is missing. Those calls were run for you from `tool-calls`; their results are above. Always call tools by listing them in `tool-calls`."
