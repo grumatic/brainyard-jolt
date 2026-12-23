@@ -1,6 +1,6 @@
 # 세션과 턴
 
-검증한 빌드: `byj v0.3.25-125-g42ceff4 (42ceff4, byj-self-test, 2026-12-24T04:06:26+09:00)`
+검증한 빌드: `byj v0.3.25-127-g82f30f1 (82f30f1, byj-self-test, 2026-12-24T05:03:41+09:00)`
 
 ## 기능 요구사항
 
@@ -32,9 +32,9 @@
 | SES-11 | FR-SES-4 | CLI | `byj turns rewind zzz 1` | exit 1, 출력 `not kept` | 통과 |  |
 | SES-12 | FR-SES-4 | CLI | `byj turns undo zzz` | exit 1, 출력 `no rewind` | 통과 |  |
 | SES-13 | FR-SES-4 | CLI | `byj turns fork zzz 1` | exit 1, 출력 `no session zzz` | 통과 |  |
-| SES-14 | FR-SES-1 | CLI | `byj session list` | exit 0, 출력 `1798052985873-848db81b` | 통과 |  |
-| SES-15 | FR-SES-4 | CLI | `byj turns list 1798052985873-848db81b` | exit 0, 출력 `파일 작업` | 통과 |  |
-| SES-16 | FR-SES-4 | CLI | `byj turns diff 1798052985873-848db81b 1` | exit 0, 출력 `docs/새파일.md` | 통과 | byj-1v78.13 |
+| SES-14 | FR-SES-1 | CLI | `byj session list` | exit 0, 출력 `1798056814029-dc6175e5` | 통과 |  |
+| SES-15 | FR-SES-4 | CLI | `byj turns list 1798056814029-dc6175e5` | exit 0, 출력 `파일 작업` | 통과 |  |
+| SES-16 | FR-SES-4 | CLI | `byj turns diff 1798056814029-dc6175e5 1` | exit 0, 출력 `docs/새파일.md` | 통과 | byj-1v78.13 |
 | SES-17 | FR-SES-4 | TUI(tmux) | `/rewind` | 화면에 `파일 작업` | 통과 |  |
 | SES-20 | FR-SES-4 | TUI(tmux) | `/undo-turn 1` | 턴 1 이 만든 docs/새파일.md 가 없어짐 | 통과 |  |
 | SES-18 | FR-SES-2 | TUI(tmux) | `/clear` | 화면에 `(?s).*` | 통과 |  |

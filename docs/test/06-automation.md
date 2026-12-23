@@ -1,6 +1,6 @@
 # 자동화와 자기개선
 
-검증한 빌드: `byj v0.3.25-125-g42ceff4 (42ceff4, byj-self-test, 2026-12-24T04:06:26+09:00)`
+검증한 빌드: `byj v0.3.25-127-g82f30f1 (82f30f1, byj-self-test, 2026-12-24T05:03:41+09:00)`
 
 ## 기능 요구사항
 
@@ -14,6 +14,7 @@
 | FR-AUT-6 | 작업 슬래시 명령은 지시문이나 도구 호출로 바뀌고, 말이 필요한 명령은 인자가 없으면 사용법을 보인다 | RFC-004 | 통과 9/9 |
 | FR-AUT-7 | 감시 예약은 파일이 바뀌거나 명령 출력이 맞을 때 턴을 돌린다 | RFC-019 | 통과 3/3 |
 | FR-AUT-8 | `/workflow run` 은 단계를 차례로 돌려 넘기고, 멈추면 이유를 남기며, 실행 기록을 둔다 | RFC-076 | 통과 3/3 |
+| FR-AUT-9 | `programs` 는 기록된 호출로 데이터셋을 만들어 측정·컴파일하고, 제안은 확인해야 적용하며, 잘못된 입력은 거절한다 | RFC-021 | 통과 10/10 |
 
 ## 테스트 시나리오
 
@@ -42,7 +43,7 @@
 | AUT-21 | FR-AUT-5 | TUI(tmux) | `/loop QA-LOOP-WORD` | 간격 없는 loop 가 바로 턴을 돎 | 통과 |  |
 | AUT-22 | FR-AUT-5 | TUI(tmux) | `/loop 5m QA-TICK-WORD` | `Scheduled every 5 min` 을 알리고 첫 턴을 돎 | 통과 |  |
 | AUT-23 | FR-AUT-5 | TUI(tmux) | `/schedule` | 예약한 작업이 cron 과 함께 나옴 | 통과 |  |
-| AUT-24 | FR-AUT-5 | TUI(tmux) | `/schedule remove qa-tick-word-1798053354913` | 작업을 지웠다고 알림 | 통과 |  |
+| AUT-24 | FR-AUT-5 | TUI(tmux) | `/schedule remove qa-tick-word-1798057182455` | 작업을 지웠다고 알림 | 통과 |  |
 | AUT-25 | FR-AUT-6 | TUI(tmux) | `/review` | `agent$explore` 를 부르고 답이 화면에 | 통과 |  |
 | AUT-26 | FR-AUT-6 | TUI(tmux) | `/plan` | `agent$plan` 을 부르고 답이 화면에 | 통과 |  |
 | AUT-27 | FR-AUT-6 | TUI(tmux) | `/drive` | 명령이 지시문으로 바뀌어 턴이 돌고 답이 화면에 | 통과 |  |
@@ -59,9 +60,19 @@
 | AUT-38 | FR-AUT-8 | TUI(tmux) | `/workflow run fix greeting` | 두 단계가 차례로 끝나고 기록 1.edn 이 남음 | 통과 |  |
 | AUT-39 | FR-AUT-8 | TUI(tmux) | `판정이 stop 인 /workflow run` | 다음 단계를 돌리지 않고 이유를 기록함 | 통과 |  |
 | AUT-40 | FR-AUT-8 | TUI(tmux) | `/workflow runs` | 실행 1이 done 으로 나열됨 | 통과 |  |
+| AUT-41 | FR-AUT-9 | CLI | `programs build-dataset react/think-act ds` | 기록 13건이 데이터셋이 됨 | 통과 |  |
+| AUT-42 | FR-AUT-9 | CLI | `programs eval react/think-act ds` | 점수와 보고서 경로 | 통과 |  |
+| AUT-43 | FR-AUT-9 | CLI | `programs compile react/think-act ds --max-calls 60` | 검토할 제안이 생김 | 통과 |  |
+| AUT-44 | FR-AUT-9 | CLI | `programs accept (--yes 없이, 입력 없음)` | 묻고, 적용하지 않음 | 통과 |  |
+| AUT-45 | FR-AUT-9 | CLI | `programs accept --yes 뒤 programs list` | exit 0, params 가 none 이 아님 | 통과 |  |
+| AUT-46 | FR-AUT-9 | CLI | `programs reject 한 제안을 accept --yes` | 거절된 제안은 적용하지 않음 | 통과 |  |
+| AUT-47 | FR-AUT-9 | CLI | `programs eval react/think-act nosuchds` | exit 1, `no dataset` | 통과 |  |
+| AUT-48 | FR-AUT-9 | CLI | `programs eval react/think-act ds --metric nosuch` | exit 1, `unknown metric` | 통과 |  |
+| AUT-49 | FR-AUT-9 | CLI | `programs eval react/think-act ds --split nosuch` | exit 1, `Unknown split` | 통과 |  |
+| AUT-50 | FR-AUT-9 | CLI | `programs compile react/think-act ds --optimizer nosuch` | exit 1, `unknown optimizer` | 통과 |  |
 
 ## 검증하지 않은 것
 
 - `/workflow` 의 prepare·review·resume·again, worktree 실행
 - `improve run`, `loops eval` / `propose` 의 실제 측정
-- `programs eval` / `compile`
+- `programs compile` 이 demo 를 실제로 바꾸는 경우 (대역에서는 모두 no-op)

@@ -2,7 +2,7 @@
 
 기능 요구사항과 테스트 시나리오, 그 결과를 영역별로 적는다. 결함과 개선 항목은 비드 `byj-1v78` 아래에서 관리한다.
 
-검증한 빌드: `byj v0.3.25-125-g42ceff4 (42ceff4, byj-self-test, 2026-12-24T04:06:26+09:00)`
+검증한 빌드: `byj v0.3.25-127-g82f30f1 (82f30f1, byj-self-test, 2026-12-24T05:03:41+09:00)`
 
 ## 방법
 
@@ -18,20 +18,20 @@
 | 영역 | 요구사항 | 시나리오 | 통과 |
 |---|---|---|---|
 | [명령줄](01-cli.md) | 5 | 35 | 35 |
-| [전체 화면 TUI](02-tui.md) | 9 | 39 | 39 |
+| [전체 화면 TUI](02-tui.md) | 10 | 46 | 46 |
 | [세션과 턴](03-sessions-turns.md) | 7 | 35 | 35 |
 | [권한과 설정](04-permissions-config.md) | 11 | 31 | 31 |
 | [확장(MCP·스킬·도구·에이전트)](05-extensions.md) | 9 | 36 | 36 |
-| [자동화와 자기개선](06-automation.md) | 8 | 40 | 40 |
-| [외부 연동](07-integration.md) | 4 | 8 | 8 |
+| [자동화와 자기개선](06-automation.md) | 9 | 50 | 50 |
+| [외부 연동](07-integration.md) | 6 | 18 | 18 |
 
 ## 전체 검사
 
 | 명령 | exit | 요약 |
 |---|---|---|
 | `dev/cold-load.sh` | 0 | 312 namespaces, 12 at a time, in 34 s  |
-| `jolt test:byj` | 0 | Ran 1909 tests. 18811 assertions passed, 0 failures, 0 errors.  |
-| `jolt test:sdk` | 0 | 25 passed in 43.33s  |
+| `jolt test:byj` | 0 | Ran 1910 tests. 18815 assertions passed, 0 failures, 0 errors.  |
+| `jolt test:sdk` | 0 | 25 passed in 44.53s  |
 | `dev/acp-interop.sh` | 0 | 14 checks passed  |
 | `jolt test-serial:byj` | 0 | 0 failures, 0 errors.  |
 
@@ -93,6 +93,9 @@
 | byj-1v78.45 | P2 | closed | improve/harness.edn lacks tools/descriptions/web.edn, so the suite fails |
 | byj-1v78.46 | P2 | closed | 값을 받는 옵션이 값 없이 끝나면 조용히 버린다 (-p 는 앞의 -p mock 을 지우고 기본 모델을 부른다) |
 | byj-1v78.47 | P2 | closed | 빠진 인자나 하위 명령이 nil 로 보이고, byj programs proposals 는 Unhandled exception 으로 끝난다 |
+| byj-1v78.48 | P3 | closed | byj.el: 세션이 끝난 뒤 byj-ask 를 하면 *byj* 에 질문만 남고 이유가 보이지 않는다 |
+| byj-1v78.49 | P4 | closed | byj.el: Emacs 31 에서 불러올 때 when-let/if-let obsolete 경고가 난다 |
+| byj-1v78.50 | P4 | closed | @here 가 파일이 없는 버퍼에도 디스크의 파일은 보는 것과 다르다고 모델에게 말한다 |
 
 ## 다시 검증할 때
 
