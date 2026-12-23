@@ -357,6 +357,9 @@ through every check `byj config set` makes; `byj mcp remove NAME` takes it
 out (`byj-1yz3`,
 `project-connectors-test/byj-mcp-set-and-remove-write-one-server-into-one-scope`).
 
+A `remove` of a name the scope's file does not hold is refused and writes
+nothing (`byj-1v78.21`, `main-test/what-is-not-there-is-not-removed-or-decided`).
+
 A stdio server's environment is the run's own, with the spec's `:env`
 (expanded) and the variables it `:needs` merged over it, a spec's value
 winning over the run's (`connect!`; jolt's `:env` replaces a process's whole

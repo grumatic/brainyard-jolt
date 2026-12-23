@@ -2402,17 +2402,26 @@
                                                           (assoc :metric (or (:metric opts) "exact-match")
                                                                  :lm (or (:lm opts) lm)))))
                      (catch clojure.lang.ExceptionInfo e (err-println (str "programs compile: " (ex-message e))) (*exit* 1)))
-      "accept"
-      (let [dir (io/file (programs/proposals-dir config a) (str b))]
-        (println (str "Proposal " b " for " a))
-        (println (str "Review: " (.getPath (io/file dir "REVIEW.md"))))
-        (println "Accepting REPLACES the params every later turn reads.")
-        (if-not (or yes (do (print "Accept? [y/N] ") (flush)
-                            (contains? #{"y" "yes"} (str/lower-case (str/trim (or (read-line) ""))))))
-          (println "not accepted")
-          (out (programs/accept-proposal! config a b))))
+      ("accept" "reject")
+      ;; asked only of a proposal that is there (byj-1v78.20)
+      (let [no (fn [why] (err-println (str "programs " sub ": " why)) (*exit* 1))
+            dir (when (and a b) (io/file (programs/proposals-dir config a) (str b)))]
+        (cond
+          (not dir) (no (str "usage: byj programs " sub " ID PROPOSAL"))
+          (not (.isFile (io/file dir "status.edn"))) (no (str "no proposal " b " for " a))
+          :else
+          (try
+            (if (= "reject" sub)
+              (out (programs/reject-proposal! config a b))
+              (do (println (str "Proposal " b " for " a))
+                  (println (str "Review: " (.getPath (io/file dir "REVIEW.md"))))
+                  (println "Accepting REPLACES the params every later turn reads.")
+                  (if-not (or yes (do (print "Accept? [y/N] ") (flush)
+                                      (contains? #{"y" "yes"} (str/lower-case (str/trim (or (read-line) ""))))))
+                    (println "not accepted")
+                    (out (programs/accept-proposal! config a b)))))
+            (catch clojure.lang.ExceptionInfo e (no (ex-message e))))))
 
-      "reject" (out (programs/reject-proposal! config a b))
       (do (err-println (str "programs: unknown subcommand " (pr-str sub)
                             " — list|build-dataset|eval|compile|proposals|accept|reject"))
           (System/exit 1)))))
@@ -2965,6 +2974,11 @@
           (or (not (re-matches #"[A-Za-z][A-Za-z0-9_-]{0,39}" (str server))) (seq more))
           (fail (str "usage: byj mcp " sub " NAME [--scope project|local|user]" (when (= "set" sub) " < SPEC.json")))
           (not (#{:project :local :user} scope)) (fail (str "--scope is project, local or user, not " (name scope)))
+          ;; it said removed of a name the file never had (byj-1v78.21)
+          (and (= "remove" sub)
+               (not-any? #(= (str server) (name %))
+                         (keys (get-in (configbox/read-scope config scope) [:agent :config :mcp-servers]))))
+          (fail (str "no server " server " in the " (name scope) " config"))
           :else
           (let [spec (when (= "set" sub)
                        (try (let [v (json/read-str (slurp *in*))] (when (map? v) v)) (catch Throwable _ nil)))]

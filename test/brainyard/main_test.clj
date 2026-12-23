@@ -1226,3 +1226,15 @@
     (is (str/includes? (:out (run-main "-C" dir "env")) "QA_TOKEN"))
     (run-main "-C" dir "env" "unset" "QA_TOKEN" "--secret")
     (is (not (str/includes? (:out (run-main "-C" dir "env")) "QA_TOKEN")))))
+
+(deftest what-is-not-there-is-not-removed-or-decided
+  ;; byj-1v78.20, byj-1v78.21: a stack trace, and "removed" of a server there never was
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "byj-absent-" (System/nanoTime))) .mkdirs))]
+    (doseq [[args says] [[["mcp" "remove" "zzz"] "no server zzz"]
+                         [["programs" "reject" "zzz"] "usage: byj programs reject"]
+                         [["programs" "reject" "zzz" "p1"] "no proposal p1 for zzz"]
+                         [["programs" "accept" "zzz" "p1"] "no proposal p1 for zzz"]]]
+      (let [{:keys [exit out err]} (apply run-main "-C" dir args)]
+        (testing (str/join " " args)
+          (is (= 1 exit))
+          (is (str/includes? (str out err) says)))))))

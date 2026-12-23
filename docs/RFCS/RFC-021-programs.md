@@ -331,6 +331,9 @@ CLI: `by programs list|build-dataset|eval|compile|proposals|accept|reject`;
 `build-dataset ID NAME [--session S] [--max-examples N]` is byj's own
 (divergence `programs-build-dataset-on-the-cli`, `byj-pqln`).
 
+`accept` and `reject` of a proposal that is not there say so in one line, and
+`accept` asks nothing first (`byj-1v78.20`, `main-test/what-is-not-there-is-not-removed-or-decided`).
+
 ## Invariants
 
 | invariant | enforced by |
