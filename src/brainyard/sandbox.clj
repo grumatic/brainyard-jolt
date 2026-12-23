@@ -152,10 +152,14 @@
 
 (defn self-argv
   "How to relaunch this CLI: BY_SANDBOX_SELF (whitespace-split), else the
-  binary on PATH. jolt has no \"current executable\" API, so a script run needs
-  BY_SANDBOX_SELF (brainyard resolves it from native-image)."
-  [env-fn]
+  `byj` this process was started from (`exe`, asked of the OS by the caller —
+  jolt has no current-executable API), else — run from a checkout, where
+  `exe` is Chez — the `byj` on PATH. The PATH's was taken over the running
+  one, so a build under test sandboxed an older install (byj-1v78.44)."
+  [env-fn exe]
   (or (some-> (env-fn "BY_SANDBOX_SELF") str/trim not-empty (str/split #"\s+") vec)
+      (when (and exe (str/starts-with? (.getName (io/file (str exe))) "byj"))
+        [(str exe)])
       (let [r (fx/run-value!! (fx/process-task {:out :string :err :string} "which" "byj"))]
         (when (and (zero? (:exit r)) (not (str/blank? (:out r))))
           [(str/trim (:out r))]))))

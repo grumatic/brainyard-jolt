@@ -119,8 +119,8 @@ How it is built (`byj-ng7.4`, `brainyard.loop-eval`, `byj loops eval`):
   what it prints is read back as `agent/ask`'s result. The seatbelt's write
   roots are then the child's: the clone, `~/.brainyard`, the temp dirs. The
   child is the byj the run is (`jolt.launcher`), else `BY_SANDBOX_SELF`,
-  else `byj` on PATH — which may be another version than the evaluating
-  one. Off macOS the child runs unsandboxed; with no byj to run, or with
+  else the running `byj`, else `byj` on PATH — which may be another version
+  than the evaluating one. Off macOS the child runs unsandboxed; with no byj to run, or with
   `--in-process`, the turn runs in the evaluating byj, contained by the gates
   alone. The report's `:containment` says which (`:seatbelt`, `:child`,
   `:in-process`), and so does its summary. Checked live once, 2026-11-13: the

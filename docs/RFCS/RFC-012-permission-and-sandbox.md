@@ -1042,8 +1042,10 @@ unchanged — `.brainyard` already is one — and a hosted server is signed in
 to once more inside the sandbox, its tokens kept apart from the person's.
 
 jolt has no "current executable" API, so relaunching resolves
-`BY_SANDBOX_SELF`, else `byj` on PATH; with neither, the run says so and
-continues unsandboxed (divergence `sandbox-self-exec`).
+`BY_SANDBOX_SELF`, else the `byj` this process was started from, asked of the
+OS (`update/executable-path`), else — run from a checkout — `byj` on PATH;
+with none, the run says so and continues unsandboxed (divergence
+`sandbox-self-exec`; `permission-test/sandbox-self-argv`).
 
 ## API
 

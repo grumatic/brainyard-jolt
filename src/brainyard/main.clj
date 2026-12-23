@@ -1090,7 +1090,8 @@
   [in-process]
   (let [self (when-not in-process
                (or (some-> (System/getProperty "jolt.launcher") vector)
-                   (sandbox/self-argv #(System/getenv %))))
+                   (sandbox/self-argv #(System/getenv %)
+                                      (update/executable-path (persist/own-pid) update/shell))))
         {:keys [run-turn sandbox error]} (loop-eval/containment self)]
     ;; a child of another version is refused, said in the report's place
     {:run-turn run-turn :containment (if error {:error error} sandbox)}))
@@ -2448,7 +2449,7 @@
     (cond
       (not ok?) (do (err-println (str "⚠  " reason " Running unsandboxed.")) false)
       :else
-      (if-let [self (sandbox/self-argv env-fn)]
+      (if-let [self (sandbox/self-argv env-fn (update/executable-path (persist/own-pid) update/shell))]
         (let [child (vec (concat self (remove #{"--sandbox"} args)))]
           (println (sandbox/banner opts))
           (System/exit (sandbox/relaunch! opts child)))

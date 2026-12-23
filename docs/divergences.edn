@@ -164,7 +164,7 @@
   :test "brainyard.permission-test/the-ask-channel"}
  {:id "sandbox-self-exec"
   :brainyard "components/os-sandbox core.clj self-exec-argv (native-image executable, then `which by`)"
-  :test "brainyard.permission-test/sandbox-argv"}
+  :test "brainyard.permission-test/sandbox-self-argv"}
  {:id "search-walks-all-files"
   :brainyard "agent/common/tools.clj search → reference.clj list-files \"**/*\""
   :test "brainyard.discovery-test/search"}

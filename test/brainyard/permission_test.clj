@@ -1502,6 +1502,14 @@
   (testing "a custom profile says for itself what it denies"
     (is (= "0" (get (sandbox/child-env (assoc opts :network? false :profile-file "/p.sb")) "BY_SANDBOX_NET_DENIED")))))
 
+(deftest sandbox-self-argv
+  (testing "BY_SANDBOX_SELF first"
+    (is (= ["a" "b"] (sandbox/self-argv {"BY_SANDBOX_SELF" " a b "} "/x/byj"))))
+  (testing "else the byj this process is, not the PATH's (byj-1v78.44)"
+    (is (= ["/x/target/byj"] (sandbox/self-argv {} "/x/target/byj"))))
+  (testing "Chez, from a checkout, is not relaunched"
+    (is (not= ["/x/bin/scheme"] (sandbox/self-argv {} "/x/bin/scheme")))))
+
 (deftest sandbox-allow-writes
   (is (= ["/abs" (str (System/getenv "HOME") "/h") "/w/rel"]
          (sandbox/parse-allow-writes ["/abs,~/h" "rel"] "/w")))

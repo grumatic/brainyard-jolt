@@ -240,11 +240,12 @@ the port has and brainyard's prompt path does not. The request also carries
 the command.
 
 <!-- divergence: sandbox-self-exec -->
-**The sandbox resolves its own command from `BY_SANDBOX_SELF` or PATH.**
+**The sandbox asks the OS for its own command.**
 brainyard asks native-image for the current executable and falls back to
 `which by`. jolt has no equivalent API, so `--sandbox` uses `BY_SANDBOX_SELF`
-(whitespace-split) or `byj` on PATH, and with neither it says so and runs
-unsandboxed instead of failing.
+(whitespace-split), else the `byj` this process was started from (asked of the
+OS), else `byj` on PATH, and with none it says so and runs unsandboxed instead
+of failing.
 
 <!-- divergence: bedrock-via-cli -->
 **Bedrock goes through the aws CLI.** brainyard signs SigV4 and posts to the
