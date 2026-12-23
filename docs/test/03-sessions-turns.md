@@ -12,7 +12,7 @@
 | FR-SES-4 | 턴을 git 스냅샷으로 남기고 비교·되돌리기·분기한다 | RFC-069 | 통과 9/9 |
 | FR-SES-5 | 에이전트 루프는 없는 도구 호출을 알리고, 하위 에이전트의 답을 받고(편집 에이전트는 파일을 고친다), 압축 요약을 다음 호출에 싣는다 | RFC-004 | 통과 5/5 |
 | FR-SES-6 | 읽을 수 없는 모델 답은 다시 청하고, 계속 읽을 수 없으면 이유를 말하고 멈춘다. 그 호출들도 호출 수와 토큰에 들어간다 | RFC-004 | 통과 3/3 |
-| FR-SES-7 | 팀원을 띄워 일을 맡기면 팀원이 받고, 상태를 보고, 닫으면 팀원이 끝난다 | RFC-032 | 통과 3/3 |
+| FR-SES-7 | 팀원을 띄워 일을 맡기면 팀원이 받고, 상태를 보고, 닫으면 팀원이 끝난다. 팀원은 자기 git worktree 를 가질 수 있고, 리더를 다시 이은 뒤 `team$resume` 으로 되살린다 | RFC-032 | 통과 8/8 |
 
 ## 테스트 시나리오
 
@@ -53,8 +53,13 @@
 | SES-33 | FR-SES-7 | TUI(tmux) | `team$status` | 팀원 tester 가 살아 있음 | 통과 |  |
 | SES-34 | FR-SES-7 | TUI(tmux) | `team$close` | 닫았다고 답하고 팀원 프로세스가 없음 | 통과 |  |
 | SES-35 | FR-SES-3 | TUI(tmux) | `라이브 세션을 session watch 로 보며 한 턴을 돌리고 /quit` | 턴 시작과 답 이벤트가 나오고 세션이 끝나면 exit 0 | 통과 |  |
+| SES-36 | FR-SES-7 | TUI(tmux) | `team$spawn 에 worktree: true` | 팀원이 자기 git worktree 를 가짐 | 통과 |  |
+| SES-37 | FR-SES-7 | TUI(tmux) | `리더를 끝내고 -r 로 이은 뒤 team$status` | 팀원이 live 가 아니고 team$resume 를 안내 | 통과 |  |
+| SES-38 | FR-SES-7 | TUI(tmux) | `team$resume` | 두 팀원이 같은 이름으로 다시 뜸 | 통과 |  |
+| SES-39 | FR-SES-7 | TUI(tmux) | `되살린 뒤 team$assign` | 맡긴 일이 팀원의 모델 입력에 감 | 통과 |  |
+| SES-40 | FR-SES-7 | TUI(tmux) | `팀원 둘인 팀의 team$close` | 팀원 프로세스가 없고 답이 화면에 | 통과 |  |
 
 ## 검증하지 않은 것
 
-- 팀 재개, 팀원의 git worktree, `/team` 슬래시 명령
 - Claude Code·Codex 위임 세션
+- 팀원이 자기 worktree 에서 고치고 커밋하는 것

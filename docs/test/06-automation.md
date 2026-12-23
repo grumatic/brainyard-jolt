@@ -11,9 +11,9 @@
 | FR-AUT-3 | loop 를 실행 없이 검사하고, 측정 명령은 잘못된 입력을 거절한다 | RFC-022, RFC-071 | 통과 6/6 |
 | FR-AUT-4 | programs 와 improve 의 상태를 조회한다 | RFC-078 | 통과 5/5 |
 | FR-AUT-5 | `/loop` 는 바로 턴을 돌고, 간격을 주면 예약해 그 시각에 다시 돈다. `/schedule` 로 보고 지운다 | RFC-004, RFC-019 | 통과 6/6 |
-| FR-AUT-6 | 작업 슬래시 명령은 지시문이나 도구 호출로 바뀌고, 말이 필요한 명령은 인자가 없으면 사용법을 보인다 | RFC-004 | 통과 9/9 |
+| FR-AUT-6 | 작업 슬래시 명령은 지시문이나 도구 호출로 바뀌고, 말이 필요한 명령은 인자가 없으면 사용법을 보인다 | RFC-004 | 통과 10/10 |
 | FR-AUT-7 | 감시 예약은 파일이 바뀌거나 명령 출력이 맞을 때 턴을 돌린다 | RFC-019 | 통과 3/3 |
-| FR-AUT-8 | `/workflow run` 은 단계를 차례로 돌려 넘기고, 멈추면 이유를 남기며, 실행 기록을 둔다 | RFC-076 | 통과 3/3 |
+| FR-AUT-8 | `/workflow run` 은 단계를 차례로 돌려 넘기고, 멈추면 이유를 남기며, 실행 기록을 둔다. resume·review·again·prepare 와 worktree 실행을 지원한다 | RFC-076 | 통과 10/10 |
 | FR-AUT-9 | `programs` 는 기록된 호출로 데이터셋을 만들어 측정·컴파일하고, 제안은 확인해야 적용하며, 잘못된 입력은 거절한다 | RFC-021 | 통과 10/10 |
 
 ## 테스트 시나리오
@@ -70,9 +70,17 @@
 | AUT-48 | FR-AUT-9 | CLI | `programs eval react/think-act ds --metric nosuch` | exit 1, `unknown metric` | 통과 |  |
 | AUT-49 | FR-AUT-9 | CLI | `programs eval react/think-act ds --split nosuch` | exit 1, `Unknown split` | 통과 |  |
 | AUT-50 | FR-AUT-9 | CLI | `programs compile react/think-act ds --optimizer nosuch` | exit 1, `unknown optimizer` | 통과 |  |
+| AUT-51 | FR-AUT-8 | TUI(tmux) | `손으로 넘기는 /workflow run` | 첫 단계 뒤 멈추고 실행이 :paused | 통과 |  |
+| AUT-52 | FR-AUT-8 | TUI(tmux) | `/workflow resume 1` | 남은 단계를 돌려 done, 덧붙인 말이 단계의 지시에 감 | 통과 |  |
+| AUT-53 | FR-AUT-8 | TUI(tmux) | `/workflow review 1` | 실행 기록(단계 요약)을 모델에게 주고, 기록은 바꾸지 않음 | 통과 |  |
+| AUT-54 | FR-AUT-8 | TUI(tmux) | `/workflow again 1` | 새 실행 2가 :again 1 로 done, 바꿀 점이 단계 지시에 감 | 통과 |  |
+| AUT-55 | FR-AUT-8 | TUI(tmux) | `/workflow prepare fix greeting` | 일과 단계를 담은 준비 지시가 모델에게 가고, 새 실행은 열지 않음 | 통과 |  |
+| AUT-56 | FR-AUT-8 | TUI(tmux) | `worktree 로 /workflow run` | 별도 worktree·브랜치에서 단계 세션이 돌아 done | 통과 |  |
+| AUT-57 | FR-AUT-8 | TUI(tmux) | `worktree 실행이 끝난 뒤의 프로세스` | 단계 세션이 닫힘 | 통과 |  |
+| AUT-58 | FR-AUT-6 | TUI(tmux) | `'/team <일>'` | 일과 팀 도구 안내가 지시문으로 모델에게 감 | 통과 |  |
 
 ## 검증하지 않은 것
 
-- `/workflow` 의 prepare·review·resume·again, worktree 실행
+- `/workflow prepare` 가 brief 이슈를 실제로 파일하는 것 (준비 지시가 모델에 가는 것까지만 확인), GitHub 이슈 tracker
 - `improve run`, `loops eval` / `propose` 의 실제 측정
 - `programs compile` 이 demo 를 실제로 바꾸는 경우 (대역에서는 모두 no-op)
