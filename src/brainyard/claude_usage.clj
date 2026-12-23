@@ -20,7 +20,8 @@
   The endpoint 429s when polled hard, so a snapshot is kept five minutes, and
   a Retry-After is honoured even by a forced refresh. A failed fetch keeps the
   last good snapshot."
-  (:require [clojure.java.io :as io]
+  (:require [brainyard.user-home :as user-home]
+            [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.effect :as fx]
             [brainyard.json :as json]
@@ -39,7 +40,7 @@
 (defn config-dir
   "Claude Code's configuration directory: `CLAUDE_CONFIG_DIR`, else `~/.claude`."
   [env]
-  (or (not-empty (env "CLAUDE_CONFIG_DIR")) (str (System/getProperty "user.home") "/.claude")))
+  (or (not-empty (env "CLAUDE_CONFIG_DIR")) (str (user-home/dir) "/.claude")))
 
 (defn- sha256-hex [s]
   (apply str (map #(format "%02x" (bit-and % 0xff))
@@ -86,7 +87,7 @@
 (defn profile
   "The account's display fields, from `~/.claude.json`: `{:email :organization}`."
   [& [home]]
-  (let [a (:oauthAccount (try (json/read-str (slurp (io/file (or home (System/getProperty "user.home")) ".claude.json")))
+  (let [a (:oauthAccount (try (json/read-str (slurp (io/file (or home (user-home/dir)) ".claude.json")))
                               (catch Throwable _ nil)))]
     {:email (when (string? (:emailAddress a)) (:emailAddress a))
      :organization (when (string? (:organizationName a)) (:organizationName a))}))

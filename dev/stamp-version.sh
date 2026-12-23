@@ -18,8 +18,9 @@ branch=$(g rev-parse --abbrev-ref HEAD); branch=${branch:-unknown}
 committed=$(g show -s --format=%cI HEAD); committed=${committed:-unknown}
 if [ -n "$(g status --porcelain)" ]; then dirty=true; else dirty=false; fi
 built=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+jolt_version=$({ jolt --version 2>/dev/null || true; } | awk 'NR==1{print $NF}'); jolt_version=${jolt_version:-dev}
 
 out=resources/brainyard/build-version.edn
-printf '{:version "%s" :sha "%s" :sha-short "%s" :branch "%s" :commit-time "%s" :dirty? %s :built-at "%s"}\n' \
-  "$version" "$sha" "${sha:0:7}" "$branch" "$committed" "$dirty" "$built" > "$out"
+printf '{:version "%s" :sha "%s" :sha-short "%s" :branch "%s" :commit-time "%s" :dirty? %s :built-at "%s" :jolt "%s"}\n' \
+  "$version" "$sha" "${sha:0:7}" "$branch" "$committed" "$dirty" "$built" "$jolt_version" > "$out"
 echo "stamped $out → $version (${sha:0:7})"

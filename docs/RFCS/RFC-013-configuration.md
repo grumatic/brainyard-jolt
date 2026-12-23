@@ -282,7 +282,7 @@ Both are permission keys, which `/config` does not write (RFC-012): Enter on
 either in the editor says why, as on any unwritable key, and the set's picker
 is there for a set key `/config` may write.
 
-A key's `:type` and `:enum` are compiled to a malli schema (`key-schema`,
+A key's `:type`, `:enum` and, for an integer, `:min` are compiled to a malli schema (`key-schema`,
 byj-gly.204). `valid?` checks against it, and `value-problem` says what is
 wrong in one line, e.g. `:output-style should be either :default, :concise or
 :explanatory`. A config file's bad value is reported that way and so is a

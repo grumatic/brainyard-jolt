@@ -23,7 +23,8 @@
   Reading goes the other way: `read-text` for ctrl+v's text, and
   `read-image` for the image a screenshot or a copy left on the clipboard,
   which the session's prompt pastes as a marker (RFC-028, byj-t75f)."
-  (:require [clojure.java.io :as io]
+  (:require [brainyard.user-home :as user-home]
+            [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.effect :as fx]
             [jolt.process :as p]))
@@ -257,7 +258,7 @@
         t (if (str/starts-with? t "file://")
             (java.net.URLDecoder/decode (str/replace (subs t 7) "+" "%2B") "UTF-8")
             (str/replace t #"\\(.)" "$1"))
-        t (if (str/starts-with? t "~/") (str (System/getProperty "user.home") (subs t 1)) t)
+        t (if (str/starts-with? t "~/") (str (user-home/dir) (subs t 1)) t)
         ext (some-> (re-find #"\.([A-Za-z0-9]+)$" t) second str/lower-case)]
     (when (and (str/starts-with? t "/") (not (str/includes? t "\n")) (image-extensions ext))
       (let [f (io/file t)] (when (.isFile f) f)))))

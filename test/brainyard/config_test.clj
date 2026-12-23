@@ -379,3 +379,16 @@
       (spit file "{:agent {:config {:stream? false}}}")
       (try (is (false? (streams? (load {}) true)))
            (finally (.delete file))))))
+
+(deftest a-turn-has-at-least-one-iteration
+  ;; byj-1v78.10: 0 was taken, and every turn then stopped at its limit
+  (is (= ":max-iterations should be at least 1" (config/value-problem :max-iterations 0)))
+  (is (not (config/valid? :max-iterations -5)))
+  (is (config/valid? :max-iterations 1)))
+
+(deftest the-home-is-read-one-way
+  ;; byj-1v78.5: jolt's user.home does not follow $HOME
+  (is (= ["user_home.clj"]
+         (vec (for [f (.listFiles (io/file "src/brainyard"))
+                    :when (and (.isFile f) (str/includes? (slurp f) "\"user.home\""))]
+                (.getName f))))))

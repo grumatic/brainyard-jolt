@@ -1198,3 +1198,19 @@
           (is (awaited #(= [] (records-now))))
           (is (awaited #(= ["x1"] (mapv :id (:saved (codex-now))))))
           (is (awaited #(= [{:id "kid"}] (children-saved "s1")))))))))
+
+(deftest a-value-an-option-cannot-read-is-a-usage-error
+  ;; byj-1v78.1, .2, .3, .14: each ran on with the default, or ended in a
+  ;; stack trace
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "byj-usage-" (System/nanoTime))) .mkdirs))]
+    (doseq [[args says] [[["-n" "abc" "session" "list"] "-n needs a whole number above 0"]
+                         [["-n" "0" "session" "list"] "-n needs a whole number above 0"]
+                         [["-r" "" "session" "list"] "-r needs a session id"]
+                         [["-C" "/nonexistent-byj" "-p" "mock" "--prompt" "hi"] "no such directory"]
+                         [["-C" dir "-p" "mock" "-l" "/nonexistent.edn" "ask" "hi"] "loop tree not found"]]]
+      (let [{:keys [exit err]} (apply run-main args)]
+        (testing (str/join " " args)
+          (is (= 2 exit))
+          (is (str/includes? err says))))))
+  (testing "a negative number is a value, not an option"
+    (is (empty? (:errors (main/parse-args ["config" "set" "max-iterations" "-5"]))))))

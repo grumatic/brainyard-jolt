@@ -417,7 +417,7 @@
                   {:error (str "turn " turn " of session " id " changed no files")}
                   {:turn turn :ref ref :before before :after after :root r
                    :files files
-                   :diff (or (:ok (git r nil "diff" "--no-color" "--no-ext-diff" before after)) "")}))))
+                   :diff (or (:ok (git r nil "-c" "core.quotepath=false" "diff" "--no-color" "--no-ext-diff" before after)) "")}))))
     (no-git config)))
 
 ;; --- going back (RFC-069) ----------------------------------------------------

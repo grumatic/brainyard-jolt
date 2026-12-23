@@ -4634,3 +4634,13 @@
       (g/press! (int \n))
       (is (awaited #(some? @(:answer k))))
       (.join (:thread k) 2000))))
+
+(deftest the-cancel-notice-comes-after-what-the-turn-showed
+  ;; byj-1v78.11: it was said above the turn's own thought and calls
+  (let [r (mounted {:cols 60 :rows 16 :cancellers (atom {:turn (fn [])})})]
+    ((:on-event r) :agent.iteration/start {:iteration 1})
+    ((:on-event r) :agent.tools/calls {:tool-calls [{:tool-name "bash" :tool-args {:command "sleep 40"}}]})
+    (g/press! 3 #{"ctrl+q"})
+    (g/frame!)
+    (let [s (screen-text r)]
+      (is (< (str/index-of s "sleep 40") (str/index-of s "cancelling"))))))

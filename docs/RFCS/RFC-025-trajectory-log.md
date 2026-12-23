@@ -87,7 +87,8 @@ it verbatim counts every cache write as a fresh token
 `:jolt/min-version`, which is a floor and not a pin, and the effect substrate
 declares no floor at all — so the runtime under a turn can change with nothing
 to say so, and once did, taking `via` binding conveyance with it
-(`byj-gly.117`). A record now names the jolt that produced it, so a trajectory
+(`byj-gly.117`). A record now names the jolt that produced it (a built binary takes it from its
+build stamp, RFC-029), so a trajectory
 read months later can be told apart from one produced on another runtime. An
 **absent** `:jolt` means the `jolt.version` property was not set, not that the
 runtime was unknown to matter. Adding it needs no `:v` bump: readers take keys

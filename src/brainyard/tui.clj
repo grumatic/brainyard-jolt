@@ -3353,7 +3353,7 @@
                        :config "↑↓ · enter flips, chooses or edits · ctrl-r resets · esc closes"
                        :choice "↑↓ · enter chooses · ctrl-r resets · esc goes back"
                        :choices "↑↓ · enter or space toggles · ctrl-r resets · esc goes back"
-                       :mcp "↑↓ · → opens ← folds · enter starts, stops, hides, shows or adds · ctrl-r restarts · ctrl-x removes"
+                       :mcp "↑↓ · →← folds · enter starts/stops/hides/shows/adds · ctrl-r restarts · ctrl-x removes · esc closes"
                        :tools "↑↓ · enter asks the model · tab calls it · esc closes"
                        :memory "↑↓ · type to search · enter edits · ctrl-x deletes · esc closes"
                        "↑↓ · enter switches · esc closes")
@@ -4903,6 +4903,9 @@
                         (reset! (:iter c) nil))
         cancel! (fn []
                   (when-let [f (get @cancellers :turn)]
+                    ;; what the turn has shown so far goes above the notice
+                    ;; (byj-1v78.11)
+                    (freeze-block!)
                     (say! c :info "cancelling the turn…")
                     (f)
                     true))

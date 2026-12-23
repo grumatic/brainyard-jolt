@@ -25,7 +25,8 @@
   Mechanism only: detection and resolution are pure, `editor-argv` builds the
   command, and `open-url!` hands a URL to the OS. Suspending the screen for an
   editor, and saying what was opened, is the renderer's (`brainyard.tui`)."
-  (:require [clojure.java.io :as io]
+  (:require [brainyard.user-home :as user-home]
+            [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.effect :as fx]))
 
@@ -160,7 +161,7 @@
 
 (defn- expand-home [p]
   (if (or (= p "~") (str/starts-with? p "~/"))
-    (str (System/getProperty "user.home") (subs p 1))
+    (str (user-home/dir) (subs p 1))
     p))
 
 (defn resolve-file

@@ -16,7 +16,8 @@
 
   `chat` takes that config and [{:role \"system\"} {:role \"user\"}] messages and
   returns {:content string :usage {:input-tokens n :output-tokens n}}."
-  (:require [clojure.edn :as edn]
+  (:require [brainyard.user-home :as user-home]
+            [clojure.edn :as edn]
             [brainyard.aws :as aws]
             [brainyard.words :as words]
             [clojure.java.io :as io]
@@ -1720,7 +1721,7 @@
         ;; what the session's .env files give, when its call carries them
         ;; (:proc-env, `env-files/process-env`, byj-tbku)
         env (merge (claude-settings-credentials (or (not-empty (System/getenv "CLAUDE_CONFIG_DIR"))
-                                                    (str (System/getProperty "user.home") "/.claude")))
+                                                    (str (user-home/dir) "/.claude")))
                    (dissoc (or (:proc-env lm) (into {} (System/getenv))) "CLAUDECODE"))
         ;; jolt's process shim does not flatten a command vector the way
         ;; babashka.process does — spread it (provenance P-1).

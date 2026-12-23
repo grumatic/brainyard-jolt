@@ -20,7 +20,8 @@
     kind …}` — whose process is alive and whose cwd is this project.
 
   Mechanism only: what the page shows, and how, is the renderer's (RFC-028)."
-  (:require [clojure.java.io :as io]
+  (:require [brainyard.user-home :as user-home]
+            [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.config :as config]
             [brainyard.json :as json]
@@ -39,7 +40,7 @@
 (defn claude-home
   "`~/.claude`, or `home` when given (a test's fixture)."
   [home]
-  (io/file (or home (str (System/getProperty "user.home") "/.claude"))))
+  (io/file (or home (str (user-home/dir) "/.claude"))))
 
 (defn project-key
   "The directory name Claude Code keeps a project's sessions under: its

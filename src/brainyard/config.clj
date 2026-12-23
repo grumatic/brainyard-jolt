@@ -26,7 +26,8 @@
             [clojure.string :as str]
             [malli.core :as m]
             [brainyard.projects :as projects]
-            [brainyard.schema :as schema]))
+            [brainyard.schema :as schema]
+            [brainyard.version :as version]))
 
 ;; ============================================================================
 ;; The schema
@@ -41,7 +42,7 @@
 (def config-items
   "key → {:type :default|:default-fn :doc :family}. `:type` drives coercion of
   strings from the environment and validation of values read from a file."
-  {:max-iterations {:family :loop :type "integer" :default 100 :doc "Iteration ceiling for one turn."}
+  {:max-iterations {:family :loop :type "integer" :min 1 :default 100 :doc "Iteration ceiling for one turn."}
    ;; tier 0 (RFC-014): 64000 chars is ~16k tokens for ONE result — a sixth of a
    ;; small window; measured, a whole source file is ~28000 chars
    :max-output-chars {:family :context :type "integer" :default 16000 :doc "Cap on a tool result in the prompt."}
@@ -586,11 +587,11 @@
   for a key that names its values, its `:enum` (byj-gly.204). An unknown type
   accepts anything, as brainyard's `valid-config-value?` does."
   [k]
-  (let [{:keys [type enum]} (get config-items k)]
+  (let [{:keys [type enum] low :min} (get config-items k)]
     (if enum
       (into [:enum] enum)
       (case type
-        "integer" :int
+        "integer" (if low [:int {:min low}] :int)
         "number" number?
         "boolean" :boolean
         "keyword" :keyword
@@ -1006,4 +1007,9 @@
   dynamic bindings, and it was caught by luck rather than by a mechanism
   (`byj-gly.117`)."
   []
-  (System/getProperty "jolt.version"))
+  (let [v (System/getProperty "jolt.version")]
+    ;; a built binary's property says "dev": the build stamp has the jolt
+    ;; that built it (byj-1v78.4)
+    (if (contains? #{nil "dev"} v)
+      (or (:jolt @version/build-info) v)
+      v)))

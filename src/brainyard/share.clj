@@ -11,7 +11,8 @@
   session — what its argv is, and how to read the presence it reports over the
   session channel (`:emit :session.share/presence`). What leaves the machine is
   the sidecar's to decide, never this one's."
-  (:require [clojure.java.io :as io]
+  (:require [brainyard.user-home :as user-home]
+            [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.tool-words :as tool-words]
             [brainyard.effect :as fx]
@@ -342,7 +343,7 @@
   []
   (or (not-empty (System/getProperty "brainyard.share-home"))
       (not-empty (System/getenv "BYJ_SHARE_HOME"))
-      (str (System/getProperty "user.home") "/.brainyard/share")))
+      (str (user-home/dir) "/.brainyard/share")))
 
 (defn login-state
   "Who byj-share is logged in as on this machine, from its credentials file —

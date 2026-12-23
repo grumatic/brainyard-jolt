@@ -2123,3 +2123,11 @@
     (is (= {:question "q" :answer "a" :terminated-by nil :tool-trail [] :asked-by :channel}
            (brainyard.history/turn-summary {:question "q" :answer "a" :asked-by :channel})))
     (is (not (contains? (brainyard.history/turn-summary {:question "q" :answer "a"}) :asked-by)))))
+
+(deftest memory-says-how-to-get-beads-where-there-are-none
+  ;; byj-1v78.8: bd's own error and hint were shown
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "memnone-" (System/nanoTime))) .mkdirs))
+        {:keys [out]} (run-session ["/memory"] (answer "x")
+                                   :config {:working-dir dir :project-dir dir :persist-session? false
+                                            :max-iterations 4 :memory-list-cmd [(str dir "/bd") "memories" "--json"]})]
+    (is (some #(and (= :info (first %)) (str/includes? (second %) "/init sets it up")) out))))

@@ -45,8 +45,9 @@ In order:
    build rather than the code.
 2. **The stamp** a build embedded: `resources/brainyard/build-version.edn`,
    written by `dev/stamp-version.sh` (`jolt version:byj`, which `jolt build:byj` runs
-   first) — `{:version :sha :sha-short :branch :commit-time :dirty? :built-at}`
-   on one line, brainyard's keys. Gitignored: it is a build output. A binary's
+   first) — `{:version :sha :sha-short :branch :commit-time :dirty? :built-at
+   :jolt}` on one line: brainyard's keys, and `:jolt`, the jolt that builds it,
+   since a built binary's `jolt.version` property says `dev` (`byj-1v78.4`). Gitignored: it is a build output. A binary's
    resources are embedded, so it has no checkout and reads this.
 3. **`dev`**, with neither.
 

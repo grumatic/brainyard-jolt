@@ -15,7 +15,8 @@
   The catalogue is data (`resources/brainyard/terminal.edn`, RFC-001).
   Mechanism only: what is offered is the catalogue's, when it runs the
   person's."
-  (:require [brainyard.tool-words :as tool-words]
+  (:require [brainyard.user-home :as user-home]
+            [brainyard.tool-words :as tool-words]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -37,7 +38,7 @@
   away."
   [project-dir & [{:keys [home]}]]
   (let [layers [(read-entries (io/resource "brainyard/terminal.edn"))
-                (read-entries (let [f (io/file (or home (System/getProperty "user.home")) ".brainyard" "terminal.edn")]
+                (read-entries (let [f (io/file (or home (user-home/dir)) ".brainyard" "terminal.edn")]
                                 (when (.isFile f) f)))
                 (read-entries (let [f (io/file (str project-dir) ".brainyard" "terminal.edn")]
                                 (when (.isFile f) f)))]

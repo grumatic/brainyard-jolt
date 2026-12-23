@@ -291,3 +291,12 @@
       (is (not (.exists (io/file running-dir "s-gone"))))
       (is (= ["a.txt"] (:files (changes/rewind! cfg "s-a" 1))))
       (is (= "one\ntwo\n" (slurp a))))))
+
+(deftest a-file-name-outside-ascii-is-said-as-it-is
+  ;; byj-1v78.13: git's default quotes it in octal
+  (let [dir (repo "names")
+        cfg {:project-dir dir :working-dir dir :session-id "s-k"}]
+    (changes/begin-turn! cfg 1 "write one")
+    (spit (io/file dir "새파일.md") "x\n")
+    (changes/end-turn! cfg)
+    (is (str/includes? (:diff (changes/diff cfg "s-k")) "+++ b/새파일.md"))))

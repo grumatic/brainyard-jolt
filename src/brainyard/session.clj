@@ -63,6 +63,7 @@
             [brainyard.codex-usage :as codex-usage]
             [brainyard.schedule :as schedule]
             [brainyard.init :as init]
+            [brainyard.issues :as issues]
             [brainyard.self-improve :as self-improve]
             [brainyard.share :as share]
             [brainyard.tasks :as tasks]
@@ -2446,10 +2447,21 @@
 
 (declare memory-changed!)
 
+(defn- store-listing
+  "`memory/list-memories`, or, where the store is bd and there are no beads to
+  read, that and what sets them up: bd's own error names its own commands
+  (byj-1v78.8; the Memory rail says the same, byj-gly.458)."
+  [config]
+  (let [program (some-> (memory/cmd config :memory-list-cmd) first str io/file .getName)
+        dir (str (or (:project-dir config) (:working-dir config) "."))]
+    (if (and (= "bd" program) (not (and (init/on-path "bd") (issues/beads-found? dir))))
+      {:error "beads not available here, so there are no memories to list — /init sets it up"}
+      (memory/list-memories config))))
+
 (defn- memory-rows
   "The store's memories, filtered by `query`: `{:rows}` or `{:error}`."
   [config query]
-  (let [{:keys [memories error]} (memory/list-memories config)]
+  (let [{:keys [memories error]} (store-listing config)]
     (if error {:error error} {:rows (memory/matching memories query)})))
 
 (defn- memory-edit!
@@ -2457,7 +2469,7 @@
   set, never the pager), handed the terminal; what comes back, when changed
   and not empty, is stored under the same key."
   [{:keys [hand-terminal env-fn] :as ctx} config key]
-  (let [{:keys [memories error]} (memory/list-memories config)
+  (let [{:keys [memories error]} (store-listing config)
         m (first (filter #(= key (:key %)) memories))
         env (or env-fn #(System/getenv %))]
     (cond

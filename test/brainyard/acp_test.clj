@@ -2219,3 +2219,9 @@
         (persist/save! {:project-dir dir :working-dir dir} "1790000000000-resumwd2" {:turn-count 0 :previous-turns []})
         (is (nil? (persist/resume-working-dir {:project-dir dir} "1790000000000-resumwd2"))))
       (finally (acp/end! (:conn c))))))
+
+(deftest no-session-is-opened-where-there-is-no-directory
+  ;; byj-1v78.12
+  (let [c (client)]
+    (call c "initialize" {:protocolVersion 1})
+    (is (= -32602 (get-in (call c "session/new" {:cwd "/nonexistent-byj" :mcpServers []}) [:error :code])))))

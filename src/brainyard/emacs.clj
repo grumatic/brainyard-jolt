@@ -24,7 +24,8 @@
   `@here` (`context!`), a clicked file (`open-file!`) and the revert after
   the agent's tools (`after-tools!`). The Terminal view's emacs entry is how
   the project's daemon is started."
-  (:require [brainyard.tool-words :as tool-words]
+  (:require [brainyard.user-home :as user-home]
+            [brainyard.tool-words :as tool-words]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -131,7 +132,7 @@
   [config & [{:keys [home]}]]
   (let [text (el-source config)
         version (format "%08x" (bit-and (hash text) 0xffffffff))
-        f (io/file (or home (System/getProperty "user.home")) ".brainyard" "emacs" (str "byj-" version ".el"))]
+        f (io/file (or home (user-home/dir)) ".brainyard" "emacs" (str "byj-" version ".el"))]
     (when-not (and (.isFile f) (= text (slurp f)))
       (io/make-parents f)
       (spit f text))
@@ -271,7 +272,7 @@ off."
 `<home>/.brainyard/emacs/byj.el` — the project's own when it has one, as
 `el-source` — before byj has ever called that Emacs: its path."
   [config & [{:keys [home]}]]
-  (let [f (io/file (or home (System/getProperty "user.home")) ".brainyard" "emacs" "byj.el")]
+  (let [f (io/file (or home (user-home/dir)) ".brainyard" "emacs" "byj.el")]
     (io/make-parents f)
     (spit f (el-source config))
     (.getPath f)))
@@ -333,7 +334,7 @@ that load it and bind its commands."
                                         :when (and (.isFile f) (str/ends-with? (.getName f) ".org"))]
                                     [(str/replace (.getName f) #"\.org$" "") (slurp f)])))
         texts (merge (into {} (for [n shipped :let [r (io/resource (str "brainyard/emacs/lessons/" n ".org"))] :when r] [n (slurp r)]))
-                     (from-dir (io/file (or home (System/getProperty "user.home")) ".brainyard" "emacs" "lessons"))
+                     (from-dir (io/file (or home (user-home/dir)) ".brainyard" "emacs" "lessons"))
                      (from-dir (io/file (project-dir config) ".brainyard" "emacs" "lessons")))
         order (concat (filter texts shipped) (sort (remove (set shipped) (keys texts))))]
     (mapv #(parse-lesson % (texts %)) order)))

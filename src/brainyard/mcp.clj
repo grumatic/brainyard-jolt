@@ -28,7 +28,8 @@
   Only stdio is ported. A remote server is still reachable by spawning
   `npx -y mcp-remote <url>`, which is what brainyard's own HTTP seeds do
   (divergence `mcp-is-stdio-only`)."
-  (:require [brainyard.tool-words :as tool-words]
+  (:require [brainyard.user-home :as user-home]
+            [brainyard.tool-words :as tool-words]
             [brainyard.base64 :as base64]
             [brainyard.context :as context]
             [clojure.edn :as edn]
@@ -1037,7 +1038,7 @@
   (io/file (or (get (into {} (for [[k v] (:env spec)] [(name k) (str v)])) "MCP_REMOTE_CONFIG_DIR")
                (when (sandbox/sandboxed?) (get (sandbox/launcher-env (System/getenv "HOME")) "MCP_REMOTE_CONFIG_DIR"))
                (let [v (env-fn "MCP_REMOTE_CONFIG_DIR")] (when-not (str/blank? (str v)) (str v)))
-               (str (or (System/getenv "HOME") (System/getProperty "user.home")) "/.mcp-auth"))))
+               (str (user-home/dir) "/.mcp-auth"))))
 
 (defn forget-sign-in!
   "Delete what mcp-remote keeps of `spec`'s sign-in — its tokens, the client it

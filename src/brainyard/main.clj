@@ -144,6 +144,21 @@
                  (pr-str (str/join " " words))))
     :else (update opts :command #(or % :run))))
 
+(defn- positive-long
+  "`s` as a whole number above 0, or nil."
+  [s]
+  (when-let [n (parse-long s)]
+    (when (pos? n) n)))
+
+(defn- number-opt
+  "`opts` with `k` as `parse` reads the value `v` of `flag`, or an error
+  saying what it needs: a value that is no number was once dropped, and the
+  run went on with the default (byj-1v78.1)."
+  [opts flag k v parse what]
+  (if-let [n (some-> v parse)]
+    (assoc opts k n)
+    (update opts :errors (fnil conj []) (str flag " needs " what ", not " (pr-str v)))))
+
 (defn parse-args
   "The command line as opts. The command is the first word that is neither an
   option nor an option's value, when it names one; any other first word is
@@ -162,7 +177,7 @@
           ("-p" "--provider") (recur (rest more) (assoc opts :provider (keyword (first more))))
           ("-m" "--model") (recur (rest more) (assoc opts :model (first more)))
           ("-C" "--working-dir") (recur (rest more) (assoc opts :working-dir (first more)))
-          ("-n" "--max-iterations") (recur (rest more) (assoc opts :max-iterations (parse-long (first more))))
+          ("-n" "--max-iterations") (recur (rest more) (number-opt opts a :max-iterations (first more) positive-long "a whole number above 0"))
           ("-l" "--loop") (recur (rest more) (assoc opts :loop (first more)))
           ;; a question, each its own turn in order: a session's first ones
           ;; (byj-gxh), bare words being a command byj does not have
@@ -173,7 +188,10 @@
                        (recur (rest more) (update opts :errors (fnil conj []) "--prompt needs the question: --prompt TEXT")))
           "--print-tree" (recur more (assoc opts :print-tree true))
           "--print-config" (recur more (assoc opts :print-config true))
-          ("-r" "--resume") (recur (rest more) (assoc opts :resume (first more)))
+          ("-r" "--resume") (recur (rest more)
+                                   (if (str/blank? (first more))
+                                     (update opts :errors (fnil conj []) (str a " needs a session id"))
+                                     (assoc opts :resume (first more))))
           "--resume-latest" (recur more (assoc opts :resume-latest true))
           "--resume-run" (recur more (assoc opts :resume-run true))
           "--sessions" (recur more (assoc opts :sessions true))
@@ -198,7 +216,7 @@
           "--example" (recur (rest more) (assoc opts :example (first more)))
           "--test" (recur more (assoc opts :test true))
           ("-A" "--attach") (recur (rest more) (assoc opts :attach (first more)))
-          ("-t" "--timeout") (recur (rest more) (assoc opts :timeout-secs (parse-long (first more))))
+          ("-t" "--timeout") (recur (rest more) (number-opt opts a :timeout-secs (first more) parse-long "a whole number"))
           "--live" (recur more (assoc opts :live true))
           "--all" (recur more (assoc opts :all true))
           ;; `project add|list`: a project's kind, default or chats (byj-vpaj)
@@ -209,14 +227,14 @@
           "--force" (recur more (assoc opts :force true))
           "--by" (recur (rest more) (assoc opts :by (mapv keyword (globs (first more)))))
           "--judge" (recur (rest more) (assoc opts :judge (first more)))
-          "--turn" (recur (rest more) (assoc opts :turn (parse-long (first more))))
-          "--sample" (recur (rest more) (assoc opts :sample (parse-long (first more))))
-          "--top" (recur (rest more) (assoc opts :top (parse-long (first more))))
-          "--k" (recur (rest more) (assoc opts :k (parse-long (first more))))
+          "--turn" (recur (rest more) (number-opt opts a :turn (first more) parse-long "a whole number"))
+          "--sample" (recur (rest more) (number-opt opts a :sample (first more) parse-long "a whole number"))
+          "--top" (recur (rest more) (number-opt opts a :top (first more) parse-long "a whole number"))
+          "--k" (recur (rest more) (number-opt opts a :k (first more) parse-long "a whole number"))
           "--tasks" (recur (rest more) (assoc opts :tasks (first more)))
           ;; `loops eval` (RFC-071): the evaluation's spend cap, in USD, and
           ;; what the candidate is meant to improve
-          "--max-cost" (recur (rest more) (assoc opts :max-cost (parse-double (str (first more)))))
+          "--max-cost" (recur (rest more) (number-opt opts a :max-cost (first more) parse-double "a number of dollars"))
           ;; `improve run`: the proposer that is no model, and the run's ceiling (byj-60wn.16)
           "--mechanical" (recur more (assoc opts :mechanical true))
           "--max-usd" (let [v (first more) n (when v (parse-double v))]
@@ -248,7 +266,7 @@
           "--stage" (recur (rest more) (assoc opts :stage (first more)))
           "--rubric" (recur (rest more) (assoc opts :rubric (first more)))
           "--id" (recur (rest more) (assoc opts :experiment-id (first more)))
-          "--port" (recur (rest more) (assoc opts :port (parse-long (first more))))
+          "--port" (recur (rest more) (number-opt opts a :port (first more) parse-long "a whole number"))
           "--settings" (recur more (assoc opts :settings true))
           "--events" (recur (rest more) (assoc opts :events (globs (first more))))
           "--serve" (recur more (assoc opts :serve true))
@@ -280,10 +298,10 @@
           "--reports" (recur more (assoc opts :reports true))
           "--pdf" (recur more (assoc opts :pdf true))
           "--split" (recur (rest more) (assoc opts :split (first more)))
-          "--repeats" (recur (rest more) (assoc opts :repeats (parse-long (first more))))
-          "--parallel" (recur (rest more) (assoc opts :parallel (parse-long (first more))))
-          "--max-calls" (recur (rest more) (assoc opts :max-calls (parse-long (first more))))
-          "--max-tokens" (recur (rest more) (assoc opts :max-tokens (parse-long (first more))))
+          "--repeats" (recur (rest more) (number-opt opts a :repeats (first more) parse-long "a whole number"))
+          "--parallel" (recur (rest more) (number-opt opts a :parallel (first more) parse-long "a whole number"))
+          "--max-calls" (recur (rest more) (number-opt opts a :max-calls (first more) parse-long "a whole number"))
+          "--max-tokens" (recur (rest more) (number-opt opts a :max-tokens (first more) parse-long "a whole number"))
           "--optimizer" (recur (rest more) (assoc opts :optimizer (first more)))
           ;; how many candidates a search of `programs compile` makes (byj-60wn.23)
           "--trials" (let [v (first more) n (when v (parse-long v))]
@@ -297,9 +315,9 @@
           ;; what a command names: byj agent's one agent (byj-gly.441)
           "--name" (recur (rest more) (assoc opts :name (first more)))
           "--teacher-tier" (recur (rest more) (assoc opts :teacher-tier (first more)))
-          "--max-bootstrapped" (recur (rest more) (assoc opts :max-bootstrapped (parse-long (first more))))
+          "--max-bootstrapped" (recur (rest more) (number-opt opts a :max-bootstrapped (first more) parse-long "a whole number"))
           ;; `programs build-dataset`: at most N examples (byj-pqln)
-          "--max-examples" (recur (rest more) (assoc opts :max-examples (parse-long (first more))))
+          "--max-examples" (recur (rest more) (number-opt opts a :max-examples (first more) parse-long "a whole number"))
           "--tier" (recur (rest more) (assoc opts :tier (first more)))
           "--yes" (recur more (assoc opts :yes true))
           "--sure" (recur more (assoc opts :sure true))
@@ -347,7 +365,8 @@
           "--todo" (recur (rest more) (assoc opts :todo-slug (first more)))
           "--expect-hash" (recur (rest more) (assoc opts :expect-hash (first more)))
           (cond
-            (str/starts-with? a "-")
+            ;; a negative number is a value: `config set KEY -5`
+            (and (str/starts-with? a "-") (not (re-matches #"-\d+(\.\d+)?" a)))
             (recur more (update opts :errors (fnil conj []) (str "unknown option " a)))
             ;; the first bare word: the command, when it names one
             (and (nil? (:command opts)) (command-names (command-aliases a a)))
@@ -2188,7 +2207,7 @@
                            (println (str prompt q))
                            q)
                        (wait prompt opts)))]
-    (println "brainyard-jolt session — /help for commands, Ctrl-C cancels a turn, /quit or Ctrl-D to exit")
+    (println "byj session — /help for commands, Ctrl-C cancels a turn, /quit or Ctrl-D to exit")
     (let [;; the gate's ask channel: the session's own reader, so a prompt
           ;; shares the terminal with the turn (RFC-012)
           ;; …and its `remember` answer writes the grant to config.edn, which is
@@ -3513,6 +3532,15 @@
           (err-println (str "\n" (cli-help/text (help-words opts) nil)))
           (*exit* 2))
 
+      ;; the directory tools run in, before a turn is asked for in it
+      ;; (byj-1v78.2)
+      (and working-dir (#{:run :ask} command) (not (.isDirectory (java.io.File. (str working-dir)))))
+      (let [problem (str "no such directory: " working-dir)]
+        (if (:json opts)
+          (println (json/write-str {:error problem}))
+          (err-println (str "byj: " problem)))
+        (*exit* 2))
+
       ;; a provider byj does not have, before anything runs: it reached
       ;; `llm/create-lm` and ended in a stack trace (byj-c4j3)
       (and provider (not (contains? llm/providers provider)))
@@ -3814,7 +3842,11 @@
               :lm-flagged? (boolean (or (:provider opts) (:model opts)))
               :tools (vec tools/builtin-tools)
               :mcp-box mcp-box
-                  :tree (agent/load-tree tree-name (:project-dir config))
+                  :tree (try (agent/load-tree tree-name (:project-dir config))
+                             ;; said in one line, as a bad -p is (byj-1v78.3)
+                             (catch clojure.lang.ExceptionInfo e
+                               (err-println (str "byj: " (ex-message e)))
+                               (*exit* 2)))
                   :params (some-> params-file read-params-file)
                   :config config
                   :on-event (event-bus config (tracer opts))

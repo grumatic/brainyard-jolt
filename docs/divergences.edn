@@ -603,4 +603,7 @@
  {:id "improvement-runs"
   :brainyard "none: brainyard's loops are code, and it proposes no change to one"
   :test "brainyard.improve-propose-test/a-proposed-change-goes-from-the-traces-to-one-staged-proposal"}
+ {:id "a-turn-has-at-least-one-iteration"
+  :brainyard "components/agent/src/ai/brainyard/agent/core/config.clj valid-config-value? (\"integer\" takes any integer)"
+  :test "brainyard.config-test/a-turn-has-at-least-one-iteration"}
 ]

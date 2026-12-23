@@ -280,6 +280,12 @@ permission key that guards combines across all of them rather than replacing
 (`config/union-keys`, byj-4t9n), so no later file takes an earlier one's
 refusal away.
 
+<!-- divergence: a-turn-has-at-least-one-iteration -->
+**`:max-iterations` below 1 is refused.** brainyard's `valid-config-value?`
+takes any integer. Here 0 was accepted and every turn then stopped at its limit
+without asking the model (byj-1v78.10), so `config set`, `/config`, a config
+file and `-n` refuse it.
+
 <!-- divergence: config-file-never-throws -->
 **A bad config file is reported, not thrown.** brainyard's `read-edn-config`
 slurps and reads unguarded, so malformed EDN takes the process down. Here an

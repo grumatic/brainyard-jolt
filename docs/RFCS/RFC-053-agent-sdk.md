@@ -193,6 +193,9 @@ for them by sending `_meta.brainyard` with its `initialize`; one that does not
 is sent no `_byj/event` and no `_meta` on a prompt's answer. Session options,
 client tools and hooks are the client's own requests and need no asking.
 
+`session/new` whose `cwd` is no directory is refused with -32602 (`byj-1v78.12`,
+`acp-test/no-session-is-opened-where-there-is-no-directory`).
+
 **Session options** (`session/new` and `session/load`, `_meta.brainyard`):
 
 | key | what |

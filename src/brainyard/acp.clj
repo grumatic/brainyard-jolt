@@ -973,6 +973,9 @@
   replayed (`replay?` false)."
   [conn {:keys [cwd mcpServers] :as params} {:keys [resume replay?] :or {replay? true}}]
   (when (str/blank? (str cwd)) (throw (rpc-error -32602 "cwd is required")))
+  ;; a new session's only: a saved one is read where it was kept
+  (when-not (or resume (.isDirectory (java.io.File. (str cwd))))
+    (throw (rpc-error -32602 (str "no such directory: " cwd))))
   (let [o (get-in params [:_meta :brainyard])
         _ (when-let [k (:forkBeforeTurn o)]
             (when-not (and (:forkFrom o) (pos-int? k))

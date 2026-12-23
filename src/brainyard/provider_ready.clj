@@ -27,7 +27,8 @@
 
   Mechanism only: what each needs and how a person sets it up, in words, is
   data (`resources/brainyard/providers/setup.edn`)."
-  (:require [clojure.edn :as edn]
+  (:require [brainyard.user-home :as user-home]
+            [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.auth :as auth]
@@ -91,11 +92,11 @@
     (catch Throwable _ nil)))
 
 (defn- aws-files? []
-  (let [h (System/getProperty "user.home")]
+  (let [h (user-home/dir)]
     (or (.isFile (io/file h ".aws" "credentials")) (.isFile (io/file h ".aws" "config")))))
 
 (defn- codex-auth? [env]
-  (.isFile (io/file (or (blank->nil (env "CODEX_HOME")) (str (System/getProperty "user.home") "/.codex")) "auth.json")))
+  (.isFile (io/file (or (blank->nil (env "CODEX_HOME")) (str (user-home/dir) "/.codex")) "auth.json")))
 
 (defn- needs-of
   "What provider `id` lacks, in words: its `:needs`, or the one of them `why` names."

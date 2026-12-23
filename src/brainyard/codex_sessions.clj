@@ -24,7 +24,8 @@
     rollout, so no directory, and is not listed until it has.
 
   Mechanism only: what the page shows, and how, is the renderer's (RFC-028)."
-  (:require [clojure.java.io :as io]
+  (:require [brainyard.user-home :as user-home]
+            [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.config :as config]
             [brainyard.json :as json]
@@ -38,7 +39,7 @@
   `$CODEX_HOME`, else `~/.codex`."
   [home]
   (io/file (or home (System/getProperty "brainyard.codex-home") (System/getenv "CODEX_HOME")
-               (str (System/getProperty "user.home") "/.codex"))))
+               (str (user-home/dir) "/.codex"))))
 
 ;; --- live: the thread writer's lock -------------------------------------------------
 
