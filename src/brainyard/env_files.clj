@@ -387,6 +387,17 @@
     (when (re-find #"[\"\n\r]" v) (throw (ex-info "a .env value holds no double quote or line break" {})))
     (if (re-matches #"[A-Za-z0-9_./:@+,=-]*" v) v (str "\"" v "\""))))
 
+(defn- sets-key?
+  "Whether `line` of an environment's file sets `k`."
+  [k line]
+  (= k (second (re-matches #"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=.*" line))))
+
+(defn sets?
+  "Whether the environment's file `f` sets `k`."
+  [f k]
+  (let [f (io/file f)]
+    (boolean (and (.isFile f) (some #(sets-key? k %) (str/split-lines (slurp f)))))))
+
 (defn set-value!
   "`f`, an environment's file, with `k` set to `v` — nil removes it — its
   other lines kept as they are: the line that set `k` replaced, or one
@@ -396,7 +407,7 @@
     (throw (ex-info (str "a variable's name is letters, digits and _, not starting with a digit: " k) {})))
   (let [f (io/file f)
         lines (if (.isFile f) (str/split-lines (slurp f)) [])
-        sets-k? (fn [line] (= k (second (re-matches #"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=.*" line))))
+        sets-k? #(sets-key? k %)
         kept (vec (remove sets-k? lines))
         lines' (if (nil? v) kept (conj kept (str k "=" (quote-value v))))]
     (write! f (if (every? str/blank? lines') "" (str/join "\n" lines')))))

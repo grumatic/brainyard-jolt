@@ -1215,3 +1215,14 @@
           (is (str/includes? err says))))))
   (testing "a negative number is a value, not an option"
     (is (empty? (:errors (main/parse-args ["config" "set" "max-iterations" "-5"]))))))
+
+(deftest an-env-unset-that-would-leave-the-secret-is-refused
+  ;; byj-1v78.19: it said "unset" and the secret stayed
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "byj-envunset-" (System/nanoTime))) .mkdirs))]
+    (with-in-str "v" (run-main "-C" dir "env" "set" "QA_TOKEN" "--secret"))
+    (let [{:keys [exit err]} (run-main "-C" dir "env" "unset" "QA_TOKEN")]
+      (is (= 1 exit))
+      (is (str/includes? err "--secret")))
+    (is (str/includes? (:out (run-main "-C" dir "env")) "QA_TOKEN"))
+    (run-main "-C" dir "env" "unset" "QA_TOKEN" "--secret")
+    (is (not (str/includes? (:out (run-main "-C" dir "env")) "QA_TOKEN")))))

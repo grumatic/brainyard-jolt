@@ -214,7 +214,8 @@ reads the files as they stand. **byj writes them, so no program has to**:
 `byj env [--session ID] --json` says each key with its kind, its layer, its
 value masked and the MCP servers that need it; `byj env set NAME [--secret]
 [--scope user|project|session]` takes the value on stdin, never as an
-argument; `byj env unset NAME`. `_byj/session/env` (RFC-053) does the same for
+argument; `byj env unset NAME [--secret]`, refused when only the other file sets
+NAME (`byj-1v78.19`, `main-test/an-env-unset-that-would-leave-the-secret-is-refused`). `_byj/session/env` (RFC-053) does the same for
 an open session.
 
 ### Keys that guard combine

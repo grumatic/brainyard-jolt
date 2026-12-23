@@ -2717,11 +2717,11 @@
         dir (persist/project-of config)
         scope (or scope (if session "session" "project"))
         sid-ok? (fn [id] (re-matches #"\d{13}-[0-9a-f]{8}" (str id)))
-        nm (if secret env-files/secrets-name env-files/env-name)
-        target (fn []
+        nm #(if % env-files/secrets-name env-files/env-name)
+        target (fn [secret]
                  (case scope
-                   "user" (env-files/user-file nm)
-                   "project" (env-files/project-target dir nm)
+                   "user" (env-files/user-file (nm secret))
+                   "project" (env-files/project-target dir (nm secret))
                    "session" (let [f (persist/session-env-file config session)]
                                (if secret (env-files/secrets-beside f) f))))
         pair (fn [f] {:env (some-> f str) :secrets (some-> f env-files/secrets-beside str)})]
@@ -2765,13 +2765,21 @@
       (and (= "session" scope) (contains? (env-files/guarded) k))
       (fail (str "a session's file cannot set " k ": permission settings come from the process, the project or ~/.brainyard"))
 
-      (nil? (target))
+      (nil? (target secret))
       (fail "this project has no folder in the home to keep it in")
+
+      ;; it would say unset and leave the key in the other file (byj-1v78.19)
+      (and (= "unset" sub)
+           (not (env-files/sets? (target secret) k))
+           (env-files/sets? (target (not secret)) k))
+      (fail (str k (if secret
+                     " is no secret: leave --secret out to unset it"
+                     " is in the secrets file: add --secret to unset it")))
 
       :else
       (let [v (when (= "set" sub)
                 (-> (slurp *in*) (str/replace #"\r?\n$" "")))
-            f (target)]
+            f (target secret)]
         (cond
           (and (= "set" sub) (str/blank? v)) (fail "no value on stdin: give one, or unset the key")
           :else
