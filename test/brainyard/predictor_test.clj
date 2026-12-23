@@ -500,3 +500,18 @@
                                  :on-event (fn [e d] (when (= :predictor/call e) (swap! calls conj d)))})))
     (is (= [usage] (map :usage @calls)))
     (is (every? :error @calls))))
+
+;; byj-1v78.52: a reply that was JSON but not the signature's shape was thrown
+;; without its :usage, so it counted as unpriced
+(deftest a-reply-that-fails-its-schema-keeps-its-usage
+  (let [calls (atom [])
+        usage {:input-tokens 7 :output-tokens 3 :cost-usd 0}
+        spec (assoc summarize-spec :outputs [[:worth {:desc "yes or no"} [:enum "yes" "no"]]])
+        e (try (predictor/run (predictor/compile-spec spec) {:text "x"}
+                              {:lm (mock-lm (fn [_] {:content "{\"worth\": \"maybe\"}" :usage usage}))
+                               :on-event (fn [e d] (when (= :predictor/call e) (swap! calls conj d)))})
+               nil
+               (catch Exception e e))]
+    (is (= :malformed (:kind (ex-data e))))
+    (is (= usage (:usage (ex-data e))))
+    (is (= [usage] (map :usage @calls)))))

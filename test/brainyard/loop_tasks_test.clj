@@ -268,6 +268,11 @@
       (is (= [b] (map :id (:tasks (loop-tasks/read-set cfg "default")))) "a rebuild leaves it out")
       (is (= 1 (:retired (:dropped r))) "and counts it"))
     (is (str/includes? (:error (loop-tasks/retire! cfg "none" [a])) "no task set none"))
+    ;; byj-1v78.53: retiring nothing exited 0 and said its pins were released
+    (let [{:keys [exit out]} (run-main "-C" dir "loops" "tasks" "retire" "nope")]
+      (is (= 1 exit))
+      (is (str/includes? out "not in the set: nope"))
+      (is (not (str/includes? out "pins released"))))
     (let [{:keys [exit out]} (run-main "-C" dir "loops" "tasks" "retire" b)]
       (is (= 0 exit))
       (is (str/starts-with? out "retired 1 task(s) from "))

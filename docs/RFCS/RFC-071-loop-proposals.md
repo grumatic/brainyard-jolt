@@ -196,7 +196,8 @@ never a loop on a project's own work.
   released only when a person retires its task (`byj loops tasks retire
   ID…`, `loop-tasks/retire!`, `byj-ng7.11`), which takes it out of the set
   and keeps its id in the set's `:retired`, so a rebuild leaves it out
-  though its turn is still kept, and counts it dropped as `:retired`.
+  though its turn is still kept, and counts it dropped as `:retired`. An id
+  not in the set is named; when none of them is, the command exits 1.
 - **The machine's check** is the most trusted there is
   (`loop-tasks/machine-checks`, `byj-ng7.9`): `--check CMD`, as `[{:type
   :command :name "check" :run CMD}]`; else a dogfood plan's stage

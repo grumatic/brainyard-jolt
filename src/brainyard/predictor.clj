@@ -533,7 +533,9 @@
                         (catch Throwable e
                           (throw (ex-info (ex-message e)
                                           (assoc (ex-data e) :kind :malformed :usage usage)))))
-            out (sig/normalize-outputs signature parsed)
+            out (try (sig/normalize-outputs signature parsed)
+                     (catch Throwable e
+                       (throw (ex-info (ex-message e) (assoc (ex-data e) :usage usage)))))
             result (cond-> {:predictor-id id
                             :params-source source
                             :outputs (dissoc out :reasoning)

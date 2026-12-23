@@ -1140,14 +1140,16 @@
         contained #(contained in-process)]
     (case sub
       "tasks" (if (= "retire" (first more))
-                (let [r (loop-tasks/retire! config name (rest more))]
+                (let [r (loop-tasks/retire! config name (rest more))
+                      ;; every id named was unknown: nothing asked for was done
+                      none? (and (not (:error r)) (empty? (:retired r)))]
                   (cond
-                    json (do (println (json/write-str r)) (if (:error r) 1 0))
+                    json (do (println (json/write-str r)) (if (or (:error r) none?) 1 0))
                     (:error r) (do (err-println (:error r)) 1)
                     :else (do (println (str "retired " (count (:retired r)) " task(s) from " (:file r) ", "
-                                            (:tasks r) " left; their pins released"
+                                            (:tasks r) " left" (when-not none? "; their pins released")
                                             (when (seq (:unknown r)) (str " — not in the set: " (str/join ", " (:unknown r))))))
-                              0)))
+                              (if none? 1 0))))
               (if (not= ["build"] (vec more))
                 (do (err-println "usage: byj loops tasks build [--name SET] [--from SESSIONS] [--check CMD | --plan FILE [--stage ID]] [--judge LM [--max-cost USD]] [--json]") 2)
                 (let [pc (when plan (loop-tasks/plan-checks plan stage))
