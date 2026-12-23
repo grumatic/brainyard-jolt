@@ -10,6 +10,7 @@
             [clojure.test :refer [deftest is testing]]
             [brainyard.effect :as fx]
             [brainyard.env-files :as env-files]
+            [brainyard.sandbox :as sandbox]
             [brainyard.tools :as tools]
             [brainyard.web :as web]
             [jolt.process :as p]))
@@ -92,3 +93,8 @@
     (is (= own (web/api-key {})) "a run with no env files: the process's own")
     (when-not own
       (is (= web/no-key (:error (web/web-search-tool {:query "x"} {:env-fn (env-files/env-fn (atom {:snapshot {}}))})))))))
+
+(deftest a-run-denied-the-network-is-told-at-once
+  (with-redefs [sandbox/network-denied? (constantly true)]
+    (is (str/includes? (:error (web/fetch-url "http://127.0.0.1:9/")) "--sandbox-no-network"))
+    (is (str/includes? (:error (web/tavily-search "q" :api-key "k" :endpoint "http://127.0.0.1:9/")) "--sandbox-no-network"))))

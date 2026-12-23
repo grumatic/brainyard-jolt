@@ -102,6 +102,20 @@
   []
   (= "1" (System/getenv "BY_SANDBOX_CHILD")))
 
+(defn network-denied?
+  "Is this process the sandboxed child of a run whose generated profile has no
+  network (`--sandbox-no-network`)?"
+  []
+  (and (sandboxed?) (= "1" (System/getenv "BY_SANDBOX_NET_DENIED"))))
+
+(defn child-env
+  "What `relaunch!` adds to the child's environment: that it is sandboxed, and
+  whether the generated profile denies it the network. A custom profile says
+  for itself what it denies, so nothing is claimed for one."
+  [{:keys [network? profile-file] :or {network? true}}]
+  {"BY_SANDBOX_CHILD" "1"
+   "BY_SANDBOX_NET_DENIED" (if (or network? profile-file) "0" "1")})
+
 (defn launcher-env
   "Where the programs that start MCP servers keep what they write, under
   `home`'s `.brainyard`, which the profile lets a sandboxed run write: npx's
@@ -156,11 +170,12 @@
 
 (defn relaunch!
   "Run `child-argv` under sandbox-exec, inheriting this process's streams, and
-  return its exit code. BY_SANDBOX_CHILD=1 in the child stops it sandboxing
-  itself again."
+  return its exit code. The child is given `child-env`: BY_SANDBOX_CHILD=1
+  stops it sandboxing itself again."
   [opts child-argv]
   (let [pb (doto (java.lang.ProcessBuilder. ^java.util.List (argv opts child-argv))
              (.inheritIO))]
-    (doto (.environment pb) (.put "BY_SANDBOX_CHILD" "1"))
+    (doseq [[k v] (child-env opts)]
+      (.put (.environment pb) k v))
     (let [p (.start pb)]
       (.waitFor p))))

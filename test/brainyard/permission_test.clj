@@ -1495,6 +1495,13 @@
     (is (= (if (sandbox/macos?) {:ok? true} {:ok? false :reason "--sandbox is macOS-only (uses sandbox-exec / seatbelt)."})
            (sandbox/available?)))))
 
+(deftest sandbox-child-env
+  (testing "the child is told when its generated profile has no network (byj-1v78.41)"
+    (is (= {"BY_SANDBOX_CHILD" "1" "BY_SANDBOX_NET_DENIED" "1"} (sandbox/child-env (assoc opts :network? false))))
+    (is (= "0" (get (sandbox/child-env opts) "BY_SANDBOX_NET_DENIED"))))
+  (testing "a custom profile says for itself what it denies"
+    (is (= "0" (get (sandbox/child-env (assoc opts :network? false :profile-file "/p.sb")) "BY_SANDBOX_NET_DENIED")))))
+
 (deftest sandbox-allow-writes
   (is (= ["/abs" (str (System/getenv "HOME") "/h") "/w/rel"]
          (sandbox/parse-allow-writes ["/abs,~/h" "rel"] "/w")))

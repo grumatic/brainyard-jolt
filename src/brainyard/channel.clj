@@ -59,6 +59,7 @@
             [brainyard.events :as events]
             [brainyard.persist :as persist]
             [brainyard.projects :as projects]
+            [brainyard.sandbox :as sandbox]
             [brainyard.tasks :as tasks]
             [brainyard.unix-socket :as us]
             [brainyard.worktree :as worktree]))
@@ -587,7 +588,11 @@
       (assoc ch :path path)
       (catch Throwable e
         (reset! (:closed? ch) true)
-        (assoc ch :problem (str "no session channel: " (ex-message e)))))))
+        (assoc ch :problem (str "no session channel: " (ex-message e)
+                                ;; the profile's network rule is the Unix
+                                ;; sockets' too (byj-1v78.42)
+                                (when (sandbox/network-denied?)
+                                  " — --sandbox-no-network denies Unix sockets too, so no other process reaches this session")))))))
 
 (defn close!
   "Stop listening, and answer everything still waiting — queued or handed over

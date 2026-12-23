@@ -1009,6 +1009,17 @@ working directory and any `--sandbox-allow-write` root; network unless
 `--sandbox-no-network`. `--sandbox-profile FILE` uses a custom profile with
 brainyard's `-D HOME/CWD/PROJECT_DIR/TMPDIR` parameters instead.
 
+The child of a generated profile without network is also told so
+(`BY_SANDBOX_NET_DENIED=1`, `sandbox/child-env`;
+`permission-test/sandbox-child-env`). The profile refuses a connect at once,
+which `jolt.http-client`'s timed connect takes for one in progress and waits
+out, so `fetch-url` and `web-search` answer without trying
+(`web-test/a-run-denied-the-network-is-told-at-once`). The network rule is the
+Unix sockets' too, as in brainyard's profile: such a session binds no
+`ask.sock`, so no other process reaches it, and it says why
+(`channel-test/a-run-denied-the-network-says-why-it-has-no-channel`). A custom
+profile says for itself what it denies, so nothing is claimed for one.
+
 Not brainyard's: `profile` also takes `:extra-write-regexes`, a `(regex …)`
 write rule each, for files beside a root rather than under one. A contained benchmark trial uses it for Claude Code's `~/.claude.json` and its
 lock and temp siblings, which opening the home directory would be the only

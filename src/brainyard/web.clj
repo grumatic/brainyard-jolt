@@ -20,11 +20,20 @@
   (:require [clojure.string :as str]
             [brainyard.effect :as fx]
             [brainyard.json :as json]
+            [brainyard.sandbox :as sandbox]
+            [brainyard.tool-words :as tool-words]
             [jolt.http-client :as http]))
 
 (defn- rethrow-cancel [e] (when (fx/cancelled? e) (throw e)))
 
 ;; --- fetch-url -----------------------------------------------------------------
+
+(defn- denied
+  "Why no request is made under `--sandbox-no-network`: the profile refuses
+  the connect at once, which `jolt.http-client`'s timed connect takes for one
+  in progress and waits out (byj-1v78.41)."
+  []
+  (tool-words/says "web/denied"))
 
 (defn fetch-url
   "GET `url`: `{:url :status :body :content-type :size :truncated}`, the body
@@ -33,8 +42,11 @@
   An error status is a result, with its body, as brainyard's is. Only http
   and https: a `file:` URL would read past the path gate."
   [url & {:keys [timeout max-chars headers] :or {timeout 10000 max-chars 100000}}]
-  (if-not (re-find #"(?i)^https?://" (str url))
+  (cond
+    (not (re-find #"(?i)^https?://" (str url)))
     {:error (str "fetch-url failed: only http and https URLs are fetched, got: " url)}
+    (sandbox/network-denied?) {:error (str "fetch-url failed: " (denied))}
+    :else
     (try
       (let [r (http/get url {:headers (or headers {}) :conn-timeout timeout :socket-timeout timeout
                              :throw-exceptions false})
@@ -64,6 +76,7 @@
   (cond
     (str/blank? (str api-key)) {:error "tavily-search: :api-key is required"}
     (str/blank? (str query)) {:error "tavily-search: :query is required"}
+    (sandbox/network-denied?) {:error (str "tavily-search failed: " (denied))}
     :else
     (try
       (let [r (http/post endpoint {:headers {"Content-Type" "application/json" "Accept" "application/json"}

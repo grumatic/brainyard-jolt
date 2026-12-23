@@ -112,7 +112,8 @@ else a `.secrets.env`'s, so a key set as a session's secret reaches it
 (`web-test/the-key-is-read-from-the-runs-env-files-a-sessions-secret-too`,
 byj-qvh8). Both requests are made in this process through
 `jolt.http-client`, so `--sandbox-no-network` denies them with the rest of
-the process and a cancelled turn interrupts the read. Both carry `:network`,
+the process (both then answer without trying, RFC-012) and a cancelled turn
+interrupts the read. Both carry `:network`,
 which `--ask-effects` and `--deny-effects` reach (RFC-012). brainyard falls
 back to `curl` when Java's TLS cannot build a server's chain; OpenSSL here
 trusts what curl trusts, so there is none.

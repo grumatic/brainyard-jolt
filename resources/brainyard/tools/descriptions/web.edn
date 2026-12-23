@@ -1,0 +1,3 @@
+;; What the web tools say back to the model (RFC-007), as "<namespace>/<definition>".
+{"web/denied"
+ "the network is denied to this run (--sandbox-no-network), so no request was made. Do not retry: say what needs the network."}

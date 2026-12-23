@@ -16,6 +16,7 @@
             [brainyard.permission]
             [brainyard.persist :as persist]
             [brainyard.projects]
+            [brainyard.sandbox :as sandbox]
             [brainyard.tasks]
             [brainyard.config]
             [brainyard.session :as session]
@@ -1063,3 +1064,8 @@
                    :config {:working-dir dir :project-dir dir}})]
         (is (contains? @(:tools ctx) "session$start"))
         (is (not (contains? @(:tools bare) "session$start")))))))
+
+(deftest a-run-denied-the-network-says-why-it-has-no-channel
+  (with-redefs [us/serve! (fn [& _] (throw (ex-info "could not bind ask.sock (errno 1)" {})))
+                sandbox/network-denied? (constantly true)]
+    (is (str/includes? (:problem (open (fresh-dir "denied"))) "--sandbox-no-network denies Unix sockets too"))))
