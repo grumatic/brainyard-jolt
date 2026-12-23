@@ -338,6 +338,60 @@
   [config]
   (not-empty (str (or (:project-dir config) (:working-dir config)))))
 
+(defn- add-call-usage!
+  "Add one model call's tokens and price to st-memory `:usage`, and its record
+  to `:usage-calls`. Priced per CALL, not per turn: a node may pin its own
+  model and a tier may route to another, so a turn's tokens can belong to two
+  price lists (RFC-025). The caller counts the call itself, in `:llm-calls`."
+  [st-memory prices lm predictor-id zone-tokens {:keys [usage model provider elapsed-ms]}]
+  (let [c (cost/of prices usage (or provider (:provider lm)) (or model (:model lm)))]
+    (swap! st-memory update :usage-calls
+           (fn [calls]
+             (let [calls (conj (vec calls)
+                               {:predictor-id predictor-id
+                                :model (or model (:model lm))
+                                :provider (or provider (:provider lm))
+                                :elapsed-ms elapsed-ms
+                                :input-tokens (or (:input-tokens usage) 0)
+                                :output-tokens (or (:output-tokens usage) 0)
+                                :cache-read-tokens (or (get-in usage [:cache :read-tokens]) 0)
+                                :cache-write-tokens (or (get-in usage [:cache :write-tokens]) 0)
+                                :cost (:total-cost c)
+                                :zones zone-tokens})]
+               (if (> (count calls) max-usage-calls)
+                 (subvec calls (- (count calls) max-usage-calls))
+                 calls))))
+    ;; each count from zero when nothing seeded it: only :react/init does, and
+    ;; a loop of predictor leaves that never runs it died here on (+ nil n)
+    ;; after its first call had succeeded (byj-payl.1)
+    (swap! st-memory update :usage
+           #(-> %
+                (update :input-tokens (fnil + 0) (or (:input-tokens usage) 0))
+                (update :output-tokens (fnil + 0) (or (:output-tokens usage) 0))
+                ;; the cache split, so a turn can be costed and caching can
+                ;; be seen working (RFC-015)
+                (update :cache-read-tokens (fnil + 0) (or (get-in usage [:cache :read-tokens]) 0))
+                (update :cache-write-tokens (fnil + 0) (or (get-in usage [:cache :write-tokens]) 0))
+                (cost/add c)))))
+
+(defn- run-counted
+  "`predictor/run` for a call made beside the loop's own — the permission
+  classifier, a leader's judge and answer — counted in the session's `:usage`
+  as the footer counts it, a failed one too (byj-1v78.25)."
+  [{:keys [st-memory config lm]} p inputs opts]
+  (let [t0 (System/currentTimeMillis)
+        count! (fn [result]
+                 (when st-memory
+                   (swap! st-memory update-in [:usage :llm-calls] (fnil inc 0))
+                   (add-call-usage! st-memory (cost/table config) (or (:lm opts) lm) (:predictor/id p) []
+                                    (assoc result :elapsed-ms (- (System/currentTimeMillis) t0)))))]
+    (try (let [r (predictor/run p inputs opts)]
+           (count! r)
+           r)
+         (catch Throwable e
+           (count! (ex-data e))
+           (throw e)))))
+
 (defn run-node-predictor
   "Run the node's predictor on inputs, counting the call and its tokens in
   st-memory :usage (a failed call is still a call), and keeping a record of the
@@ -352,42 +406,7 @@
         ;; brainyard's per-call system/signature/user split, in the vocabulary
         ;; the prompt is actually assembled from (RFC-015)
         zone-tokens (mapv (fn [[title text]] [title (context/estimate-tokens text)]) zones)
-        record! (fn [{:keys [usage model provider elapsed-ms]} c]
-                  (swap! st-memory update :usage-calls
-                         (fn [calls]
-                           (let [calls (conj (vec calls)
-                                             {:predictor-id (:predictor/id p)
-                                              :model (or model (:model lm))
-                                              :provider (or provider (:provider lm))
-                                              :elapsed-ms elapsed-ms
-                                              :input-tokens (or (:input-tokens usage) 0)
-                                              :output-tokens (or (:output-tokens usage) 0)
-                                              :cache-read-tokens (or (get-in usage [:cache :read-tokens]) 0)
-                                              :cache-write-tokens (or (get-in usage [:cache :write-tokens]) 0)
-                                              :cost (:total-cost c)
-                                              :zones zone-tokens})]
-                             (if (> (count calls) max-usage-calls)
-                               (subvec calls (- (count calls) max-usage-calls))
-                               calls)))))
-        add-usage (fn [{:keys [usage model provider] :as result}]
-                    ;; priced per CALL, not per turn: a node may pin its own
-                    ;; model and a tier may route to another, so a turn's tokens
-                    ;; can belong to two price lists (RFC-025)
-                    (let [c (cost/of prices usage (or provider (:provider lm)) (or model (:model lm)))]
-                      (record! result c)
-                      ;; each count from zero when nothing seeded it: only
-                      ;; :react/init does, and a loop of predictor leaves that
-                      ;; never runs it died here on (+ nil n) after its first
-                      ;; call had succeeded (byj-payl.1)
-                      (swap! st-memory update :usage
-                             #(-> %
-                                  (update :input-tokens (fnil + 0) (or (:input-tokens usage) 0))
-                                  (update :output-tokens (fnil + 0) (or (:output-tokens usage) 0))
-                                  ;; the cache split, so a turn can be costed and
-                                  ;; caching can be seen working (RFC-015)
-                                  (update :cache-read-tokens (fnil + 0) (or (get-in usage [:cache :read-tokens]) 0))
-                                  (update :cache-write-tokens (fnil + 0) (or (get-in usage [:cache :write-tokens]) 0))
-                                  (cost/add c)))))]
+        add-usage (fn [result] (add-call-usage! st-memory prices lm (:predictor/id p) zone-tokens result))]
     (swap! st-memory update-in [:usage :llm-calls] (fnil inc 0))
     (let [pre {:node-id (get-in ctx [:node :id]) :predictor-id (:predictor/id p) :inputs inputs}
           ;; this call's streamer, replaced when a retry begins again
@@ -1689,7 +1708,7 @@
   `timeout-ms` (0: no limit), a retry's waits included, after which the call is
   cancelled and its process killed. Throws when none answers, with the models
   asked under `:classifier`, for the prompt to name (byj-2l3b)."
-  [p inputs opts lms timeout-ms]
+  [ctx p inputs opts lms timeout-ms]
   (let [params (:params (predictor/resolve-params p opts))
         label (fn [lm] (llm/lm-label (predictor/resolve-lm p params (assoc (dissoc opts :on-event) :lm lm))))
         tries (reduce (fn [acc lm] (let [l (label lm)] (if (some #(= l (first %)) acc) acc (conj acc [l lm])))) [] lms)
@@ -1698,7 +1717,7 @@
         run (fn []
               (loop [[[l lm] & more] tries, errors []]
                 (swap! asked conj l)
-                (let [r (try {:ok (predictor/run p inputs (assoc opts :lm lm))}
+                (let [r (try {:ok (run-counted ctx p inputs (assoc opts :lm lm))}
                              (catch Throwable e
                                (if (fx/cancelled? e) (throw e) {:error (or (ex-message e) (str e))})))
                       errors (cond-> errors (:error r) (conj (:error r)))]
@@ -1757,7 +1776,7 @@
                                 ;; no words of theirs at all: theirs to answer,
                                 ;; and no model asked to guess
                                 {:outputs {:verdict "ask" :reason (person-words :held-not-requested)}}
-                                (ask-classifier @p {:question question
+                                (ask-classifier ctx @p {:question question
                                                     :earlier (if held? (second theirs) (classifier-earlier ctx))
                                                     :call call :processes (classifier-processes ctx)
                                                     :workspace workspace}
@@ -1804,7 +1823,7 @@
             ;; and their earlier ones (byj-2sk7)
             [now before] (or (persons-request ctx)
                              [(person-words :not-the-persons-turn) (person-words :no-earlier-of-theirs)])
-            {:keys [outputs]} (predictor/run @p {:question now
+            {:keys [outputs]} (run-counted ctx @p {:question now
                                                  :earlier before
                                                  :member (str member)
                                                  :task (or (some-> task str str/trim not-empty)
@@ -1849,7 +1868,7 @@
             ;; they started it, and their earlier ones (byj-2sk7)
             [now before] (or (persons-request ctx)
                              [(person-words :not-the-persons-turn) (person-words :no-earlier-of-theirs)])
-            {:keys [outputs]} (predictor/run @p {:question (str question)
+            {:keys [outputs]} (run-counted ctx @p {:question (str question)
                                                  :request (str "This request: " now "\n\nEarlier requests:\n" before)
                                                  :brief (str brief)
                                                  :said (clip said)

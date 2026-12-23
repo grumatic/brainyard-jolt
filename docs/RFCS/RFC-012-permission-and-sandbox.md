@@ -214,6 +214,10 @@ neither a test nor an offline run reaches a live model.
 `:auto-mode-classifier? false` switches it off, and `:auto` asks as brainyard's
 does (divergence `auto-mode-classifier`).
 
+The classifier's calls, and a leader's judge and answer, are counted in the
+session's `:usage` like the loop's own, so the footer, `/status` and `/usage`
+agree (`permission-test/the-classifiers-calls-are-counted-in-usage`).
+
 An allow or a block is remembered for the session (`:classifier-verdicts`, one
 per ctx), under `permission/verdict-key`: the turn's question — the same call
 can be right for one request and wrong for another — the kind of request, the

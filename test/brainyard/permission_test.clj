@@ -1966,3 +1966,14 @@
                                             "bash" {:command "env -u BYJ_TOOL_SHELL byj improve run --mechanical"})))
                          "which a person starts")
           mode))))
+
+(deftest the-classifiers-calls-are-counted-in-usage
+  ;; byj-1v78.25: the footer counted them; /status and a resumed footer did not
+  (let [st (atom {:question "tidy"})
+        f (agent/auto-classifier {:working-dir "/w"})
+        ctx {:lm {:provider :mock} :config {:working-dir "/w" :allowed-dirs ["/w"]} :st-memory st}]
+    (with-redefs [brainyard.predictor/run (fn [_ _ _] {:outputs {:verdict "allow" :reason "r"}
+                                                       :usage {:input-tokens 10 :output-tokens 5}})]
+      (f {:type :command :command "ls"} ctx))
+    (is (= [1 10 5] ((juxt :llm-calls :input-tokens :output-tokens) (:usage @st))))
+    (is (= 1 (count (:usage-calls @st))))))
