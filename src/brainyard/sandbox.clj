@@ -147,7 +147,7 @@
           [(str/trim (:out r))]))))
 
 (defn banner [{:keys [profile-file network?] :or {network? true} :as opts}]
-  (str "🛡  brainyard-jolt sandboxed session (sandbox-exec)\n"
+  (str "🛡  byj sandboxed session (sandbox-exec)\n"
        (if profile-file
          (str "   Profile: " profile-file " (custom)\n")
          (str "   Writes:  " (str/join ", " (write-roots opts)) "\n"))

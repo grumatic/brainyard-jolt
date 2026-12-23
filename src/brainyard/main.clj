@@ -3684,9 +3684,12 @@
             react? #(str/ends-with? (str (:name %)) "loops/react.edn")]
         (cond
           (not own)
-          (do (doseq [src (agent/tree-sources tree-name pd)]
-                (println (project-loops/source-line src)))
-              (pp/pprint (agent/load-tree tree-name pd)))
+          (try (doseq [src (agent/tree-sources tree-name pd)]
+                 (println (project-loops/source-line src)))
+               (pp/pprint (agent/load-tree tree-name pd))
+               (catch clojure.lang.ExceptionInfo e
+                 (err-println (str "byj: " (ex-message e)))
+                 (*exit* 2)))
 
           (= :run command)
           (do (doseq [src (concat (remove react? (agent/tree-sources session/session-loop pd))

@@ -1207,7 +1207,8 @@
                          [["-n" "0" "session" "list"] "-n needs a whole number above 0"]
                          [["-r" "" "session" "list"] "-r needs a session id"]
                          [["-C" "/nonexistent-byj" "-p" "mock" "--prompt" "hi"] "no such directory"]
-                         [["-C" dir "-p" "mock" "-l" "/nonexistent.edn" "ask" "hi"] "loop tree not found"]]]
+                         [["-C" dir "-p" "mock" "-l" "/nonexistent.edn" "ask" "hi"] "loop tree not found"]
+                         [["-C" dir "--print-tree" "-l" "/nonexistent.edn"] "loop tree not found"]]]
       (let [{:keys [exit err]} (apply run-main args)]
         (testing (str/join " " args)
           (is (= 2 exit))

@@ -682,7 +682,7 @@
                           (str/join "\n" (cons "checklists:" (map #(str "  " %) slugs))))
       :else (if-let [t (todo/read-todo config slug)]
               (todo/render t)
-              (str "no checklist " slug " — have: " (str/join ", " slugs))))))
+              (str "no checklist " slug (if (empty? slugs) " — there are none" (str " — have: " (str/join ", " slugs))))))))
 
 (def ^:private lm-label llm/lm-label)
 
@@ -1088,10 +1088,11 @@
   the history as it was and says why; so does nothing to compact."
   [{:keys [st-memory config node] :as ctx} arg]
   (let [{:keys [previous-turns]} @st-memory
-        keep-n (or (some-> arg str/trim not-empty parse-long) (:full-depth config 3))
-        n (- (count previous-turns) keep-n)]
+        asked (some-> arg str/trim not-empty)
+        keep-n (if asked (parse-long asked) (:full-depth config 3))
+        n (- (count previous-turns) (or keep-n 0))]
     (cond
-      (neg? keep-n) "usage: /compact [KEEP] — how many recent turns to keep whole"
+      (or (nil? keep-n) (neg? keep-n)) "usage: /compact [KEEP] — how many recent turns to keep whole"
       (< n 2) (str "nothing to compact: " (count previous-turns) " turn(s), and the last " keep-n
                    " stay whole — /compact N keeps fewer")
       :else

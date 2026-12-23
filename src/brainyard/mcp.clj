@@ -292,7 +292,7 @@
                                               :capabilities {:roots {:listChanged false}
                                                              :sampling {}
                                                              :elicitation {}}
-                                              :clientInfo {:name "brainyard-jolt"
+                                              :clientInfo {:name "byj"
                                                            :version "0.1.0"}}})
                       (await-id client id (or connect-timeout-ms 120000))))]
         (if-let [e (:error reply)]

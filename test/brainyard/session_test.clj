@@ -404,7 +404,7 @@
                 (do (swap! summarized conj (:content (second messages)))
                     (json/write-str {:summary "We read the notes and fixed two tests."}))
                 ((answer "an answer") messages)))
-        {:keys [out final]} (run-session ["one" "two" "three" "four" "five" "/compact" "/compact 1" "/compact x"]
+        {:keys [out final]} (run-session ["one" "two" "three" "four" "five" "/compact" "/compact 1" "/compact x" "/compact 5"]
                                          llm
                                          :config {:working-dir "." :max-iterations 4 :persist-session? false
                                                   :full-depth 3})
@@ -423,8 +423,9 @@
       (is (= ["(turns 1–4, compacted)" "five"] (mapv :question (:previous-turns final))))
       (is (= :compacted (:terminated-by (first (:previous-turns final)))))
       (is (str/includes? (:history-context final) "We read the notes and fixed two tests.")))
-    (testing "and nothing to compact, or a bad number, says so"
-      (is (str/starts-with? (said 2) "nothing to compact")))))
+    (testing "a KEEP that is no number says the usage, and nothing to compact says so"
+      (is (str/starts-with? (said 2) "usage: /compact"))
+      (is (str/starts-with? (said 3) "nothing to compact")))))
 
 (deftest status-says-what-this-session-is
   (let [{:keys [out]} (run-session ["hello" "/status"] (answer "a")
@@ -2131,3 +2132,14 @@
                                    :config {:working-dir dir :project-dir dir :persist-session? false
                                             :max-iterations 4 :memory-list-cmd [(str dir "/bd") "memories" "--json"]})]
     (is (some #(and (= :info (first %)) (str/includes? (second %) "/init sets it up")) out))))
+
+(deftest a-command-says-what-it-could-not-read
+  ;; byj-1v78.16, .17: an empty list after "have:", and a KEEP that was no
+  ;; number read as the default
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "cmdread-" (System/nanoTime))) .mkdirs))
+        {:keys [out]} (run-session ["/todo zzz" "/compact abc"] (answer "x")
+                                   :config {:working-dir dir :project-dir dir :persist-session? false
+                                            :max-iterations 4})
+        said (map (comp str second) out)]
+    (is (some #(str/includes? % "no checklist zzz — there are none") said))
+    (is (some #(str/includes? % "usage: /compact") said))))
