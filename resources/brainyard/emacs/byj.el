@@ -849,7 +849,7 @@ alist of state, turn, question, at, elapsed and how it ended.")
                               (if (> n 0) (format " ✎%d" n) ""))))
                   'help-echo (format "byj session %s%s"
                                      (or (alist-get 'session st) "")
-                                     (if-let ((q (alist-get 'question st))) (concat ": " q) ""))))))
+                                     (if-let* ((q (alist-get 'question st))) (concat ": " q) ""))))))
 
 (defvar byj--mode-line-construct '(:eval (byj--mode-line-text))
   "The mode-line element byj adds to `global-mode-string'.")
@@ -1051,7 +1051,7 @@ person is in, its doc line, and a button that runs it there."
             (insert (propertize (or (alist-get 'why args) name) 'face 'bold) "\n\n")
             (insert "  Command  " (propertize name 'face 'font-lock-function-name-face) "\n")
             (insert "  Keys     " (if keys (string-join keys ", ") (format "none here: M-x %s" name)) "\n")
-            (when-let ((d (byj--doc-line cmd))) (insert "  What     " d "\n"))
+            (when-let* ((d (byj--doc-line cmd))) (insert "  What     " d "\n"))
             (insert "\n  ")
             (insert-text-button (format "Run %s" name)
                                 'action (lambda (_)
@@ -1351,7 +1351,12 @@ is set on the one retry after a remembered session turned out not to be live."
       (byj--show (format "‹ %s · %s" session (byj--gist question)) (or (alist-get 'answer a) "")))
      ((and (not retried) (string-match-p "no live session" why))
       (byj--forget dir)
-      (byj--send question dir (byj--pick-session dir) t))
+      ;; in a process sentinel an error reaches only *Messages*: say it where
+      ;; the question is
+      (condition-case e
+          (byj--send question dir (byj--pick-session dir) t)
+        (error (byj--show (format "‹ %s could not answer · %s" session (byj--gist question))
+                          (error-message-string e)))))
      (t (byj--show (format "‹ %s could not answer · %s" session (byj--gist question))
                    (if (string-empty-p why) (format "byj exited %s" (process-exit-status proc)) why))))))
 

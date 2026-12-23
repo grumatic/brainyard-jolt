@@ -3028,7 +3028,8 @@
                  {:program program
                   :where (if file (fill-once (:file t) {:file file}) (fill-once (:buffer t) {:buffer buffer}))
                   :line (or line "?") :column (or column "?")
-                  :modified (if (true? modified) (:modified t) "")
+                  ;; a buffer visiting no file has nothing on disk to differ from
+                  :modified (if (and file (true? modified)) (:modified t) "")
                   ;; in an org file, where in it (RFC-067)
                   :org (str (when (seq heading) (fill-once (:org-heading t) {:heading (str/join " / " heading)}))
                             (when (map? block)

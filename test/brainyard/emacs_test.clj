@@ -83,6 +83,8 @@
         path (emacs/install-el! {:project-dir dir} {:home home})]
     (is (= (str (io/file home ".brainyard" "emacs" "byj.el")) path))
     (is (= (slurp (io/resource "brainyard/emacs/byj.el")) (slurp path)))
+    (is (not (re-find #"\((?:if|when)-let[ \n]" (slurp path)))
+        "Emacs 31 warns on if-let and when-let as byj.el loads")
     (is (str/includes? (slurp path) "(provide 'byj)") "an init can require it")
     (let [t (emacs/install-el-text path)]
       (is (str/includes? t (str "(add-to-list 'load-path \"" (io/file home ".brainyard" "emacs") "\")")))
@@ -275,6 +277,11 @@
   (is (not (str/includes? (session/editor-context-text {:program "emacs" :context {:file "/p/a.clj" :line 1 :column 1}})
                           "org heading"))
       "outside org, nothing about it"))
+
+(deftest at-here-names-no-file-on-disk-for-a-buffer-without-one
+  (let [said (fn [context] (session/editor-context-text {:program "emacs" :context (merge {:line 1 :column 1 :modified true} context)}))]
+    (is (str/includes? (said {:file "/p/a.clj"}) "the file on disk is not what they see"))
+    (is (not (str/includes? (said {:buffer "*byj*"}) "on disk")))))
 
 (deftest a-real-emacs-answers-each-op
   ;; Skipped where Emacs is not installed. A daemon of the test's own, on a
@@ -563,7 +570,7 @@
                            "for a in \"$@\"; do printf '%s\\037' \"$a\"; done >> " (terminal/string-literal (str log)) "\n"
                            "printf '\\036' >> " (terminal/string-literal (str log)) "\n"
                            "case \"$*\" in\n"
-                           "  *'session list'*) printf '[{\"session-id\":\"s-live\",\"live?\":true}]' ;;\n"
+                           "  *'session list'*) if [ -f " (terminal/string-literal (str home "/none-live")) " ]; then printf '[]'; else printf '[{\"session-id\":\"s-live\",\"live?\":true}]' ; fi ;;\n"
                            "  *'--attach s-gone'*) printf '{\"success\":false,\"error\":\"no live session s-gone\"}'; exit 1 ;;\n"
                            "  *'emacs changes'*) cat " (terminal/string-literal (str home "/changes.json")) " ;;\n"
                            "  *'project path todos'*) printf '%s' " (terminal/string-literal (str (projects/runtime-path dir "todos"))) " ;;\n"
@@ -600,6 +607,11 @@
                   tail (take-last 3 (lines))]
               (is (= ["s-gone" "--live" "s-live"] (map #(nth % 4) tail)) "a session not live: forgotten, a live one asked once")
               (is (re-find #"‹ s-live · I am stuck in .*\nit is one$" (str/trim shown))))
+            (testing "no live session left: *byj* says why, not only the question"
+              (spit (io/file home "none-live") "")
+              (let [shown (in f (str "(progn (puthash " (terminal/string-literal dir) " \"s-gone\" byj--sessions) (byj-ask \"anyone there?\"))"))]
+                (is (re-find #"‹ s-gone could not answer · anyone there\?\nNo live byj session in " shown)))
+              (io/delete-file (io/file home "none-live")))
             (is (= "1" (el "(progn (setq byj--notes nil) (byj-notes) (with-current-buffer byj-notes-buffer (if (string-match-p \"notes: 0\" (buffer-string)) 1 0)))"))
                 "byj-notes lists them")
             (is (= "t" (el "(eq (lookup-key byj-command-map \"a\") 'byj-ask)")) "the map, bound by the person")
