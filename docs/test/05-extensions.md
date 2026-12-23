@@ -1,6 +1,6 @@
 # 확장(MCP·스킬·도구·에이전트)
 
-검증한 빌드: `byj v0.3.25-103-gdffbb17 (dffbb17, byj-self-test, 2026-12-23T22:34:27+09:00)`
+검증한 빌드: `byj v0.3.25-109-g24bbe5e (24bbe5e, byj-self-test, 2026-12-23T23:43:29+09:00)`
 
 ## 기능 요구사항
 
@@ -8,6 +8,8 @@
 |---|---|---|---|
 | FR-EXT-1 | MCP 서버를 찾고, 도구를 보고, 제거한다. 없는 이름은 말한다 | RFC-024 | 통과 3/3 |
 | FR-EXT-2 | 에이전트·도구·스킬·predictor 를 나열하고 하나를 자세히 본다 | help | 통과 8/8 |
+| FR-EXT-3 | stdio MCP 서버에 연결해 도구를 부르고, `/mcp` 로 상태를 보고 끄고 켠다 | RFC-024 | 통과 6/6 |
+| FR-EXT-4 | 프로젝트 스킬을 부를 수 있고, beads 가 없는 프로젝트의 메모리 도구는 그 사실을 한 줄로 말한다 | RFC-018, RFC-025 | 통과 2/2 |
 
 ## 테스트 시나리오
 
@@ -24,10 +26,18 @@
 | EXT-09 | FR-EXT-2 | CLI | `byj skill --name nope` | exit 1, 출력 `nope` | 통과 |  |
 | EXT-10 | FR-EXT-2 | CLI | `byj predictor` | exit 0 | 통과 |  |
 | EXT-11 | FR-EXT-2 | CLI | `byj predictor --name nope` | exit 1, 출력 `nope` | 통과 |  |
+| EXT-12 | FR-EXT-3 | TUI(tmux) | `MCP 도구를 부르는 턴` | 화면에 `echo: hi-mcp` 와 답 | 통과 |  |
+| EXT-13 | FR-EXT-3 | TUI(tmux) | `/mcp` | 화면에 `qa\s+(·\s+)?running` | 통과 |  |
+| EXT-14 | FR-EXT-3 | TUI(tmux) | `/mcp qa stop` | 화면에 `stopped qa` | 통과 |  |
+| EXT-15 | FR-EXT-3 | TUI(tmux) | `/mcp qa start` | 화면에 `started qa · 1 tool` | 통과 |  |
+| EXT-16 | FR-EXT-3 | TUI(tmux) | `/mcp qa disable` | 화면에 `disabled in the project config` | 통과 |  |
+| EXT-17 | FR-EXT-3 | TUI(tmux) | `/mcp qa enable` | 화면에 `enabled in the project config` | 통과 |  |
+| EXT-18 | FR-EXT-4 | TUI(tmux) | `프로젝트 스킬을 부르는 턴` | 화면에 `loaded: true` 와 답 | 통과 |  |
+| EXT-19 | FR-EXT-4 | TUI(tmux) | `beads 가 없는 프로젝트에서 memory$recall` | bd 의 안내 원문 없이 결과와 답 | 통과 | byj-1v78.32 |
 
 ## 검증하지 않은 것
 
-- MCP 서버의 실제 연결과 도구 호출
-- 스킬 설치와 실행
+- HTTP·OAuth MCP 연결
+- 스킬 설치
 - 사용자 도구·에이전트 만들기
-- 메모리 저장과 검색
+- beads 가 있는 프로젝트의 메모리 저장과 검색

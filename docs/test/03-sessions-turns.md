@@ -1,6 +1,6 @@
 # 세션과 턴
 
-검증한 빌드: `byj v0.3.25-103-gdffbb17 (dffbb17, byj-self-test, 2026-12-23T22:34:27+09:00)`
+검증한 빌드: `byj v0.3.25-109-g24bbe5e (24bbe5e, byj-self-test, 2026-12-23T23:43:29+09:00)`
 
 ## 기능 요구사항
 
@@ -10,6 +10,7 @@
 | FR-SES-2 | 저장된 세션을 재개·초기화·재시작한다. 없는 세션은 거절한다 | RFC-016 | 통과 5/5 |
 | FR-SES-3 | 라이브 세션·팀·위임 세션을 조회한다 | RFC-031, RFC-032 | 통과 5/5 |
 | FR-SES-4 | 턴을 git 스냅샷으로 남기고 비교·되돌리기·분기한다 | RFC-069 | 통과 7/7 |
+| FR-SES-5 | 에이전트 루프는 없는 도구 호출을 알리고, 하위 에이전트의 답을 받고, 압축 요약을 다음 호출에 싣는다 | RFC-004 | 통과 3/3 |
 
 ## 테스트 시나리오
 
@@ -29,13 +30,16 @@
 | SES-11 | FR-SES-4 | CLI | `byj turns rewind zzz 1` | exit 1, 출력 `not kept` | 통과 |  |
 | SES-12 | FR-SES-4 | CLI | `byj turns undo zzz` | exit 1, 출력 `no rewind` | 통과 |  |
 | SES-13 | FR-SES-4 | CLI | `byj turns fork zzz 1` | exit 1, 출력 `no session zzz` | 통과 |  |
-| SES-14 | FR-SES-1 | CLI | `byj session list` | exit 0, 출력 `1798033097514-25442798` | 통과 |  |
-| SES-15 | FR-SES-4 | CLI | `byj turns list 1798033097514-25442798` | exit 0, 출력 `파일 작업` | 통과 |  |
-| SES-16 | FR-SES-4 | CLI | `byj turns diff 1798033097514-25442798 1` | exit 0, 출력 `docs/새파일.md` | 통과 | byj-1v78.13 |
+| SES-14 | FR-SES-1 | CLI | `byj session list` | exit 0, 출력 `1798037404343-d1a97e38` | 통과 |  |
+| SES-15 | FR-SES-4 | CLI | `byj turns list 1798037404343-d1a97e38` | exit 0, 출력 `파일 작업` | 통과 |  |
+| SES-16 | FR-SES-4 | CLI | `byj turns diff 1798037404343-d1a97e38 1` | exit 0, 출력 `docs/새파일.md` | 통과 | byj-1v78.13 |
 | SES-17 | FR-SES-4 | TUI(tmux) | `/rewind` | 화면에 `파일 작업` | 통과 |  |
 | SES-20 | FR-SES-4 | TUI(tmux) | `/undo-turn 1` | 턴 1 이 만든 docs/새파일.md 가 없어짐 | 통과 |  |
 | SES-18 | FR-SES-2 | TUI(tmux) | `/clear` | 화면에 `(?s).*` | 통과 |  |
 | SES-21 | FR-SES-2 | TUI(tmux) | `전체 화면에서 /restart` | 입력창이 다시 뜨고 resume 오류 없음 | 통과 |  |
+| SES-22 | FR-SES-5 | TUI(tmux) | `없는 도구를 부르는 턴` | 모델에게 `UNBOUND TOOL` 을 알리고 턴이 답으로 끝남 | 통과 |  |
+| SES-23 | FR-SES-5 | TUI(tmux) | `agent$explore 를 부르는 턴` | 하위 에이전트의 답과 최종 답이 화면에 | 통과 |  |
+| SES-24 | FR-SES-5 | TUI(tmux) | `/compact 뒤 질문` | 압축 요약이 다음 모델 호출에 실림 | 통과 |  |
 
 ## 검증하지 않은 것
 
@@ -43,3 +47,4 @@
 - 팀 구성과 재개
 - Claude Code·Codex 위임 세션
 - `/fork` 의 성공 경로
+- 형식이 깨진 모델 답의 복구(repair)

@@ -2,7 +2,7 @@
 
 기능 요구사항과 테스트 시나리오, 그 결과를 영역별로 적는다. 결함과 개선 항목은 비드 `byj-1v78` 아래에서 관리한다.
 
-검증한 빌드: `byj v0.3.25-103-gdffbb17 (dffbb17, byj-self-test, 2026-12-23T22:34:27+09:00)`
+검증한 빌드: `byj v0.3.25-109-g24bbe5e (24bbe5e, byj-self-test, 2026-12-23T23:43:29+09:00)`
 
 ## 방법
 
@@ -16,10 +16,10 @@
 | 영역 | 요구사항 | 시나리오 | 통과 |
 |---|---|---|---|
 | [명령줄](01-cli.md) | 4 | 23 | 23 |
-| [전체 화면 TUI](02-tui.md) | 6 | 32 | 32 |
-| [세션과 턴](03-sessions-turns.md) | 4 | 21 | 21 |
-| [권한과 설정](04-permissions-config.md) | 7 | 16 | 16 |
-| [확장(MCP·스킬·도구·에이전트)](05-extensions.md) | 2 | 11 | 11 |
+| [전체 화면 TUI](02-tui.md) | 6 | 33 | 33 |
+| [세션과 턴](03-sessions-turns.md) | 5 | 24 | 24 |
+| [권한과 설정](04-permissions-config.md) | 8 | 17 | 17 |
+| [확장(MCP·스킬·도구·에이전트)](05-extensions.md) | 4 | 19 | 19 |
 | [자동화와 자기개선](06-automation.md) | 4 | 19 | 19 |
 | [외부 연동](07-integration.md) | 4 | 8 | 8 |
 
@@ -27,14 +27,14 @@
 
 | 명령 | exit | 요약 |
 |---|---|---|
-| `dev/cold-load.sh` | 0 | 312 namespaces, 12 at a time, in 38 s  |
-| `jolt test:byj` | 0 | Ran 1899 tests. 18721 assertions passed, 0 failures, 0 errors. |
-| `jolt test:sdk` | 0 | 25 passed in 43.22s  |
-| `dev/acp-interop.sh` | 0 | 14 checks passed  |
+| `dev/cold-load.sh` | 0 | 312 namespaces, 12 at a time, in 35 s |
+| `jolt test:byj` | 0 | Ran 1901 tests. 18729 assertions passed, 0 failures, 0 errors. |
+| `jolt test:sdk` | 0 | 25 passed in 46.57s |
+| `dev/acp-interop.sh` | 0 | 14 checks passed |
 
 ## 화면 검증이 없는 영역
 
-- 에이전트 루프의 세부 동작(복구, 압축, 하위 에이전트), 메모리, 팀, 위임 세션: 자동 테스트(`jolt test:byj`)만 있고 화면 시나리오는 없다.
+- 형식이 깨진 답의 복구, 메모리 저장·검색, 팀, 위임 세션: 자동 테스트(`jolt test:byj`)만 있고 화면 시나리오는 없다.
 - 모델 제공자(openai, anthropic, bedrock, openrouter, ollama, freellm, claude-code)의 실제 호출: 확인하지 않았다. 비용이 든다.
 - brainyard 와의 동작 비교: 이번에는 재개(`-r`) 등 결함을 판단할 때만 했다. 전수 비교는 하지 않았다.
 - 남은 검증은 `byj-1v78.31` 에서 추적한다.
@@ -73,7 +73,11 @@
 | byj-1v78.28 | P2 | closed | byj run -r <없는 ID> 가 경고만 하고 새 세션을 열어 exit 0 으로 끝난다 |
 | byj-1v78.29 | P3 | closed | 입력창에서 줄 처음의 ctrl-u 가 아무것도 하지 않는다 (여러 줄 초안을 ctrl-u 로 지울 수 없다) |
 | byj-1v78.30 | P3 | closed | 턴 없는 세션에서 인라인 /restart 가 'could not resume' 를 말하고 새 세션을 연다 |
-| byj-1v78.31 | P3 | open | 기능 검증에서 아직 확인하지 않은 영역의 시나리오를 만들고 검증한다 |
+| byj-1v78.31 | P3 | in_progress | 기능 검증에서 아직 확인하지 않은 영역의 시나리오를 만들고 검증한다 |
+| byj-1v78.32 | P2 | closed | beads 가 없는 프로젝트에서 memory$ 도구가 bd 의 사용 통계 안내와 오류 원문을 모델에게 돌려준다 |
+| byj-1v78.33 | P2 | closed | /capture 의 상대 경로가 세션의 작업 디렉터리(-C)가 아니라 byj 를 띄운 디렉터리에 쓰인다 |
+| byj-1v78.34 | P3 | closed | /share 의 "not sharing" 안내가 /share start 를 빼고 세션을 새로 띄우라고만 한다 |
+| byj-1v78.35 | P3 | closed | 바뀌지 않은 config 경고가 턴과 슬래시 명령마다 다시 찍힌다 (/mcp disable 은 한 번에 두 번) |
 
 ## 다시 검증할 때
 
