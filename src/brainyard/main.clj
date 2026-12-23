@@ -159,6 +159,13 @@
     (assoc opts k n)
     (update opts :errors (fnil conj []) (str flag " needs " what ", not " (pr-str v)))))
 
+(defn- subcommand-error
+  "What `command` says of a subcommand it does not have, or of none given,
+  with those it has."
+  [command sub subcommands]
+  (str command ": " (if (str/blank? (str sub)) "needs a subcommand" (str "unknown subcommand " (pr-str sub)))
+       " — " subcommands))
+
 (def ^:private value-flags
   "The options that mean nothing without the value after them. One the command
   line ends on was once dropped without a word, and a trailing `-p` undid the
@@ -805,7 +812,7 @@
                     (err-println (str "watching " (:session-id s) " — " (pr-str ack) " (ctrl-c stops)"))
                     @done
                     (System/exit 0))))
-      (do (err-println (str "session: unknown subcommand " (pr-str sub) " — list | path ID | rename ID NAME | teams | migrate [--all] | watch SESSION | delegates | attach ID")) (System/exit 2)))
+      (do (err-println (subcommand-error "session" sub "list | path ID | rename ID NAME | teams | migrate [--all] | watch SESSION | delegates | attach ID")) (System/exit 2)))
     (if (not= "list" sub)
       nil
       ;; --project P, or --projects: another registered project's, or every one's, one kind with --kind (byj-cczg)
@@ -946,7 +953,7 @@
       "diff" (turns-diff "turns diff" more json config)
       ("rewind" "undo-turn" "undo") (turns-back sub more json config)
       "fork" (turns-fork more json config)
-      (do (err-println (str "turns: unknown subcommand " (pr-str sub) " — list, diff, rewind, undo-turn, undo, fork")) 2))))
+      (do (err-println (subcommand-error "turns" sub "list, diff, rewind, undo-turn, undo, fork")) 2))))
 
 (defn- projects-json
   "A record as JSON gives it: its instants as ISO-8601 (divergence
@@ -1098,7 +1105,7 @@
                                (println (str "Moved " slug " -> " (:slug record) " (" (:path record) "), "
                                              n " session(s) told their new place.")))
                              0)))))
-      (do (err-println (str "project: unknown subcommand " (pr-str sub) " — list, path, add, prune, remove, move")) 2))))
+      (do (err-println (subcommand-error "project" sub "list, path, add, prune, remove, move")) 2))))
 
 (defn- contained
   "An evaluation's turns: each a byj of its own under the seatbelt where it
@@ -1230,7 +1237,7 @@
                    :else (do (println (str "staged loop/" (:id r) " — /proposals show loop/" (:id r)
                                            " to read it, accept to make it the project's loop from the next session"))
                              0)))
-      (do (err-println (str "loops: unknown subcommand " (pr-str sub) " — check, status, brief, probe, patch, format, tasks build, eval, propose, attach, detach, watch, revert")) 2))))
+      (do (err-println (subcommand-error "loops" sub "check, status, brief, probe, patch, format, tasks build, eval, propose, attach, detach, watch, revert")) 2))))
 
 (defn- improve-command
   "`byj improve run`: an improvement run whose candidates a model proposes from
@@ -1282,7 +1289,7 @@
                             (if (:ended r) 1 0)))))
       "status" (read-back (improve-sweep/status config run) improve-sweep/status-lines)
       "archive" (read-back (improve-sweep/archive config run) improve-sweep/archive-lines)
-      (do (err-println (str "improve: unknown subcommand " (pr-str sub) " — run, status, archive")) 2))))
+      (do (err-println (subcommand-error "improve" sub "run, status, archive")) 2))))
 
 (defn- hook-answer
   "What `byj hook pretooluse` prints for the payload `json`, its decision
@@ -1342,7 +1349,7 @@
           0)
       ("claude-settings" "settings") (do (println (json/write-str (tool-hook/claude-settings command))) 0)
       "codex-flags" (do (println (tool-hook/codex-line command)) 0)
-      (do (err-println (str "hook: unknown subcommand " (pr-str (first questions)) " — pretooluse, serve, claude-settings, codex-flags")) 2))))
+      (do (err-println (subcommand-error "hook" (first questions) "pretooluse, serve, claude-settings, codex-flags")) 2))))
 
 (defn- emacs-command
   "`byj emacs install-el` — byj.el where the person's init can require it,
@@ -1358,7 +1365,7 @@
       ;; what byj turns diff says, under the name byj-review has asked by
       ;; since phase 8 (RFC-069)
       "changes" (turns-diff "emacs changes" more json config)
-      (do (err-println (str "emacs: unknown subcommand " (pr-str sub) " — install-el, changes")) 2))))
+      (do (err-println (subcommand-error "emacs" sub "install-el, changes")) 2))))
 
 (defn- attach-command
   "`by ask --attach SESSION [-t SECS] [--json] QUESTION…` — brainyard's
@@ -2376,8 +2383,7 @@
                   (out r)
                   (when (:error r) (*exit* 1)))))
 
-      (do (err-println (str "loops: unknown subcommand " (pr-str sub)
-                            " — check|status|brief|probe|patch|format"))
+      (do (err-println (subcommand-error "loops" sub "check|status|brief|probe|patch|format"))
           (*exit* 1)))))
 
 (defn- programs-command
@@ -2393,7 +2399,13 @@
             (err-println (str "programs: " e " — byj agent names them"))
             (*exit* 1))
         config (if-let [ag (:agent found)] (agents/persona-config ag config) config)
-        out (fn [x] (if json (println (json/write-str x)) (pp/pprint x)))]
+        out (fn [x] (if json (println (json/write-str x)) (pp/pprint x)))
+        ;; the words a subcommand needs and was not given (byj-1v78.47)
+        [n needs] ({"proposals" [1 "ID"] "build-dataset" [2 "ID NAME"]
+                    "eval" [2 "ID DATASET"] "compile" [2 "ID DATASET"]} sub)
+        _ (when (and n (< (count (rest questions)) n))
+            (err-println (str "programs " sub ": usage: byj programs " sub " " needs))
+            (*exit* 1))]
     (case (str sub)
       "list" (out {:predictors (:predictors ((:fn (first (filter #(= "program$list" (:name %))
                                                                  (programs/commands config))))
@@ -2440,8 +2452,7 @@
                     (out (programs/accept-proposal! config a b)))))
             (catch clojure.lang.ExceptionInfo e (no (ex-message e))))))
 
-      (do (err-println (str "programs: unknown subcommand " (pr-str sub)
-                            " — list|build-dataset|eval|compile|proposals|accept|reject"))
+      (do (err-println (subcommand-error "programs" sub "list|build-dataset|eval|compile|proposals|accept|reject"))
           (System/exit 1)))))
 
 (defn sandbox-opts

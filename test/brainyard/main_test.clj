@@ -1226,6 +1226,25 @@
   (testing "a negative number is a value, not an option"
     (is (empty? (:errors (main/parse-args ["config" "set" "max-iterations" "-5"]))))))
 
+(deftest what-is-missing-from-a-command-is-said
+  ;; byj-1v78.47: "nil" for a word not given, and a stack trace from
+  ;; `programs proposals`
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "byj-missing-" (System/nanoTime))) .mkdirs))]
+    (doseq [[args code says] [[["programs" "proposals"] 1 "usage: byj programs proposals ID"]
+                              [["programs" "build-dataset"] 1 "usage: byj programs build-dataset ID NAME"]
+                              [["programs" "build-dataset" "react"] 1 "usage: byj programs build-dataset ID NAME"]
+                              [["programs" "eval"] 1 "usage: byj programs eval ID DATASET"]
+                              [["programs" "compile"] 1 "usage: byj programs compile ID DATASET"]
+                              [["turns"] 2 "turns: needs a subcommand"]
+                              [["loops"] 2 "loops: needs a subcommand"]
+                              [["improve"] 2 "improve: needs a subcommand"]
+                              [["emacs"] 2 "emacs: needs a subcommand"]
+                              [["turns" "zzz"] 2 "turns: unknown subcommand \"zzz\""]]]
+      (let [{:keys [exit err]} (apply run-main "-C" dir "-p" "mock" args)]
+        (testing (str/join " " args)
+          (is (= code exit))
+          (is (str/includes? err says) err))))))
+
 (deftest an-env-unset-that-would-leave-the-secret-is-refused
   ;; byj-1v78.19: it said "unset" and the secret stayed
   (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "byj-envunset-" (System/nanoTime))) .mkdirs))]
