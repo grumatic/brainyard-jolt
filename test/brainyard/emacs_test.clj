@@ -715,7 +715,14 @@
               "the last thing asked was where it would write"))))
     (testing "what the check says"
       (is (nil? (emacs/tangle-problem cfg {:config {:allowed-dirs [dir]}} [(str dir "/a.el") (str dir "/out/b.sh")])))
-      (is (re-find #"login or a key" (emacs/tangle-problem cfg {:config {:allowed-dirs ["/x"] :denied-paths ["/x/.ssh"]}} ["/x/.ssh/config"]))))))
+      (is (re-find #"login or a key" (emacs/tangle-problem cfg {:config {:allowed-dirs ["/x"] :denied-paths ["/x/.ssh"]}} ["/x/.ssh/config"])))
+      ;; byj-1h5k: the config's :denied-paths alone were read here, so not even
+      ;; this project's own environment files were held
+      (let [root (projects/projects-root)
+            ctx {:config {:allowed-dirs [dir (.getParent (io/file root))] :project-homes-shared? true}}]
+        (doseq [folder [(str (brainyard.persist/project-home cfg)) (str root "/other-0123abcd")]
+                nm [".env" ".secrets.env" "sessions.env/1700000000023-dddddddd/.env"]]
+          (is (re-find #"login or a key" (str (emacs/tangle-problem cfg ctx [(str folder "/" nm)]))) (str folder "/" nm)))))))
 
 (deftest a-tangled-file-is-written-in-its-org-file
   (let [dir (fresh-dir "guard")

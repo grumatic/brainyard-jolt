@@ -733,6 +733,72 @@
                                       "read-file" {:path (.getPath (io/file theirs "session.edn"))}))
                            "another project's"))))))
 
+;; byj-1h5k: only the current project's environment files were in every
+;; call's denied list; another's were held by :project-homes-shared? alone
+(deftest every-projects-environment-files-are-read-by-no-tool
+  (let [a (fresh-dir "env-a")
+        b (fresh-dir "env-b")
+        home-b (persist/project-home {:project-dir b})
+        env (io/file home-b ".env")
+        secrets (io/file home-b ".secrets.env")
+        session-env (io/file (persist/session-env-file {:project-dir b} "1700000000022-cccccccc"))
+        log (io/file (projects/runtime-path b "logs" "events.log"))
+        root (projects/projects-root)
+        c (fn [& {:as cfg}] (ctx (merge {:working-dir a :project-dir a :permission-mode :auto-approve
+                                         :project-homes-shared? true
+                                         :allowed-dirs [a (.getParent (io/file root))]}
+                                        cfg)))
+        refused? #(str/includes? (str (:error %)) "a login or a key")]
+    (doseq [f [env secrets session-env log]]
+      (io/make-parents f)
+      (spit f "BYJT_K=not-a-real-value\n"))
+    (testing "the entries, in every mode, whatever the switch says"
+      (doseq [f [env secrets session-env]
+              shared? [true false]
+              mode [:auto-approve :auto :ask-each-time]
+              :let [cx (c :project-homes-shared? shared? :permission-mode mode)
+                    p (.getPath f)]]
+        (is (refused? (call cx "read-file" {:path p})) (str p " " shared? " " mode))
+        (is (refused? (call cx "write-file" {:path p :content "BYJT_K=changed"})) (str p " " shared? " " mode)))
+      (doseq [f [env secrets session-env]]
+        (is (refused? (call (c) "bash" {:command (str "cat " (.getPath f))})) (str f))
+        (is (= "BYJT_K=not-a-real-value\n" (slurp f)) "and nothing wrote one")))
+    (testing "one not there yet: none is written for a project either"
+      (let [f (io/file (persist/project-home {:project-dir (fresh-dir "env-c")}) ".env")]
+        (is (refused? (call (c) "write-file" {:path (.getPath f) :content "BYJT_K=1"})))
+        (is (refused? (call (c) "write-file" {:path (str (.getParent f) "/.ENV") :content "BYJT_K=1"}))
+            "nor by another case, the same file on macOS")
+        (is (not (.exists f)))))
+    (testing "a folder holding one: listed, not searched"
+      (let [h (.getPath home-b)]
+        (is (refused? (call (c) "grep" {:pattern "BYJT" :path h})))
+        (is (refused? (call (c) "grep" {:pattern "BYJT" :path root})))
+        (is (refused? (call (c) "bash" {:command (str "grep -r BYJT " h)})))
+        (is (not (refused? (call (c) "list-dir" {:path h}))))
+        (is (not (refused? (call (c) "bash" {:command (str "ls -la " h)}))))))
+    (testing "the rest of the folder is as the switch says"
+      (is (str/includes? (str (:content (call (c) "read-file" {:path (.getPath log)}))) "BYJT_K"))
+      (is (str/includes? (str (:matches (call (c) "grep" {:pattern "BYJT" :path (.getParent log)}))) "BYJT_K"))
+      (is (str/includes? (str (:error (call (c :project-homes-shared? false) "read-file" {:path (.getPath log)})))
+                         "another project's")))
+    (testing "by a link to one, and one that is itself a link"
+      (let [link (.getAbsolutePath (io/file a "notes.txt"))
+            kept (.getAbsolutePath (io/file a "kept.txt"))
+            home-d (persist/project-home {:project-dir (fresh-dir "env-d")})
+            linked (io/file home-d ".env")
+            ln (fn [to from] (fx/sh {:out :string :err :string} "ln" "-sf" to from))]
+        (.mkdirs (io/file home-d "logs"))
+        (spit kept "BYJT_K=not-a-real-value\n")
+        (ln (.getAbsolutePath env) link)
+        (ln kept (.getPath linked))
+        (is (str/includes? (slurp link) "BYJT_K") "non-vacuous: the link opens it")
+        (is (str/includes? (slurp linked) "BYJT_K") "and so does the entry that is one")
+        (is (refused? (call (c) "read-file" {:path link})))
+        (is (refused? (call (c) "read-file" {:path (.getPath linked)})))
+        (is (refused? (call (c) "read-file" {:path (str home-d "/logs/../.env")})))))
+    (is (not (refused? (call (c) "read-file" {:path (.getPath (io/file root "index.edn"))})))
+        "nor is the registry's index one")))
+
 ;; byj-all: sessions were refused for ls -la ~/.brainyard, ls of
 ;; ~/.brainyard/share and list-dir of ~/.brainyard, which hold the share
 ;; login and open nothing of it; and for awk's `$9 ~ /re/`, read as the home

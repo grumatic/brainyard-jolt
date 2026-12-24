@@ -589,6 +589,54 @@
   (let [full (expand-home d home)]
     (and (under? path full) (not (under? full path)))))
 
+(def ^:private env-entries
+  "What a project's folder in the home keeps its environment in: its `.env`
+  and `.secrets.env`, and its sessions' own (`persist/session-env-dir`)."
+  #{env-files/env-name env-files/secrets-name "sessions.env"})
+
+(defn project-env-entry
+  "The environment entry of ANY project's folder in the registry that path `p`
+  reaches, or nil (byj-1h5k): `<projects-root>/<slug>/` `.env`, `.secrets.env`
+  or `sessions.env`, when `p` is one or under one; a folder's `.env` when `p`
+  is that folder, and `<projects-root>/*/.env` when it is the registry's or
+  above it. Told by where the path lies, so one not there yet is an entry too
+  and the registry is not listed at each call. Both the path as written and
+  what it resolves to are looked at: an entry may be a link, or be linked to."
+  [p]
+  (when-let [root (some-> (projects/projects-root) canonical)]
+    (let [real (io/file (canonical p))
+          root? (fn [d] (and d (= root (canonical d))))
+          up (fn [f] (take-while some? (iterate #(some-> % .getParentFile) f)))]
+      (or (first (for [f [(.getAbsoluteFile (io/file (str p))) real]
+                       a (up f)
+                       :let [folder (.getParentFile a)]
+                       ;; macOS's file system ignores case: a .ENV written
+                       ;; where there is no .env yet is the project's .env
+                       :when (and (contains? env-entries (str/lower-case (.getName a)))
+                                  (or (root? (some-> folder .getParentFile))
+                                      ;; a `..` on the way to an entry that is a link
+                                      (root? (some-> folder canonical io/file .getParentFile))))]
+                   (.getPath a)))
+          (cond
+            (under? real root) (str root "/*/" env-files/env-name)
+            ;; the registry's own files lie beside the projects' folders
+            (and (root? (.getParentFile real))
+                 (not= projects/index-file (.getName real))
+                 (not (.isFile real)))
+            (str (.getPath real) "/" env-files/env-name))))))
+
+(defn held-entry
+  "What of a person's logins and keys path `p` reaches, or nil: an entry of
+  `denied` (`denied-list`), or any project's environment files
+  (`project-env-entry`), which no config opens, `:project-homes-shared?`
+  included. A folder that only holds the latter and is another project's
+  (`foreign-sessions`) is left to the refusal that says so."
+  [ctx denied p home]
+  (or (denied-path denied [p] home)
+      (when-let [d (project-env-entry p)]
+        (when-not (and (holds-only? d p home) (foreign-sessions ctx p))
+          d))))
+
 (declare scan-quotes)
 
 (defn home-paths
@@ -1343,7 +1391,7 @@
          home (System/getenv "HOME")
          denied (denied-list ctx)]
      (when-let [[d p] (first (for [p paths
-                                   :let [d (denied-path denied [p] home)]
+                                   :let [d (held-entry ctx denied p home)]
                                    :when (and d (not (and (:names-only? tool) (holds-only? d p home))))]
                                [d p]))]
        (deny-replace {:by "path-permission-gate" :display p
@@ -1743,7 +1791,7 @@
          (when-let [[d p] (first (for [c commands
                                        seg (command-segments c)
                                        p (concat (command-paths seg) (home-paths seg home))
-                                       :let [d (denied-path denied [p] home)]
+                                       :let [d (held-entry ctx denied p home)]
                                        :when (and d (not (and (holds-only? d p home) (lists-names-only? seg c))))]
                                    [d p]))]
            ;; which word reached it, so a refusal that looks wrong says why

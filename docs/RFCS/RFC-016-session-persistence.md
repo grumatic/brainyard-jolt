@@ -660,7 +660,8 @@ token; its `.secrets.env` is beside it (`byj-o2mg`). `persist/fork!` copies neit
 came from in `sessions.env/<new>/parent`, in the same project only, and reads its files below its own
 (`persist/session-env-chain`). `persist/delete!` and `remove-empty!` remove a session's files with it unless a fork
 still reads them; that fork's delete, or `prune!` once none does, removes them. Soft deletion leaves them. The folder
-is out of every session's tools' reach (RFC-012's `:denied-paths`, `permission/denied-list`).
+is out of every session's tools' reach, another project's sessions' too (RFC-012's `:denied-paths`,
+`permission/held-entry`).
 
 ## Deleted softly, kept until removed (`byj-djq`)
 

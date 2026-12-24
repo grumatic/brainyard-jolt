@@ -434,7 +434,17 @@ the person's home); and the registry's records of where each project is
 (`index.edn`, a folder's `project.edn`). A tool that lists names alone may
 list a folder holding them; the command gate refuses a line naming one, as
 a tripwire. `:project-homes-shared? true` opens them
-(`permission/foreign-sessions`).
+(`permission/foreign-sessions`), but for their environment files.
+
+**Every project's environment files are among the logins and keys**
+(`byj-1h5k`): `.env`, `.secrets.env` and `sessions.env/` in any project's
+folder of the registry are refused as `:denied-paths` is, in every mode and
+whatever `:project-homes-shared?` says — the entry, what is under it, and a
+folder holding one unless only its names are listed. Only the current
+project's were, and the switch opened the rest. They are told by where the
+path lies (`permission/project-env-entry`), as written and as it resolves,
+so one not there yet is refused too and the registry is not listed at each
+call. Both gates and Emacs's tangle ask `permission/held-entry`.
 
 **A person's logins and keys are read by no path tool** (`:denied-paths`,
 byj-1wv.115.40; divergence `logins-and-keys-are-denied-paths`): the share sidecar's
@@ -1124,6 +1134,7 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | The gate covers every tool declaring `:command-params`, `task$run` included, and a deny list ignores the mode. | `permission-test/the-command-gate-covers-every-tool-that-names-a-command` |
 | A path a command names is checked against `:allowed-dirs`; one that does not exist is not a violation. | `permission-test/a-command-may-not-name-a-path-it-could-not-open` |
 | Another project's folder in the home — its sessions, log and records — is refused to a path tool and a command, its own is not, nor a worktree's own tree in its main checkout's folder, nor the registry's records; a folder holding them all is listable but not readable; a project above the registry opens nothing by its own tree; and `:project-homes-shared?` opens them. | `permission-test/another-projects-sessions-are-closed-to-this-ones-tools` |
+| Any project's `.env`, `.secrets.env` and `sessions.env/` in the home are refused to a path tool and a command in every mode, `:project-homes-shared?` on or off, there yet or not, through a link too; a folder holding one is listed, never searched. | `permission-test/every-projects-environment-files-are-read-by-no-tool` |
 | A command naming a `:denied-paths` entry, or a directory holding one, is refused in every mode, saying which word reached it; a word of slashes alone (`a // b`) names no path. | `permission-test/a-login-or-a-key-is-read-by-no-tool` |
 | A segment that only lists names (`ls`, `find` without `-exec`, `stat`, `du`, …), in a line with nothing that could open what it lists, and `list-dir`, may name a directory holding an entry, never the entry or what is under it; a quoted bare `~` and bash's `=~` name no home | `permission-test/listing-a-directory-that-holds-a-login-opens-nothing-of-it` |
 | A bd-only agent's shell — this repository's bead-keeper, `.brainyard/agents/beads` — runs `bd` and nothing else. | `agents-test/the-bead-keeper-runs-bd-and-nothing-else` |

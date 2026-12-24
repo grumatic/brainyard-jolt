@@ -189,7 +189,8 @@ the one below it left unset:
   700 (`env-files/write!`, `set-value!`). A `.secrets.env` anyone else can
   read is not read, a `.env` so is, and either is said (`:problems`), since a
   copy made by `cp`, `tar` or a sync loosens it. Each is in every call's
-  `:denied-paths` (`permission/denied-list`), whatever the config says.
+  `:denied-paths` (`permission/denied-list`), whatever the config says, and
+  so is every other project's (`permission/held-entry`, `byj-1h5k`).
 - **The process's own variables win**, a blank one falling through, as before.
 - **Read again at each turn's start**, with the config (`session/refresh-env!`
   before `refresh-config!` reloads): the names that changed are said, never

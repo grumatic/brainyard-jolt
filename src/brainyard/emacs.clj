@@ -30,7 +30,6 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.effect :as fx]
-            [brainyard.config :as config]
             [brainyard.json :as json]
             [brainyard.permission :as permission]
             [brainyard.terminal :as terminal]
@@ -354,8 +353,12 @@ that load it and bind its commands."
         wd (str (or (:working-dir config) (:project-dir config) "."))
         dirs (permission/allowed-dirs ctx wd)
         outside (remove (fn [t] (some #(permission/under? % t) dirs)) targets)
-        denied (permission/denied-path (get-in ctx [:config :denied-paths] (get-in config/config-items [:denied-paths :default]))
-                                       targets (System/getenv "HOME"))]
+        ;; the gates' own list and check, every project's environment files
+        ;; among it (byj-1h5k)
+        gctx (assoc ctx :config (merge config (:config ctx)))
+        held (permission/denied-list gctx)
+        home (System/getenv "HOME")
+        denied (first (keep #(permission/held-entry gctx held % home) targets))]
     (cond
       (seq outside) (str "it would write outside the directories tools may write: " (str/join ", " outside)
                          " (allowed: " (str/join ", " dirs) "); nothing was tangled")

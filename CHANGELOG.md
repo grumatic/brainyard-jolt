@@ -6,6 +6,12 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **No project's environment files are open to an agent's tools.** With
+  `:project-homes-shared?` on, an agent could read and write another
+  project's `.env`, `.secrets.env` and its sessions' own. They are now
+  refused in every mode, as the current project's are, and an Org file is not
+  tangled over one.
+
 - **A turn that stops on replies byj could not read shows the last one.**
   "Agent stopped: LLM response was plain text with no JSON object." is now
   followed by the start of what the model said.
