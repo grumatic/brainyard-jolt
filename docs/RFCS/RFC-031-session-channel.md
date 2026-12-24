@@ -265,6 +265,43 @@ Port-only, each with its own divergence entry when built:
   of `session$list` and `session$send`, since a handover is mostly asked for in
   plain words; no code ranks the rows or holds back a send. What does hold one
   back is the permission gate, for another project's session.
+  *Measured* (`byj-yy5m.3`, 2026-12-24) by
+  `dev/brainyard/dev/handover_candidates_spike.clj`: every recorded
+  `session$send` to another project's session, follow-ups left out, is a case
+  whose target the person named. There are 6. The list is rebuilt as it stood
+  at the send, 18 to 20 sessions of 9 projects, and sonnet judges it by
+  `session$list`'s description, twice from the person's last three questions
+  and twice from the brief that was sent, 24 judgements for each kind of row:
+
+  | row | target first | target in three | target's project in three |
+  |---|---|---|---|
+  | as `session$list` gives it | 7 | 15 | 19 |
+  | and the MCP servers the session had used | 8 | 15 | 19 |
+  | and those and its three recaps before the latest | 8 | 16 | 20 |
+
+  The three most recent sessions would hold the target in 2 of the 6 cases.
+  Four cases are found nearly every time. Two never are: in one the target's
+  latest recap told of a side errand, in the other nothing in its row led to
+  the work. It is 6 cases of one person's, and one model's judgement rather
+  than a whole turn, so it can tell a large difference and not a small one.
+  An earlier run, whose spike took a finished task's turn for the person's
+  question, found the target in 5 of 12 judgements of the first row and 6 of
+  12 with the servers; it missed one of those four cases every time.
+  Decided from it:
+  - The proposal stays as it is, at most three and the person picking: the
+    target is missed in about a third of the judgements.
+  - **Closed sessions join**, shown as closed and only when no open one fits
+    (`byj-yy5m.5`, not built). In 2 of the 6 cases the target was not live when the
+    sender first listed sessions. The rebuilt list has it all the same; without
+    those two cases' hits the first row's 15 would be 8.
+  - **MCP servers do not join the rows** (`byj-yy5m.4`): they found no target
+    that was missed every time, and in one such case put the same wrong
+    session first in 3 judgements of 4, from 1 without them. What was measured
+    is the servers a session had used, the nearest the records have to those
+    it is connected to.
+  - **Earlier recaps do not join**: one more hit in 24, for a list a third
+    longer.
+
   `session$send` does not wait: the pending reply becomes a background task in
   the sender's registry (RFC-019), so `task$wakeup` wakes the sender when it
   lands. To a byj session it waits `:send-timeout-ms` (30 min), not
@@ -519,7 +556,5 @@ channel; RFC-039 "For a program" (`byj-oer`).
 
 ## Known gaps
 
-- Whether the sessions proposed for a handover hold the one a person would
-  have named is not measured (`byj-yy5m.3`).
-- A row of `session$list` does not say which MCP servers its session is
-  connected to (`byj-yy5m.4`, which waits for the decision `byj-yy5m.3`).
+- A handover that no open session fits is not proposed a closed one
+  (`byj-yy5m.5`).
