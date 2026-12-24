@@ -1825,6 +1825,8 @@
                     (not (str/includes? % "name none and session$start is available")))
               @seen)
         "with no target named, candidates are proposed and the person picks (byj-yy5m.2)")
+    (is (some #(and (str/includes? % "with :closed true as well") (str/includes? % "ask them to open it")) @seen)
+        "a closed one when no open one fits, opened by the person before anything is sent (byj-yy5m.5)")
     (is (some #(and (= :error (first %)) (str/includes? (str (second %)) "usage: /handover WORDS")) out) "a bare /handover says its usage")
     (is (= 1 (count (filter #(str/starts-with? % "question: ") @seen))) "and runs no turn")
     (is (some #(and (= :info (first %)) (str/includes? (str (second %)) "/handover")) out) "listed in /help")))

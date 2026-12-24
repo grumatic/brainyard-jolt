@@ -291,7 +291,7 @@ Port-only, each with its own divergence entry when built:
   - The proposal stays as it is, at most three and the person picking: the
     target is missed in about a third of the judgements.
   - **Closed sessions join**, shown as closed and only when no open one fits
-    (`byj-yy5m.5`, not built). In 2 of the 6 cases the target was not live when the
+    (`byj-yy5m.5`, below). In 2 of the 6 cases the target was not live when the
     sender first listed sessions. The rebuilt list has it all the same; without
     those two cases' hits the first row's 15 would be 8.
   - **MCP servers do not join the rows** (`byj-yy5m.4`): they found no target
@@ -301,6 +301,27 @@ Port-only, each with its own divergence entry when built:
     it is connected to.
   - **Earlier recaps do not join**: one more hit in 24, for a list a third
     longer.
+
+  **When no open session fits**, the model looks once more with `:closed` and
+  may propose a session that is no longer live, said to be closed, beside the
+  open ones (`byj-yy5m.5`). The person opens it before anything is sent:
+  `session$send` reaches live sessions only. When only the project fits, a new
+  session there comes first and the one there that worked last after it.
+  `:closed` is a list of its own because `:all` across projects did not fit: 54
+  rows and 34,942 characters on the day it was built, where
+  `:max-output-chars` is 16,000 and the 20 open rows take 13,680. It gives
+  `channel/closed-rows` (20), the newest: 12,369 characters that day. The two
+  targets that were not live had been idle 55 and 80 hours, and were the 4th
+  and the 6th of the closed.
+  *Measured* the same day by the spike's `closed` mode, over the same 6 cases:
+  the open list is the one the sender first read, where it read one, and the
+  model asks for the closed one or does not. The words first said only to look
+  at the closed ones: 4 hits in 12, the model no longer naming the project's
+  latest session after a new one. As they are now, 12 in 24, where the open
+  list alone gives 8 (above). One of the two closed targets is found every
+  time, the other never. The model asked for the closed list in 20 of the 24,
+  more often than it is needed: a second read, and no open target was lost to
+  it.
 
   `session$send` does not wait: the pending reply becomes a background task in
   the sender's registry (RFC-019), so `task$wakeup` wakes the sender when it
@@ -404,6 +425,9 @@ found so says its `:project` (slug, name, kind, path) and `:elsewhere`.
   cut, once rather than on each row; a project with no profile has none (`byj-yy5m.1`).
   The goals come before the rows, and the rows newest first whichever project they are in, so a list cut at
   `:max-output-chars` loses its oldest sessions and not what they are judged by (`byj-yy5m.2`).
+- `session$list :closed`, with `:project` or without, gives only byj sessions no longer live, newest first, at most
+  `channel/closed-rows`, and `:older`, how many more there are, when some are left out (`byj-yy5m.5`). Claude Code's and
+  Codex's are not in it: only their live ones are known.
 - **Crossing projects asks first.** `session$send`, `session$ask` and `session$cancel` to a session `:elsewhere` carry
   the effect `:session/other-project` for that call (a tool's `:effects-for`, which the gates add to its static
   effects with the call's arguments); `:tool-ask-effects` has it by default, so the person's permission mode decides:
@@ -549,12 +573,12 @@ channel; RFC-039 "For a program" (`byj-oer`).
 | A byj session's row in `session$list` says its `:name` and `:topic` apart from its `:label`, nil while it has none, in another project's list too. | `channel-test/session-list-says-a-sessions-name-and-topic-apart-from-its-label`, `channel-test/a-session-reaches-another-projects-session-and-is-asked-first` |
 | `session$list` says the session asking as `:self`, by id, label, name and topic, in another project's list too, and never among `:sessions` or in `:count`; asked from no session it has no `:self`. | `channel-test/session-list-says-which-session-is-asking-apart-from-the-others`, `channel-test/a-session-reaches-another-projects-session-and-is-asked-first` |
 | A byj row of `session$list` says its newest recap and next step, the last question its person asked and not a routine's, when it was last at work and the session leading it, each text on one line and cut, and none of them while it has none; with `:project`, each listed project's goal once, before the rows, which are newest first across projects. | `channel-test/session-list-says-what-tells-sessions-apart` |
-| `session$list` and `session$send` tell the model to propose at most three sessions for a handover that names none, and to send nothing before the person picks; `/handover` says the same. That a model does so is not enforced. | `channel-test/the-session-tools-say-to-propose-a-handovers-target`, `session-test/handover-passes-the-work-on-with-a-brief` |
+| `session$list` and `session$send` tell the model to propose at most three sessions for a handover that names none, and to send nothing before the person picks, and to look at the closed ones when no open one fits, the person opening it first; `/handover` says the same. That a model does so is not enforced. | `channel-test/the-session-tools-say-to-propose-a-handovers-target`, `session-test/handover-passes-the-work-on-with-a-brief` |
+| `session$list :closed` gives only sessions no longer live, newest first across projects, at most `channel/closed-rows` with the rest counted in `:older`; without it none of them is listed, and `:all` lists every one. | `channel-test/session-list-gives-the-newest-closed-sessions-apart` |
 | The session tools refuse this session's own id, naming `session$analytics :session-id` for its turns and cost. | `channel-test/a-session-finds-and-asks-its-peers` |
 | Another registered project's live session is found by its full id or as `PROJECT/label`, never by a bare label or prefix; `session$list :project` and `byj session list --project/--projects --kind` list it with its project; a call to it carries `:session/other-project`, which the permission gate asks about, and one to this project's does not | `channel-test/a-session-reaches-another-projects-session-and-is-asked-first` |
 | The mailbox alternative delivers 200 concurrent requests exactly once, and the socket stops in ~100 ms. | `dev/brainyard/dev/handoff_spike.clj` (a spike, not a test) |
 
 ## Known gaps
 
-- A handover that no open session fits is not proposed a closed one
-  (`byj-yy5m.5`).
+None known.

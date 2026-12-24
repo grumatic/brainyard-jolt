@@ -1845,7 +1845,8 @@ asking session's id. A row of `session$list` says what its session has been
 doing (its newest recap, the last question its person asked, when it was last
 at work, who leads it) and, across projects, what each project is for, because
 the model proposes from them who takes a piece of work: at most three, the
-person picking, when a handover names no session.
+person picking, when a handover names no session. With `:closed` it lists the
+newest sessions no longer live, for when no open one fits.
 
 <!-- divergence: a-headless-session-has-a-persona-and-a-name -->
 **A headless session may be started as an agent, under a name.** brainyard's

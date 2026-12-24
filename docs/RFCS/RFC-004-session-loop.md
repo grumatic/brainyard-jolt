@@ -349,7 +349,8 @@ tools. The session's agent finds the session that takes the work
 `session$start` (RFC-031) when the words ask for a new one. With neither
 named, it proposes at most three candidates from every project's open
 sessions, each with its reason, and sends nothing before the person picks
-(byj-yy5m.2, RFC-031). It then writes a brief that stands on its own — the goal, what
+(byj-yy5m.2, RFC-031). When no open one fits it may propose a closed one, which
+the person opens first (byj-yy5m.5). It then writes a brief that stands on its own — the goal, what
 is done with exact files and results, the decisions, what is open, and how to
 tell it is finished — sends it, and does no more of that work itself. A bare
 `/handover` says its usage. `/assistant WORDS` (`commands/assistant.edn`, byj-034t) stands for the `team$*`,

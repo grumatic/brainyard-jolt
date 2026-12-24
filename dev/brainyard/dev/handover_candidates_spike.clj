@@ -8,6 +8,7 @@
 
       jolt -A:dev -m brainyard.dev.handover-candidates-spike      # offline, no model
       jolt -A:dev -m brainyard.dev.handover-candidates-spike 1    # and N runs of each condition
+      jolt -A:dev -m brainyard.dev.handover-candidates-spike closed [N]   # with a closed list to ask for (byj-yy5m.5)
 
   A case is a send that was accepted, to another project; a send by the same
   session to the same target within three turns is a follow-up, and left out.
@@ -24,6 +25,11 @@
   each over three kinds of row: :now, what `session$list` says; :mcp, that and
   the MCP servers the session had used by then; :past, that and its three
   recaps before the newest, cut short.
+
+  `closed` splits the sessions of a case into the open and the closed: by the
+  first list the sender read, where it read one, else as above. The model is
+  given the open ones, says whether it would look at the closed ones, and is
+  then given `channel/closed-rows` of them.
 
   It measures the judgement, not a whole turn. What is printed names cases by
   number and says nothing of what the conversations say; the details are in
@@ -79,17 +85,16 @@
 
 (defn- calls [r] (for [it (:iterations r) c (:tools it)] c))
 
-(defn- first-listed
-  "Whether the first list of every project's live sessions that sender `s` read
-  in the hour before `t` had `target` live: :live, :not-live, or nil when it
-  read none."
-  [s target t]
+(defn- first-list
+  "The first list of every project's live sessions that sender `s` read in the
+  hour before `t`, as text; nil when it read none."
+  [s t]
   (when-let [c (first (for [r (:records s) c (calls r)
                             :when (and (= "session$list" (:name c)) (= "*" (get-in c [:args :project]))
                                        (not (get-in c [:args :all]))
                                        (< (- t 3600000) (or (:started-at c) 0) t))]
                         c))]
-    (if (str/includes? (str (:result c)) target) :live :not-live)))
+    (str (:result c))))
 
 (defn cases
   "The recorded handovers, oldest first (the namespace's docstring)."
@@ -97,7 +102,8 @@
   (let [slug-of (into {} (map (juxt :id :slug) all))
         sends (sort-by :at
                        (for [s all r (:records s) c (calls r)
-                             :let [to (get-in c [:args :session])]
+                             :let [to (get-in c [:args :session])
+                                   listed (first-list s (:started-at c))]
                              :when (and (= "session$send" (:name c)) (not (:error? c)) (not (:failed? c))
                                         (slug-of to) (not= (:slug s) (slug-of to)))]
                          {:from s :to to :to-slug (slug-of to) :at (:started-at c) :turn (:turn r)
@@ -107,7 +113,8 @@
                                       (filter own?)
                                       (take-last 3)
                                       (mapv #(redact (:question %))))
-                          :first-listed (first-listed s to (:started-at c))}))
+                          :first-ids (when listed (set (re-seq id-re listed)))
+                          :first-listed (when listed (if (str/includes? listed to) :live :not-live))}))
         follow-up? (fn [c] (some #(and (= (:to %) (:to c)) (= (get-in % [:from :id]) (get-in c [:from :id]))
                                        (< (:at %) (:at c)) (<= (- (:turn c) (:turn %)) 3))
                                  sends))]
@@ -146,7 +153,7 @@
                (vec (for [k (take (:n earlier) (rest (sort > ks)))]
                       (history/clip (str/trim (str/replace (redact (:recap (get (:recaps snap) k))) #"\s+" " "))
                                     (:chars earlier)))))]
-    (cond-> {:session-id (:alias s) :live? true :project {:slug slug :path dir}
+    (cond-> {:session-id (:alias s) :live? (not (:closed? s)) :project {:slug slug :path dir}
              :last-question (brief :last-question (:question (last (filter own? before))))
              :updated (clock/ago (+ (System/currentTimeMillis) (- (last-before t s) t)))}
       recap (assoc :recap (brief :recap recap))
@@ -231,7 +238,77 @@
                      (count (filter :project? ok)) (- (count rs) (count ok)))))
   (println "cost:" (reduce + 0 (keep :cost rows))))
 
-(defn -main [& [n]]
+(defn- split-pool
+  "The sessions of case `c` as `:open` and `:closed` (the namespace's
+  docstring), newest first, and how many closed ones are left out, `:older`."
+  [all {:keys [from at first-ids] :as c}]
+  (let [before (->> all
+                    (remove #(= (:id from) (:id %)))
+                    (filter #(last-before at %))
+                    (sort-by #(- (last-before at %))))
+        open? (or first-ids (set (map :id (pool all c))))
+        closed (remove #(open? (:id %)) before)
+        named (fn [prefix ss] (vec (map-indexed (fn [i s] (assoc s :alias (str prefix (inc i)) :closed? (= "c" prefix))) ss)))]
+    {:open (named "s" (filter #(open? (:id %)) before))
+     :closed (named "c" (take channel/closed-rows closed))
+     :older (max 0 (- (count closed) channel/closed-rows))}))
+
+(def ^:private look-schema
+  (-> schema
+      (assoc-in [:properties :look_closed] {:type "boolean" :description "true to be given session$list with :closed before proposing"})
+      (update :required conj "look_closed")))
+
+(defn- judge-closed [lm c {:keys [open closed older]} input]
+  (let [[sys user] (messages c open input :now)
+        sys (update sys :content str " One exception to calling no tool: set look_closed to look once more with :closed; its result is then given to you, and the candidates of this answer are not read.")
+        ask (fn [user schema]
+              (let [r (try (llm/chat lm [sys user] {:json-schema schema}) (catch Throwable e {:error (ex-message e)}))]
+                (assoc r :json (when (:content r) (try (json/read-str (:content r)) (catch Throwable _ nil))))))
+        one (ask user look-schema)
+        looked? (boolean (:look_closed (:json one)))
+        two (when looked?
+              (ask (update user :content str "\n\nsession$list :project \"*\" :closed true returned:\n"
+                           (pr-str (assoc (listing c closed :now) :older older)))
+                   schema))
+        found (vec (take 3 (:candidates (:json (or two one)))))
+        target (:alias (first (filter #(= (:to c) (:id %)) (concat open closed))))]
+    {:case (:n c) :input input :target target :looked? looked?
+     :rank (some (fn [[i x]] (when (and target (= target (str (:session x)))) (inc i))) (map-indexed vector found))
+     :closed-proposed (count (filter #(str/starts-with? (str (:session %)) "c") found))
+     :candidates found :cost (reduce + 0 (keep #(get-in % [:usage :cost]) [one two]))
+     :error (or (:error one) (:error two) (when (empty? found) "no candidates"))}))
+
+(defn- closed-main [n]
+  (let [all (sessions-on-disk)
+        cs (cases all)
+        splits (into {} (map (juxt :n #(split-pool all %)) cs))
+        out "target/handover-candidates/closed.edn"]
+    (doseq [c cs :let [{:keys [open closed older]} (splits (:n c))
+                       at (fn [ss] (some (fn [[i s]] (when (= (:to c) (:id s)) (inc i))) (map-indexed vector ss)))]]
+      (println (format "  case %d: first list read: %s; %d open, %d closed and %d older; target %s; closed list %d chars"
+                       (:n c) (if-let [l (:first-listed c)] (name l) "none") (count open) (count closed) older
+                       (cond (at open) (str "open, no. " (at open)) (at closed) (str "closed, no. " (at closed)) :else "IN NEITHER")
+                       (count (pr-str (listing c closed :now))))))
+    (when (pos? n)
+      (io/make-parents out)
+      (let [lm (llm/create-lm :claude-code #(System/getenv %) {:model (or (System/getenv "MODEL") "sonnet")})
+            rows (reduce (fn [acc [i c input]]
+                           (let [r (assoc (judge-closed lm c (splits (:n c)) input) :run i)
+                                 acc (conj acc r)]
+                             (println (format "  run %d case %d %-5s target %s looked %s: %s; %d closed proposed%s" i (:n c) (name input) (:target r) (:looked? r)
+                                              (if (:rank r) (str "no. " (:rank r)) "missed") (:closed-proposed r)
+                                              (if (:error r) (str "  ERROR " (:error r)) "")))
+                             (flush)
+                             (spit out (with-out-str (pp/pprint acc)))
+                             acc))
+                         []
+                         (for [i (range 1 (inc n)) c cs input [:asked :brief]] [i c input]))]
+        (println "in three:" (count (filter :rank rows)) "of" (count rows) "cost:" (reduce + 0 (keep :cost rows)))))
+    (shutdown-agents)
+    (System/exit 0)))
+
+(defn -main [& [n runs]]
+  (when (= "closed" n) (closed-main (or (some-> runs parse-long) 0)))
   (let [n (or (some-> n parse-long) 0)
         all (sessions-on-disk)
         cs (cases all)

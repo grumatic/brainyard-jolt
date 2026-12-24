@@ -640,6 +640,11 @@
   the asker's prompt, and is cut whole past `:max-output-chars`."
   {:last-question 160 :recap 200 :next-step 100 :goal 240})
 
+(def closed-rows
+  "The most rows `session$list :closed` gives, the newest (byj-yy5m.5): with the
+  goals they fit `:max-output-chars`, and the rest are counted, `:older`."
+  20)
+
 (defn- brief
   "`s` on one line, cut to what `about-chars` gives `k`; nil when blank."
   [k s]
@@ -788,6 +793,20 @@
   (cond-> (select-keys row [:session-id :live? :label :name :topic :last-question :recap :next-step :project])
     (:updated-at row) (assoc :updated (clock/ago (:updated-at row)))
     (:leader row) (assoc :leader (:leader row))))
+
+(defn- chosen
+  "What `session$list` gives of `rows`, newest first and never the asker's own:
+  the live ones, with `:all` the others too, with `:closed` only those no
+  longer live, at most `closed-rows` of them and `:older` counting the rest
+  (byj-yy5m.5). `{:older :count :sessions}`."
+  [config {:keys [all closed]} rows]
+  (let [rows (->> rows
+                  (remove #(= (:session-id config) (:session-id %)))
+                  (filter #(cond closed (not (:live? %)) all true :else (:live? %)))
+                  (sort-by #(- (or (:updated-at %) 0))))
+        ss (mapv listed (if closed (take closed-rows rows) rows))
+        older (- (count rows) (count ss))]
+    (merge (when (pos? older) {:older older}) {:count (count ss) :sessions ss})))
 
 (defn- goals
   "What each of the registered projects `rs` with a row in `rows` is for, by
@@ -1080,33 +1099,31 @@
     [{:name "session$list" :kind :command
       :description (tool-words/description "session$list")
       :input-schema [:map [:all {:optional true} [:boolean {:desc (tool-words/description "session$list :all")}]]
+                     [:closed {:optional true} [:boolean {:desc (tool-words/description "session$list :closed")}]]
                      [:project {:optional true} [:string {:desc (tool-words/description "session$list :project")}]]]
-      :output-schema [:map [:self {:optional true} :any] [:sessions [:vector :any]] [:count :int] [:goals {:optional true} :any]]
+      :output-schema [:map [:self {:optional true} :any] [:sessions [:vector :any]] [:count :int] [:goals {:optional true} :any]
+                      [:older {:optional true} :int]]
       :effects #{:fs/read}
-      :fn (fn [{:keys [all project]} _]
-            (if-not (str/blank? (str project))
-              ;; another project's, or every one's (byj-cczg): byj sessions, each saying its project
-              (let [rs (projects-named project)
-                    ss (->> rs
-                            (mapcat #(project-sessions config % {:about? true :live-only? (not all)}))
-                            (remove #(= (:session-id config) (:session-id %)))
-                            (filter #(or all (:live? %)))
-                            (sort-by #(- (or (:updated-at %) 0)))
-                            (mapv listed))
-                    gs (goals rs ss)]
-                (if (empty? rs)
-                  {:sessions [] :count 0 :error (str "no registered project " (pr-str project) ": its slug, its name or its directory, or \"*\" every one")}
-                  ;; the rows last, newest first across projects: past
-                  ;; :max-output-chars it is the oldest that are cut, not
-                  ;; the goals they are judged by (byj-yy5m.2)
-                  (merge (self-of config) (when (seq gs) {:goals gs}) {:count (count ss) :sessions ss})))
-            (let [ss (into (->> (sessions config {:about? true :live-only? (not all)})
-                                (remove #(= (:session-id config) (:session-id %)))
-                                (filter #(or all (:live? %)))
-                                (mapv listed))
-                           (concat (claude-reach/sessions config (claude-opts config))
-                                   (codex-reach/sessions config (codex-opts config))))]
-              (merge (self-of config) {:sessions ss :count (count ss)}))))}
+      :fn (fn [{:keys [all closed project] :as args} _]
+            (let [opts {:about? true :live-only? (not (or all closed))}]
+              (if-not (str/blank? (str project))
+                ;; another project's, or every one's (byj-cczg): byj sessions, each saying its project
+                (let [rs (projects-named project)
+                      found (chosen config args (mapcat #(project-sessions config % opts) rs))
+                      gs (goals rs (:sessions found))]
+                  (if (empty? rs)
+                    {:sessions [] :count 0 :error (str "no registered project " (pr-str project) ": its slug, its name or its directory, or \"*\" every one")}
+                    ;; the rows last, newest first across projects: past
+                    ;; :max-output-chars it is the oldest that are cut, not
+                    ;; the goals they are judged by (byj-yy5m.2)
+                    (merge (self-of config) (when (seq gs) {:goals gs}) found)))
+                (let [found (chosen config args (sessions config opts))
+                      ;; only the live ones of these are known
+                      others (when-not closed
+                               (concat (claude-reach/sessions config (claude-opts config))
+                                       (codex-reach/sessions config (codex-opts config))))
+                      ss (into (:sessions found) others)]
+                  (merge (self-of config) found {:count (count ss) :sessions ss})))))}
      {:name "session$status" :kind :command
       :description (tool-words/description "session$status")
       :input-schema [:map (session-param)]

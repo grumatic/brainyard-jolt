@@ -9,8 +9,9 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 - **A handover can find its own target.** Ask to hand work over, in plain words
   or with `/handover`, without saying where, and the session proposes up to
   three of your open sessions, of any project, with the reason for each, and
-  sends nothing until you pick. `/handover` used to start a new session then;
-  say "to a new session" for that.
+  sends nothing until you pick. When no open session fits it may propose one you
+  have closed, saying so, for you to open first. `/handover` used to start a
+  new session then; say "to a new session" for that.
 
 - **A session can tell your other open sessions apart.** `session$list` now
   gives each byj session's latest recap and next step, the last question you
