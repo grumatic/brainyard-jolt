@@ -6,6 +6,12 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **A session can tell your other open sessions apart.** `session$list` now
+  gives each byj session's latest recap and next step, the last question you
+  asked it rather than a routine's report, when it was last at work and who
+  leads it, and across projects what each project is for. It costs no model
+  call.
+
 - **An application over ACP can offer byj's slash commands as they are typed.**
   A session opened with `commands: true` sends ACP's
   `available_commands_update`: the commands `/help` lists, a project's own

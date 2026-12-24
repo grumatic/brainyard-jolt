@@ -232,6 +232,16 @@ Port-only, each with its own divergence entry when built:
   name that stays is told from a topic each recap rewrites (`byj-d7jd`).
   `byj session list --json` gives the same two. A Claude Code or Codex row
   has its `:label` alone.
+  A byj row also says what tells it from the others, so a reader can choose
+  who takes a piece of work (`byj-yy5m.1`): `:recap`, its newest recap, and
+  the `:next-step` that names; `:last-question`, the last its person asked,
+  a turn with an `:asked-by` (a routine, a wakeup, the channel) passed over
+  while an earlier one of theirs is kept; `:updated`, how long ago it was
+  last saved; and `:leader`, the session leading it, a team member's or an
+  assistant's. All of it is read from the snapshot, with no model call. Each
+  text is one line, cut to `channel/about-chars`, since a list of every
+  project's puts other conversations in the asker's prompt. `byj session
+  list` and its `--json` are as they were, `last-question` whole.
   The asker, left out of `:sessions` and `:count`, is said beside them as
   `:self` — its `:session-id`, `:label`, `:name` and `:topic`, in the
   `:project` listing too — so a reader does not take another's row for its
@@ -344,6 +354,8 @@ found so says its `:project` (slug, name, kind, path) and `:elsewhere`.
 - `session$list :project P` lists P's byj sessions instead of this one's, `"*"` every registered project's, each row
   with its project; `byj session list --project P`, `--projects` and `--kind` give the same to a person, each row led
   by its project's name. Only live sessions' records are read, unless `:all` (`--live` off on the CLI).
+  `session$list :project` also gives `:goals`, by slug, what each project with a row is for: its profile's goal (RFC-073),
+  cut, once rather than on each row; a project with no profile has none (`byj-yy5m.1`).
 - **Crossing projects asks first.** `session$send`, `session$ask` and `session$cancel` to a session `:elsewhere` carry
   the effect `:session/other-project` for that call (a tool's `:effects-for`, which the gates add to its static
   effects with the call's arguments); `:tool-ask-effects` has it by default, so the person's permission mode decides:
@@ -488,10 +500,13 @@ channel; RFC-039 "For a program" (`byj-oer`).
 | A live Codex session is listed as `codex:<thread>`, found by thread, prefix or label; one in this run's tmux is typed into and one anywhere else is queued to, each answered from its rollout; a long brief is a file the line points at; the session tools route `codex:` names to it. | `codex-reach-test/a-codex-session-in-byjs-tmux-is-typed-into-and-answers`, `a-codex-session-anywhere-else-is-queued-to` |
 | A byj session's row in `session$list` says its `:name` and `:topic` apart from its `:label`, nil while it has none, in another project's list too. | `channel-test/session-list-says-a-sessions-name-and-topic-apart-from-its-label`, `channel-test/a-session-reaches-another-projects-session-and-is-asked-first` |
 | `session$list` says the session asking as `:self`, by id, label, name and topic, in another project's list too, and never among `:sessions` or in `:count`; asked from no session it has no `:self`. | `channel-test/session-list-says-which-session-is-asking-apart-from-the-others`, `channel-test/a-session-reaches-another-projects-session-and-is-asked-first` |
+| A byj row of `session$list` says its newest recap and next step, the last question its person asked and not a routine's, when it was last at work and the session leading it, each text on one line and cut, and none of them while it has none; with `:project`, each listed project's goal once. | `channel-test/session-list-says-what-tells-sessions-apart` |
 | The session tools refuse this session's own id, naming `session$analytics :session-id` for its turns and cost. | `channel-test/a-session-finds-and-asks-its-peers` |
 | Another registered project's live session is found by its full id or as `PROJECT/label`, never by a bare label or prefix; `session$list :project` and `byj session list --project/--projects --kind` list it with its project; a call to it carries `:session/other-project`, which the permission gate asks about, and one to this project's does not | `channel-test/a-session-reaches-another-projects-session-and-is-asked-first` |
 | The mailbox alternative delivers 200 concurrent requests exactly once, and the socket stops in ~100 ms. | `dev/brainyard/dev/handoff_spike.clj` (a spike, not a test) |
 
 ## Known gaps
 
-None open.
+- A handover that names no session is proposed none (`byj-yy5m.2`).
+- A row of `session$list` does not say which MCP servers its session is
+  connected to (`byj-yy5m.4`, which waits for the decision `byj-yy5m.3`).

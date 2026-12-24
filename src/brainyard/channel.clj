@@ -54,10 +54,13 @@
             [clojure.string :as str]
             [clojure.walk :as walk]
             [brainyard.claude-reach :as claude-reach]
+            [brainyard.clock :as clock]
             [brainyard.codex-reach :as codex-reach]
             [brainyard.effect :as fx]
             [brainyard.events :as events]
+            [brainyard.history :as history]
             [brainyard.persist :as persist]
+            [brainyard.profile :as profile]
             [brainyard.projects :as projects]
             [brainyard.tasks :as tasks]
             [brainyard.unix-socket :as us]
@@ -631,6 +634,42 @@
         topic (:conversation-title snap)]
     {:label (or label n topic) :name n :topic topic}))
 
+(def about-chars
+  "The most characters of each text `session$list` says of a session or its
+  project (byj-yy5m.1): a list of every project's puts other conversations in
+  the asker's prompt, and is cut whole past `:max-output-chars`."
+  {:last-question 160 :recap 200 :next-step 100 :goal 240})
+
+(defn- brief
+  "`s` on one line, cut to what `about-chars` gives `k`; nil when blank."
+  [k s]
+  (let [s (str/trim (str/replace (str s) #"\s+" " "))]
+    (when-not (str/blank? s) (history/clip s (about-chars k)))))
+
+(defn- own-question
+  "The last question of snapshot `snap` its person asked: a turn someone else
+  started says who (`:asked-by`, byj-2sk7), and is passed over."
+  [snap]
+  (let [turns (vec (:previous-turns snap))]
+    (or (when (:asked-by (peek turns))
+          (:question (last (remove #(or (:asked-by %) (:compacted %)) turns))))
+        (:last-own-question snap)
+        (:last-question snap))))
+
+(defn- about
+  "What tells the session of snapshot `snap` from others (byj-yy5m.1), read
+  from what is on disk, with no model call: its person's last question, and
+  its newest recap with the next step it names, each while it has one."
+  [snap]
+  (let [recaps (:recaps snap)
+        ;; by turn: a map read back from EDN keeps no order
+        {:keys [recap next-step]} (when (seq recaps) (val (apply max-key key recaps)))
+        recap (brief :recap recap)
+        next-step (brief :next-step next-step)]
+    (cond-> {:last-question (brief :last-question (own-question snap))}
+      recap (assoc :recap recap)
+      next-step (assoc :next-step next-step))))
+
 (defn sessions
   "Every session under the project that has ever listened, newest first:
   brainyard's `enriched-summaries` row — `:session-id :live? :owner-pid
@@ -641,9 +680,10 @@
   `:last-question`. Live means its lock names a running
   process and its socket is there to answer. `{:live-only? true}` leaves the
   others out before reading what they were (byj-cczg): every project's
-  sessions are many, its live ones few."
+  sessions are many, its live ones few. `{:about? true}` adds what tells one
+  from another (`about`), its `:last-question` then its person's, cut."
   ([config] (sessions config nil))
-  ([config {:keys [live-only?]}]
+  ([config {:keys [live-only? about?]}]
   (->> (persist/session-dirs config)
          (keep (fn [d]
                  (let [id (.getName d)
@@ -656,6 +696,7 @@
                                     (when (.isFile f) (persist/read-session config id))))
                            who (called label nm snap)]
                       (when (or live? (not live-only?))
+                       (merge
                        {:session-id id
                         ;; where it is kept, as byj's protocol (byj-7sp.1)
                         :dir (.getCanonicalPath d)
@@ -670,7 +711,8 @@
                         ;; the session leading it, a member's (byj-cm4.13)
                         :leader (:leader snap)
                         :last-question (:last-question snap)
-                        :updated-at (or (:updated-at snap) (.lastModified (io/file d "meta.edn")))}))))))
+                        :updated-at (or (:updated-at snap) (.lastModified (io/file d "meta.edn")))}
+                       (when about? (about snap)))))))))
          (sort-by #(- (or (:updated-at %) 0)))
          vec)))
 
@@ -738,6 +780,26 @@
     (mapv #(cond-> (assoc % :project (project-of-record r))
              (not (mine (:path r))) (assoc :elsewhere true))
           (sessions (assoc config :project-dir (:path r) :working-dir (:path r)) opts))))
+
+(defn- listed
+  "A row of `sessions` as `session$list` says it: when it was last at work, and
+  the session leading it, a member's or an assistant's, when there is one."
+  [row]
+  (cond-> (select-keys row [:session-id :live? :label :name :topic :last-question :recap :next-step :project])
+    (:updated-at row) (assoc :updated (clock/ago (:updated-at row)))
+    (:leader row) (assoc :leader (:leader row))))
+
+(defn- goals
+  "What each of the registered projects `rs` with a row in `rows` is for, by
+  slug: its profile's goal, once rather than on each row. A project with no
+  profile has none."
+  [rs rows]
+  (let [shown (set (map #(get-in % [:project :slug]) rows))]
+    (into {} (for [r rs
+                   :when (shown (:slug r))
+                   :let [g (brief :goal (:goal (try (profile/read-profile (:path r)) (catch Throwable _ nil))))]
+                   :when g]
+               [(:slug r) g]))))
 
 (defn- elsewhere-sessions
   "The live sessions `target` may name outside `config`'s own projects: for a full session id, the one project whose
@@ -1019,24 +1081,25 @@
       :description (tool-words/description "session$list")
       :input-schema [:map [:all {:optional true} [:boolean {:desc (tool-words/description "session$list :all")}]]
                      [:project {:optional true} [:string {:desc (tool-words/description "session$list :project")}]]]
-      :output-schema [:map [:self {:optional true} :any] [:sessions [:vector :any]] [:count :int]]
+      :output-schema [:map [:self {:optional true} :any] [:sessions [:vector :any]] [:count :int] [:goals {:optional true} :any]]
       :effects #{:fs/read}
       :fn (fn [{:keys [all project]} _]
             (if-not (str/blank? (str project))
               ;; another project's, or every one's (byj-cczg): byj sessions, each saying its project
               (let [rs (projects-named project)
                     ss (->> rs
-                            (mapcat #(project-sessions config % (when-not all {:live-only? true})))
+                            (mapcat #(project-sessions config % {:about? true :live-only? (not all)}))
                             (remove #(= (:session-id config) (:session-id %)))
                             (filter #(or all (:live? %)))
-                            (mapv #(select-keys % [:session-id :live? :label :name :topic :last-question :project])))]
+                            (mapv listed))
+                    gs (goals rs ss)]
                 (if (empty? rs)
                   {:sessions [] :count 0 :error (str "no registered project " (pr-str project) ": its slug, its name or its directory, or \"*\" every one")}
-                  (merge (self-of config) {:sessions ss :count (count ss)})))
-            (let [ss (into (->> (sessions config)
+                  (merge (self-of config) {:sessions ss :count (count ss)} (when (seq gs) {:goals gs}))))
+            (let [ss (into (->> (sessions config {:about? true :live-only? (not all)})
                                 (remove #(= (:session-id config) (:session-id %)))
                                 (filter #(or all (:live? %)))
-                                (mapv #(select-keys % [:session-id :live? :label :name :topic :last-question])))
+                                (mapv listed))
                            (concat (claude-reach/sessions config (claude-opts config))
                                    (codex-reach/sessions config (codex-opts config))))]
               (merge (self-of config) {:sessions ss :count (count ss)}))))}

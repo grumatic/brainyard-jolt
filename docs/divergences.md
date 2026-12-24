@@ -1841,7 +1841,10 @@ leader has to hand work to its team members without a person typing
 background task of the sender's (RFC-019). The CLI names a session by its id, a
 prefix of it, its label or its name, where brainyard takes the id alone, since
 a prefix or a name is what a person reads off `session list`. A request carries `:from`, the
-asking session's id.
+asking session's id. A row of `session$list` says what its session has been
+doing (its newest recap, the last question its person asked, when it was last
+at work, who leads it) and, across projects, what each project is for, because
+the model chooses there who takes a piece of work.
 
 <!-- divergence: a-headless-session-has-a-persona-and-a-name -->
 **A headless session may be started as an agent, under a name.** brainyard's
