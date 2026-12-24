@@ -1,6 +1,6 @@
 # 권한과 설정
 
-검증한 빌드: `byj v0.3.25-135-ga8c29d1 (a8c29d1, byj-self-test, 2026-12-24T12:39:08+09:00)`
+검증한 빌드: `byj v0.3.25-138-g365eff8 (365eff8, byj-self-test, 2026-12-24T14:44:03+09:00)`
 
 ## 기능 요구사항
 
@@ -15,7 +15,7 @@
 | FR-CFG-3 | `env set` / `unset` 은 일반 파일과 비밀 파일(`--secret`)을 구분한다 | RFC-013 | 통과 3/3 |
 | FR-CFG-4 | `profile`, `project` 명령은 데이터를 읽고 쓰며 잘못된 입력을 거절한다 | RFC-073, RFC-074 | 통과 3/3 |
 | FR-CFG-5 | 설정 파일의 문제는 한 번만 알린다 | RFC-013 | 통과 1/1 |
-| FR-PERM-5 | `--sandbox-no-network` 는 네트워크를 막고, 웹 도구는 바로 그렇다고 답하며, 세션 채널이 없는 이유를 말한다 | RFC-012, RFC-007 | 통과 5/5 |
+| FR-PERM-5 | `--sandbox-no-network` 는 네트워크를 막고, 네트워크가 필요한 요청(웹 도구, 모델 호출, MCP 레지스트리 등)은 기다리지 않고 바로 그렇다고 답하며, 세션 채널이 없는 이유를 말한다 | RFC-012, RFC-007 | 통과 9/9 |
 | FR-PERM-6 | `--sandbox-profile FILE` 은 생성한 프로필 대신 그 파일로 가두고, 파일이 없으면 실패한다 | RFC-012 | 통과 3/3 |
 
 ## 테스트 시나리오
@@ -53,6 +53,10 @@
 | PERM-16 | FR-PERM-6 | CLI | `byj --sandbox --sandbox-profile <qa>/prof3.sb -p mock --prompt hi` | exit 0, 출력 `\(custom\)` | 통과 |  |
 | PERM-17 | FR-PERM-6 | CLI | `byj --sandbox --sandbox-profile <qa>/nosuch.sb -p mock --prompt hi` | exit 65, 출력 `No such file` | 통과 |  |
 | PERM-18 | FR-PERM-6 | TUI(tmux) | `프로필이 막은 locked/ 와 그 밖에 bash 로 쓰기` | locked/ 에는 안 써지고 밖에는 써짐 | 통과 |  |
+| PERM-19 | FR-PERM-5 | CLI | `byj --sandbox --sandbox-no-network -p anthropic --prompt hi (15초 안)` | 요청 없이 거절: `no request was made` | 통과 | byj-1v78.43 |
+| PERM-20 | FR-PERM-5 | CLI | `byj --sandbox --sandbox-no-network -p openai --prompt hi (15초 안)` | 요청 없이 거절: `no request was made` | 통과 | byj-1v78.43 |
+| PERM-21 | FR-PERM-5 | CLI | `byj --sandbox --sandbox-no-network -p bedrock --prompt hi (15초 안)` | 요청 없이 거절: `no request was made` | 통과 | byj-1v78.43 |
+| PERM-22 | FR-PERM-5 | TUI(tmux) | `'--sandbox-no-network' 세션에서 /mcp find github` | 레지스트리를 묻지 않고 네트워크가 막혔다고 말함 | 통과 | byj-1v78.43 |
 
 ## 검증하지 않은 것
 

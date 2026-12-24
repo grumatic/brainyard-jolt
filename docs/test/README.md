@@ -2,15 +2,15 @@
 
 기능 요구사항과 테스트 시나리오, 그 결과를 영역별로 적는다. 결함과 개선 항목은 비드 `byj-1v78` 아래에서 관리한다.
 
-검증한 빌드: `byj v0.3.25-135-ga8c29d1 (a8c29d1, byj-self-test, 2026-12-24T12:39:08+09:00)`
+검증한 빌드: `byj v0.3.25-138-g365eff8 (365eff8, byj-self-test, 2026-12-24T14:44:03+09:00)`
 
 ## 방법
 
 - **CLI**: 임시 HOME 과 임시 git 프로젝트에서 빌드한 `target/byj` 를 실행하고 종료 코드와 출력을 확인한다.
 - **TUI(tmux)**: tmux 안의 실제 전체 화면에 키를 보내고 화면을 읽는다.
-- **실제 화면**: cua-driver 로 터미널 창을 캡처해 확인했다. 검증 중의 앞선 빌드에서 했고 위 빌드에서는 다시 하지 않았다. 아래 시나리오 수에는 넣지 않았다.
+- **실제 화면**: `365eff8` 에서 cua-driver 로 터미널 창(tmux, mock)을 캡처해 확인했다. 넓은 창의 한글·漢字 입력과 답, `/he` 명령 제안, 좁은 창의 긴 한글 입력 줄바꿈이 깨지지 않았다. 좁은 창에서는 아래 줄 오른쪽 안내가 표시 없이 잘린다(`byj-1v78.59`). 아래 시나리오 수에는 넣지 않았다.
 - `6baf11d` 까지의 `--sandbox` 시나리오는 PATH 에 설치된 byj 를 띄워 빌드 대상을 검증하지 못했다(`byj-1v78.44`).
-- `AUT-40` 은 `a8c29d1` 전체 실행에서 실패했고, 검증 스크립트가 시작 전에 실행 기록 폴더를 지우게 고친 뒤 두 번 다시 돌려 통과했다. 표에는 다시 돌린 결과를 적었다.
+- `AUT-40` 은 `a8c29d1` 전체 실행에서 실패했고, 검증 스크립트가 시작 전에 실행 기록 폴더를 지우게 고쳤다. `365eff8` 전체 실행에서는 통과했다.
 - QA HOME 에는 Claude 로그인이 없다. 네트워크를 막으면 로컬 Ollama 에도 닿지 않아 mock 으로 바뀌므로, `--sandbox-no-network` 시나리오는 `-p claude-code` 를 지정한다.
 - 모델은 mock 제공자와 `claude -p` 를 흉내 내는 대역만 썼다. 실제 모델은 호출하지 않았다.
 
@@ -18,10 +18,10 @@
 
 | 영역 | 요구사항 | 시나리오 | 통과 |
 |---|---|---|---|
-| [명령줄](01-cli.md) | 6 | 38 | 38 |
+| [명령줄](01-cli.md) | 6 | 43 | 43 |
 | [전체 화면 TUI](02-tui.md) | 12 | 61 | 61 |
 | [세션과 턴](03-sessions-turns.md) | 7 | 45 | 45 |
-| [권한과 설정](04-permissions-config.md) | 11 | 31 | 31 |
+| [권한과 설정](04-permissions-config.md) | 11 | 35 | 35 |
 | [확장(MCP·스킬·도구·에이전트)](05-extensions.md) | 9 | 36 | 36 |
 | [자동화와 자기개선](06-automation.md) | 13 | 86 | 86 |
 | [외부 연동](07-integration.md) | 9 | 45 | 45 |
@@ -30,11 +30,11 @@
 
 | 명령 | exit | 요약 |
 |---|---|---|
-| `dev/cold-load.sh` | 0 | 312 namespaces, 12 at a time, in 38 s |
-| `jolt test:byj` | 0 | Ran 1914 tests. 18834 assertions passed, 0 failures, 0 errors. |
-| `jolt test:sdk` | 0 | 25 passed in 42.01s |
-| `dev/acp-interop.sh` | 0 | 14 checks passed |
-| `jolt test-serial:byj` | 1 | 테스트 1914개, 실패 0. exit 1 은 실행 중 이 검증 세션의 턴 ref 가 생긴 것과 712초로 예산 360초를 넘긴 것(byj-mf8a) 때문 |
+| `dev/cold-load.sh` | 0 | 312 namespaces, 12 at a time, in 45 s  |
+| `jolt test:byj` | 0 | Ran 1916 tests. 18857 assertions passed, 0 failures, 0 errors.  |
+| `jolt test:sdk` | 0 | 25 passed in 65.74s (0:01:05)  |
+| `dev/acp-interop.sh` | 0 | 14 checks passed  |
+| `jolt test-serial:byj` | 1 | 1916개 실패 0. 734초로 예산 360초 초과(byj-mf8a), 실행 중 생긴 QA 세션 자신의 턴 ref 도 걸림. 워치독 600초(기본 120초에서는 loop-eval-test 에서 멈춤 판정) |
 
 ## 화면 검증이 없는 영역
 
@@ -89,7 +89,7 @@
 | byj-1v78.40 | P2 | closed | test: each tmux server a test starts leaves its socket file in the persons /tmp/tmux-<uid> |
 | byj-1v78.41 | P3 | closed | --sandbox-no-network 에서 fetch-url, web-search 가 시간 제한까지 기다린 뒤 connect timed out 이라고 답한다 |
 | byj-1v78.42 | P3 | closed | --sandbox-no-network 에서 세션 채널 bind 가 거절되는데 errno 1 만 보인다 |
-| byj-1v78.43 | P4 | open | --sandbox-no-network 에서 다른 http-client 요청(모델 제공자, update, MCP 레지스트리)은 여전히 시간 제한까지 기다린다 |
+| byj-1v78.43 | P4 | closed | --sandbox-no-network 에서 다른 http-client 요청(모델 제공자, update, MCP 레지스트리)은 여전히 시간 제한까지 기다린다 |
 | byj-1v78.44 | P2 | closed | --sandbox 가 실행 중인 byj 가 아니라 PATH 의 byj 를 다시 띄운다 |
 | byj-1v78.45 | P2 | closed | improve/harness.edn lacks tools/descriptions/web.edn, so the suite fails |
 | byj-1v78.46 | P2 | closed | 값을 받는 옵션이 값 없이 끝나면 조용히 버린다 (-p 는 앞의 -p mock 을 지우고 기본 모델을 부른다) |
@@ -104,6 +104,8 @@
 | byj-1v78.55 | P3 | closed | byj session list: 첫 질문에 줄바꿈이 있으면 한 행이 여러 줄로 깨진다 |
 | byj-1v78.56 | P3 | closed | 위임 세션 판정에 넘기는 screen 에 pane 의 빈 줄이 그대로 실린다 |
 | byj-1v78.57 | P1 | closed | 터미널을 넘겨받은 프로그램에서 ctrl-c 를 누르면 byj 까지 종료된다 (/login 등) |
+| byj-1v78.58 | P4 | closed | byj update 등 일부 하위 명령이 --sandbox / --sandbox-no-network 를 말없이 무시한다 |
+| byj-1v78.59 | P4 | open | 좁은 창에서 footer 오른쪽 글이 표시 없이 단어 중간에서 잘림 |
 
 ## 다시 검증할 때
 

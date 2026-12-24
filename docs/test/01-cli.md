@@ -1,6 +1,6 @@
 # 명령줄
 
-검증한 빌드: `byj v0.3.25-135-ga8c29d1 (a8c29d1, byj-self-test, 2026-12-24T12:39:08+09:00)`
+검증한 빌드: `byj v0.3.25-138-g365eff8 (365eff8, byj-self-test, 2026-12-24T14:44:03+09:00)`
 
 ## 기능 요구사항
 
@@ -8,7 +8,7 @@
 |---|---|---|---|
 | FR-CLI-1 | 도움말(-h), 버전, 유효 설정(--print-config)을 exit 0 으로 출력한다 | help | 통과 3/3 |
 | FR-CLI-2 | `--prompt` / `ask` 는 질문 하나에 답하고 끝난다. `--json` 은 결과를 JSON 으로 낸다 | help | 통과 2/2 |
-| FR-CLI-3 | 잘못된 명령·플래그·값·인자·파일은 무엇이 틀렸는지 말하고 0 이 아닌 코드로 끝난다. 조용히 무시하지 않는다 | help | 통과 24/24 |
+| FR-CLI-3 | 잘못된 명령·플래그·값·인자·파일은 무엇이 틀렸는지 말하고 0 이 아닌 코드로 끝난다. 조용히 무시하지 않는다 | help | 통과 29/29 |
 | FR-CLI-4 | `doctor`, `init --check`, `update --check` 는 보고만 하고 아무것도 만들지 않는다 | RFC-029, RFC-040 | 통과 3/3 |
 | FR-CLI-5 | `init` 은 AGENTS.md, CLAUDE.md, beads 를 준비하고, 있던 글은 지키며 다시 실행해도 같다 | RFC-040 | 통과 3/3 |
 | FR-CLI-6 | `update --rollback` 은 바이너리를 직전 것과 맞바꾸고, 다시 하면 되돌리며, 직전 것이 없으면 이유를 말한다 | RFC-029 | 통과 3/3 |
@@ -55,6 +55,11 @@
 | CLI-36 | FR-CLI-6 | CLI | `byj update --rollback (.prev 없음)` | exit 1, `.prev to roll back to` | 통과 |  |
 | CLI-37 | FR-CLI-6 | CLI | `byj update --rollback` | exit 0, 이전 바이너리와 맞바꿈 | 통과 |  |
 | CLI-38 | FR-CLI-6 | CLI | `byj update --rollback 한 번 더` | 되돌리기가 취소되어 처음 버전 | 통과 |  |
+| CLI-39 | FR-CLI-3 | CLI | `byj --sandbox acp` | exit 2, `byj acp does not take --sandbox` | 통과 | byj-1v78.58 |
+| CLI-40 | FR-CLI-3 | CLI | `byj --sandbox update --check` | exit 2, `byj update does not take --sandbox` | 통과 | byj-1v78.58 |
+| CLI-41 | FR-CLI-3 | CLI | `byj update --check --sandbox-no-network --json` | exit 2, `"error":\s*"byj update does not take --sandbox-no-network"` | 통과 | byj-1v78.58 |
+| CLI-42 | FR-CLI-3 | CLI | `BY_SANDBOX=1 byj update --check` | exit 0, `BY_SANDBOX does not apply to byj update` | 통과 | byj-1v78.58 |
+| CLI-43 | FR-CLI-3 | CLI | `byj --sandbox-no-network -p mock --prompt hi` | exit 0, `--sandbox-no-network does nothing without --sandbox` | 통과 | byj-1v78.58 |
 
 ## 검증하지 않은 것
 
