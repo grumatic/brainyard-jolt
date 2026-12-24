@@ -443,6 +443,120 @@
         (is (= {:label nil :name nil :topic nil} (row "1790000000503-fresh003"))))
       (finally (doseq [c [labelled titled fresh]] ((:stop! c)))))))
 
+;; byj-yy5m.1: a row says enough to choose who takes a piece of work
+(deftest session-list-says-what-tells-sessions-apart
+  (let [home (fresh-dir "apart-home")
+        before (System/getProperty "brainyard.projects-home")
+        _ (System/setProperty "brainyard.projects-home" home)
+        root (brainyard.projects/projects-root)
+        here (fresh-dir "apart-here")
+        there (fresh-dir "apart-there")
+        _ (brainyard.projects/register-project! root here)
+        _ (brainyard.projects/register-project! root there)
+        _ (doto (io/file there ".brainyard" "profile.edn") io/make-parents (spit (pr-str {:goal "bills are paid on time"})))
+        config {:project-dir there :working-dir there}
+        answer (constantly {:answer "ok" :terminated-by :answer-channel})
+        busy "1790000000801-busy0001"
+        fresh "1790000000802-fresh002"
+        between "1790000000803-here0003"
+        chans [(live-channel there busy (atom []) answer) (live-channel there fresh (atom []) answer)
+               (live-channel here between (atom []) answer)]
+        listed (fn [dir args] ((:fn (some #(when (= "session$list" (:name %)) %)
+                                          (channel/commands {:project-dir dir :working-dir dir :session-id "1790000000809-asker009"})))
+                               args {}))
+        row (fn [r id] (some #(when (= id (:session-id %)) %) (:sessions r)))]
+    (try
+      (Thread/sleep 20)
+      (persist/save! {:project-dir here :working-dir here} between {:turn-count 1 :question "q" :previous-turns [{:question "q" :answer "a"}]})
+      (Thread/sleep 20)
+      (persist/save! (assoc config :session-leader "1790000000800-leader00") busy
+                     {:turn-count 12
+                      ;; past eight entries a map read back keeps no order
+                      :recaps (into {} (for [n (range 1 13)]
+                                         [n {:recap (str "recap " n "\n" (apply str (repeat 400 "x"))) :next-step (str "step " n)}]))
+                      :previous-turns [{:question "pay the\n  March bill" :answer "a"}
+                                       {:question (apply str "[routine mail] " (repeat 5000 "y")) :answer "a" :asked-by :routine}]})
+      (doseq [[what r] {"its own project's list" (listed there {}) "every project's" (listed here {:project "*"})}
+              :let [b (row r busy)]]
+        (testing what
+          (is (str/starts-with? (str (:recap b)) "recap 12 x") "the newest recap, on one line")
+          (is (= (inc (:recap channel/about-chars)) (count (:recap b))) "cut")
+          (is (= "step 12" (:next-step b)))
+          (is (= "pay the March bill" (:last-question b)) "its person's, not the routine's")
+          (is (= "just now" (:updated b)))
+          (is (= "1790000000800-leader00" (:leader b)))
+          (testing "one that has done nothing says none of it"
+            (is (nil? (:last-question (row r fresh))))
+            (is (not-any? #(contains? (row r fresh) %) [:recap :next-step :leader])))))
+      (testing "with :project, what each project listed is for, once"
+        (is (= ["bills are paid on time"] (vals (:goals (listed here {:project "*"})))))
+        (is (= [(get-in (row (listed here {:project "*"}) busy) [:project :slug])] (keys (:goals (listed here {:project "*"})))))
+        (is (not (contains? (listed there {}) :goals)) "its own is in its prompt already"))
+      (testing "a list cut at :max-output-chars loses its oldest rows, not the goals (byj-yy5m.2)"
+        (let [r (listed here {:project "*"})
+              text (pr-str r)]
+          (is (= [busy between fresh] (map :session-id (:sessions r))) "newest first, whichever project it is in")
+          (is (< (str/index-of text ":goals") (str/index-of text ":sessions")))))
+      (finally
+        (doseq [c chans] ((:stop! c)))
+        (if before (System/setProperty "brainyard.projects-home" before) (System/clearProperty "brainyard.projects-home"))))))
+
+;; byj-yy5m.5: a handover no open session fits may go to one that has closed
+(deftest session-list-gives-the-newest-closed-sessions-apart
+  (let [home (fresh-dir "closed-home")
+        before (System/getProperty "brainyard.projects-home")
+        _ (System/setProperty "brainyard.projects-home" home)
+        root (brainyard.projects/projects-root)
+        here (fresh-dir "closed-here")
+        there (fresh-dir "closed-there")
+        _ (doseq [d [here there]] (brainyard.projects/register-project! root d))
+        _ (doto (io/file there ".brainyard" "profile.edn") io/make-parents (spit (pr-str {:goal "bills are paid on time"})))
+        answer (constantly {:answer "ok" :terminated-by :answer-channel})
+        start (fn [dir id]
+                (let [c (live-channel dir id (atom []) answer)]
+                  (Thread/sleep 20)
+                  (persist/save! {:project-dir dir :working-dir dir} id
+                                 {:turn-count 1 :recaps {1 {:recap (str "recap of " id)}}
+                                  :previous-turns [{:question "q" :answer "a"}]})
+                  c))
+        [oldest middle newest open] ["1790000000811-aaaa0001" "1790000000812-aaaa0002" "1790000000813-aaaa0003" "1790000000814-aaaa0004"]
+        gone (mapv #(start %1 %2) [there here there] [oldest middle newest])
+        live (start there open)
+        listed (fn [dir args] ((:fn (some #(when (= "session$list" (:name %)) %)
+                                          (channel/commands {:project-dir dir :working-dir dir :session-id "1790000000819-asker009"})))
+                               args {}))
+        ids #(map :session-id (:sessions %))]
+    (try
+      (doseq [c gone] ((:stop! c)))
+      (let [r (listed here {:project "*" :closed true})]
+        (is (= [newest middle oldest] (ids r)) "every project's closed ones, newest first, and no live one")
+        (is (every? #(false? (:live? %)) (:sessions r)) "each said to be closed")
+        (is (= (str "recap of " newest) (:recap (first (:sessions r)))) "with what it is judged by")
+        (is (= ["bills are paid on time"] (vals (:goals r))))
+        (is (= 3 (:count r)))
+        (is (not (contains? r :older)) "none left out"))
+      (is (= [newest oldest] (ids (listed there {:closed true}))) "its own project's alone")
+      (is (= [open] (ids (listed here {:project "*"}))) "none of them without it")
+      (is (= 4 (:count (listed here {:project "*" :all true}))) ":all is as it was")
+      (with-redefs [channel/closed-rows 2]
+        (let [r (listed here {:project "*" :closed true})]
+          (is (= [newest middle] (ids r)) "bounded, the oldest left out")
+          (is (= [2 1] [(:count r) (:older r)]) "and counted")))
+      (finally
+        ((:stop! live))
+        (if before (System/setProperty "brainyard.projects-home" before) (System/clearProperty "brainyard.projects-home"))))))
+
+;; byj-yy5m.2: most handovers are asked for in plain words, with no /handover
+;; to say how, so the tools' own descriptions do
+(deftest the-session-tools-say-to-propose-a-handovers-target
+  (let [dir (fresh-dir "propose-target")
+        says (into {} (map (juxt :name :description)) (channel/commands {:project-dir dir :working-dir dir}))]
+    (is (str/includes? (says "session$list") "propose at most three, best first, and send nothing before they pick"))
+    (is (str/includes? (says "session$list") "propose a new session there") "when only the project fits")
+    (is (str/includes? (says "session$list") "look once more with :closed") "when no open one fits (byj-yy5m.5)")
+    (is (str/includes? (says "session$list") "The person opens it first") "nothing reaches a closed one")
+    (is (str/includes? (says "session$send") "propose candidates first, as session$list says"))))
+
 ;; byj-9s33: the asker is left out of the list, and nothing said so
 (deftest session-list-says-which-session-is-asking-apart-from-the-others
   (let [dir (fresh-dir "asking-self")

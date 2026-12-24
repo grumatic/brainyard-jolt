@@ -83,3 +83,13 @@
   [weekday?]
   (when-let [off (offset-seconds)]
     (stamp (System/currentTimeMillis) off weekday?)))
+
+(defn ago
+  "How long before now `epoch-ms` was, in the largest whole unit: `just now`,
+  `5m ago`, `3h ago`, `2d ago`."
+  [epoch-ms]
+  (let [mins (quot (- (System/currentTimeMillis) (or epoch-ms 0)) 60000)]
+    (cond (< mins 1) "just now"
+          (< mins 60) (str mins "m ago")
+          (< mins 1440) (str (quot mins 60) "h ago")
+          :else (str (quot mins 1440) "d ago"))))

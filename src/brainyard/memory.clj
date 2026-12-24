@@ -28,7 +28,8 @@
   by keyword overlap when `:recall-mode` is conditional. Recall here is a tool
   the model calls, so memory costs the prompt one line until the moment it is
   worth more than that."
-  (:require [brainyard.tool-words :as tool-words]
+  (:require [brainyard.clock :as clock]
+            [brainyard.tool-words :as tool-words]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.effect :as fx]
@@ -114,13 +115,6 @@
 
 ;; --- what this project has already been asked -----------------------------------------
 
-(defn- ago [ms]
-  (let [mins (quot (- (System/currentTimeMillis) (or ms 0)) 60000)]
-    (cond (< mins 1) "just now"
-          (< mins 60) (str mins "m ago")
-          (< mins 1440) (str (quot mins 60) "h ago")
-          :else (str (quot mins 1440) "d ago"))))
-
 (defn- clip [s n]
   (let [s (str/trim (str s))]
     (if (> (count s) n) (str (subs s 0 n) "…") s)))
@@ -149,7 +143,7 @@
            (mapcat (fn [{:keys [id updated-at]}]
                      (let [snap (persist/read-session config id)]
                        (for [t (:previous-turns snap) :when (hit? t)]
-                         {:session id :when (ago updated-at) :at (or updated-at 0)
+                         {:session id :when (clock/ago updated-at) :at (or updated-at 0)
                           :question (clip (:question t) 200)
                           :answer (clip (:answer t) snippet)}))))
            (sort-by :at >)

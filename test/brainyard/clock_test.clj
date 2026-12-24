@@ -27,3 +27,7 @@
           ours (clock/local-now true)
           strip-seconds #(str/replace % #":\d{2}([+-]\d{4})" "$1")]
       (is (= os (strip-seconds ours))))))
+
+(deftest how-long-ago-is-said-in-the-largest-whole-unit
+  (let [now (System/currentTimeMillis) mins (fn [n] (- now (* n 60000)))]
+    (is (= ["just now" "5m ago" "3h ago" "2d ago"] (map clock/ago [now (mins 5) (mins 185) (mins 2900)])))))

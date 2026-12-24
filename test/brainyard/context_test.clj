@@ -287,7 +287,7 @@
                                             (let [[x] (swap-vals! replies #(vec (rest %)))] (first x)))}
                           :config {:working-dir dir :project-dir dir
                                    ;; sized at four characters a token (ascii-scale, byj-qp7p)
-                                   :max-context-tokens (long (* ascii-scale 14500)) :max-output-tokens (long (* ascii-scale 1000))
+                                   :max-context-tokens (long (* ascii-scale 15500)) :max-output-tokens (long (* ascii-scale 1000))
                                    :keep-verbatim-iterations 1 :rebudget-every-n-iter 1
                                    ;; tiers 0 and 1 are what this watches; tier 2
                                    ;; would summarize the elided record away
@@ -301,7 +301,9 @@
                                    ;; Composing Tools section (byj-gly.245).
                                    ;; 12500 → 13500 for the session and team
                                    ;; tools (byj-gly.253.3, .253.5); 13500 → 14500
-                                   ;; for schedule$* (byj-gly.325, .331)
+                                   ;; for schedule$* (byj-gly.325, .331); 14500 → 15500
+                                   ;; for how session$list and session$send say to
+                                   ;; propose a handover's target (byj-yy5m.2)
                                    :tool-listing-by-family? false
                                    ;; nothing here shares: share$* (byj-gly.362)
                                    ;; would take the room the window is sized for
