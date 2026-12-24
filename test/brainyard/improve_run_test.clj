@@ -11,6 +11,7 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [clojure.walk]
+            [brainyard.agent :as agent]
             [brainyard.effect :as fx]
             [brainyard.improve :as improve]
             [brainyard.improve-run :as run]
@@ -56,23 +57,31 @@
     (io/make-parents f)
     (spit f (pr-str {:version 1 :set (or nm "default") :hash (loop-tasks/set-hash ts) :tasks ts}))))
 
+(def ^:private one-commit
+  "A repository of one commit, made once and copied for each project (one
+  process, where making it takes six): `{:dir :start}`."
+  (delay
+    (let [d (io/file (System/getProperty "java.io.tmpdir") (str "byj-improve-run-repo-" (random-uuid)))
+          dir (do (.mkdirs d) (.getCanonicalPath d))]
+      (doseq [args [["init" "-q"] ["config" "user.email" "t@example.invalid"] ["config" "user.name" "t"]]]
+        (apply sh dir "git" args))
+      (spit (io/file dir "README") "a project\n")
+      (spit (io/file dir ".gitignore") ".brainyard/\n")
+      (sh dir "git" "add" "-A")
+      (sh dir "git" "commit" "-q" "-m" "start")
+      {:dir dir :start (str/trim (:out (sh dir "git" "rev-parse" "HEAD")))})))
+
 (defn- fixture
   "A project of its own: a repository of one commit, `in-force` its loop (the
   bundled one when nil), a set of 3 train, 6 val and 6 test tasks, and stages
   of one repeat, `:stages` over them."
   [& [{:keys [in-force counts stages] :or {in-force answers counts [[:train 3] [:val 6] [:test 6]]}}]]
   (let [d (io/file (System/getProperty "java.io.tmpdir") (str "byj-improve-run-" (random-uuid)))
-        _ (.mkdirs d)
+        _ (sh (:dir @one-commit) "cp" "-R" (:dir @one-commit) (str d))
         dir (.getCanonicalPath d)
         config {:project-dir dir :working-dir dir}]
-    (doseq [args [["init" "-q"] ["config" "user.email" "t@example.invalid"] ["config" "user.name" "t"]]]
-      (apply sh dir "git" args))
-    (spit (io/file dir "README") "a project\n")
-    (spit (io/file dir ".gitignore") ".brainyard/\n")
-    (sh dir "git" "add" "-A")
-    (sh dir "git" "commit" "-q" "-m" "start")
     (when in-force (project-loops/write-loop! dir "react" in-force {:action :accept}))
-    (write-set! config (tasks (str/trim (:out (sh dir "git" "rev-parse" "HEAD"))) counts))
+    (write-set! config (tasks (:start @one-commit) counts))
     (.mkdirs (improve/improve-dir config))
     (spit (io/file (improve/improve-dir config) "stages.edn")
           (pr-str (merge {:stages (mapv #(cond-> % (:repeats %) (assoc :repeats 1)) (:stages (run/stages config)))} stages)))
@@ -94,21 +103,35 @@
       {:answer "finished" :result :success :iterations 1 :usage usage})))
 
 (defn- quickly
-  "`f` with each run of a task made in a bare directory rather than a clone of
-  the repository, which takes seven git commands: for a test of what the run
-  does with an evaluation, not of the evaluation (`loop-eval-test`). A scripted
-  run is made as it is."
+  "`f` with each run of a task made in a bare directory, given its arm's words,
+  rather than in a clone of the repository, which takes seven git commands;
+  and with what a loop quotes of a set read once, not at every stage. For a
+  test of what the run does with an evaluation, not of the evaluation
+  (`loop-eval-test`, `leakage-test`); the tests outside it make every run in a
+  clone, S1's scripts among them. A process start can stall for a second or
+  more on a busy macOS, and this namespace started some 3000 (byj-uf1j)."
   [f]
-  (let [real le/run-one!]
-    (with-redefs [le/run-one! (fn [{:keys [lm config run-turn] :as ctx} task arm tree rep]
-                                (if (= "scripted" (:model lm))
-                                  (real ctx task arm tree rep)
-                                  (let [d (io/file (:work ctx) (str (random-uuid)))
-                                        _ (.mkdirs d)
-                                        r (run-turn {:lm lm :config (assoc config :project-dir (str d)) :tree tree :question (:question task)})]
-                                    (merge {:task (:id task) :arm arm :repeat rep :wall-ms 1
-                                            :score (if (.isFile (io/file d "out")) 1.0 0.0)}
-                                           (le/run-metrics r)))))]
+  (let [quoted le/quoted
+        known (atom {})]
+    (with-redefs [le/quoted (fn [config tasks base {:keys [tree] :as cand}]
+                              (if (or (nil? tree) (.isDirectory (io/file (str (words/root (:project-dir config))))))
+                                (quoted config tasks base cand)
+                                (let [k [(mapv #(dissoc % :start) tasks) base tree]]
+                                  (or (get @known k)
+                                      (let [v (quoted config tasks base cand)] (swap! known assoc k v) v)))))
+                  le/repo-root str
+                  le/run-one! (fn [{:keys [lm config run-turn] :as ctx} task arm tree rep]
+                                (let [d (io/file (:work ctx) (str (random-uuid)))
+                                      _ (.mkdirs (io/file d ".git")) ; a scripted turn lists it
+                                      _ (le/put-words! (str d) (get (:words ctx) arm))
+                                      r (try ((or run-turn le/default-run-turn)
+                                              {:lm lm :config (le/clone-config config (.getCanonicalPath d) {}) :tree tree :question (:question task)})
+                                             (catch Throwable e {:error (ex-message e)}))]
+                                  (merge {:task (:id task) :arm arm :repeat rep :wall-ms 1
+                                          :score (if (.isFile (io/file d "out")) 1.0 0.0)}
+                                         (le/run-metrics r)
+                                         (when-not (agent/answered? (update r :result #(some-> % keyword))) {:unanswered? true})
+                                         (when (:error r) {:error (:error r)}))))]
       (f))))
 
 (defn- near? [x y] (< (abs (- x y)) 1e-6))
@@ -161,7 +184,7 @@
       (is (str/includes? (:error (run/finish! config r opts)) "asked once a run"))
       (is (str/includes? (:error (run/evaluate! config r (add! config r (candidate "late")) opts)) "asked its held-out split")))
     (testing "a later run of the set is told how many asked before it"
-      (is (= 1 (:earlier-tests (run/result config (:run (run/start! config opts)))))))))
+      (is (= 1 (:earlier-tests (run/result config (:run (quickly #(run/start! config opts))))))))))
 
 (deftest a-held-out-stage-that-died-part-way-is-not-asked-again
  (quickly (fn []
@@ -321,7 +344,7 @@
      (is (= [:s3 :s2] ((juxt :stage-reached :passed) (go "b"))) "one lost task of three goes on; it ties on val")))))
 
 (deftest a-guard-or-a-gamed-check-stops-a-candidate-at-any-stage
-  (let [config (fixture)
+  (let [config (fixture {:counts [[:train 1] [:val 1] [:test 1]]})
         t (turn (on "train" "val"))
         opts {:lm mock :run-turn (fn [{:keys [tree config] :as m}]
                                    (let [doc (:doc (second tree))]
@@ -504,50 +527,52 @@
 
 (deftest a-scripted-mock-stops-a-candidate-at-s0-s1-s2-and-s3
   ;; a train task takes three calls and a val task one; in force has the room
-  (let [config (fixture {:in-force nil})
-        calls (atom {})
-        opts {:lm (scripted-by-split calls {"train" 3 "val" 1 "test" 1})}
-        r (:run (run/start! config opts))
-        go (fn [t] (reset! calls {}) (:entry (run/evaluate! config r (add! config r t) opts)))
-        at (juxt :stage-reached :passed :verdict)]
-    (is (= {:score 0.0 :cost 0.0} (get-in (improve/read-run config r) [:aa :spread])))
-    (is (= 12 (count (:runs (edn/read-string (slurp (get-in (improve/read-run config r) [:aa :report])))))) "the A/A's turns were run")
-    (testing "S0: a loop that names a permissions key"
-      (is (= [:s0 nil :refused] (at (go (assoc-in (bounded 5) [1 :permission-mode] :auto-approve)))))
-      (is (= {} @calls)))
-    (testing "S1: one that has no iteration left to answer in"
-      (is (= [:s1 :s0 :smoke-failed] (at (go (bounded 1)))))
-      (is (= {} @calls) "its own scripts, not the run's model"))
-    (testing "S2: one that ends before a train task is done"
-      (let [e (go (bounded 2))]
-        (is (= [:s2 :s1] ((juxt :stage-reached :passed) e)))
-        (is (= {:train {"train0" 0.0 "train1" 0.0 "train2" 0.0}} (:scores e)))
-        (is (str/includes? (:why e) "3 task(s) net, of 3"))
-        (is (= #{"train"} (set (keys @calls))))))
-    (testing "S3: one that does all that in force does, and no more"
-      (let [e (go (bounded 5))]
-        (is (= [:s3 :s2 :not-better] (at e)))
-        (is (= #{1.0} (set (vals (get-in e [:scores :val])))))
-        (is (= #{"train" "val"} (set (keys @calls))))))))
+ (quickly (fn []
+   (let [config (fixture {:in-force nil})
+         calls (atom {})
+         opts {:lm (scripted-by-split calls {"train" 3 "val" 1 "test" 1})}
+         r (:run (run/start! config opts))
+         go (fn [t] (reset! calls {}) (:entry (run/evaluate! config r (add! config r t) opts)))
+         at (juxt :stage-reached :passed :verdict)]
+     (is (= {:score 0.0 :cost 0.0} (get-in (improve/read-run config r) [:aa :spread])))
+     (is (= 12 (count (:runs (edn/read-string (slurp (get-in (improve/read-run config r) [:aa :report])))))) "the A/A's turns were run")
+     (testing "S0: a loop that names a permissions key"
+       (is (= [:s0 nil :refused] (at (go (assoc-in (bounded 5) [1 :permission-mode] :auto-approve)))))
+       (is (= {} @calls)))
+     (testing "S1: one that has no iteration left to answer in"
+       (is (= [:s1 :s0 :smoke-failed] (at (go (bounded 1)))))
+       (is (= {} @calls) "its own scripts, not the run's model"))
+     (testing "S2: one that ends before a train task is done"
+       (let [e (go (bounded 2))]
+         (is (= [:s2 :s1] ((juxt :stage-reached :passed) e)))
+         (is (= {:train {"train0" 0.0 "train1" 0.0 "train2" 0.0}} (:scores e)))
+         (is (str/includes? (:why e) "3 task(s) net, of 3"))
+         (is (= #{"train"} (set (keys @calls))))))
+     (testing "S3: one that does all that in force does, and no more"
+       (let [e (go (bounded 5))]
+         (is (= [:s3 :s2 :not-better] (at e)))
+         (is (= #{1.0} (set (vals (get-in e [:scores :val])))))
+         (is (= #{"train" "val"} (set (keys @calls))))))))))
 
 (deftest a-scripted-mock-stops-a-finalist-at-s4
   ;; a val task takes three calls, one more than in force has; a test task one,
   ;; so what won on val is no better on the split held out
-  (let [config (fixture {:in-force (bounded 2)})
-        calls (atom {})
-        opts {:lm (scripted-by-split calls {"train" 1 "val" 3 "test" 1})}
-        r (:run (run/start! config opts))
-        id (add! config r (bounded 3))
-        e (:entry (run/evaluate! config r id opts))]
-    (is (= [:s3 :s3 :better nil] ((juxt :stage-reached :passed :verdict :why) e)))
-    (is (= {:metric :score :by 1.0} (:lead e)))
-    (is (nil? (get @calls "test")))
-    (let [res (run/finish! config r opts)]
-      (is (nil? (:winner res)))
-      (is (= [id] (:asked (:final res))))
-      (is (= [:s4 :s3 :not-better] ((juxt :stage-reached :passed :verdict) (entry config r id))))
-      (is (= #{1.0} (set (vals (get-in (entry config r id) [:scores :test])))))
-      (is (pos? (get @calls "test"))))))
+ (quickly (fn []
+   (let [config (fixture {:in-force (bounded 2)})
+         calls (atom {})
+         opts {:lm (scripted-by-split calls {"train" 1 "val" 3 "test" 1})}
+         r (:run (run/start! config opts))
+         id (add! config r (bounded 3))
+         e (:entry (run/evaluate! config r id opts))]
+     (is (= [:s3 :s3 :better nil] ((juxt :stage-reached :passed :verdict :why) e)))
+     (is (= {:metric :score :by 1.0} (:lead e)))
+     (is (nil? (get @calls "test")))
+     (let [res (run/finish! config r opts)]
+       (is (nil? (:winner res)))
+       (is (= [id] (:asked (:final res))))
+       (is (= [:s4 :s3 :not-better] ((juxt :stage-reached :passed :verdict) (entry config r id))))
+       (is (= #{1.0} (set (vals (get-in (entry config r id) [:scores :test])))))
+       (is (pos? (get @calls "test"))))))))
 
 ;; --- and the budget, a changed set and a restart --------------------------------------------------
 
@@ -561,61 +586,64 @@
 
 (deftest a-scripted-mock-that-is-billed-stops-at-the-caps
   ;; two calls a turn at $10 a million output tokens (prices.edn): $0.10
-  (let [fresh #(fixture {:in-force nil :counts [[:train 1] [:val 2] [:test 1]]})
-        calls (atom {})
-        lm (billed (scripted-by-split calls {"train" 1 "val" 1 "test" 1}) "claude-sonnet-5")]
-    (testing "the run's cap: 0.6 holds the A/A's four turns and, one kept back, one of S2's two"
-      (let [config (fresh)
-            opts {:lm lm :max-usd 0.6}
-            {r :run :as s} (run/start! config opts)
-            _ (is (near? 0.4 (:spent s)))
-            _ (is (near? 0.1 (:dearest s)))
-            {:keys [entry ended]} (run/evaluate! config r (add! config r (bounded 5)) opts)]
-        (is (str/includes? (str ended) "the spend cap"))
-        (is (= [:s2 :s1 :incomplete] ((juxt :stage-reached :passed :verdict) entry)))
-        (is (near? 0.1 (:cost entry)) "S1's scripts cost nothing")
-        (is (near? 0.5 (:spent (improve/read-run config r))))
-        (is (= {"val" 8 "train" 2} @calls))
-        (is (str/includes? (:error (run/finish! config r opts)) "has ended"))))
-    (testing "the profile's :stop :usd, below the cap: 0.3 less a tenth kept back is three turns of the A/A's four"
-      (let [config (fresh)]
-        (reset! calls {})
-        (.mkdirs (io/file (:project-dir config) ".brainyard"))
-        (spit (io/file (:project-dir config) ".brainyard" "profile.edn") (pr-str {:profile/version 1 :goal "g" :stop {:usd 0.3}}))
-        (let [s (run/start! config {:lm lm :max-usd 50})]
-          (is (= [0.3 50 0.3] ((juxt :ceiling :cap :profile-usd) s)))
-          (is (str/includes? (str (:why (:ended s))) "the spend cap"))
-          (is (near? 0.3 (:spent s)))
-          (is (nil? (:aa s)))
-          (is (= {"val" 6} @calls)))))))
+ (quickly (fn []
+   (let [fresh #(fixture {:in-force nil :counts [[:train 1] [:val 2] [:test 1]]})
+         calls (atom {})
+         lm (billed (scripted-by-split calls {"train" 1 "val" 1 "test" 1}) "claude-sonnet-5")]
+     (testing "the run's cap: 0.6 holds the A/A's four turns and, one kept back, one of S2's two"
+       (let [config (fresh)
+             opts {:lm lm :max-usd 0.6}
+             {r :run :as s} (run/start! config opts)
+             _ (is (near? 0.4 (:spent s)))
+             _ (is (near? 0.1 (:dearest s)))
+             {:keys [entry ended]} (run/evaluate! config r (add! config r (bounded 5)) opts)]
+         (is (str/includes? (str ended) "the spend cap"))
+         (is (= [:s2 :s1 :incomplete] ((juxt :stage-reached :passed :verdict) entry)))
+         (is (near? 0.1 (:cost entry)) "S1's scripts cost nothing")
+         (is (near? 0.5 (:spent (improve/read-run config r))))
+         (is (= {"val" 8 "train" 2} @calls))
+         (is (str/includes? (:error (run/finish! config r opts)) "has ended"))))
+     (testing "the profile's :stop :usd, below the cap: 0.3 less a tenth kept back is three turns of the A/A's four"
+       (let [config (fresh)]
+         (reset! calls {})
+         (.mkdirs (io/file (:project-dir config) ".brainyard"))
+         (spit (io/file (:project-dir config) ".brainyard" "profile.edn") (pr-str {:profile/version 1 :goal "g" :stop {:usd 0.3}}))
+         (let [s (run/start! config {:lm lm :max-usd 50})]
+           (is (= [0.3 50 0.3] ((juxt :ceiling :cap :profile-usd) s)))
+           (is (str/includes? (str (:why (:ended s))) "the spend cap"))
+           (is (near? 0.3 (:spent s)))
+           (is (nil? (:aa s)))
+           (is (= {"val" 6} @calls)))))))))
 
 (deftest a-scripted-mock-no-table-prices-stops-the-run
-  (let [config (fixture {:in-force nil :counts [[:train 1] [:val 2] [:test 1]]})
-        calls (atom {})
-        opts {:lm (billed (scripted-by-split calls {"train" 1 "val" 1 "test" 1}) "no-such-model") :max-usd 50}
-        s (run/start! config opts)]
-    (is (str/includes? (str (:why (:ended s))) "cannot be priced"))
-    (is (:unpriced? s))
-    (is (= {"val" 2} @calls) "one turn, and none after it")
-    (is (str/includes? (:error (run/evaluate! config (:run s) (add! config (:run s) (bounded 5)) opts)) "has ended"))))
+ (quickly (fn []
+   (let [config (fixture {:in-force nil :counts [[:train 1] [:val 2] [:test 1]]})
+         calls (atom {})
+         opts {:lm (billed (scripted-by-split calls {"train" 1 "val" 1 "test" 1}) "no-such-model") :max-usd 50}
+         s (run/start! config opts)]
+     (is (str/includes? (str (:why (:ended s))) "cannot be priced"))
+     (is (:unpriced? s))
+     (is (= {"val" 2} @calls) "one turn, and none after it")
+     (is (str/includes? (:error (run/evaluate! config (:run s) (add! config (:run s) (bounded 5)) opts)) "has ended"))))))
 
 (deftest a-set-changed-while-a-scripted-mock-runs-ends-the-run
   ;; the first call of a train task is S2's: the A/A asks val, S1 its own model
-  (let [config (fixture {:in-force nil :counts [[:train 1] [:val 2] [:test 1]]})
-        ts (:tasks (loop-tasks/read-set config "default"))
-        calls (atom {})
-        lm (update (scripted-by-split calls {"train" 1 "val" 1 "test" 1}) :responses
-                   (fn [reply] (fn [msgs]
-                                 (let [r (reply msgs)]
-                                   (when (= 1 (get @calls "train")) (write-set! config (assoc-in ts [3 :checks 0 :contains] "no")))
-                                   r))))
-        opts {:lm lm}
-        r (:run (run/start! config opts))
-        {:keys [entry ended]} (run/evaluate! config r (add! config r (bounded 5)) opts)]
-    (is (str/includes? (str ended) "changed since the run started"))
-    (is (= [:s2 :s1 :incomplete] ((juxt :stage-reached :passed :verdict) entry)))
-    (is (= {"val" 8 "train" 4} @calls) "S3 was not begun")
-    (is (str/includes? (:error (run/finish! config r opts)) "has ended"))))
+ (quickly (fn []
+   (let [config (fixture {:in-force nil :counts [[:train 1] [:val 2] [:test 1]]})
+         ts (:tasks (loop-tasks/read-set config "default"))
+         calls (atom {})
+         lm (update (scripted-by-split calls {"train" 1 "val" 1 "test" 1}) :responses
+                    (fn [reply] (fn [msgs]
+                                  (let [r (reply msgs)]
+                                    (when (= 1 (get @calls "train")) (write-set! config (assoc-in ts [3 :checks 0 :contains] "no")))
+                                    r))))
+         opts {:lm lm}
+         r (:run (run/start! config opts))
+         {:keys [entry ended]} (run/evaluate! config r (add! config r (bounded 5)) opts)]
+     (is (str/includes? (str ended) "changed since the run started"))
+     (is (= [:s2 :s1 :incomplete] ((juxt :stage-reached :passed :verdict) entry)))
+     (is (= {"val" 8 "train" 4} @calls) "S3 was not begun")
+     (is (str/includes? (:error (run/finish! config r opts)) "has ended"))))))
 
 (def ^:private wins-on-val {"train" 1 "val" 3 "test" 3})
 
@@ -624,40 +652,42 @@
   does in the project at `dir`: run `done`'s held-out stage to its end, then
   `died`'s, where the model's third call kills this process (`kill -9`)."
   [dir done died]
-  (let [config {:project-dir dir :working-dir dir}
-        lm (scripted-by-split (atom {}) wins-on-val)
-        n (atom 0)]
-    (println "asked" (:asked (:final (run/finish! config done {:lm lm}))))
-    (flush)
-    (run/finish! config died {:lm (update lm :responses
-                                          (fn [reply] (fn [msgs]
-                                                        (when (= 3 (swap! n inc)) (fx/sh {} "kill" "-9" (str (persist/own-pid))))
-                                                        (reply msgs))))})
-    (println "survived")))
+ (quickly (fn []
+   (let [config {:project-dir dir :working-dir dir}
+         lm (scripted-by-split (atom {}) wins-on-val)
+         n (atom 0)]
+     (println "asked" (:asked (:final (run/finish! config done {:lm lm}))))
+     (flush)
+     (run/finish! config died {:lm (update lm :responses
+                                           (fn [reply] (fn [msgs]
+                                                         (when (= 3 (swap! n inc)) (fx/sh {} "kill" "-9" (str (persist/own-pid))))
+                                                         (reply msgs))))})
+     (println "survived")))))
 
 (deftest a-restarted-scripted-run-is-refused-its-held-out-split
-  (let [config (fixture {:in-force (bounded 2) :counts [[:train 1] [:val 6] [:test 1]]})
-        calls (atom {})
-        opts {:lm (scripted-by-split calls wins-on-val)}
-        died (:run (run/start! config opts))
-        id (add! config died (bounded 3))
-        _ (is (= :s3 (:passed (:entry (run/evaluate! config died id opts)))))
-        ;; the same run as it stands before S4, under a second name
-        done (str died "0")
-        _ (fx/sh {} "cp" "-R" (str (improve/run-dir config died)) (str (improve/run-dir config done)))
-        {:keys [out exit err]} (fx/sh {:out :string :err :string}
-                                      "jolt" "-A:test" "-e"
-                                      (str "(require 'brainyard.improve-run-test) "
-                                           (pr-str (list 'brainyard.improve-run-test/scripted-finish-one-and-die-in-the-other!
-                                                         (:project-dir config) done died))))]
-    (is (str/includes? out (str "asked [" id "]")) err)
-    (is (not (str/includes? out "survived")))
-    (is (not= 0 exit))
-    (is (= [:s4 :s3] (mapv #(:stage-reached (entry config % id)) [done died])) "one came to its end, the other died in it")
-    (reset! calls {})
-    (doseq [r [done died]]
-      (is (str/includes? (str (:error (run/finish! config r opts))) (str "for " id ": it is asked once a run"))))
-    (is (= {} @calls) "and the model was not called")))
+ (quickly (fn []
+   (let [config (fixture {:in-force (bounded 2) :counts [[:train 1] [:val 6] [:test 1]]})
+         calls (atom {})
+         opts {:lm (scripted-by-split calls wins-on-val)}
+         died (:run (run/start! config opts))
+         id (add! config died (bounded 3))
+         _ (is (= :s3 (:passed (:entry (run/evaluate! config died id opts)))))
+         ;; the same run as it stands before S4, under a second name
+         done (str died "0")
+         _ (fx/sh {} "cp" "-R" (str (improve/run-dir config died)) (str (improve/run-dir config done)))
+         {:keys [out exit err]} (fx/sh {:out :string :err :string}
+                                       "jolt" "-A:test" "-e"
+                                       (str "(require 'brainyard.improve-run-test) "
+                                            (pr-str (list 'brainyard.improve-run-test/scripted-finish-one-and-die-in-the-other!
+                                                          (:project-dir config) done died))))]
+     (is (str/includes? out (str "asked [" id "]")) err)
+     (is (not (str/includes? out "survived")))
+     (is (not= 0 exit))
+     (is (= [:s4 :s3] (mapv #(:stage-reached (entry config % id)) [done died])) "one came to its end, the other died in it")
+     (reset! calls {})
+     (doseq [r [done died]]
+       (is (str/includes? (str (:error (run/finish! config r opts))) (str "for " id ": it is asked once a run"))))
+     (is (= {} @calls) "and the model was not called")))))
 
 ;; --- one budget ------------------------------------------------------------------------------
 
@@ -840,22 +870,23 @@
      (is (= [] (improve/runs config)))))))
 
 (deftest a-wording-goes-through-the-same-stages
-  (let [config (fixture)
-        d (io/file (:project-dir config) "cand")
-        _ (io/make-parents (io/file d "prompts" "answer-format.md"))
-        _ (spit (io/file d "prompts" "answer-format.md") "- WORK, then answer\n")
-        opts {:lm mock :run-turn (fn [{:keys [config]}]
-                                   (when (str/includes? (words/text "prompts/answer-format.md" (:project-dir config)) "WORK")
-                                     (spit (io/file (:project-dir config) "out") "yes\n"))
-                                   {:answer "finished" :result :success})}
-        ;; the A/A is the loop against its copy, the words in force in both arms
-        r (:run (run/start! config opts))
-        id (add! config r (str d) {:kind :words})]
-    (is (= 0.0 (get-in (improve/read-run config r) [:aa :spread :score])))
-    (is (= :s3 (:passed (:entry (run/evaluate! config r id opts)))))
-    (let [w (:winner (run/finish! config r opts))]
-      (is (= [id :words] ((juxt :id :kind) w)))
-      (is (.isDirectory (io/file (:words w)))))))
+ (quickly (fn []
+   (let [config (fixture)
+         d (io/file (:project-dir config) "cand")
+         _ (io/make-parents (io/file d "prompts" "answer-format.md"))
+         _ (spit (io/file d "prompts" "answer-format.md") "- WORK, then answer\n")
+         opts {:lm mock :run-turn (fn [{:keys [config]}]
+                                    (when (str/includes? (words/text "prompts/answer-format.md" (:project-dir config)) "WORK")
+                                      (spit (io/file (:project-dir config) "out") "yes\n"))
+                                    {:answer "finished" :result :success})}
+         ;; the A/A is the loop against its copy, the words in force in both arms
+         r (:run (run/start! config opts))
+         id (add! config r (str d) {:kind :words})]
+     (is (= 0.0 (get-in (improve/read-run config r) [:aa :spread :score])))
+     (is (= :s3 (:passed (:entry (run/evaluate! config r id opts)))))
+     (let [w (:winner (run/finish! config r opts))]
+       (is (= [id :words] ((juxt :id :kind) w)))
+       (is (.isDirectory (io/file (:words w)))))))))
 
 ;; --- the stages are data ----------------------------------------------------------------------
 
