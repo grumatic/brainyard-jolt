@@ -457,12 +457,17 @@
         answer (constantly {:answer "ok" :terminated-by :answer-channel})
         busy "1790000000801-busy0001"
         fresh "1790000000802-fresh002"
-        chans [(live-channel there busy (atom []) answer) (live-channel there fresh (atom []) answer)]
+        between "1790000000803-here0003"
+        chans [(live-channel there busy (atom []) answer) (live-channel there fresh (atom []) answer)
+               (live-channel here between (atom []) answer)]
         listed (fn [dir args] ((:fn (some #(when (= "session$list" (:name %)) %)
                                           (channel/commands {:project-dir dir :working-dir dir :session-id "1790000000809-asker009"})))
                                args {}))
         row (fn [r id] (some #(when (= id (:session-id %)) %) (:sessions r)))]
     (try
+      (Thread/sleep 20)
+      (persist/save! {:project-dir here :working-dir here} between {:turn-count 1 :question "q" :previous-turns [{:question "q" :answer "a"}]})
+      (Thread/sleep 20)
       (persist/save! (assoc config :session-leader "1790000000800-leader00") busy
                      {:turn-count 12
                       ;; past eight entries a map read back keeps no order
@@ -486,9 +491,23 @@
         (is (= ["bills are paid on time"] (vals (:goals (listed here {:project "*"})))))
         (is (= [(get-in (row (listed here {:project "*"}) busy) [:project :slug])] (keys (:goals (listed here {:project "*"})))))
         (is (not (contains? (listed there {}) :goals)) "its own is in its prompt already"))
+      (testing "a list cut at :max-output-chars loses its oldest rows, not the goals (byj-yy5m.2)"
+        (let [r (listed here {:project "*"})
+              text (pr-str r)]
+          (is (= [busy between fresh] (map :session-id (:sessions r))) "newest first, whichever project it is in")
+          (is (< (str/index-of text ":goals") (str/index-of text ":sessions")))))
       (finally
         (doseq [c chans] ((:stop! c)))
         (if before (System/setProperty "brainyard.projects-home" before) (System/clearProperty "brainyard.projects-home"))))))
+
+;; byj-yy5m.2: most handovers are asked for in plain words, with no /handover
+;; to say how, so the tools' own descriptions do
+(deftest the-session-tools-say-to-propose-a-handovers-target
+  (let [dir (fresh-dir "propose-target")
+        says (into {} (map (juxt :name :description)) (channel/commands {:project-dir dir :working-dir dir}))]
+    (is (str/includes? (says "session$list") "propose at most three, best first, and send nothing before they pick"))
+    (is (str/includes? (says "session$list") "propose a new session there") "when only the project fits")
+    (is (str/includes? (says "session$send") "propose candidates first, as session$list says"))))
 
 ;; byj-9s33: the asker is left out of the list, and nothing said so
 (deftest session-list-says-which-session-is-asking-apart-from-the-others

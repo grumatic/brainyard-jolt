@@ -346,8 +346,10 @@ answer, merges and closes; a bare `/team` says its usage. `/handover WORDS`
 (`commands/handover.edn`, byj-gly.386) also stands for the `session$*`
 tools. The session's agent finds the session that takes the work
 (`session$list`, `session$status`), or starts a new one in this window with
-`session$start` (RFC-031). With neither named nor startable, it asks the
-person which. It then writes a brief that stands on its own — the goal, what
+`session$start` (RFC-031) when the words ask for a new one. With neither
+named, it proposes at most three candidates from every project's open
+sessions, each with its reason, and sends nothing before the person picks
+(byj-yy5m.2, RFC-031). It then writes a brief that stands on its own — the goal, what
 is done with exact files and results, the decisions, what is open, and how to
 tell it is finished — sends it, and does no more of that work itself. A bare
 `/handover` says its usage. `/assistant WORDS` (`commands/assistant.edn`, byj-034t) stands for the `team$*`,
@@ -556,7 +558,7 @@ drift the moment one of them is edited.
 | With turns behind it, the command's question is `session/rephrase-command`'s, written from them and the tools the command stands for; a predictor that fails, or `:command-rephrase?` off, gives the template. | `session-test/init-after-other-turns-is-rephrased-for-them` |
 | A command whose subagent's tool is not registered is not a turn, and says why. | `session-test/init-without-subagents-says-why` |
 | `/plan` and `/edit` are bundled and drive `agent$plan` and `agent$edit`: `/plan` alone, the work the conversation is about, its answers handled; `/edit WORDS` one file a call with the rollback lines reported; a bare `/edit` says its usage and runs no turn; both in `/help`. | `session-test/plan-and-edit-drive-their-agents` |
-| `/handover` is bundled and stands for the `session$*` tools: `/handover WORDS` finds or starts the session that takes the work, sends it a brief that stands on its own and leaves the work alone; a bare `/handover` says its usage and runs no turn; listed in `/help`. | `session-test/handover-passes-the-work-on-with-a-brief` |
+| `/handover` is bundled and stands for the `session$*` tools: `/handover WORDS` finds or starts the session that takes the work, sends it a brief that stands on its own and leaves the work alone, and with no session named is told to propose at most three and wait for the person's pick; a bare `/handover` says its usage and runs no turn; listed in `/help`. | `session-test/handover-passes-the-work-on-with-a-brief` |
 | `/team` is bundled and stands for the `team$*` tools: `/team WORDS` is a turn that checks `team$status`, plans before spawning, assigns self-contained parts, waits once, verifies, merges and closes; a bare `/team` says its usage and runs no turn; listed in `/help`. | `session-test/team-splits-the-work-across-a-team` |
 | `/codex` is bundled and drives `agent$codex` as `/claude` drives `agent$claude`: `/codex WORDS` briefs it, judges each answer and sends the follow-ups to the same instance; a bare `/codex` says its usage and runs no turn; listed in `/help`. | `session-test/codex-drives-one-codex-session` |
 | `/claude` is bundled and drives `agent$claude`: `/claude WORDS` briefs it, judges each answer and sends the follow-ups to the same instance with `agent-registry$ask`, never a fresh dispatch for the same work; a bare `/claude` says its usage and runs no turn; listed in `/help`. | `session-test/claude-drives-one-claude-code-session` |

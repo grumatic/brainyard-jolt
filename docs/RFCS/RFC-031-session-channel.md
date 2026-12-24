@@ -256,6 +256,15 @@ Port-only, each with its own divergence entry when built:
   - A single inline or headless session has no such seam, and so no such
     tool.
   - `/handover` (RFC-004) is what uses it.
+  **A handover that names no session** is proposed at most three, and the
+  person picks before anything is sent (`byj-yy5m.2`). The session's own model
+  judges them from `session$list :project "*"`, in this order: the project (its
+  goal and repository), the tools the work needs, the latest recap, idle or
+  busy. When only the project fits it proposes a new session there. How to
+  judge is words only, said in `commands/handover.edn` and in the descriptions
+  of `session$list` and `session$send`, since a handover is mostly asked for in
+  plain words; no code ranks the rows or holds back a send. What does hold one
+  back is the permission gate, for another project's session.
   `session$send` does not wait: the pending reply becomes a background task in
   the sender's registry (RFC-019), so `task$wakeup` wakes the sender when it
   lands. To a byj session it waits `:send-timeout-ms` (30 min), not
@@ -356,6 +365,8 @@ found so says its `:project` (slug, name, kind, path) and `:elsewhere`.
   by its project's name. Only live sessions' records are read, unless `:all` (`--live` off on the CLI).
   `session$list :project` also gives `:goals`, by slug, what each project with a row is for: its profile's goal (RFC-073),
   cut, once rather than on each row; a project with no profile has none (`byj-yy5m.1`).
+  The goals come before the rows, and the rows newest first whichever project they are in, so a list cut at
+  `:max-output-chars` loses its oldest sessions and not what they are judged by (`byj-yy5m.2`).
 - **Crossing projects asks first.** `session$send`, `session$ask` and `session$cancel` to a session `:elsewhere` carry
   the effect `:session/other-project` for that call (a tool's `:effects-for`, which the gates add to its static
   effects with the call's arguments); `:tool-ask-effects` has it by default, so the person's permission mode decides:
@@ -500,13 +511,15 @@ channel; RFC-039 "For a program" (`byj-oer`).
 | A live Codex session is listed as `codex:<thread>`, found by thread, prefix or label; one in this run's tmux is typed into and one anywhere else is queued to, each answered from its rollout; a long brief is a file the line points at; the session tools route `codex:` names to it. | `codex-reach-test/a-codex-session-in-byjs-tmux-is-typed-into-and-answers`, `a-codex-session-anywhere-else-is-queued-to` |
 | A byj session's row in `session$list` says its `:name` and `:topic` apart from its `:label`, nil while it has none, in another project's list too. | `channel-test/session-list-says-a-sessions-name-and-topic-apart-from-its-label`, `channel-test/a-session-reaches-another-projects-session-and-is-asked-first` |
 | `session$list` says the session asking as `:self`, by id, label, name and topic, in another project's list too, and never among `:sessions` or in `:count`; asked from no session it has no `:self`. | `channel-test/session-list-says-which-session-is-asking-apart-from-the-others`, `channel-test/a-session-reaches-another-projects-session-and-is-asked-first` |
-| A byj row of `session$list` says its newest recap and next step, the last question its person asked and not a routine's, when it was last at work and the session leading it, each text on one line and cut, and none of them while it has none; with `:project`, each listed project's goal once. | `channel-test/session-list-says-what-tells-sessions-apart` |
+| A byj row of `session$list` says its newest recap and next step, the last question its person asked and not a routine's, when it was last at work and the session leading it, each text on one line and cut, and none of them while it has none; with `:project`, each listed project's goal once, before the rows, which are newest first across projects. | `channel-test/session-list-says-what-tells-sessions-apart` |
+| `session$list` and `session$send` tell the model to propose at most three sessions for a handover that names none, and to send nothing before the person picks; `/handover` says the same. That a model does so is not enforced. | `channel-test/the-session-tools-say-to-propose-a-handovers-target`, `session-test/handover-passes-the-work-on-with-a-brief` |
 | The session tools refuse this session's own id, naming `session$analytics :session-id` for its turns and cost. | `channel-test/a-session-finds-and-asks-its-peers` |
 | Another registered project's live session is found by its full id or as `PROJECT/label`, never by a bare label or prefix; `session$list :project` and `byj session list --project/--projects --kind` list it with its project; a call to it carries `:session/other-project`, which the permission gate asks about, and one to this project's does not | `channel-test/a-session-reaches-another-projects-session-and-is-asked-first` |
 | The mailbox alternative delivers 200 concurrent requests exactly once, and the socket stops in ~100 ms. | `dev/brainyard/dev/handoff_spike.clj` (a spike, not a test) |
 
 ## Known gaps
 
-- A handover that names no session is proposed none (`byj-yy5m.2`).
+- Whether the sessions proposed for a handover hold the one a person would
+  have named is not measured (`byj-yy5m.3`).
 - A row of `session$list` does not say which MCP servers its session is
   connected to (`byj-yy5m.4`, which waits for the decision `byj-yy5m.3`).

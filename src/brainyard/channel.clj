@@ -1091,11 +1091,15 @@
                             (mapcat #(project-sessions config % {:about? true :live-only? (not all)}))
                             (remove #(= (:session-id config) (:session-id %)))
                             (filter #(or all (:live? %)))
+                            (sort-by #(- (or (:updated-at %) 0)))
                             (mapv listed))
                     gs (goals rs ss)]
                 (if (empty? rs)
                   {:sessions [] :count 0 :error (str "no registered project " (pr-str project) ": its slug, its name or its directory, or \"*\" every one")}
-                  (merge (self-of config) {:sessions ss :count (count ss)} (when (seq gs) {:goals gs}))))
+                  ;; the rows last, newest first across projects: past
+                  ;; :max-output-chars it is the oldest that are cut, not
+                  ;; the goals they are judged by (byj-yy5m.2)
+                  (merge (self-of config) (when (seq gs) {:goals gs}) {:count (count ss) :sessions ss})))
             (let [ss (into (->> (sessions config {:about? true :live-only? (not all)})
                                 (remove #(= (:session-id config) (:session-id %)))
                                 (filter #(or all (:live? %)))
