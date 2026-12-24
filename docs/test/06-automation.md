@@ -1,6 +1,6 @@
 # 자동화와 자기개선
 
-검증한 빌드: `byj v0.3.25-127-g82f30f1 (82f30f1, byj-self-test, 2026-12-24T05:03:41+09:00)`
+검증한 빌드: `byj v0.3.25-131-g0bffeb0 (0bffeb0, byj-self-test, 2026-12-24T08:09:36+09:00)`
 
 ## 기능 요구사항
 
@@ -15,6 +15,8 @@
 | FR-AUT-7 | 감시 예약은 파일이 바뀌거나 명령 출력이 맞을 때 턴을 돌린다 | RFC-019 | 통과 3/3 |
 | FR-AUT-8 | `/workflow run` 은 단계를 차례로 돌려 넘기고, 멈추면 이유를 남기며, 실행 기록을 둔다. resume·review·again·prepare 와 worktree 실행을 지원한다 | RFC-076 | 통과 10/10 |
 | FR-AUT-9 | `programs` 는 기록된 호출로 데이터셋을 만들어 측정·컴파일하고, 제안은 확인해야 적용하며, 잘못된 입력은 거절한다 | RFC-021 | 통과 10/10 |
+| FR-AUT-10 | `loops tasks` 는 남긴 턴으로 과제를 만들고 빼며, `loops eval` / `propose` 는 후보 루프를 측정하고 이기지 못하면 올리지 않는다 | RFC-071 | 통과 7/7 |
+| FR-AUT-11 | `improve run` 은 사람이 시작하고 라이브 모델에는 상한(`--max-usd`)이 있어야 하며, 후보를 단계별로 측정하고 status·archive·resume 을 지원한다 | RFC-078 | 통과 10/10 |
 
 ## 테스트 시나리오
 
@@ -43,7 +45,7 @@
 | AUT-21 | FR-AUT-5 | TUI(tmux) | `/loop QA-LOOP-WORD` | 간격 없는 loop 가 바로 턴을 돎 | 통과 |  |
 | AUT-22 | FR-AUT-5 | TUI(tmux) | `/loop 5m QA-TICK-WORD` | `Scheduled every 5 min` 을 알리고 첫 턴을 돎 | 통과 |  |
 | AUT-23 | FR-AUT-5 | TUI(tmux) | `/schedule` | 예약한 작업이 cron 과 함께 나옴 | 통과 |  |
-| AUT-24 | FR-AUT-5 | TUI(tmux) | `/schedule remove qa-tick-word-1798057182455` | 작업을 지웠다고 알림 | 통과 |  |
+| AUT-24 | FR-AUT-5 | TUI(tmux) | `/schedule remove qa-tick-word-1798068696289` | 작업을 지웠다고 알림 | 통과 |  |
 | AUT-25 | FR-AUT-6 | TUI(tmux) | `/review` | `agent$explore` 를 부르고 답이 화면에 | 통과 |  |
 | AUT-26 | FR-AUT-6 | TUI(tmux) | `/plan` | `agent$plan` 을 부르고 답이 화면에 | 통과 |  |
 | AUT-27 | FR-AUT-6 | TUI(tmux) | `/drive` | 명령이 지시문으로 바뀌어 턴이 돌고 답이 화면에 | 통과 |  |
@@ -78,9 +80,26 @@
 | AUT-56 | FR-AUT-8 | TUI(tmux) | `worktree 로 /workflow run` | 별도 worktree·브랜치에서 단계 세션이 돌아 done | 통과 |  |
 | AUT-57 | FR-AUT-8 | TUI(tmux) | `worktree 실행이 끝난 뒤의 프로세스` | 단계 세션이 닫힘 | 통과 |  |
 | AUT-58 | FR-AUT-6 | TUI(tmux) | `'/team <일>'` | 일과 팀 도구 안내가 지시문으로 모델에게 감 | 통과 |  |
+| AUT-59 | FR-AUT-10 | CLI | `loops tasks build --check "test -f a.txt"` | 남긴 턴이 모두 과제가 되고 train/val/test 로 나뉨 | 통과 |  |
+| AUT-60 | FR-AUT-10 | CLI | `loops eval CANDIDATE` | 판정, 점수, 보고서 파일 | 통과 |  |
+| AUT-61 | FR-AUT-10 | CLI | `loops propose (이기지 못하는 후보)` | 올리지 않고 이유를 말함 | 통과 |  |
+| AUT-62 | FR-AUT-10 | CLI | `loops eval --split val` | val 과제만 측정 | 통과 |  |
+| AUT-63 | FR-AUT-10 | CLI | `loops eval --split bogus` | 거절, 트레이스 없음 | 통과 |  |
+| AUT-64 | FR-AUT-11 | CLI | `improve run (상한 없이, 라이브 모델)` | 시작을 알리지 않고 --max-usd 를 말하며 거절 | 통과 | byj-1v78.51 |
+| AUT-65 | FR-AUT-11 | CLI | `improve run --mechanical (상한 없이, 라이브 모델)` | 시작을 알리지 않고 --max-usd 를 말하며 거절 | 통과 | byj-1v78.51 |
+| AUT-66 | FR-AUT-11 | CLI | `에이전트 셸에서 improve run` | 거절: 사람이 시작 | 통과 |  |
+| AUT-67 | FR-AUT-11 | CLI | `improve run --max-usd lots` | exit 2 와 이유 | 통과 |  |
+| AUT-68 | FR-AUT-11 | CLI | `improve run --mechanical --max-usd 1` | 후보를 단계별로 측정하고 끝남 | 통과 |  |
+| AUT-69 | FR-AUT-11 | CLI | `improve status` | 끝난 실행과 쓴 금액 | 통과 |  |
+| AUT-70 | FR-AUT-11 | CLI | `improve archive` | 후보마다 바꾼 것과 멈춘 단계 | 통과 |  |
+| AUT-71 | FR-AUT-11 | CLI | `끝난 실행을 --resume` | 거절 | 통과 |  |
+| AUT-72 | FR-AUT-11 | CLI | `improve run --max-usd 1 (제안 응답이 스키마에 안 맞음, 대역)` | 비용이 세어지고, 후보 없이 2번 만에 이유를 말하고 끝남 | 통과 | byj-1v78.52 |
+| AUT-73 | FR-AUT-11 | CLI | `improve run --max-usd 1 (모델 제안 no, 대역)` | 제안자가 바꿀 것이 없다고 하면 올리지 않고 끝남 | 통과 |  |
+| AUT-74 | FR-AUT-10 | CLI | `loops tasks retire ID 뒤 다시 build` | 뺀 과제가 돌아오지 않음 | 통과 |  |
+| AUT-75 | FR-AUT-10 | CLI | `없는 과제 retire` | 이유를 말함 | 통과 |  |
 
 ## 검증하지 않은 것
 
 - `/workflow prepare` 가 brief 이슈를 실제로 파일하는 것 (준비 지시가 모델에 가는 것까지만 확인), GitHub 이슈 tracker
-- `improve run`, `loops eval` / `propose` 의 실제 측정
+- 실제 모델로의 `loops eval` / `propose` / `improve run` 측정 (대역만), 후보가 이겨서 올라가는 경로
 - `programs compile` 이 demo 를 실제로 바꾸는 경우 (대역에서는 모두 no-op)

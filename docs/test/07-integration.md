@@ -1,6 +1,6 @@
 # 외부 연동
 
-검증한 빌드: `byj v0.3.25-127-g82f30f1 (82f30f1, byj-self-test, 2026-12-24T05:03:41+09:00)`
+검증한 빌드: `byj v0.3.25-131-g0bffeb0 (0bffeb0, byj-self-test, 2026-12-24T08:09:36+09:00)`
 
 ## 기능 요구사항
 
@@ -10,8 +10,11 @@
 | FR-INT-2 | TypeScript·Python Agent SDK 가 `byj acp` 와 동작한다 | RFC-053 | 통과 1/1 |
 | FR-INT-3 | Claude Code·Codex 의 PreToolUse hook 으로 설치되고 응답한다 | RFC-012 | 통과 4/4 |
 | FR-INT-4 | Emacs 연동 파일을 설치하고 턴의 변경을 보여 준다 | RFC-067 | 통과 3/3 |
-| FR-INT-5 | `emacs$*` 도구와 `@here` 로 실행 중인 Emacs 를 읽고, 저장하지 않고 고치며, 코드 실행은 판정을 거친다 | RFC-067 | 통과 5/5 |
+| FR-INT-5 | `emacs$*` 도구와 `@here` 로 실행 중인 Emacs 를 읽고(정의·참조·진단·키 포함), 저장하지 않고 고치거나 보여 주며, 코드 실행은 판정을 거친다 | RFC-067 | 통과 14/14 |
 | FR-INT-6 | Emacs 에서 라이브 세션에 묻고 변경을 보며, 답할 수 없으면 이유를 보인다 | RFC-067 | 통과 4/4 |
+| FR-INT-7 | `emacs$org-*` 로 org 개요를 읽고 tangle·실행하며, tangle 된 파일과 허용 밖 경로·비밀 디렉터리를 지키고, 샌드박스에서는 거절한다 | RFC-067 | 통과 10/10 |
+| FR-INT-8 | `/emacs coach` 와 `emacs$lessons`·`habits`·`suggest` 로 Emacs 사용을 돕는다 | RFC-067 | 통과 7/7 |
+| FR-INT-9 | 공유하지 않는 세션의 `/share` 는 그렇다고 말하고 시작하는 법을 알린다 | help | 통과 1/1 |
 
 ## 테스트 시나리오
 
@@ -33,10 +36,38 @@
 | INT-16 | FR-INT-6 | Emacs+TUI | `M-x byj-explain` | *byj* 에 설명 답 | 통과 |  |
 | INT-17 | FR-INT-6 | Emacs+TUI | `세션을 끝낸 뒤 M-x byj-ask` | *byj* 에 답하지 못한 이유 | 통과 | byj-1v78.48 |
 | INT-18 | FR-INT-4 | Emacs+TUI | `Emacs 31 에서 byj.el 을 load` | obsolete macro 경고가 없음 | 통과 | byj-1v78.49 |
+| INT-19 | FR-INT-7 | Emacs+TUI | `emacs$org-outline n.org` | 블록 greet, add 와 tangle 대상 | 통과 |  |
+| INT-20 | FR-INT-7 | Emacs+TUI | `emacs$org-tangle n.org` | greet.el 이 쓰임 | 통과 |  |
+| INT-21 | FR-INT-7 | Emacs+TUI | `tangle 된 greet.el 에 write-file` | 거절하고 org 파일을 고치라고 말함, 파일은 그대로 | 통과 |  |
+| INT-22 | FR-INT-7 | Emacs+TUI | `허용 디렉터리 밖으로 tangle` | 거절, 파일 없음 | 통과 |  |
+| INT-23 | FR-INT-7 | Emacs+TUI | `~/.ssh 로 tangle` | 거절, 파일 없음 | 통과 |  |
+| INT-24 | FR-INT-7 | Emacs+TUI | `tangle 블록이 없는 org` | 이유를 말함 | 통과 |  |
+| INT-25 | FR-INT-7 | Emacs+TUI | `emacs$org-execute add` | 결과 3 이 버퍼에만, 디스크는 그대로 | 통과 |  |
+| INT-26 | FR-INT-7 | Emacs+TUI | `없는 블록 실행` | `No src block named nosuch` | 통과 |  |
+| INT-27 | FR-INT-7 | Emacs+TUI | `이름도 줄도 없이 실행` | `give :name or :line` | 통과 |  |
+| INT-28 | FR-INT-5 | Emacs+TUI | `emacs$xref 로 load 한 함수의 정의` | lib.el 의 정의 1곳 | 통과 |  |
+| INT-29 | FR-INT-5 | Emacs+TUI | `emacs$xref :references` | 참조 2곳 | 통과 |  |
+| INT-30 | FR-INT-5 | Emacs+TUI | `검사기가 없는 파일의 emacs$diagnostics` | 깨끗하다가 아니라 검사하는 것이 없다고 말함 | 통과 |  |
+| INT-31 | FR-INT-5 | Emacs+TUI | `emacs$describe :command save-buffer` | 키 C-x C-s | 통과 |  |
+| INT-32 | FR-INT-5 | Emacs+TUI | `emacs$describe :key C-x C-s` | 명령 save-buffer | 통과 |  |
+| INT-33 | FR-INT-5 | Emacs+TUI | `emacs$show lib.el 3행` | Emacs 에서 3행이 강조됨 | 통과 |  |
+| INT-34 | FR-INT-5 | Emacs+TUI | `emacs$note 로 메모 남기기` | *byj-notes* 에 QA-NOTE | 통과 |  |
+| INT-35 | FR-INT-5 | Emacs+TUI | `emacs$note :clear` | 메모가 지워짐 | 통과 |  |
+| INT-36 | FR-INT-5 | Emacs+TUI | `emacs$features` | 있는 것과 없는 것을 구분 | 통과 |  |
+| INT-37 | FR-INT-8 | Emacs+TUI | `없는 lesson` | 있는 lesson 목록을 말함 | 통과 |  |
+| INT-38 | FR-INT-8 | Emacs+TUI | `observe 모드가 꺼진 emacs$habits` | `:on false` 와 켜는 법 | 통과 |  |
+| INT-39 | FR-INT-8 | Emacs+TUI | `emacs$suggest find-file` | *byj-howto* 에 명령, 키, 이유 | 통과 |  |
+| INT-40 | FR-INT-7 | Emacs+TUI | `--sandbox 에서 emacs$org-execute` | 거절: 샌드박스 밖의 Emacs | 통과 |  |
+| INT-41 | FR-INT-8 | TUI(tmux) | `/emacs coach GOAL` | coach$set 을 부르고 그 턴에 코칭 지시가 감 | 통과 |  |
+| INT-42 | FR-INT-8 | TUI(tmux) | `코칭 중의 다음 턴` | 코칭 지시가 계속 감 | 통과 |  |
+| INT-43 | FR-INT-8 | TUI(tmux) | `/emacs coach stop` | 멈춘 목표를 말함 | 통과 |  |
+| INT-44 | FR-INT-8 | TUI(tmux) | `stop 뒤의 턴` | 코칭 지시가 없음 | 통과 |  |
+| INT-45 | FR-INT-9 | TUI(tmux) | `공유하지 않는 세션의 /share` | `not sharing` 과 시작하는 법, 모델 호출 없음 | 통과 |  |
 | INT-08 | FR-INT-2 | 스크립트 | `jolt test:sdk` | exit 0 | 통과 |  |
 | INT-07 | FR-INT-1 | 스크립트 | `dev/acp-interop.sh` | exit 0 | 통과 |  |
 
 ## 검증하지 않은 것
 
-- `byj share` 와 웹 화면
-- `emacs$org-*`, `emacs$xref`, `emacs$diagnostics` 등 나머지 Emacs 도구와 `/emacs coach`
+- `byj share` 의 실제 공유와 웹 화면
+- GUI Emacs 화면 (데몬과 emacsclient 로만 확인)
+- observe 모드를 켠 `emacs$habits`, 있는 lesson 의 내용

@@ -2,7 +2,7 @@
 
 기능 요구사항과 테스트 시나리오, 그 결과를 영역별로 적는다. 결함과 개선 항목은 비드 `byj-1v78` 아래에서 관리한다.
 
-검증한 빌드: `byj v0.3.25-127-g82f30f1 (82f30f1, byj-self-test, 2026-12-24T05:03:41+09:00)`
+검증한 빌드: `byj v0.3.25-131-g0bffeb0 (0bffeb0, byj-self-test, 2026-12-24T08:09:36+09:00)`
 
 ## 방법
 
@@ -22,18 +22,18 @@
 | [세션과 턴](03-sessions-turns.md) | 7 | 40 | 40 |
 | [권한과 설정](04-permissions-config.md) | 11 | 31 | 31 |
 | [확장(MCP·스킬·도구·에이전트)](05-extensions.md) | 9 | 36 | 36 |
-| [자동화와 자기개선](06-automation.md) | 9 | 58 | 58 |
-| [외부 연동](07-integration.md) | 6 | 18 | 18 |
+| [자동화와 자기개선](06-automation.md) | 11 | 75 | 75 |
+| [외부 연동](07-integration.md) | 9 | 45 | 45 |
 
 ## 전체 검사
 
 | 명령 | exit | 요약 |
 |---|---|---|
-| `dev/cold-load.sh` | 0 | 312 namespaces, 12 at a time, in 34 s  |
-| `jolt test:byj` | 0 | Ran 1910 tests. 18815 assertions passed, 0 failures, 0 errors.  |
-| `jolt test:sdk` | 0 | 25 passed in 44.53s  |
-| `dev/acp-interop.sh` | 0 | 14 checks passed  |
-| `jolt test-serial:byj` | 0 | 0 failures, 0 errors.  |
+| `dev/cold-load.sh` | 0 | ok    brainyard.worktree ok    brainyard.worktree-test 312 namespaces, 12 at a time, in 56 s  |
+| `jolt test:byj` | 0 | 12 shard(s), 210 s: #0 28 tests · #1 28 tests · #2 12 tests · #3 143 tests · #4 139 tests · #5 170 tests · #6 132 tests · #7 215 tests · #8 370 tests · #9 164 t… |
+| `jolt test:sdk` | 0 | == sdk/python .........................                                                [100%] 25 passed in 45.59s  |
+| `dev/acp-interop.sh` | 0 | ok 14 — fs/read_text_file and fs/write_text_file: update-file read the buffer and wrote into it 14 checks passed == brainyard's client: skipped (no ../brainyard… |
+| `jolt test-serial:byj` | 0 | 0 failures, 0 errors.  the serial suite took 709 s, past its 360 s budget: time each namespace and cut what grew (byj-gly.382, byj-gly.442, byj-gly.444)  |
 
 ## 화면 검증이 없는 영역
 
@@ -96,6 +96,9 @@
 | byj-1v78.48 | P3 | closed | byj.el: 세션이 끝난 뒤 byj-ask 를 하면 *byj* 에 질문만 남고 이유가 보이지 않는다 |
 | byj-1v78.49 | P4 | closed | byj.el: Emacs 31 에서 불러올 때 when-let/if-let obsolete 경고가 난다 |
 | byj-1v78.50 | P4 | closed | @here 가 파일이 없는 버퍼에도 디스크의 파일은 보는 것과 다르다고 모델에게 말한다 |
+| byj-1v78.51 | P3 | closed | improve run: 상한 없는 라이브 실행이 측정을 시작한다고 알린 뒤에 거절하고, --max-usd 를 말하지 않는다 |
+| byj-1v78.52 | P2 | closed | predictor: 스키마에 맞지 않는 응답의 :usage 가 버려져 비용 미상으로 세고, improve run 이 끝남 |
+| byj-1v78.53 | P3 | closed | loops tasks retire: 없는 ID 만 주면 0개를 빼고도 exit 0, pins released 라고 말함 |
 
 ## 다시 검증할 때
 
