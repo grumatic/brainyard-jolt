@@ -1,6 +1,6 @@
 # 명령줄
 
-검증한 빌드: `byj v0.3.25-133-ga82f478 (a82f478, byj-self-test, 2026-12-24T10:44:40+09:00)`
+검증한 빌드: `byj v0.3.25-135-ga8c29d1 (a8c29d1, byj-self-test, 2026-12-24T12:39:08+09:00)`
 
 ## 기능 요구사항
 
@@ -11,6 +11,7 @@
 | FR-CLI-3 | 잘못된 명령·플래그·값·인자·파일은 무엇이 틀렸는지 말하고 0 이 아닌 코드로 끝난다. 조용히 무시하지 않는다 | help | 통과 24/24 |
 | FR-CLI-4 | `doctor`, `init --check`, `update --check` 는 보고만 하고 아무것도 만들지 않는다 | RFC-029, RFC-040 | 통과 3/3 |
 | FR-CLI-5 | `init` 은 AGENTS.md, CLAUDE.md, beads 를 준비하고, 있던 글은 지키며 다시 실행해도 같다 | RFC-040 | 통과 3/3 |
+| FR-CLI-6 | `update --rollback` 은 바이너리를 직전 것과 맞바꾸고, 다시 하면 되돌리며, 직전 것이 없으면 이유를 말한다 | RFC-029 | 통과 3/3 |
 
 ## 테스트 시나리오
 
@@ -51,8 +52,11 @@
 | CLI-33 | FR-CLI-5 | TUI(tmux) | `새 git 프로젝트에서 init --no-guide` | exit 0, AGENTS.md, CLAUDE.md, .beads 가 생김 | 통과 |  |
 | CLI-34 | FR-CLI-5 | TUI(tmux) | `같은 곳에서 다시 init` | exit 0, 두 파일이 그대로 | 통과 |  |
 | CLI-35 | FR-CLI-5 | TUI(tmux) | `AGENTS.md 가 있는 프로젝트에서 init` | 있던 글이 남음 | 통과 |  |
+| CLI-36 | FR-CLI-6 | CLI | `byj update --rollback (.prev 없음)` | exit 1, `.prev to roll back to` | 통과 |  |
+| CLI-37 | FR-CLI-6 | CLI | `byj update --rollback` | exit 0, 이전 바이너리와 맞바꿈 | 통과 |  |
+| CLI-38 | FR-CLI-6 | CLI | `byj update --rollback 한 번 더` | 되돌리기가 취소되어 처음 버전 | 통과 |  |
 
 ## 검증하지 않은 것
 
-- `update` 의 실제 설치·롤백
+- `update` 의 실제 릴리스 다운로드·설치 (롤백은 복사한 바이너리로 확인)
 - `init --install` 의 도구 설치

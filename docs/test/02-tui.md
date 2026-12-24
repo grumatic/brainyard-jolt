@@ -1,6 +1,6 @@
 # 전체 화면 TUI
 
-검증한 빌드: `byj v0.3.25-133-ga82f478 (a82f478, byj-self-test, 2026-12-24T10:44:40+09:00)`
+검증한 빌드: `byj v0.3.25-135-ga8c29d1 (a8c29d1, byj-self-test, 2026-12-24T12:39:08+09:00)`
 
 ## 기능 요구사항
 
@@ -16,6 +16,8 @@
 | FR-TUI-8 | 휠로 대화 기록을 위로 올리고 다시 아래로 내린다 | RFC-028 | 통과 2/2 |
 | FR-TUI-9 | 붙여넣은(끌어다 놓은) 이미지 파일 경로는 첨부가 되어 이미지가 모델에 간다 | RFC-028 | 통과 2/2 |
 | FR-TUI-10 | 마우스로 대화 기록을 끌어 복사하고, 접힌 출력과 레일을 누르고, 레일 가장자리를 끈다 | RFC-028 | 통과 7/7 |
+| FR-TUI-11 | `/login` `/logout` 은 대상의 상태를 보여 주고 터미널을 넘겨 로그인한다. 넘겨받은 프로그램(로그인, ctrl-o 편집기)의 ctrl-c 는 byj 를 끝내지 않는다 | RFC-006, RFC-028 | 통과 11/11 |
+| FR-TUI-12 | ctrl+v 는 클립보드의 이미지를 첨부하고, 없으면 글을 붙여 넣으며, 너무 큰 이미지는 이유를 말한다 | RFC-028 | 통과 4/4 |
 
 ## 테스트 시나리오
 
@@ -67,9 +69,24 @@
 | TUI-44 | FR-TUI-10 | TUI(tmux) | `레일 클릭 뒤에 글자 입력` | 키는 입력창에 남음 | 통과 |  |
 | TUI-45 | FR-TUI-10 | TUI(tmux) | `레일 구분선을 30열 왼쪽으로 끌기` | 구분선이 30열 옮겨짐 | 통과 |  |
 | TUI-46 | FR-TUI-10 | TUI(tmux) | `구분선을 화면 왼쪽 끝, 그다음 오른쪽 끝으로 끌기` | 가운데 60열과 레일 최소 폭에서 멈춤 | 통과 |  |
+| TUI-47 | FR-TUI-11 | TUI | `/login` | 대상마다 로그인 상태를 보여 줌 | 통과 |  |
+| TUI-48 | FR-TUI-11 | TUI | `/login claude 뒤 코드 입력` | 터미널을 넘겨 로그인하고 `now signed in` | 통과 |  |
+| TUI-49 | FR-TUI-11 | TUI | `로그인된 대상에 다시 /login claude` | `Already signed in` 이고 다시 실행하지 않음 | 통과 |  |
+| TUI-50 | FR-TUI-11 | TUI | `/logout claude` | 로그아웃하고 `now not signed in` | 통과 |  |
+| TUI-51 | FR-TUI-11 | TUI | `/login codex 프롬프트에서 ctrl-c` | 로그인만 중단되고 byj 는 화면을 되찾음 | 통과 | byj-1v78.57 |
+| TUI-52 | FR-TUI-11 | TUI | `중단 뒤 다음 질문` | 턴이 정상으로 답함 | 통과 | byj-1v78.57 |
+| TUI-53 | FR-TUI-11 | TUI | `/login openai` | 키를 둘 곳을 말하고 아무것도 쓰지 않음 | 통과 |  |
+| TUI-54 | FR-TUI-11 | TUI | `/login nope` | `no sign-in target nope` | 통과 |  |
+| TUI-55 | FR-TUI-11 | TUI (--inline) | `/login codex 프롬프트에서 ctrl-c` | 로그인만 중단되고 byj 는 계속됨 | 통과 | byj-1v78.57 |
+| TUI-56 | FR-TUI-11 | TUI (--inline) | `넘겨받기가 끝난 뒤 프롬프트에서 ctrl-c` | 전처럼 byj 가 130 으로 끝남 | 통과 | byj-1v78.57 |
+| TUI-57 | FR-TUI-11 | TUI | `ctrl-o 로 연 편집기에서 ctrl-c` | 편집기만 끝나고 byj 는 화면을 되찾음 | 통과 | byj-1v78.57 |
+| TUI-58 | FR-TUI-12 | TUI | `글이 있는 클립보드에서 ctrl+v` | 입력창에 그 글이 들어감 | 통과 |  |
+| TUI-59 | FR-TUI-12 | TUI | `이미지가 있는 클립보드에서 ctrl+v` | `[image #1]` 표시 | 통과 |  |
+| TUI-60 | FR-TUI-12 | TUI | `그대로 보내기` | 모델 입력에 image 블록이 있고 답이 옴 | 통과 |  |
+| TUI-61 | FR-TUI-12 | TUI | `줄여도 3.75MB 를 넘는 이미지에서 ctrl+v` | 붙이지 않고 이유를 말함 | 통과 |  |
 
 ## 검증하지 않은 것
 
-- ctrl+v 의 클립보드 이미지
+- 실제 시스템 클립보드의 ctrl+v (`osascript`·`pbpaste` 대역으로 확인)
 - `/agent-author` `/share` 의 실제 실행
-- `/login` 의 성공 경로
+- 실제 `claude`·`codex`·`gh`·`aws` 로그인 (대역만)

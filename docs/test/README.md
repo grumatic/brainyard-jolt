@@ -2,7 +2,7 @@
 
 기능 요구사항과 테스트 시나리오, 그 결과를 영역별로 적는다. 결함과 개선 항목은 비드 `byj-1v78` 아래에서 관리한다.
 
-검증한 빌드: `byj v0.3.25-133-ga82f478 (a82f478, byj-self-test, 2026-12-24T10:44:40+09:00)`
+검증한 빌드: `byj v0.3.25-135-ga8c29d1 (a8c29d1, byj-self-test, 2026-12-24T12:39:08+09:00)`
 
 ## 방법
 
@@ -10,6 +10,7 @@
 - **TUI(tmux)**: tmux 안의 실제 전체 화면에 키를 보내고 화면을 읽는다.
 - **실제 화면**: cua-driver 로 터미널 창을 캡처해 확인했다. 검증 중의 앞선 빌드에서 했고 위 빌드에서는 다시 하지 않았다. 아래 시나리오 수에는 넣지 않았다.
 - `6baf11d` 까지의 `--sandbox` 시나리오는 PATH 에 설치된 byj 를 띄워 빌드 대상을 검증하지 못했다(`byj-1v78.44`).
+- `AUT-40` 은 `a8c29d1` 전체 실행에서 실패했고, 검증 스크립트가 시작 전에 실행 기록 폴더를 지우게 고친 뒤 두 번 다시 돌려 통과했다. 표에는 다시 돌린 결과를 적었다.
 - QA HOME 에는 Claude 로그인이 없다. 네트워크를 막으면 로컬 Ollama 에도 닿지 않아 mock 으로 바뀌므로, `--sandbox-no-network` 시나리오는 `-p claude-code` 를 지정한다.
 - 모델은 mock 제공자와 `claude -p` 를 흉내 내는 대역만 썼다. 실제 모델은 호출하지 않았다.
 
@@ -17,8 +18,8 @@
 
 | 영역 | 요구사항 | 시나리오 | 통과 |
 |---|---|---|---|
-| [명령줄](01-cli.md) | 5 | 35 | 35 |
-| [전체 화면 TUI](02-tui.md) | 10 | 46 | 46 |
+| [명령줄](01-cli.md) | 6 | 38 | 38 |
+| [전체 화면 TUI](02-tui.md) | 12 | 61 | 61 |
 | [세션과 턴](03-sessions-turns.md) | 7 | 45 | 45 |
 | [권한과 설정](04-permissions-config.md) | 11 | 31 | 31 |
 | [확장(MCP·스킬·도구·에이전트)](05-extensions.md) | 9 | 36 | 36 |
@@ -29,11 +30,11 @@
 
 | 명령 | exit | 요약 |
 |---|---|---|
-| `dev/cold-load.sh` | 0 | 312 namespaces, 12 at a time, in 31 s |
-| `jolt test:byj` | 0 | Ran 1913 tests. 18832 assertions passed, 0 failures, 0 errors. |
-| `jolt test:sdk` | 0 | 25 passed in 41.13s |
+| `dev/cold-load.sh` | 0 | 312 namespaces, 12 at a time, in 38 s |
+| `jolt test:byj` | 0 | Ran 1914 tests. 18834 assertions passed, 0 failures, 0 errors. |
+| `jolt test:sdk` | 0 | 25 passed in 42.01s |
 | `dev/acp-interop.sh` | 0 | 14 checks passed |
-| `jolt test-serial:byj` | 0 | Ran 1913 tests, 18832 assertions, 0 failures, 0 errors. 650 s, past the 360 s budget (byj-mf8a) |
+| `jolt test-serial:byj` | 1 | 테스트 1914개, 실패 0. exit 1 은 실행 중 이 검증 세션의 턴 ref 가 생긴 것과 712초로 예산 360초를 넘긴 것(byj-mf8a) 때문 |
 
 ## 화면 검증이 없는 영역
 
@@ -102,6 +103,7 @@
 | byj-1v78.54 | P2 | closed | /drive·/workflow 의 단계 턴이 쓴 모델 호출 수와 토큰이 세션 usage 에서 빠진다 |
 | byj-1v78.55 | P3 | closed | byj session list: 첫 질문에 줄바꿈이 있으면 한 행이 여러 줄로 깨진다 |
 | byj-1v78.56 | P3 | closed | 위임 세션 판정에 넘기는 screen 에 pane 의 빈 줄이 그대로 실린다 |
+| byj-1v78.57 | P1 | closed | 터미널을 넘겨받은 프로그램에서 ctrl-c 를 누르면 byj 까지 종료된다 (/login 등) |
 
 ## 다시 검증할 때
 
