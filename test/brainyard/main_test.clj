@@ -1299,3 +1299,10 @@
           (is (= 2 exit))
           (is (str/includes? err "no such directory")))))
     (is (not (.exists gone)))))
+
+;; byj-1v78.55: a row is one line, whatever the session's first question was
+(deftest session-list-keeps-a-row-to-one-line
+  (with-redefs [brainyard.main/session-rows (fn [_ _] [{:session-id "1790000000001" :label "Work through it.\n\n[/drive] more"}])]
+    (let [out (with-out-str (#'main/session-command {:questions ["list"]} {:project-dir "/tmp" :working-dir "/tmp"}))]
+      (is (= 1 (count (str/split-lines out))))
+      (is (str/includes? out "Work through it. [/drive] more")))))

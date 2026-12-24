@@ -773,10 +773,11 @@
     (testing "spend: a stage's turn is counted as the run's, and the limit stops it before the next stage"
       (let [{:keys [run]} (workflow/start-run cfg {} {:workflow "fix" :work "x"})
             r (workflow/settle-stage cfg {} {:run run :status "done" :summary "s" :answer "a"
-                                             :usage {:cost 0.6} :stage-usage {:cost 0.5}})]
+                                             :usage {:cost 0.6} :stage-usage {:cost 0.5 :llm-calls 2}})]
         (is (true? (:stop r)))
         (is (= "$1 spent: the profile's limit." (:stopped r)))
         (is (= 0.5 (:usage-cost-usd r)) "said as the tool's spend")
+        (is (= {:llm-calls 2} (:usage-counts r)) "with its calls (byj-1v78.54)")
         (is (= [:done :pending] (map :status (:stages (workflow/read-run dir run)))))))
     (testing "failures in a row"
       (let [{:keys [run]} (workflow/start-run cfg {} {:workflow "fix" :work "y"})

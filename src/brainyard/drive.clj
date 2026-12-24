@@ -16,7 +16,8 @@
 
   brainyard has no counterpart: its exec-agent drove a todo list, and was
   not ported (RFC-023)."
-  (:require [brainyard.tool-words :as tool-words]
+  (:require [brainyard.cost :as cost]
+            [brainyard.tool-words :as tool-words]
             [brainyard.projects :as projects]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
@@ -425,7 +426,7 @@
         tool (if (github-id? bead) "gh" "bd")
         ;; the bead's turn spent this in a scope of its own: said as a
         ;; tool's spend, the run's usage counts it (agent/account-tool-cost!)
-        cost (let [c (some-> (:work-usage args) :cost)] (when (and (number? c) (pos? c)) c))]
+        spend (cost/tool-spend (:work-usage args))]
     (when (#{:done} status) (update-claims! dir dissoc bead))
     (cond-> (case status
       :done
@@ -473,7 +474,7 @@
       {:failures failures :retry "" :retry-note "" :attempts 0 :progress "" :stop true
        :stopped (str bead " cannot go on: " summary)
        :log (line (str "✗ " bead " " title " — " summary))})
-      cost (assoc :usage-cost-usd cost))))
+      spend (merge spend))))
 
 (defn report
   "The run's answer (`drive$report`): each step's line and why it stopped.
@@ -525,7 +526,7 @@
                      (any-arg :attempts (tool-words/description "drive$settle :attempts")) (any-arg :work (tool-words/description "drive$settle :work"))]
       :output-schema [:map [:failures :any] [:stop :any] [:stopped :any] [:log :any]
                       [:retry :any] [:retry-note :any] [:attempts :any] [:progress :any]
-                      [:usage-cost-usd {:optional true} :any]]
+                      [:usage-cost-usd {:optional true} :any] [:usage-counts {:optional true} :any]]
       :effects #{:fs/read :fs/write :process}
       :fn (fn [args ctx] (settle config ctx args))}
      {:name "drive$report" :kind :command

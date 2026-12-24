@@ -142,6 +142,23 @@
          :total-cost (+ in out cr cw)
          :source :table}))))
 
+(def counted
+  "What a turn's usage counts beside its dollars."
+  [:input-tokens :output-tokens :llm-calls :cache-read-tokens :cache-write-tokens])
+
+(defn tool-spend
+  "What `usage`, spent in turns of their own, is as a tool says it in its
+  result, so the turn that called it counts it (`agent/account-tool-cost!`):
+  `:usage-cost-usd` the dollars, `:usage-counts` the calls and tokens. What
+  there is none of is left out (byj-1v78.54)."
+  [usage]
+  (let [c (:cost usage)
+        counts (into {} (filter (fn [[_ v]] (and (number? v) (pos? v))))
+                     (select-keys usage counted))]
+    (cond-> {}
+      (and (number? c) (pos? c)) (assoc :usage-cost-usd c)
+      (seq counts) (assoc :usage-counts counts))))
+
 (defn add
   "Fold one call's cost into a turn's running total.
 

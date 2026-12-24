@@ -234,11 +234,12 @@
   (testing "collaborator: done closes it, on its own"
     (let [{:keys [bin cfg]} (setup "settle" {:preset :collaborator :issues [{:tracker :beads}]})
           r (drive/settle cfg {} {:bead "t-2" :title "server shell" :status "done" :summary "built and tested"
-                                  :failures 2 :log "" :work-usage {:cost 0.25}})]
+                                  :failures 2 :log "" :work-usage {:cost 0.25 :llm-calls 3 :input-tokens 30 :output-tokens 0}})]
       (is (some #(str/starts-with? % "close t-2 --reason /drive: built and tested") (calls bin)))
       (is (= 0 (:failures r)))
       (is (= "✓ t-2 server shell — built and tested (closed)" (:log r)))
       (is (= 0.25 (:usage-cost-usd r)) "the bead's turn's spend, for the run's usage")
+      (is (= {:llm-calls 3 :input-tokens 30} (:usage-counts r)) "and its calls and tokens (byj-1v78.54)")
       (is (str/includes? (:log (drive/settle cfg {} {:bead "t-3" :title "terminal" :status "done" :summary "s"
                                                      :bead-status "closed" :log "a"}))
                          "a\n✓ t-3 terminal — s (closed in its turn)"))))
@@ -409,6 +410,7 @@
                       :tree (agent/load-tree "brainyard/loops/drive.edn")
                       :config {:project-dir dir :working-dir dir :drive-tools? true :bd-path bin :gh-path bin}})]
     (is (= 2 @judged) "one judgement a bead")
+    (is (= 4 (:llm-calls (:usage r))) "each bead's turn and its judgement (byj-1v78.54)")
     (is (some #(str/starts-with? % "close t-2") (calls bin)))
     (is (some #(str/starts-with? % "close t-3") (calls bin)))
     (is (str/includes? (:answer r) "/drive:\n✓ t-2 server shell — done and checked (closed)\n✓ t-3 terminal — done and checked (closed)"))

@@ -583,7 +583,8 @@
     {:settled (name (:settled o))
      :answer (or (:answer o) "")
      :prompt (or (:prompt o) "")
-     :screen (or (:screen o) "")
+     ;; the pane's empty rows are not sent on (byj-1v78.56)
+     :screen (str/trimr (str (:screen o)))
      :round (str (:round rec))
      :cost-usd spent
      :usage-cost-usd since

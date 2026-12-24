@@ -300,6 +300,7 @@
     (let [{:keys [config]} (world "dialog")
           config (assoc config :agent-instance-id "claude/dlg-1")
           plans (atom [])
+          shown (atom "")
           mock (fn [messages]
                  (let [sys (str (:content (first messages))) user (str (:content (last messages)))]
                    (json/write-str
@@ -313,13 +314,15 @@
                            :brief "please ASK first" :done-when "it ran" :choice ""}))
                       (cond
                         (str/includes? user "settled: waiting")
-                        {:reasoning "r" :verdict "ask-person" :guidance "" :report "It asks to run a command. Allow it?"}
+                        (do (reset! shown user)
+                            {:reasoning "r" :verdict "ask-person" :guidance "" :report "It asks to run a command. Allow it?"})
                         :else {:reasoning "r" :verdict "done" :guidance "" :report "It ran."})))))
           ask #(agent/ask % {:lm {:provider :mock :format :mock :responses mock}
                              :tree (agent/load-tree "brainyard/loops/claude.edn") :config config})]
       (on-own-tmux
        (is (str/ends-with? (:answer (ask "run the thing")) "It asks to run a command. Allow it?") "the report, after whatever the session said")
        (is (= "needs-person" (:state (first (ca/records config)))))
+       (is (not (re-find #"\n[ \t]*\n[ \t]*\n[ \t]*round:" @shown)) "the pane's empty rows are not sent on (byj-1v78.56)")
        (is (str/ends-with? (:answer (ask "yes, allow it")) "It ran."))
        (is (= [:new :continue] @plans))
        (is (= "done" (:state (first (ca/records config)))))))))

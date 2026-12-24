@@ -578,12 +578,18 @@
   call's cost is counted (`cost/add`), so a share's cost cap, the eval store
   and the agent page see what the turn cost in all (byj-1wv.17): the
   hosting turn of a delegation carried no usage, and an agent share's cap
-  counted its callers' messages at nothing. Anything else in a result is
-  not a cost."
+  counted its callers' messages at nothing. One that ran turns of
+  their own says their calls and tokens too, as `:usage-counts`
+  (`cost/tool-spend`, byj-1v78.54). Anything else in a result is not a cost."
   [st-memory result]
-  (when-let [c (and (map? result) (:usage-cost-usd result))]
-    (when (and (number? c) (pos? c))
-      (swap! st-memory update :usage cost/add {:total-cost (double c) :source :tool}))))
+  (when (map? result)
+    (when-let [counts (not-empty (:usage-counts result))]
+      (swap! st-memory update :usage
+             #(merge-with + (or % {})
+                          (into {} (filter (comp number? val)) (select-keys counts cost/counted)))))
+    (when-let [c (:usage-cost-usd result)]
+      (when (and (number? c) (pos? c))
+        (swap! st-memory update :usage cost/add {:total-cost (double c) :source :tool})))))
 
 (defn note-delegation-session!
   "A tool that drove a Claude Code or Codex session says what it ran on with

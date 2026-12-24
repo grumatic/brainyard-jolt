@@ -305,7 +305,8 @@
     {:settled (name (:settled o))
      :answer (or (:answer o) "")
      :prompt (or (:prompt o) "")
-     :screen (or (:screen o) "")
+     ;; the pane's empty rows are not sent on (byj-1v78.56)
+     :screen (str/trimr (str (:screen o)))
      :round (str (:round rec))
      ;; what the session ran on, for the delegation's record (byj-kjs.4)
      :delegation-session {:model (:model (usage/session-usage (cxs/rollout-file h session-id))) :mode (:sandbox rec)}

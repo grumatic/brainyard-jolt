@@ -814,6 +814,12 @@
     (is (= 0.75 (get-in @m [:usage :cost])) "zero, a string, a cumulative figure under another name: not counted")
     (is (nil? (get-in @m [:usage :unpriced])))))
 
+;; byj-1v78.54: a tool that ran turns of its own says their calls and tokens
+(deftest a-tool-that-ran-turns-says-their-calls-and-the-turn-counts-them
+  (let [m (atom {:usage {:llm-calls 1 :input-tokens 10 :cost 0.0}})]
+    (agent/account-tool-cost! m {:usage-counts {:llm-calls 2 :input-tokens 5 :other 9}})
+    (is (= {:llm-calls 3 :input-tokens 15 :cost 0.0} (:usage @m)))))
+
 ;; --- comparing numbers (byj-7xir) ------------------------------------------------------
 
 (deftest a-tree-compares-numbers-on-the-blackboard

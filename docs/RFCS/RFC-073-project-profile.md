@@ -578,8 +578,10 @@ errs toward holding: `git -C x log --grep commit y` matches
    label keeps later runs off it too, until the person removes it
    (`byj-dw0`: with no `:stop` in a profile, one run gave two beads four
    turns each, an hour, until the person cancelled it).
-   It reports the turn's spend as a tool's (`:usage-cost-usd`), so the
-   run's usage counts every bead's turn.
+   It reports the turn's spend as a tool's (`:usage-cost-usd`, and its
+   calls and tokens as `:usage-counts`), so the run's usage counts every
+   bead's turn (`drive-test/drive-works-the-goals-beads-until-nothing-is-ready`,
+   byj-1v78.54).
 
 **`drive$report`** answers with a line per step and why the run stopped.
 

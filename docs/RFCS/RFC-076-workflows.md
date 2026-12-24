@@ -574,11 +574,11 @@ or remove, and lists the commits in each.
   `:run`, `:note`, `:stage` (`byj-1eou`).
 - `check-stage [config args]` → `{:text}`.
 - `settle-stage [config ctx args]` → `{:stop :stopped :brief :stage
-  :usage-cost-usd?}`. An `ask` is answered by the run's leader where
+  :usage-cost-usd? :usage-counts?}`. An `ask` is answered by the run's leader where
   config's `:workflow-leader-answers?` is on and config holds the seam
   `:brainyard.workflow/answer-ask`, which `agent/leader-answer config` makes
   and the agent's registry lends `commands` (`byj-xxsu`).
-- `report-run [config ctx args]` → `{:text :usage-cost-usd?}`.
+- `report-run [config ctx args]` → `{:text :usage-cost-usd? :usage-counts?}`.
 - `delegate-stage [config ctx args]` → `{:answer :usage}`;
   `stage-timeout-ms [config]`.
 - `stage-asks [run i]`, `master-asks [run]` → `{:lm :effort}`, each nil for

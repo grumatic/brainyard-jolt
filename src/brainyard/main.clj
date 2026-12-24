@@ -719,6 +719,12 @@
         (println (if json (json/write-str {:project-dir pd :kind kind :path path :exists (.exists f)}) path))
         0))))
 
+(defn- one-row
+  "`s` on one line, for a listing's row: a question of several lines would
+  break the table (brainyard's `one-line`, byj-1v78.55)."
+  [s]
+  (str/trim (str/replace (str s) #"\s+" " ")))
+
 (defn- session-command
   "`byj session list [--live] [--project P | --projects [--kind K]] [--json]` — brainyard's `cmd-sessions-list`,
   another registered project's or every one's with `--project`/`--projects` (byj-cczg),
@@ -754,7 +760,7 @@
                           (println (format "%-6s %-36s %-7s %-8s %-24s %s" agent id
                                            (cond live? "live" (not dir-exists?) "gone" :else "saved")
                                            (or state "") (or parent-session "")
-                                           (let [t (str task)] (subs t 0 (min 60 (count t)))))))))
+                                           (let [t (one-row task)] (subs t 0 (min 60 (count t)))))))))
                     (System/exit 0)))
       "attach" (let [id (second questions)
                      r (if (str/blank? (str id))
@@ -838,7 +844,8 @@
           (doseq [{:keys [session-id live? saved? owner-pid label last-question project]} rows]
             (println (str (when across (format (str "%-" pw "s  ") (:name project)))
                           (format "%-24s %-5s %-7s %s" session-id (cond live? "live" saved? "saved" :else "-") (or (when live? owner-pid) "")
-                                  (or label (some-> last-question (subs 0 (min 60 (count last-question)))) ""))))))))))
+                                  (let [q (one-row (or label last-question))]
+                                    (if label q (subs q 0 (min 60 (count q))))))))))))))
 
 (defn- turns-diff
   "What turn TURN of a session changed (`more` is `[SESSION TURN?]`), git's

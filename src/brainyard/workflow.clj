@@ -34,7 +34,8 @@
 
   brainyard has no counterpart; the workbench authors and runs these
   workflows from its own UI, and this is byj's own way to, from a session."
-  (:require [brainyard.tool-words :as tool-words]
+  (:require [brainyard.cost :as cost]
+            [brainyard.tool-words :as tool-words]
             [brainyard.projects :as projects]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
@@ -1248,7 +1249,7 @@
             (end (update-in run [:stages i] assoc :summary summary :answer answer)
                  (fill (get-in w [:stops :cannot]) {:stage sname :why summary})
                  (str "✗ " sname " — " summary)))
-          cost (assoc :usage-cost-usd cost))))))
+          :always (merge (cost/tool-spend (:stage-usage args))))))))
 
 (defn verify-run
   "`workflow$verified`: the run's issue's done checks as the verification
@@ -1286,7 +1287,7 @@
                     (cond-> (assoc run :status :done :ended-at (now) :stopped (get-in w [:stops :finished]))
                       closed (update :log conj closed))))]
         (write-run! dir run)
-        (cond-> {:stop true :stopped (:stopped run) :verifying false} cost (assoc :usage-cost-usd cost))))))
+        (cond-> {:stop true :stopped (:stopped run) :verifying false} :always (merge (cost/tool-spend (:stage-usage args))))))))
 
 (defn- brief-issue?
   "Whether an issue's `description` is a run's brief /workflow prepare
@@ -1675,10 +1676,9 @@
         n (num-of (:run args))
         run (when n (read-run dir n))
         stopped (str/trim (str (:stopped args)))
-        managing? (contains? #{true "true"} (:managing args))
-        cost (let [c (some-> (:stage-usage args) :cost)] (when (and (number? c) (pos? c)) c))]
+        managing? (contains? #{true "true"} (:managing args))]
     (cond
-      managing? (cond-> {:text (or (given (str/trim (str (:answer args)))) (str "/workflow: " stopped))} cost (assoc :usage-cost-usd cost))
+      managing? (cond-> {:text (or (given (str/trim (str (:answer args)))) (str "/workflow: " stopped))} :always (merge (cost/tool-spend (:stage-usage args))))
       (not run)
       {:text (str "/workflow: " (if (str/blank? stopped) "no run was opened." stopped))}
       :else
@@ -2042,7 +2042,7 @@
       :output-schema [:map [:stop :any] [:stopped :any] [:brief :any] [:stage :any] [:elsewhere {:optional true} :any]
                       [:lm {:optional true} :any] [:effort {:optional true} :any]
                       [:master-lm {:optional true} :any] [:master-effort {:optional true} :any]
-                      [:usage-cost-usd {:optional true} :any] [:verifying {:optional true} :any]]
+                      [:usage-cost-usd {:optional true} :any] [:usage-counts {:optional true} :any] [:verifying {:optional true} :any]]
       :effects #{:fs/read :fs/write :process}
       :fn (fn [args ctx] (asks-out (dir-of config args) (num-of (:run args)) (merge {:verifying false} (settle-stage config ctx args))))}
      {:name "workflow$prepare" :kind :command
@@ -2062,7 +2062,7 @@
       :input-schema [:map dir (opt :run (tool-words/description "workflow$verified :run"))
                      (opt :answer (tool-words/description "workflow$verified :answer"))
                      (opt :stage-usage (tool-words/description "workflow$verified :stage-usage"))]
-      :output-schema [:map [:stop :any] [:stopped :any] [:verifying :any] [:usage-cost-usd {:optional true} :any]]
+      :output-schema [:map [:stop :any] [:stopped :any] [:verifying :any] [:usage-cost-usd {:optional true} :any] [:usage-counts {:optional true} :any]]
       :effects #{:fs/read :fs/write :process}
       :fn (fn [args ctx] (verify-run config ctx args))}
      {:name "workflow$report" :kind :command
@@ -2070,7 +2070,7 @@
       :input-schema [:map dir (opt :run (tool-words/description "workflow$report :run")) (opt :stopped (tool-words/description "workflow$report :stopped"))
                      (opt :managing (tool-words/description "workflow$report :managing")) (opt :answer (tool-words/description "workflow$report :answer"))
                      (opt :stage-usage (tool-words/description "workflow$report :stage-usage"))]
-      :output-schema [:map [:text :string] [:usage-cost-usd {:optional true} :any]]
+      :output-schema [:map [:text :string] [:usage-cost-usd {:optional true} :any] [:usage-counts {:optional true} :any]]
       :effects #{:fs/read :fs/write :process}
       :fn (fn [args ctx] (report-run config ctx args))}
      {:name "workflow$delegate" :kind :command
