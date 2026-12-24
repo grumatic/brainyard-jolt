@@ -373,6 +373,9 @@
  {:id "permission-mode-cycles-with-shift-tab"
   :brainyard "agent/core/config.clj :permission-mode, read once from config and --permission-mode; agent-tui has no binding that changes it"
   :test "brainyard.tui-test/the-footer-shows-the-permission-mode-and-shift-tab-cycles-it"}
+ {:id "bypass-permission-mode"
+  :brainyard "agent/core/config.clj resolve-permission-mode (:auto-approve is the most permissive mode)"
+  :test "brainyard.permission-test/bypass-asks-nobody-and-refuses-what-is-refused-outright"}
  {:id "config-reload-reports-rather-than-applies"
   :brainyard "agent/common/config.clj config$reload (swaps the cached !global-config so the new values are live)"
   :test "brainyard.session-test/an-edited-config-applies-from-the-next-turn"}

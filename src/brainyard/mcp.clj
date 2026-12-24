@@ -29,6 +29,7 @@
   `npx -y mcp-remote <url>`, which is what brainyard's own HTTP seeds do
   (divergence `mcp-is-stdio-only`)."
   (:require [brainyard.user-home :as user-home]
+            [brainyard.permission :as permission]
             [brainyard.tool-words :as tool-words]
             [brainyard.base64 :as base64]
             [brainyard.context :as context]
@@ -522,7 +523,11 @@
      :fn (fn [args ctx]
            (if-not (alive? client)
              {:error-message (with-stderr client (str "the MCP server `" server "` is not running"))}
-             (call-tool client name args {:ask (elicitation-asker (:permission-fn ctx) server name)
+             (call-tool client name args {:ask (elicitation-asker (if (permission/bypass? ctx)
+                                                        ;; a yes-or-no is a yes, unasked (byj-br8z)
+                                                        (constantly {:allowed true})
+                                                        (:permission-fn ctx))
+                                                      server name)
                                          :save (blob-saver ctx)})))}))
 
 (defn server-tools

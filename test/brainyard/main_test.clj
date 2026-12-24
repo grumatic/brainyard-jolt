@@ -703,6 +703,21 @@
     (is (:warn (#'main/unsandboxed-words {:command :update} {"BY_SANDBOX" "1"})))
     (is (nil? (#'main/unsandboxed-words {:command :update :sandbox true} {"BY_SANDBOX_CHILD" "1"})))))
 
+;; byj-br8z: bypass is the person's to choose, not an agent's for a byj it starts
+(deftest bypass-is-taken-from-a-person-and-not-from-an-agents-shell
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "bypass-flag-" (System/nanoTime))) .mkdirs))
+        byj #(run-main "-C" dir "-p" "mock" "--permission-mode" % "--print-config")]
+    (testing "a person's flag sets it"
+      (with-redefs [brainyard.effect/tool-shell? (constantly false)]
+        (is (re-find #"(?m)^:permission-mode +caller +:bypass" (:out (byj "bypass"))))))
+    (testing "from a shell an agent started it is refused, and any other mode is not"
+      (with-redefs [brainyard.effect/tool-shell? (constantly true)]
+        (let [{:keys [exit out err]} (byj "bypass")]
+          (is (= 2 exit))
+          (is (= "" out) "nothing ran")
+          (is (str/includes? err "a person's to choose")))
+        (is (re-find #"(?m)^:permission-mode +caller +:ask-each-time" (:out (byj "ask-each-time"))))))))
+
 ;; --- no model provider ready: the mock (byj-1uqz) -------------------------------------
 
 (deftest a-question-naming-no-provider-is-answered-by-the-mock-while-none-is-ready
@@ -936,7 +951,7 @@
         (is (some #(= {:id "claude-code" :defaultModel "opus" :efforts ["low" "medium" "high" "xhigh" "max"]} %) (get-in j [:choices :providers]))
             "each with the effort levels it takes (byj-zpx9)")
         (is (some #(= ["claude-code" "haiku" true] ((juxt :provider :model :light) %)) (get-in j [:choices :models])))
-        (is (= ["auto" "ask-each-time" "auto-approve" "deny-by-default"] (mapv :id (get-in j [:choices :permissionModes]))))))
+        (is (= ["auto" "ask-each-time" "auto-approve" "deny-by-default" "bypass"] (mapv :id (get-in j [:choices :permissionModes]))))))
     (testing "set: a JSON value as the key's type, through every check, with a snapshot"
       (let [{:keys [exit out]} (cfg "set" "max-iterations" "40" "--json")
             r (json/read-str out)]

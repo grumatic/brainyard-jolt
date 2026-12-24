@@ -288,7 +288,8 @@
       (is (some #{"share$*"} (:tool-deny-tools c)))
       (is (contains? (:tool-deny-effects c) :share/publish))))
   (is (= :ask-each-time (:permission-mode (le/clone-config {:permission-mode :auto-approve} "/x")))
-      "headless, a gate that would ask refuses; auto-approve would reach outside unasked"))
+      "headless, a gate that would ask refuses; auto-approve would reach outside unasked")
+  (is (= :ask-each-time (:permission-mode (le/clone-config {:permission-mode :bypass} "/x"))) "nor in bypass (byj-br8z)"))
 
 (deftest keep-keeps-the-clones-and-says-where
   ;; byj-ng7.15's live run: --keep kept each clone, then the directory that

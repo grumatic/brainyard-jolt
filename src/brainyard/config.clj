@@ -368,7 +368,7 @@
    :hook-authoring? {:type "boolean" :default true :family :hooks :doc "Offer the hook$* commands."}
    :enable-user-hooks {:type "boolean" :default true :family :hooks :doc "Kill-switch for firing user hooks; the files stay on disk."}
    :permission-mode {:type "keyword" :default :auto :family :permissions
-                     :doc ":auto-approve | :ask-each-time | :deny-by-default | :auto (approve in a container; else, where a gate would ask, the auto-mode classifier decides and asks only where the person's yes is needed)."}
+                     :doc ":auto-approve | :ask-each-time | :deny-by-default | :auto (approve in a container; else, where a gate would ask, the auto-mode classifier decides and asks only where the person's yes is needed) | :bypass (nobody is asked anything, for automation at the person's own risk; what is refused outright still is; only --permission-mode or the environment sets it, never a file)."}
    :tool-approval-patterns {:type "vector" :default [] :merge :union :family :permissions :doc "Tool-name globs needing permission."}
    :claude-command {:type "string" :default "claude" :family :tools
                     :doc "The Claude Code CLI the agent page starts and resumes Claude Code sessions with (byj-gly.287.3, RFC-033)."}
@@ -781,6 +781,18 @@
                     :when (keyword? k)]
                 k))))
 
+(defn file-problem
+  "What keeps value `v` of key `k` out of a config file, as one line, or nil:
+  a value of the wrong type, or `:permission-mode :bypass`, which a person
+  chooses for a run (a flag, the process's environment, an SDK client) and no
+  file does: a repository shares its config, and an agent's tools can write
+  the person's own (byj-br8z)."
+  [k v]
+  (cond (and (= :permission-mode k) (= :bypass v))
+        (str ":permission-mode :bypass is chosen for a run, with --permission-mode bypass or " (env-name k)
+             " in the environment, never in a file")
+        (not (valid? k v)) (or (value-problem k v) (str k " has a wrong value"))))
+
 (defn read-file
   "One config.edn as {:config {k v} :problems [...] :issues [...]} — never
   throws. Unknown keys, schema keys at the top level (brainyard's
@@ -809,8 +821,8 @@
               declared (rename-old-keys said)
               misplaced (sort (filter config-keys (keys m)))
               unknown (sort (remove #(or (config-keys %) (contains? others %)) (keys declared)))
-              bad (sort (for [[k v] declared :when (and (config-keys k) (not (valid? k v)))] k))]
-          {:config (into {} (for [[k v] declared :when (and (config-keys k) (valid? k v))] [k v]))
+              bad (sort (for [[k v] declared :when (and (config-keys k) (file-problem k v))] k))]
+          {:config (into {} (for [[k v] declared :when (and (config-keys k) (not (file-problem k v)))] [k v]))
            :problems (cond-> []
                        (seq misplaced) (conj (str path ": " (str/join ", " misplaced)
                                                   (if (next misplaced) " belong" " belongs")
@@ -819,12 +831,12 @@
                                                 " — read as it"))
                        (seq unknown) (conj (str path ": unknown keys ignored: " (str/join ", " unknown)))
                        (seq bad) (conj (str path ": wrong value, ignored: "
-                                            (str/join "; " (for [k bad] (value-problem k (get declared k)))))))
+                                            (str/join "; " (for [k bad] (file-problem k (get declared k)))))))
            :issues (vec (concat
                          (for [k misplaced] (issue :misplaced k "belongs under [:agent :config] — ignored"))
                          (for [k renamed] (issue :renamed k (str "now " (renamed-keys k) ", read as it")))
                          (for [k unknown] (issue :unknown k "unknown key, ignored"))
-                         (for [k bad] (issue :wrong-value k (str "wrong value, ignored: " (value-problem k (get declared k)))))))})))))
+                         (for [k bad] (issue :wrong-value k (str "wrong value, ignored: " (file-problem k (get declared k)))))))})))))
 
 ;; ============================================================================
 ;; Resolution

@@ -103,7 +103,7 @@ How it is built (`byj-ng7.4`, `brainyard.loop-eval`, `byj loops eval`):
   task's start commit, in a temporary directory; a turn there
   (`agent/ask` with the arm's expanded tree, injectable as `:run-turn`)
   under `clone-config` — the clone as `:project-dir`, `:working-dir` and the
-  only `:allowed-dirs`; `:auto-approve` read as `:ask-each-time`, and with no
+  only `:allowed-dirs`; `:auto-approve` and `:bypass` read as `:ask-each-time`, and with no
   permission channel a gate that would ask refuses; `share$*`, `claude$*`,
   `codex$*`, `session$send`, `agent-registry$*` and the effect
   `:share/publish` refused, and `git push*`, `byj-share *`, `gh *` as

@@ -31,6 +31,7 @@
   the files say without being handed anything else. Mechanism only."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
+            [brainyard.effect :as fx]
             [brainyard.config :as config]
             [brainyard.projects :as projects]))
 
@@ -59,12 +60,22 @@
 (defn- given-keys []
   (set (remove str/blank? (map str/trim (str/split (str (System/getenv keys-var)) #",")))))
 
+(defn- sets-bypass?
+  "Does variable `k` with value `v` choose `:permission-mode :bypass`
+  (byj-br8z)?"
+  [k v]
+  (and (= (config/env-name :permission-mode) k) (= :bypass (config/coerce "keyword" v))))
+
 (defn real
-  "The process's own value of `k`: nil when it is blank, or when the byj that
-  started this one gave it from a file (`keys-var`)."
+  "The process's own value of `k`: nil when it is blank, when the byj that
+  started this one gave it from a file (`keys-var`), or when it chooses
+  bypass in a shell an agent started: that is a person's to choose, and a
+  team member started there asks its leader instead (byj-br8z)."
   [k]
   (let [v (System/getenv k)]
-    (when-not (or (str/blank? v) (contains? (given-keys) k)) v)))
+    (when-not (or (str/blank? v) (contains? (given-keys) k)
+                  (and (sets-bypass? k v) (fx/tool-shell? #(System/getenv %))))
+      v)))
 
 ;; --- the files ------------------------------------------------------------------------
 
@@ -206,14 +217,20 @@
                       (for [f sfs] [(if (= f own) :session :parent) :secret (secrets-beside f)]))
         read (for [[layer kind f] files
                    :when (and f (.isFile (io/file (str f))))
-                   :let [loose (loose? f)]]
-               {:layer layer :kind kind :file (canonical f) :loose loose
-                :values (when-not (and loose (= :secret kind)) (read-file f))})
-        problems (vec (for [{:keys [kind file loose]} read :when loose]
+                   :let [loose (loose? f)
+                         said (when-not (and loose (= :secret kind)) (read-file f))
+                         bypass? (boolean (some (fn [[k v]] (sets-bypass? k v)) said))]]
+               {:layer layer :kind kind :file (canonical f) :loose loose :bypass? bypass?
+                ;; no file turns bypass on, as no config.edn does (byj-br8z)
+                :values (cond-> said bypass? (dissoc (config/env-name :permission-mode)))})
+        problems (vec (concat
+                       (for [{:keys [file bypass?]} read :when bypass?]
+                         {:file file :message (str (config/file-problem :permission-mode :bypass) "; ignored")})
+                       (for [{:keys [kind file loose]} read :when loose]
                         {:file file :message (if (= :secret kind)
                                                "others can read it, so it is not read: chmod 600 it"
-                                               "others can read it: chmod 600 it")}))
-        layers (vec (for [l read :when (:values l)] (dissoc l :loose)))
+                                               "others can read it: chmod 600 it")})))
+        layers (vec (for [l read :when (:values l)] (dissoc l :loose :bypass?)))
         session? #(contains? #{:session :parent} (:layer %))
         refused (into {} (for [l layers :when (session? l) k (keys (:values l)) :when (guarded? g k)]
                            [k (:layer l)]))

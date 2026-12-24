@@ -392,3 +392,17 @@
          (vec (for [f (.listFiles (io/file "src/brainyard"))
                     :when (and (.isFile f) (str/includes? (slurp f) "\"user.home\""))]
                 (.getName f))))))
+
+;; byj-br8z: a repository shares its config, and a tool can write the person's
+(deftest no-file-turns-bypass-on
+  (doseq [[where opts] [["the project's" (fn [d] {:working-dir d})]
+                        ["the person's" (fn [d] {:user-dir d :working-dir (fresh-dir "bypass-empty")})]]
+          m [{:agent {:config {:permission-mode :bypass}}} {:permissions {:mode :bypass}}]]
+    (let [d (write-config! (fresh-dir "bypass-file") m)
+          {:keys [config problems]} (apply load (mapcat identity (opts d)))]
+      (is (= :auto (:permission-mode config)) where)
+      (is (some #(str/includes? % "never in a file") problems) where)))
+  (testing "a flag and the environment do"
+    (let [d (fresh-dir "bypass-run")]
+      (is (= :bypass (:permission-mode (:config (load :working-dir d :overrides {:permission-mode :bypass})))))
+      (is (= :bypass (:permission-mode (:config (load :working-dir d :env-fn {"BY_PERMISSION_MODE" "bypass"}))))))))

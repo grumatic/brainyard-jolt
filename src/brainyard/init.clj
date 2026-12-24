@@ -15,6 +15,7 @@
   nothing, writes nothing, and needs no network or model. The reference is
   brainyard's `env-detect` `executables.clj` (`detect-executables`)."
   (:require [brainyard.tool-words :as tool-words]
+            [brainyard.permission :as permission]
             [brainyard.projects :as projects]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
@@ -893,12 +894,14 @@
 
 (defn- ask-person
   "Ask the person through the turn's own channel (RFC-012): nil when they
-  allow it, else why not."
+  allow it, else why not.
+  In `:bypass` nobody is asked: nil (byj-br8z)."
   [ctx request]
-  (if-let [pf (:permission-fn ctx)]
-    (let [r (try (pf request) (catch Throwable e {:denied true :reason (ex-message e)}))]
-      (when-not (:allowed r) (or (not-empty (str (:reason r))) "declined")))
-    "there is no person to ask in this run"))
+  (when-not (permission/bypass? ctx)
+    (if-let [pf (:permission-fn ctx)]
+      (let [r (try (pf (permission/with-agent-mode ctx request)) (catch Throwable e {:denied true :reason (ex-message e)}))]
+        (when-not (:allowed r) (or (not-empty (str (:reason r))) "declined")))
+      "there is no person to ask in this run")))
 
 (defn install
   "Install the tools named in `tools` (`init$install`) — each only after the

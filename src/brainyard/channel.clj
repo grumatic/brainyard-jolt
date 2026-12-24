@@ -398,32 +398,36 @@
     ;; session judges its members' prompts (`:team-permission-judge?`, byj-go3k),
     ;; its judge decides first: allow and block answer the member, ask — or a
     ;; judge that fails — puts it to the person with what the judge wrote
-    :permission (if-let [pf (:permission-fn ch)]
-                  (let [who (or (:from-label msg) (:from msg) "another session")
-                        req (:request msg)
-                        {:keys [verdict reason question risk]} (judged ch req (:from msg) who)
-                        said! (fn [decision]
-                                ;; kept for the leader's model, which the judge
-                                ;; decided for outside its turn (byj-1z13)
-                                (when verdict
-                                  (keep-judged! session-id {:member (str who) :summary (judged-summary req)
-                                                            :verdict verdict :reason reason :decision decision
-                                                            :at (System/currentTimeMillis)}))
-                                ;; the session's bus, which ends in events/emit!
-                                (when-let [emit! (and verdict (:emit! @(:hooks ch)))]
-                                  (try (emit! :permission/judged {:from (some-> (:from msg) str) :from-label who
-                                                              :tool (some-> (or (:tool req) (some-> (:action req) name)) str)
-                                                              :summary (judged-summary req) :verdict verdict
-                                                              :reason reason :decision decision})
-                                       (catch Throwable _ nil))))]
-                    (case verdict
-                      :allow (do (said! :allow) {:status :ok :allowed true})
-                      :block (do (said! :deny) {:status :ok :denied true :reason (str "refused by the leader: " reason)})
-                      (let [r (pf (cond-> (update req :display #(str "⇠ " who ": " %))
-                                    (= :ask verdict) (assoc :explain {:question question :reason reason :risk risk})))]
-                        (said! (if (:allowed r) :allow :deny))
-                        (merge {:status :ok} (select-keys r [:allowed :denied :reason])))))
-                  {:status :error :error "this session cannot ask a person for permission"})
+    :permission (if (when-let [f (:bypass? @(:hooks ch))]
+                      (try (f (:request msg)) (catch Throwable _ nil)))
+                  ;; the leader runs in :bypass: nobody is asked, headless too (byj-br8z)
+                  {:status :ok :allowed true}
+                  (if-let [pf (:permission-fn ch)]
+                    (let [who (or (:from-label msg) (:from msg) "another session")
+                          req (:request msg)
+                          {:keys [verdict reason question risk]} (judged ch req (:from msg) who)
+                          said! (fn [decision]
+                                  ;; kept for the leader's model, which the judge
+                                  ;; decided for outside its turn (byj-1z13)
+                                  (when verdict
+                                    (keep-judged! session-id {:member (str who) :summary (judged-summary req)
+                                                              :verdict verdict :reason reason :decision decision
+                                                              :at (System/currentTimeMillis)}))
+                                  ;; the session's bus, which ends in events/emit!
+                                  (when-let [emit! (and verdict (:emit! @(:hooks ch)))]
+                                    (try (emit! :permission/judged {:from (some-> (:from msg) str) :from-label who
+                                                                :tool (some-> (or (:tool req) (some-> (:action req) name)) str)
+                                                                :summary (judged-summary req) :verdict verdict
+                                                                :reason reason :decision decision})
+                                         (catch Throwable _ nil))))]
+                      (case verdict
+                        :allow (do (said! :allow) {:status :ok :allowed true})
+                        :block (do (said! :deny) {:status :ok :denied true :reason (str "refused by the leader: " reason)})
+                        (let [r (pf (cond-> (update req :display #(str "⇠ " who ": " %))
+                                      (= :ask verdict) (assoc :explain {:question question :reason reason :risk risk})))]
+                          (said! (if (:allowed r) :allow :deny))
+                          (merge {:status :ok} (select-keys r [:allowed :denied :reason])))))
+                    {:status :error :error "this session cannot ask a person for permission"}))
 
     ;; brainyard's process-level op, here for the one kind of session that
     ;; has no person to quit it: the headless host (`jolt run:byj --serve`)
@@ -1222,7 +1226,7 @@
   ;; an always given before (byj-8b3); :profile/axis and :held, so a leader
   ;; that judges its members' prompts leaves the profile's holds to the person
   ;; (byj-go3k), and :why, why the member's gate asked
-  [:type :tool :display :pattern :args :effects :action :path :paths :every-time? :profile/axis :held :why])
+  [:type :tool :display :pattern :args :effects :action :path :paths :every-time? :profile/axis :held :why :agent-mode])
 
 (defn forwarding-permission-fn
   "A headless member's `:permission-fn`: each prompt goes to the session

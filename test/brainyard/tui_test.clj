@@ -2370,6 +2370,9 @@
       (g/press! tui/shift-tab) (g/frame!)
       (is (= :auto @box)))
     (testing "a change from elsewhere — an edited config — is shown too"
+      (reset! box :bypass) (g/frame!)
+      (is (str/starts-with? (footer) "  ▸▸ bypass mode on (shift+tab to cycle)"))
+      (is (= :red (:fg (style-of r "bypass mode on"))))
       (reset! box :deny-by-default) (g/frame!)
       (is (str/starts-with? (footer) "  ✕ deny-by-default mode on")))
     (testing "the terminal's shift+tab is the one that cycles, since glimmer-tui#15"

@@ -17,7 +17,7 @@
     leaves — sessions, logs, checkpoints — is the clone's, and the only
     directory its path gate allows (`:allowed-dirs`);
   - headless: a gate that would ask a person refuses, in both arms alike, and
-    `:auto-approve` is read as `:ask-each-time`, so nothing outside the clone
+    `:auto-approve` and `:bypass` are read as `:ask-each-time`, so nothing outside the clone
     is reached unasked; what reaches beyond the machine — `git push`, a share,
     another agent — is refused outright;
   - under a spend cap for the whole evaluation: no run starts once the runs
@@ -86,7 +86,7 @@
       (assoc :project-dir dir :working-dir dir :allowed-dirs [dir]
              :persist-session? false :recap? false :register-project? false)
       (cond-> trace? (assoc :trace-home (trace-home dir)))
-      (update :permission-mode #(if (= :auto-approve %) :ask-each-time %))
+      (update :permission-mode #(if (#{:auto-approve :bypass} %) :ask-each-time %))
       (update :tool-deny-tools #(into (vec %) reach-out-tools))
       (update :bash-deny-commands #(into (vec %) reach-out-commands))
       (update :tool-deny-effects #(conj (set %) :share/publish))))

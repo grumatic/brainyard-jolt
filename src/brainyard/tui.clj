@@ -3243,6 +3243,7 @@
     nil nil
     :auto ["▸▸" "auto mode on" :yellow true]
     :auto-approve ["▸▸" "auto-approve mode on" :magenta true]
+    :bypass ["▸▸" "bypass mode on" :red true]
     :ask-each-time ["‖" "ask-each-time mode on" nil false]
     :deny-by-default ["✕" "deny-by-default mode on" :red true]
     ["?" (str (name mode) " mode on") nil true]))

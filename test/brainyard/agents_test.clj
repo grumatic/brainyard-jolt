@@ -1145,6 +1145,7 @@
   (testing "the stricter of two modes"
     (is (= :ask-each-time (permission/stricter-mode :auto :ask-each-time)))
     (is (= :auto (permission/stricter-mode :auto :auto-approve)))
+    (is (= :auto-approve (permission/stricter-mode :auto-approve :bypass)) "an agent never widens to bypass")
     (is (= :deny-by-default (permission/stricter-mode :deny-by-default :ask-each-time)))
     (is (= :auto-approve (permission/stricter-mode nil :auto-approve))))
   (let [cfg (fn [session own] (agents/persona-config {:name "a" :instruction "x" :config {:permission-mode own}}

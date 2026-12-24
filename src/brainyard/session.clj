@@ -4101,6 +4101,12 @@
                       ;; a note for people (RFC-043), and — only where a person
                       ;; is there to ask — an injected turn's approval
                       :note! (fn [text from] (note! ctx text from))
+                      ;; in :bypass its members' prompts are answered yes, unasked
+                      ;; — but those of an agent whose own mode is stricter (byj-br8z)
+                      :bypass? (fn [request]
+                                 (= :bypass (permission/stricter-mode
+                                             (permission/mode (merge ctx @(:ctx-box ctx)))
+                                             (some-> (:agent-mode request) keyword))))
                       ;; its members' forwarded prompts judged on its own model, where
                       ;; :team-permission-judge? is on (byj-go3k): shown what its person
                       ;; asked — this turn's request, the earlier ones — and what it asked

@@ -64,9 +64,11 @@
 (defn resolve-mode
   "brainyard's `resolve-permission-mode`: :auto means approve in a container and
   ask outside one; an unknown mode asks. Where :auto asks, the auto-mode
-  classifier decides first (`ask`, byj-gly.285)."
+  classifier decides first (`ask`, byj-gly.285). `:bypass` runs what
+  `:auto-approve` runs; what it skips besides is `ask-person`'s (byj-br8z)."
   [mode]
   (case mode
+    :bypass :auto-approve
     :auto (if (container?) :auto-approve :ask-each-time)
     (:auto-approve :ask-each-time :deny-by-default) mode
     :ask-each-time))
@@ -109,7 +111,7 @@
    :reason (str reason-prefix ": " display " — " reason)
    :replacement {:error (str error-prefix ": " display ". " reason ". " hint)}})
 
-(declare mode config command-segments program-of)
+(declare mode bypass? config command-segments program-of)
 
 (defn verdict-key
   "What a classifier verdict on `request` is remembered under for the session
@@ -207,31 +209,41 @@
   [{:keys [type action display]}]
   (str (when (and (= :file-access type) action) (str (name action) " ")) display))
 
+(defn with-agent-mode
+  "`request` with the mode of `ctx`'s agent's own, when it has one
+  (`:agent-mode`): a team member's ask carries it, so a leader in `:bypass`
+  does not answer for an agent that asked to be held (byj-br8z)."
+  [ctx request]
+  (let [own (config ctx :agent-permission-mode nil)]
+    (cond-> request own (assoc :agent-mode own))))
+
 (defn- ask-person
   "Hand `request` to the person through `:permission-fn`, refusing with
   `refuse` (fn [reason]) when they deny it or there is no fn (`headless`:
   headless is fail-closed). A request handed to the person is said as
   `:permission/asked {:id :tool :summary}`, and its answer as
   `:permission/decided {:id :tool :decision}` — read only, for a watcher on
-  the session channel (RFC-043): nothing answers a prompt from there."
+  the session channel (RFC-043): nothing answers a prompt from there.
+  In `:bypass` nobody is asked and the call runs, headless too (byj-br8z)."
   [ctx request refuse headless]
-  (if-let [pfn (:permission-fn ctx)]
-    (let [id (str "perm-" (swap! ask-counter inc))
-          tool (some-> (or (:tool request) (some-> (:action request) name)) str)
-          _ (events/emit! ctx :permission/asked {:id id :tool tool :summary (ask-summary request)})
-          waiting events/*awaiting*
-          _ (when waiting (swap! waiting assoc id (ask-summary request)))
-          ;; the ask carries how long it may wait (`:permission-ask-timeout-ms`,
-          ;; 0 for ever), for a channel that keeps its own time (byj-fyuj)
-          resp (try (pfn (assoc request :timeout-ms (get-in ctx [:config :permission-ask-timeout-ms] 300000)))
-                    (catch Throwable e
-                      {:denied true :reason (str "permission prompt error: " (ex-message e))})
-                    (finally (when waiting (swap! waiting dissoc id))))]
-      (events/emit! ctx :permission/decided (cond-> {:id id :tool tool :decision (if (:allowed resp) :allow :deny)}
-                                              (:expired resp) (assoc :expired true)))
-      (when-not (:allowed resp)
-        (refuse (or (:reason resp) "denied by user"))))
-    (refuse headless)))
+  (when-not (bypass? ctx)
+    (if-let [pfn (:permission-fn ctx)]
+      (let [id (str "perm-" (swap! ask-counter inc))
+            tool (some-> (or (:tool request) (some-> (:action request) name)) str)
+            _ (events/emit! ctx :permission/asked {:id id :tool tool :summary (ask-summary request)})
+            waiting events/*awaiting*
+            _ (when waiting (swap! waiting assoc id (ask-summary request)))
+            ;; the ask carries how long it may wait (`:permission-ask-timeout-ms`,
+            ;; 0 for ever), for a channel that keeps its own time (byj-fyuj)
+            resp (try (pfn (assoc (with-agent-mode ctx request) :timeout-ms (get-in ctx [:config :permission-ask-timeout-ms] 300000)))
+                      (catch Throwable e
+                        {:denied true :reason (str "permission prompt error: " (ex-message e))})
+                      (finally (when waiting (swap! waiting dissoc id))))]
+        (events/emit! ctx :permission/decided (cond-> {:id id :tool tool :decision (if (:allowed resp) :allow :deny)}
+                                                (:expired resp) (assoc :expired true)))
+        (when-not (:allowed resp)
+          (refuse (or (:reason resp) "denied by user"))))
+      (refuse headless))))
 
 (defn- ask
   "What a gate does where it would ask the person about `request`. In `:auto`,
@@ -294,7 +306,7 @@
   "The permission modes, strictest first: `:auto` lets the classifier allow
   what `:ask-each-time` would ask about. A mode nobody knows asks, as
   `resolve-mode` has it."
-  {:deny-by-default 0 :ask-each-time 1 :auto 2 :auto-approve 3})
+  {:deny-by-default 0 :ask-each-time 1 :auto 2 :auto-approve 3 :bypass 4})
 
 (defn stricter-mode
   "The stricter of modes `a` and `b`; either may be nil (byj-yctd)."
@@ -317,13 +329,23 @@
                      (config ctx :permission-mode :auto))
                  (config ctx :agent-permission-mode nil)))
 
+(defn bypass?
+  "Is the mode in force `:bypass` (byj-br8z)? Then no gate asks the person
+  anything, what the project's profile holds at `:ask` and what is otherwise
+  asked every time included, and no classifier runs. What is refused outright
+  is refused still: the deny keys, a login or a key, a profile's `:never`, the
+  files no tool writes."
+  [ctx]
+  (= :bypass (mode ctx)))
+
 (def modes
   "Every permission mode, named and said for a person choosing one: ACP's
   session modes, and `byj config --json`'s choices (byj-d9q)."
   [{:id "auto" :name "Auto" :description "A classifier decides each gated call and asks only when needed"}
    {:id "ask-each-time" :name "Ask each time" :description "Every gated call is asked about"}
    {:id "auto-approve" :name "Auto-approve" :description "Gated calls run without asking"}
-   {:id "deny-by-default" :name "Deny by default" :description "Gated calls are refused"}])
+   {:id "deny-by-default" :name "Deny by default" :description "Gated calls are refused"}
+   {:id "bypass" :name "Bypass" :description "Nothing asks, what the project's profile holds included; for automation, at your own risk"}])
 
 (def cycle-modes
   "The modes shift+tab steps through, in order. `:deny-by-default` is not one:
@@ -483,7 +505,7 @@
     (cond
       denied {:verdict :deny :why (str "refused by " denied)}
       (not asked) {:verdict :allow :why (if allowed "allowed by :tool-allow-tools" "no rule asks about it")}
-      (= :auto-approve m) {:verdict :allow :why (str asked " — approved: the mode is :auto-approve")}
+      (= :auto-approve m) {:verdict :allow :why (str asked " — approved: the mode is " (if (bypass? ctx) :bypass :auto-approve))}
       (= :deny-by-default m) {:verdict :deny :why (str asked " — refused: the mode is :deny-by-default")}
       :else {:verdict :ask :why (str "asks first: " asked)})))
 
@@ -1265,8 +1287,12 @@
                                 :hint (said :profile-hold {:axis axis :level level})}))]
     (case level
       :never (refuse (str axis " is :never in the project's profile"))
-      (if (= :deny-by-default (resolve-mode (mode ctx)))
+      (cond
+        ;; nobody is asked, so the model is told of no yes (byj-br8z)
+        (bypass? ctx) nil
+        (= :deny-by-default (resolve-mode (mode ctx)))
         (refuse (said :hold-deny-by-default {:axis axis}))
+        :else
         (let [request (assoc request :profile/axis axis
                              :why (said :why-profile {:axis axis :level level}))
               {:keys [verdict reason question risk failed?]} (decided-by-request ctx request {:axis axis :level level})]

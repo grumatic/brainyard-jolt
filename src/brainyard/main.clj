@@ -3631,6 +3631,15 @@
           (err-println (str "byj: " problem)))
         (*exit* 2))
 
+      ;; bypass is the person's to choose, not an agent's for a byj its shell
+      ;; starts: a guard, as the improvement run's is (byj-br8z)
+      (and (= :bypass (:permission-mode opts)) (fx/tool-shell? #(System/getenv %)))
+      (let [problem "--permission-mode bypass is a person's to choose: it is not taken from a shell an agent started"]
+        (if (:json opts)
+          (println (json/write-str {:error problem}))
+          (err-println (str "byj: " problem)))
+        (*exit* 2))
+
       ;; a provider byj does not have, before anything runs: it reached
       ;; `llm/create-lm` and ended in a stack trace (byj-c4j3)
       (and provider (not (contains? llm/providers provider)))

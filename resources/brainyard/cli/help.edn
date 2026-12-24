@@ -315,7 +315,7 @@
   :agent-spec {:flags "--agent-spec FILE" :doc "take the persona of an agent spec written nowhere: JSON as byj agent check reads it, - for stdin"}
   :label {:flags "--label TEXT" :doc "with --serve: the label `session list` shows it by and it is found by, which renaming it leaves"}
   :leader {:flags "--leader SESSION" :doc "with --serve: ask this session's person for permission"}
-  :permission-mode {:flags "--permission-mode M" :doc "auto | auto-approve | ask-each-time | deny-by-default (RFC-012)"}
+  :permission-mode {:flags "--permission-mode M" :doc "auto | auto-approve | ask-each-time | deny-by-default | bypass (nothing asks, at your own risk) (RFC-012)"}
   :ask {:flags "--ask GLOBS" :doc "comma-separated tool globs needing permission, e.g. 'bash,write-*'"}
   :allow {:flags "--allow GLOBS" :doc "tool globs exempt from --ask"}
   :deny {:flags "--deny GLOBS" :doc "tool globs always refused, whatever the mode"}

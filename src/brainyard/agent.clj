@@ -17,6 +17,7 @@
   history is printed as Clojure data into the `iterations:` input line, as
   the original does."
   (:require [clojure.edn :as edn]
+            [brainyard.permission :as permission]
             [brainyard.clock :as clock]
             [brainyard.words :as words]
             [brainyard.stamp :as stamp]
@@ -936,6 +937,7 @@
                  ;; lost "do it through agent$init" (byj-10y)
                  (not (str/blank? (str (:command-input m)))) "the question is a command's"
                  (some? (:parent-trail m)) "a subagent's question is its caller's"
+                 (permission/bypass? ctx) "the mode is :bypass, which asks nobody"
                  (nil? permission-fn) "there is no person to ask in this run"
                  :else (let [r (try (permission-fn
                                      ;; no :tool: a front end titles the request by its

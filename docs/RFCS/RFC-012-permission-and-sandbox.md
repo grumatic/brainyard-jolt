@@ -154,6 +154,37 @@ matters, the sandbox is the boundary and the allow-list is the intent.
 | `:deny-by-default` | refuse: "permission mode is :deny-by-default" |
 | `:ask-each-time` | ask ctx's `:permission-fn`; **no fn is a refusal** — headless is fail-closed |
 | `:auto` (default) | `:auto-approve` in a container (`BY_CONTAINER=1` or `/.dockerenv`), else the classifier, then `:ask-each-time` (below) |
+| `:bypass` | abstain, and nothing else asks either (below) |
+
+### Bypass asks nobody (`byj-br8z`)
+
+`:auto-approve` still stops for the person: at what the project's profile
+holds at `:ask`, at a grant to an agent, and at a write of the profile, an
+agent's spec or a task set's cases. An unattended run waits there, or is
+refused. `:bypass` is for a person who takes that risk for automation, as
+Claude Code's `bypassPermissions` is. Where this document says a call is
+asked about "in every mode", it means every mode but this one.
+
+- **Nobody is asked and no classifier runs**, headless too
+  (`permission/bypass?`, read by `ask-person` here and by those of `/init`,
+  `/drive` and `/workflow`). A team member's forwarded ask is answered yes by
+  a leader in `:bypass`, unless the member's agent has a stricter mode of its
+  own (`:agent-mode` in the request). An MCP server's yes-or-no question is
+  answered yes; one that wants fields filled in is declined as before. A
+  question a project proposes in place of the person's is not taken.
+- **What is refused outright is refused still**: `:tool-deny-tools`,
+  `:tool-deny-effects`, `:bash-deny-commands`, a command outside
+  `:bash-allow-commands`, `:denied-paths`, another project's folder, a profile
+  axis at `:never`, and the files no tool writes.
+- **A person chooses it for a run**: `--permission-mode bypass`,
+  `BY_PERMISSION_MODE` in the process's environment, or an SDK or ACP client.
+  No file does: in a `config.edn` or a `.env` it is dropped and said
+  (`config/file-problem`), since a repository shares its config and a tool
+  can write the person's own. In a shell an agent started (`BYJ_TOOL_SHELL`)
+  the flag is refused and the variable ignored: a guard and not a boundary,
+  as that variable is.
+- An agent's own mode never widens to it, an evaluation's clone reads it as
+  `:ask-each-time`, and shift+tab leaves it but does not step into it.
 
 ### Auto mode decides before it asks (`byj-gly.285`)
 
@@ -372,8 +403,8 @@ session, ACP and the SDK set: an `autopilot` agent written with
 its caller did, and where it was the session (`byj ask --agent`) it widened
 the person's own mode. Now `agents/persona-config` keeps the stricter of the
 caller's mode and the agent's (`permission/stricter-mode`:
-`:deny-by-default`, `:ask-each-time`, `:auto`, `:auto-approve`, strictest
-first) and the agent's own as `:agent-permission-mode`, the strictest down a
+`:deny-by-default`, `:ask-each-time`, `:auto`, `:auto-approve`, `:bypass`,
+strictest first) and the agent's own as `:agent-permission-mode`, the strictest down a
 chain, and `permission/mode` narrows the box or the config by it at every
 gate. An agent that asks for `:ask-each-time` holds where its caller
 auto-approves; one that asks for `:auto-approve` gets its caller's.
@@ -1114,6 +1145,9 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | `byj hook claude-settings` installs the command that asks the server; `settings` still answers | `main-test/the-hook-installs-are-named-for-their-agents` |
 | An agent's own `:permission-mode` narrows the mode in force for its turns — the caller's box, or the config where there is none — and never widens it, the strictest down a chain. | `agents-test/an-agents-own-permission-mode-only-narrows` |
 | A chosen mode (`:permission-mode-box`) outranks the configured one, and a change reaches the next call; an edited `:permission-mode` waits for the next session, and the session says so, since a file tool can write `config.edn` (byj-gly.226). | `permission-test/a-chosen-mode-outranks-the-configured-one`, `session-test/an-edited-permission-key-waits-for-the-next-session` |
+| In `:bypass` no gate asks and no classifier runs, headless too; what is refused outright is refused still. | `permission-test/bypass-asks-nobody-and-refuses-what-is-refused-outright` |
+| No `config.edn` and no `.env` sets `:bypass`: it is dropped and said; a flag or the process's environment does. | `config-test/no-file-turns-bypass-on`, `env-files-test/no-env-file-turns-bypass-on` |
+| A leader in `:bypass` answers its members' asks yes, unasked, but those of an agent with a stricter mode of its own. | `channel-test/a-leader-in-bypass-answers-its-members-unasked` |
 | Globs are whole-name, case-sensitive, `*`-only; the matched pattern is returned. | `permission-test/glob-matching` |
 | `:auto` asks outside a container; an unknown mode asks. | `permission-test/modes` |
 | In `:auto`, where a gate would ask, the classifier decides first: allow runs the call unasked, block refuses it with its reason and the override hint, ask, a failure or an older params' unsure asks (or refuses, with `:auto-mode-on-unsure :deny`); it is not run in another mode or when switched off; the approval, path and command gates all ask it. | `permission-test/auto-mode-asks-the-classifier-where-it-would-ask-the-person` |

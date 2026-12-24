@@ -111,7 +111,9 @@ layers merge on key presence, not truthiness.
 Unreadable EDN, a schema key at the top level (brainyard's
 `::misplaced-config-keys`), an unknown key and a value of the wrong type are
 each reported as a problem — printed by the CLI, returned by `load-config` —
-and skipped. brainyard throws on unreadable EDN.
+and skipped. brainyard throws on unreadable EDN. `:permission-mode :bypass` is
+reported and skipped too, here and in a `.env`: a person chooses it for a run,
+and no file does (RFC-012 "Bypass asks nobody", byj-br8z).
 
 **Another program's keys are not unknown** (`byj-ahf.21`, divergence
 `other-programs-declare-config-keys`). A program that keeps its own keys in the

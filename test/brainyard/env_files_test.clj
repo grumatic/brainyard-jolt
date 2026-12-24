@@ -336,3 +336,20 @@
         (is (= "catalog" (:source g)))
         (is (false? (:configured g)))
         (is (every? (set (:needs g)) (:missing g)))))))
+
+;; byj-br8z: bypass is chosen for a run, never by a file
+(deftest no-env-file-turns-bypass-on
+  (let [root (fresh-dir "bypass")
+        homes (io/file root "homes")
+        proj (doto (io/file root "proj") .mkdirs)
+        user (put! (io/file root "home" ".brainyard" ".env") "BYJT_A=user\nBY_PERMISSION_MODE=bypass\n")
+        mine (put! (io/file homes "proj" ".env") "BYJT_B=project\nBY_PERMISSION_MODE=\":bypass\"\n")]
+    (with-redefs [env-files/user-file (fn ([] user) ([nm] (io/file (.getParentFile user) nm)))
+                  env-files/home-of (fn [d] (io/file homes (.getName (io/file (str d)))))]
+      (let [b (env-files/box (str proj))
+            env (env-files/env-fn b)]
+        (is (nil? (get-in @b [:snapshot :values "BY_PERMISSION_MODE"])))
+        (is (= ["user" "project"] (map env ["BYJT_A" "BYJT_B"])) "the rest of the file is read")
+        (is (= #{(.getCanonicalPath user) (.getCanonicalPath mine)}
+               (set (map :file (filter #(str/includes? (:message %) "never in a file") (:problems (:snapshot @b))))))
+            "and each file is named")))))

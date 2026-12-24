@@ -1271,6 +1271,14 @@ reads (`permission/mode`), and is the session's alone: nothing is written to
 the config, and the model has no way to reach it (RFC-012's rule that a
 permission key is set only by a person holds).
 
+<!-- divergence: bypass-permission-mode -->
+**A `:bypass` permission mode asks nobody.** brainyard's most permissive mode is
+`:auto-approve`, and it has no project profile whose holds ask in it. Here
+`:auto-approve` still asks what the profile holds for the person, so an
+unattended run has `:bypass` (RFC-012 "Bypass asks nobody"): no gate asks and
+no classifier runs, and what is refused outright is refused still. A flag or
+the environment sets it, never a config file or a `.env`.
+
 <!-- divergence: config-reload-reports-rather-than-applies -->
 **An edited config is in force from the next turn, not the next read.**
 brainyard keeps a cached `!global-config` atom and swaps it, so a reload puts

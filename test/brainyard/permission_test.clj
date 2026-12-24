@@ -9,6 +9,7 @@
             [clojure.test :refer [deftest is testing]]
             [brainyard.agent :as agent]
             [brainyard.hooks :as hooks]
+            [brainyard.init :as init]
             [brainyard.json :as json]
             [brainyard.llm :as llm]
             [brainyard.predictor :as predictor]
@@ -1815,6 +1816,51 @@
     (testing "no profile: nothing held"
       (.delete f)
       (is (= [false 0] (held? :auto-approve "git commit -m x && git push"))))))
+
+;; byj-br8z: a person takes the risk for automation. Nothing asks, and what
+;; is refused outright is refused still
+(deftest bypass-asks-nobody-and-refuses-what-is-refused-outright
+  (let [dir (.getAbsolutePath (io/file (fresh-dir "bypass")))
+        _ (fx/sh {:dir dir :out :string :err :string} "git" "init" "-q")
+        f (io/file dir ".brainyard" "profile.edn")
+        _ (io/make-parents f)
+        profile! #(spit f (pr-str (merge {:profile/version 1} %)))
+        asked (atom [])
+        classified (atom 0)
+        cfg (fn [m] (merge {:working-dir dir :project-dir dir :allowed-dirs [dir] :permission-mode :bypass} m))
+        attended (fn [& {:as m}]
+                   (assoc (ctx (cfg m) :permission-fn (fn [req] (swap! asked conj req) {:denied true :reason "no"}))
+                          :auto-classify (fn [_ _] (swap! classified inc) {:verdict :block :reason "no"})))
+        headless (fn [& {:as m}] (ctx (cfg m)))
+        refused? #(str/includes? (str (:error %)) "refused")]
+    (doseq [[who c] [["a person is there" attended] ["headless" headless]]]
+      (testing (str "what the profile holds, and what is asked every time, runs: " who)
+        (doseq [[tool args] [["bash" {:command "git commit --dry-run -m x"}]
+                             ["write-file" {:path ".brainyard/agents/desk/agent.edn" :content "{}"}]
+                             ["write-file" {:path ".brainyard/loops/tasks/s.cases.edn" :content "[]"}]
+                             ["bash" {:command "touch .brainyard/profile.edn"}]
+                             ["list-dir" {:path "/usr"}]]]
+          (profile! {:preset :conservative})
+          (is (not (refused? (call (c) tool args))) (str tool " " args))))
+      (testing (str "what is refused outright is refused: " who)
+        (profile! {:preset :collaborator :autonomy {:git/push :never}})
+        (.mkdirs (io/file dir "held"))
+        (spit (io/file dir "held" "key") "x")
+        (is (refused? (call (c) "bash" {:command "git push"})) "the profile's :never")
+        (is (refused? (call (c :bash-deny-commands ["*shutdown*"]) "bash" {:command "echo shutdown"})))
+        (is (refused? (call (c :tool-deny-tools ["list-*"]) "list-dir" {:path "."})))
+        (is (refused? (call (c :tool-deny-effects #{:process}) "bash" {:command "echo hi"})))
+        (is (refused? (call (c :denied-paths [(str dir "/held")]) "read-file" {:path "held/key"})))
+        (is (refused? (call (c) "write-file" {:path ".brainyard/words/prompts/loop-notices.edn" :content "{}"}))
+            "a file no tool writes")))
+    (testing "a tool that asks for itself does not ask either"
+      (profile! {:preset :conservative :goal "One."})
+      (is (:written? (init/edit-profile {} (headless) {:dir dir :goal "Another."}))))
+    (is (= [[] 0] [@asked @classified]) "nobody was asked, and no classifier ran")
+    (testing "an agent that asked to be held is held"
+      (profile! {:preset :conservative})
+      (is (refused? (call (attended :agent-permission-mode :ask-each-time) "bash" {:command "git commit --dry-run -m x"})))
+      (is (= [:ask-each-time] (map :agent-mode @asked)) "and the ask says so, for a leader in bypass"))))
 
 ;; byj-lt2s: an assistant's persona and its routines are the profile's :team/assistant, by the effects a call carries
 (deftest the-profile-decides-a-projects-assistants

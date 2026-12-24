@@ -220,6 +220,6 @@
                                       (when (seq services)
                                         (str "use " (str/join ", " services) " with the connection you gave it"
                                              (when (seq service-writes) (str " and change things there (" (str/join ", " service-writes) ")"))))])))
-       (if (= :auto-approve permission-mode)
-         "; nothing asks first: this project runs auto-approve"
+       (if (#{:auto-approve :bypass} permission-mode)
+         (str "; nothing asks first: this project runs " (name permission-mode))
          (tool-words/says "agent-reach/summary"))))

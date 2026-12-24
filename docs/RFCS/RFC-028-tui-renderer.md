@@ -1109,7 +1109,7 @@ Four things follow brainyard's renderer rather than the line one:
 - **The permission mode is in the footer, and shift+tab cycles it.** The
   footer's left is the mode in force — `▸▸ auto mode on` (yellow),
   `▸▸ auto-approve mode on` (magenta), `‖ ask-each-time mode on` (dim),
-  `✕ deny-by-default mode on` (red) — with `(shift+tab to cycle)` after all
+  `✕ deny-by-default mode on` (red), `▸▸ bypass mode on` (red) — with `(shift+tab to cycle)` after all
   but ask-each-time. Shift+tab steps `permission/cycle-modes`
   (auto → auto-approve → ask-each-time) by writing the run's
   `:permission-mode-box`, which every gate reads at every call (RFC-012), so

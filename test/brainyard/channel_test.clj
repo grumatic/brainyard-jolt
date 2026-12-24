@@ -1183,3 +1183,20 @@
   (with-redefs [us/serve! (fn [& _] (throw (ex-info "could not bind ask.sock (errno 1)" {})))
                 sandbox/network-denied? (constantly true)]
     (is (str/includes? (:problem (open (fresh-dir "denied"))) "--sandbox-no-network denies Unix sockets too"))))
+
+;; byj-br8z: a leader in bypass, with nobody at it, answers its members
+(deftest a-leader-in-bypass-answers-its-members-unasked
+  (let [dir (fresh-dir "bypass")
+        config {:project-dir dir :working-dir dir}
+        leader-id "1790000000990-leader99"
+        _ (persist/lock! config leader-id)
+        leader (channel/open! config leader-id {})
+        ask (channel/forwarding-permission-fn (assoc config :session-id "1790000000991-member99") leader-id "t/a")]
+    (try
+      (channel/attach! leader {:bypass? (fn [req] (nil? (:agent-mode req)))})
+      (is (= {:allowed true} (ask {:type :tool :tool "bash" :display "bash x" :every-time? true :profile/axis :git/push})))
+      (is (:denied (ask {:type :tool :tool "bash" :display "bash x" :agent-mode :ask-each-time}))
+          "the member's agent asked to be held")
+      (channel/attach! leader {})
+      (is (:denied (ask {:type :tool :tool "bash" :display "bash x"})) "in any other mode, nobody to ask is a refusal")
+      (finally (channel/close! leader) (persist/unlock! config leader-id)))))

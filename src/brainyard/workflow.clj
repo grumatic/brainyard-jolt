@@ -80,12 +80,14 @@
 
 (defn- ask-person
   "Ask the person through the turn's permission channel (RFC-012), as
-  profile$edit does: nil when they allow it, else why not."
+  profile$edit does: nil when they allow it, else why not.
+  In `:bypass` nobody is asked: nil (byj-br8z)."
   [ctx request]
-  (if-let [pf (:permission-fn ctx)]
-    (let [r (try (pf request) (catch Throwable e {:denied true :reason (ex-message e)}))]
-      (when-not (:allowed r) (or (not-empty (str (:reason r))) "declined")))
-    "there is no person to ask in this run"))
+  (when-not (permission/bypass? ctx)
+    (if-let [pf (:permission-fn ctx)]
+      (let [r (try (pf (permission/with-agent-mode ctx request)) (catch Throwable e {:denied true :reason (ex-message e)}))]
+        (when-not (:allowed r) (or (not-empty (str (:reason r))) "declined")))
+      "there is no person to ask in this run")))
 
 ;; --- a workflow, in words ---------------------------------------------------------
 

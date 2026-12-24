@@ -17,7 +17,7 @@ export type JsonSchema = {
   default?: unknown;
 };
 
-export type PermissionMode = "auto" | "ask-each-time" | "auto-approve" | "deny-by-default";
+export type PermissionMode = "auto" | "ask-each-time" | "auto-approve" | "deny-by-default" | "bypass";
 
 /** A tool that runs in the application, called by byj's agent. */
 export interface Tool {

@@ -101,7 +101,7 @@
     (try
       (testing "the session is byj's, its modes the permission modes"
         (is (re-matches #"\d+-[0-9a-f]{8}" sessionId))
-        (is (= #{"auto" "ask-each-time" "auto-approve" "deny-by-default"} (set (map :id (:availableModes modes))))))
+        (is (= #{"auto" "ask-each-time" "auto-approve" "deny-by-default" "bypass"} (set (map :id (:availableModes modes))))))
       (let [r (:result (call c "session/prompt" {:sessionId sessionId :prompt [{:type "text" :text "what do the notes say?"}]}))
             us (updates c sessionId)]
         (testing "the turn ends end_turn; with no extension asked for, no _meta"

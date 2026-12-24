@@ -17,6 +17,7 @@
   default (RFC-012)."
   (:require [brainyard.tool-words :as tool-words]
             [clojure.string :as str]
+            [brainyard.permission :as permission]
             [brainyard.channel :as channel]
             [brainyard.effect :as fx]
             [brainyard.events :as events]
@@ -185,7 +186,7 @@
   being what callers could make it do (`agent-reach/summary`). nil when every
   agent among `refs` may go; else why not — the person said no, or there is
   no one to ask (a headless session)."
-  [{:keys [config permission-fn mcp-box]} refs]
+  [{:keys [config permission-fn mcp-box] :as ctx} refs]
   (let [reach (requiring-resolve 'brainyard.agent-reach/agent-reach)
         summary (requiring-resolve 'brainyard.agent-reach/summary)]
     (some (fn [ref]
@@ -197,6 +198,7 @@
                 ;; owner's connection (byj-1wv.115.42)
                 (when (and r (not (and (#{:reads :none} (:level r)) (not (:reads-anywhere r)) (empty? (:services r)))))
                   (cond
+                    (permission/bypass? ctx) nil
                     (nil? permission-fn)
                     (tool-words/says "share-tools/confirm-agents" {:nm nm})
                     (not (:allowed (permission-fn {:display (summary r) :pattern (str "share agent:" nm)})))

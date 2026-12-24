@@ -361,9 +361,9 @@
       (unwritable k by)
       {:ok? false :stage :writable :error (unwritable k by) :key k}
 
-      (and (not unset?) (not (config/valid? k v)))
+      (and (not unset?) (config/file-problem k v))
       {:ok? false :stage :schema :key k :value (shown k v)
-       :error (str (config/value-problem k v) "; got " (pr-str (shown k v)))}
+       :error (str (config/file-problem k v) "; got " (pr-str (shown k v)))}
 
       (and (not unset?) (seq (secrets-in v)))
       {:ok? false :stage :secret :key k :matches (secrets-in v)

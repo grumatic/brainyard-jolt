@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Literal, Optional, Union
 
 JsonSchema = dict[str, Any]
-PermissionMode = Literal["auto", "ask-each-time", "auto-approve", "deny-by-default"]
+PermissionMode = Literal["auto", "ask-each-time", "auto-approve", "deny-by-default", "bypass"]
 
 #: byj's hook points (RFC-011), by brainyard's names.
 HOOK_EVENTS = (

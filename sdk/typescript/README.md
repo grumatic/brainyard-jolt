@@ -113,7 +113,7 @@ canUseTool: async (req) => req.kind === "read" ? { behavior: "allow", always: tr
 
 `always` is remembered for the session. With no `canUseTool`, every prompt is
 refused and a `permission` message with `by: "none"` says so.
-`permissionMode`: `auto`, `ask-each-time`, `auto-approve`, `deny-by-default`.
+`permissionMode`: `auto`, `ask-each-time`, `auto-approve`, `deny-by-default`, `bypass`.
 
 ## Hooks
 

@@ -6,6 +6,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **`--permission-mode bypass` runs without asking anything**, for automation
+  at your own risk. `auto-approve` still stops for what the project's profile
+  holds for you, such as publishing; `bypass` does not, and calls no
+  classifier. Your deny lists, `:denied-paths` and a profile's `:never` still
+  refuse. Give it as the flag or as `BY_PERMISSION_MODE=bypass` in the
+  environment: byj ignores it in a `config.edn` or a `.env`, and says so.
+
 - **No project's environment files are open to an agent's tools.** With
   `:project-homes-shared?` on, an agent could read and write another
   project's `.env`, `.secrets.env` and its sessions' own. They are now

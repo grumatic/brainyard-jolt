@@ -467,7 +467,8 @@ The profile is read at every call that might meet it, so the person's change
 reaches the next call.
 
 - `:never` refuses, in every mode, without asking.
-- `:ask` asks the person, in every mode, `:auto-approve` included: the
+- `:ask` asks the person, in every mode, `:auto-approve` included, but
+  `:bypass`, where nobody is asked (RFC-012, byj-br8z): the
   profile says the person decides. In `:auto` and `:auto-approve`, the
   person's own words are their decision: the auto-mode classifier is asked only whether the request —
   this turn's or an earlier one in the session — asks for this very action,
