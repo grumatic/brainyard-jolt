@@ -60,7 +60,10 @@
       (is (= ["exec" "--json" "--ephemeral" "--skip-git-repo-check" "--ignore-user-config" "--ignore-rules"
               "-s" "read-only" "--disable" "shell_tool" "--disable" "unified_exec" "-c" "project_doc_max_bytes=0"]
              (take 14 argv)))
-      (is (= ["-m" "gpt-5.4"] (take 2 (drop 14 argv))))
+      (is (= llm/codex-own-words-off (take (count llm/codex-own-words-off) (drop 14 argv)))
+          "Codex's own instructions, which speak of a read-only file system, left out")
+      (is (every? (set argv) ["include_permissions_instructions=false" "agents.enabled=false"]))
+      (is (= ["-m" "gpt-5.4"] (take 2 (drop (+ 14 (count llm/codex-own-words-off)) argv))))
       (is (some #(str/starts-with? % "developer_instructions=\"") argv) "the system prompt")
       (is (= "-" (last argv)) "the conversation on stdin")
       (is (= project (str/trim (slurp (io/file dir "pwd")))) "run in the session's project")
@@ -83,6 +86,24 @@
                     [{:role "user" :content "17*23"}] {:json-schema schema})]
     (is (= "{\"n\":391}" (:content r)))
     (is (= schema (json/read-str (slurp (io/file dir "schema")))) "passed as --output-schema")))
+
+(deftest a-call-that-wants-json-is-told-the-sandbox-is-not-the-works-limit
+  ;; byj-9q8a: gpt-6-luna answered in prose that the file system was read-only
+  (let [instructions (fn [opts]
+                       (let [dir (fresh-dir "directive")
+                             cli (stub! dir (events "{}"))]
+                         (llm/chat (llm/create-lm :codex (constantly nil) {:cli-command cli :timeout-ms 30000})
+                                   [{:role "system" :content "SYS"} {:role "user" :content "u"}] opts)
+                         (some #(when (str/starts-with? % "developer_instructions=") %)
+                               (str/split-lines (slurp (io/file dir "argv"))))))
+        ;; an open property, as a turn's tool arguments: not strict-eligible
+        open {:type "object" :properties {:args {:type "object"}}}
+        told (instructions {:json-schema open})]
+    (is (str/starts-with? told "developer_instructions=\"SYS\\n\\n=== STRUCTURED OUTPUT") "after the system prompt")
+    (is (str/includes? told "limits of this process alone, NOT of the task"))
+    (is (str/includes? told "when you list them in `tool-calls`"))
+    (is (not (str/includes? told "StructuredOutput tool")) "claude-code's tool is not codex's")
+    (is (= "developer_instructions=\"SYS\"" (instructions {})) "a call that wants text is sent none of it")))
 
 (deftest a-reply-with-no-message-fails-with-what-codex-said
   (let [dir (fresh-dir "fail")

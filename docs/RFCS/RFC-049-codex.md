@@ -390,8 +390,13 @@ there, not an agent:
   `CODEX_HOME`;
 - the project's AGENTS.md is not read (`project_doc_max_bytes=0`);
 - the shell tools are off and the sandbox is read-only;
+- Codex's own instructions, which told the model so and listed the person's
+  skills, are left out (`llm/codex-own-words-off`, `byj-9q8a`);
 - byj's system prompt goes as `developer_instructions`, and the conversation
-  on stdin.
+  on stdin;
+- a call that wants a JSON reply is told, after that prompt, that the sandbox
+  is not the limit of the work (`prompts/structured-output-codex.md`,
+  `byj-9q8a`).
 
 The reply is the last agent message, the usage `turn.completed`'s. The
 mechanism and its measurements are RFC-006 "The codex invocation". Three were

@@ -275,6 +275,12 @@ codex exec --json --ephemeral --skip-git-repo-check
            --ignore-user-config --ignore-rules        # not the person's config, rules or hooks
            -s read-only --disable shell_tool --disable unified_exec
            -c project_doc_max_bytes=0                 # not the project's AGENTS.md
+           -c include_permissions_instructions=false  # nor Codex's own instructions:
+           -c include_apps_instructions=false         #   `codex-own-words-off`
+           -c include_collaboration_mode_instructions=false
+           -c include_environment_context=false
+           -c skills.include_instructions=false
+           -c agents.enabled=false
            [-m <model>] [-c model_reasoning_effort="<effort>"]
            -c developer_instructions="<the system messages>"   # a TOML basic string
            [--output-schema <file>]
@@ -293,6 +299,23 @@ codex exec --json --ephemeral --skip-git-repo-check
   the ReAct reply). So the schema goes only when it is strict-eligible
   (`json-schema-strict?`). Otherwise it stays where it already is, in the
   system prompt.
+- **A call that wants a JSON reply carries a directive**, after the system
+  messages: `codex-output-directive`, `prompts/structured-output-codex.md`'s
+  words. The reply is the object alone; the read-only sandbox is codex's, not
+  the work's limit; the tools named in the prompt run when listed in
+  `tool-calls`. Without it gpt-6-luna twice answered in prose that the file
+  system was read-only, each recovered by one repair (`byj-9q8a`). It is not
+  claude-code's directive, which names a StructuredOutput tool codex has not.
+- **Codex's own instructions are left out** (`codex-own-words-off`). Codex put
+  about 19,000 characters after byj's system prompt: that the file system is
+  read-only, the person's skills, sub-agents to spawn. The directive alone
+  did not outweigh them: asked to write a file, gpt-6-luna failed 2 turns in
+  2, saying the sandbox was read-only or that it had no file tools. With them
+  left out it wrote the file through byj's tools 5 in 5, the last two with
+  the sub-agent text gone too, and gpt-5.6-terra 1 in 1 (`byj-9q8a`).
+  `codex debug prompt-input` renders what is left, with no model call;
+  `features.multi_agent=false` does not remove the sub-agent text for
+  gpt-6-luna, `agents.enabled=false` does.
 - **A ChatGPT sign-in takes only the models its `models_cache.json` lists.**
   On 0.163 those are gpt-6-luna, gpt-5.6-terra and gpt-5.6-luna, and
   `models.edn` offers them. gpt-5.4 is refused "when using Codex with a
@@ -727,7 +750,8 @@ brainyard-playground-apps' Desktop (`claude-usage.ts`).
 | `claude -p` runs in the session's project directory, not this process's cwd. | `agent-test/a-cli-model-runs-in-the-sessions-project` |
 | A mock named by label (`mock/m`) answers as `-p mock` does, never failing for want of scripted replies. | `predictor-test/a-mock-named-by-label-answers` |
 | `-p mock -m script:FILE` answers with FILE's replies in turn and then echoes: how a test drives another process's turns — `byj acp` from a client (RFC-053) — without a model. | `acp-test/a-prompt-streams-its-turn-and-ends` |
-| `codex exec` answers as a model, not an agent: the person's config, rules, AGENTS.md and shell off, nothing persisted, the system prompt as developer_instructions, the conversation on stdin. Its reply is the last agent message, its tokens are reported with cached reads apart, and it is priced as OpenAI's API would bill it. | `codex-provider-test/a-turn-is-answered-by-codex-exec`, `no-model-means-codexs-own-default` |
+| `codex exec` answers as a model, not an agent: the person's config, rules, AGENTS.md, shell and Codex's own instructions off, nothing persisted, the system prompt as developer_instructions, the conversation on stdin. Its reply is the last agent message, its tokens are reported with cached reads apart, and it is priced as OpenAI's API would bill it. | `codex-provider-test/a-turn-is-answered-by-codex-exec`, `no-model-means-codexs-own-default` |
+| A codex call that wants a JSON reply is told that its sandbox is not the work's limit and that tools run from `tool-calls`; one that wants text is not. | `codex-provider-test/a-call-that-wants-json-is-told-the-sandbox-is-not-the-works-limit` |
 | A codex reply's schema is sent only when strict-eligible, and a call with no message fails with what Codex said. | `codex-provider-test/a-turn-is-answered-by-codex-exec`, `a-strict-schema-is-the-replys-shape`, `a-reply-with-no-message-fails-with-what-codex-said` |
 | `/login`'s targets are the CLIs in `targets.edn` and every API-key provider, found by id or alias. A CLI's status is its own word. A target not signed in has its login run with the terminal handed over, and is asked again after. One signed in is not run again. Headless, the command is said. A missing CLI is said how to install. An API key is said where to put and never read out. | `auth-test/the-targets-are-the-clis-and-the-api-key-providers`, `auth-test/signing-in-runs-the-clis-own-login-with-the-terminal` |
 | The subscription's windows are read by shape, a null one left out; the credentials in Claude Code's order, the file before the keychain; a snapshot kept five minutes, a Retry-After honoured even when forced, a failure keeping the last reading and saying why, and with none, unknown — never a number. | `claude-usage-test/the-windows-are-read-by-shape-and-a-null-one-is-absent`, `claude-usage-test/the-credentials-are-read-in-claude-codes-order`, `claude-usage-test/the-snapshot-is-kept-and-the-endpoint-is-not-pressed` |

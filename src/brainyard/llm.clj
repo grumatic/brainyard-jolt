@@ -1804,12 +1804,34 @@
   [s]
   (str/replace (json/write-str (str s)) "\\/" "/"))
 
+(defn codex-output-directive
+  "What a codex call that wants a JSON reply is told after its system prompt,
+  as `structured-output-directive` tells claude-code: the reply is the object
+  alone, and the read-only sandbox codex runs in is not the limit of the work.
+  Without it gpt-6-luna answered in prose that the file system was read-only,
+  and most reply schemas are not strict-eligible, so nothing else held the
+  shape (byj-9q8a). The words are `prompts/structured-output-codex.md`'s."
+  []
+  (str "\n\n" (str/trim-newline (words/text "prompts/structured-output-codex.md"))))
+
+(def codex-own-words-off
+  "The settings that keep Codex's own instructions out of a call: its
+  sandbox and approvals, apps, collaboration mode, environment, the person's
+  skills and its sub-agents. They came after byj's system prompt and spoke
+  of a read-only file system and of tools byj has not, and the model
+  followed them (byj-9q8a, measured on 0.163)."
+  (into [] (mapcat #(vector "-c" (str % "=false")))
+        ["include_permissions_instructions" "include_apps_instructions"
+         "include_collaboration_mode_instructions" "include_environment_context"
+         "skills.include_instructions" "agents.enabled"]))
+
 (defn codex-cli-args
   "`codex exec` as a model, not an agent (measured, RFC-049): JSON events on
   stdout; nothing persisted (`--ephemeral`); the person's config, rules and
   hooks not loaded (`--ignore-user-config`, `--ignore-rules`; auth still comes
   from `CODEX_HOME`); the project's AGENTS.md not read
-  (`project_doc_max_bytes=0`); the shell tools off and the sandbox read-only,
+  (`project_doc_max_bytes=0`); Codex's own instructions left out
+  (`codex-own-words-off`); the shell tools off and the sandbox read-only,
   so it answers rather than acts; the system messages as
   `developer_instructions`; the reply's shape from `schema-file`
   (`--output-schema`); the conversation from stdin (`-`)."
@@ -1818,6 +1840,7 @@
            "--ignore-user-config" "--ignore-rules" "-s" "read-only"
            "--disable" "shell_tool" "--disable" "unified_exec"
            "-c" "project_doc_max_bytes=0"]
+    true (into codex-own-words-off)
     (not (str/blank? (str model))) (into ["-m" (str model)])
     effort (into ["-c" (str "model_reasoning_effort=" (toml-basic-string (name effort)))])
     (not (str/blank? system)) (into ["-c" (str "developer_instructions=" (toml-basic-string system))])
@@ -1839,7 +1862,8 @@
             (events/emit! on-event :llm.cli/params-ignored
                           {:ignored ignored :model (:model lm)
                            :why "codex exec takes no sampling parameters"}))
-        system (str/join "\n\n" (keep #(when (= "system" (:role %)) (:content %)) messages))
+        system (cond-> (str/join "\n\n" (keep #(when (= "system" (:role %)) (:content %)) messages))
+                 json-schema (str (codex-output-directive)))
         user (str/join "\n\n" (keep #(when (not= "system" (:role %)) (:content %)) messages))
         ;; Codex sends --output-schema as a STRICT response format, and the API
         ;; refuses a schema with an optional or open property (measured, 0.163:

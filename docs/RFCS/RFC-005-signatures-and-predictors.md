@@ -134,7 +134,8 @@ scores with, as `loops/judge` scores a task for a loop's task set (RFC-071
 "Tasks"), rather than one the agent's behaviour runs. Its fields are not
 described as a project's `.brainyard/words/predictors/<id>.edn` overlays
 them, its instructions' resource is read unoverlaid, and its call is
-framed by the bundled `prompts/signature.edn` and `structured-output.md`
+framed by the bundled `prompts/signature.edn`, `structured-output.md` and
+`structured-output-codex.md`
 — no project's words and no agent's own (`load-predictor`, `run`,
 `byj-60wn.3`) — so a candidate wording (`byj loops eval --words`) or a
 project's words cannot change what grades it. `words/overlays-in` says an

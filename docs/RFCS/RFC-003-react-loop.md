@@ -261,7 +261,10 @@ the llm-guard or the router's path D.
   ended the turn on an invented answer, 5 runs in 5 on one task of the
   native-tool_use measurement below (byj-42r3). The notice says why in
   `loop-notices.edn`'s `:prose-tool-calls`; with it, the same task's turns
-  went on to make the calls, 2 of 3 then answering right.
+  went on to make the calls, 2 of 3 then answering right. When the last
+  allowed failure is a malformed reply, the turn's answer quotes the start of
+  what the model said (500 characters) after the reason, for the person
+  (byj-28ig); the notice to the model does not.
 - **Failed call** (network, provider error, refusal): record `:last-channel
   :llm-error` and **no notice**. The model produced nothing; replaying a
   provider's error text into every later prompt bloats it, and a refusal's
@@ -477,6 +480,7 @@ that is the case in which this gate would earn its call.
 | How often a reply is repaired, and which failures the model hears of, are the repair node's opts; the bundled tree names the config keys, and a node without them reads the config. | `agent-test/how-often-to-repair-is-the-repair-nodes` |
 | The loop's notices are `prompts/loop-notices.edn`'s words, and moving them there changed none the model is sent. | `prompt-golden-test/the-call-after-a-format-error`, `prompt-golden-test/the-call-after-no-action` |
 | Three consecutive failures abort with `:llm-error`. | `agent-test/repeated-llm-failure-aborts` |
+| A turn stopped by a malformed reply shows the start of that reply; one stopped by a failed call shows the error alone. | `agent-test/a-turn-stopped-by-unusable-replies-shows-the-last-one` |
 | Three consecutive no-action replies abort with `:none-channel-loop-guard`. | `agent-test/no-action-guard` |
 | An unbound tool call is dropped, visibly. | `agent-test/unbound-tool-is-dropped` |
 | An answer given after rejected native tool calls is replaced by those calls, and its reasoning by `recovered-thought` where it is shown and kept; a reply with its own tool calls keeps them; the model's lookups are left out beside a call to anything else and kept alone; arguments wrapped as one JSON string are unwrapped, unless the tool takes `args`. | `agent-test/native-tool-calls-recovered`, `tui-test/a-recovered-call-replaces-the-thought-written-under-the-refusal` |

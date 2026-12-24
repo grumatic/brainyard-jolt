@@ -372,6 +372,28 @@
     (is (str/starts-with? (:answer r) "Agent stopped:"))
     (is (= 3 (:iterations r)))))
 
+(deftest a-turn-stopped-by-unusable-replies-shows-the-last-one
+  ;; byj-28ig: the reason alone did not say what the model had said
+  (testing "prose where the object should be, quoted line by line"
+    (let [r (run ["x" "y" "The file system is read-only.\nI cannot work here."])]
+      (is (= (str "Agent stopped: LLM response was plain text with no JSON object."
+                  "\n\nThe model's last reply:\n\n> The file system is read-only.\n> I cannot work here.")
+             (:answer r)))))
+  (testing "a long one is cut, and says so"
+    (let [a (:answer (run ["x" "y" (apply str (repeat 700 "a"))]))]
+      (is (str/includes? a (str "> " (apply str (repeat 500 "a")) "…[truncated 200 chars]")))
+      (is (not (str/includes? a (apply str (repeat 501 "a")))))))
+  (testing "calls written as markup in prose"
+    (let [a (:answer (run ["x" "y" "Let me look.\n<function_calls>[]</function_calls>"]))]
+      (is (str/includes? a "> Let me look.\n> <function_calls>"))))
+  (testing "an error that quotes the reply is not followed by it again"
+    (let [a (:answer (run ["x" "y" "{\"answer\": nope}"]))]
+      (is (str/includes? a "nope"))
+      (is (not (str/includes? a "The model's last reply")))))
+  (testing "a call that failed has no reply to show"
+    (let [down (fn [_] (throw (ex-info "overloaded" {:retryable? false})))]
+      (is (= "Agent stopped: overloaded" (:answer (run ["x" down down])))))))
+
 (deftest no-action-guard
   (let [r (run [(reply {}) (reply {}) (reply {:reasoning "stuck"})])]
     (is (= :none-channel-loop-guard (:terminated-by r)))

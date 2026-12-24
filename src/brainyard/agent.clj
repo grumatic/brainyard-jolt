@@ -1124,6 +1124,23 @@
   (swap! st-memory assoc :answer (str "Agent stopped: " reason)
          :terminated true :terminated-by terminated-by :last-channel :answer))
 
+(def ^:private stop-reply-chars
+  "How much of an unusable reply the turn it stopped shows."
+  500)
+
+(defn- unusable-reply
+  "What the model said in the reply that stopped the turn, quoted after the
+  reason: without it a person could not tell a refusal from a
+  misunderstanding or a reply cut short (byj-28ig). nil for a call that
+  failed, which has no reply, and for an error that quotes the reply itself
+  (`json/parse-json-response`)."
+  [{:keys [message data]}]
+  (let [reply (str/trim (str (:raw-text data)))]
+    (when-not (or (str/blank? reply)
+                  (str/includes? (str message) (str "LLM response: " (subs reply 0 (min 100 (count reply))))))
+      (str "\n\nThe model's last reply:\n\n> "
+           (str/replace (cap reply stop-reply-chars) "\n" "\n> ")))))
+
 (defn ^{:reads #{:iteration-count :repaired-iter :last-reasoning :no-action-streak :consecutive-llm-failures} :writes #{:answer :consecutive-llm-failures :last-channel :last-error :no-action-streak :pending-notices :repaired-iter :terminated :terminated-by}}
   repair-action
   "Two jobs, as in brainyard's coact-repair-action:
@@ -1152,7 +1169,7 @@
           (cond
             (or (get-in err [:data :fatal?])
                 (>= n (node-opt ctx :max-failures (:max-retries-on-llm-failure config))))
-            (abort! st-memory (:message err) :llm-error)
+            (abort! st-memory (str (:message err) (unusable-reply err)) :llm-error)
 
             ;; The model replied, but unusably: tell it what was wrong.
             (contains? (set (node-opt ctx :notice-kinds [:malformed :empty])) kind)

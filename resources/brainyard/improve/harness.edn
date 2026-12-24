@@ -15,6 +15,7 @@
    "meta-agent-create.md" "permission.edn" "predictor-retry.md"
    "react-agent-instruction.md" "react-instructions.md" "routine-report.edn"
    "schemas.edn" "signature.edn" "skill-agent.md" "skill-substrate.md"
+   "structured-output-codex.md"
    "structured-output.md" "task-wakeup.edn" "team-lead.md" "think-act-thought.md"
    "tool-calls-channel.md" "tool-calls-discovery.md" "tool-composition-extended.md"
    "tool-composition-reach.md" "tool-composition-saved.md" "tool-composition.md"

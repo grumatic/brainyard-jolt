@@ -6,6 +6,15 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **A turn that stops on replies byj could not read shows the last one.**
+  "Agent stopped: LLM response was plain text with no JSON object." is now
+  followed by the start of what the model said.
+
+- **A Codex model is told that its read-only sandbox is not the work's limit.**
+  It could answer that the file system was read-only and nothing could be
+  done, where byj's own tools do the work. Codex's own instructions, which
+  said so after byj's and listed your Codex skills, are left out of the call.
+
 - **A handover can find its own target.** Ask to hand work over, in plain words
   or with `/handover`, without saying where, and the session proposes up to
   three of your open sessions, of any project, with the reason for each, and

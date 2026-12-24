@@ -434,7 +434,8 @@
   "Run a predictor on inputs — `run-predictor`, which says what it takes and
   gives. An evaluator predictor (`:evaluator? true`) runs with the words
   bundled: what frames its call (`prompts/signature.edn`,
-  `prompts/structured-output.md`) is not read from any overlay, so a
+  `prompts/structured-output.md`, codex's
+  `prompts/structured-output-codex.md`) is not read from any overlay, so a
   candidate wording cannot change how it is asked (byj-60wn.3)."
   [p inputs opts]
   (if (:evaluator? p)
@@ -467,7 +468,8 @@
   Returns {:predictor-id :params-source :outputs :reasoning :usage}, plus
   :attempted-tool-calls when the provider saw the model call tools natively
   (llm/rejected-tool-calls) — what to do with them is the caller's. Throws
-  ex-info with :kind :empty or :malformed for an unusable reply, or the LLM
+  ex-info with :kind :empty or :malformed for an unusable reply, a malformed
+  one with what the model said as :raw-text (byj-28ig), or the LLM
   layer's error for a failed call."
   [{id :predictor/id :as p} inputs {:keys [zones on-event on-chunk on-stream-restart images] :as opts}]
   (let [{:keys [params source skipped]} (resolve-params p opts)
@@ -528,14 +530,14 @@
             ;; after them answers from results that never existed (byj-42r3)
             _ (when (json/prose-tool-calls? content)
                 (throw (ex-info (str (get (words/edn-map "prompts/loop-notices.edn") :prose-tool-calls))
-                                {:kind :malformed :usage usage :prose-tool-calls? true})))
+                                {:kind :malformed :usage usage :prose-tool-calls? true :raw-text content})))
             parsed (try (json/parse-json-response content)
                         (catch Throwable e
                           (throw (ex-info (ex-message e)
                                           (assoc (ex-data e) :kind :malformed :usage usage)))))
             out (try (sig/normalize-outputs signature parsed)
                      (catch Throwable e
-                       (throw (ex-info (ex-message e) (assoc (ex-data e) :usage usage)))))
+                       (throw (ex-info (ex-message e) (assoc (ex-data e) :usage usage :raw-text content)))))
             result (cond-> {:predictor-id id
                             :params-source source
                             :outputs (dissoc out :reasoning)
