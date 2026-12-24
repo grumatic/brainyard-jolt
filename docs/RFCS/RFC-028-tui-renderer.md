@@ -790,6 +790,9 @@ Four things follow brainyard's renderer rather than the line one:
       its widest row, so a footer of 114 columns left a rail beside it five
       columns (found live).
       - A tip is cut to what the left side leaves.
+      - A cut right side, tip or not, ends in `…` within that width
+        (brainyard's `truncate-to-width`,
+        `tui-test/a-footer-cut-short-ends-in-an-ellipsis`).
       - Anything else on the right stays, and the left gives way: its hints
         first, then the mode.
     - The widths were read from `dev/brainyard/dev/frame_spike.clj`'s frames

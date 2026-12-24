@@ -2341,6 +2341,17 @@
     (is (= ["/model anthropic/claude-sonnet-5"] @(:queue c)) "sent as it would be typed, and echoed")
     (is (not (contains? @(:unsaid c) "/model anthropic/claude-sonnet-5")))))
 
+(deftest a-footer-cut-short-ends-in-an-ellipsis
+  ;; byj-1v78.59, seen live: a narrow window showed "/model switches th"
+  (let [r (mounted {:cols 44 :rows 12})
+        c (:cells r)
+        longest (apply max-key #(count (nth tui/help-tips %)) (range (count tui/help-tips)))
+        footer #(str/trimr (last (scr/lines (:screen r))))]
+    (reset! (:tip-at c) longest) (g/frame!)
+    (is (str/ends-with? (footer) "…"))
+    (is (<= (text/width (footer)) 44))
+    (is (not (str/includes? (footer) (nth tui/help-tips longest))))))
+
 (deftest the-footer-shows-the-permission-mode-and-shift-tab-cycles-it
   (let [box (atom :auto)
         r (mounted {:cols 90 :rows 12 :permission-mode-box box})

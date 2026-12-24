@@ -3323,6 +3323,15 @@
                        (finally (reset! reading false))))
      :share-footer)))
 
+(defn- cut-marked
+  "`s` in at most `cells` columns, a cut one ending in `…` within them
+  (brainyard `format/truncate-to-width`): cut bare, a tip in a narrow window
+  read as though it ended mid-word (byj-1v78.59)."
+  [s cells]
+  (cond (<= cells 0) ""
+        (<= (text/width s) cells) s
+        :else (str (text/truncate s (dec cells)) "…")))
+
 (defn- footer-view
   "The row under the input: where the session is on the left, the keys that
   matter on the right. How far the transcript is scrolled back is said on
@@ -3389,7 +3398,7 @@
           left-w (+ 2 mode-w hints-w (text/width extras))
           ;; the footer is left, hexpand and right in an hbox spaced 2: its
           ;; width is left-w + 4 + right, which must not pass the centre's w
-          right (text/truncate right (max 0 (if tip? (- w left-w 4) (- w 6))))
+          right (cut-marked right (if tip? (- w left-w 4) (- w 6)))
           ;; the left's two-column pad, and the hbox's spacing of 2 between
           ;; each of its three children: 2 short, a mode that just fit made the
           ;; footer 2 columns wider than the centre and pushed a rail off the
