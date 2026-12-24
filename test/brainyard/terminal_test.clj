@@ -152,16 +152,24 @@
                    {:name "broken" :command ["sleep" "300"] :after-tools ["sh" "-c" "echo no >&2; exit 3"]}
                    {:name "stuck" :command ["sleep" "300"] :after-tools ["sleep" "30"]}
                    {:name "idle" :command ["sleep" "300"] :after-tools ["sh" "-c" "echo idle >> after.txt"]}]))
+    ;; a minute for the calls meant to finish: under the suite's shards one ran
+    ;; past the stuck one's 300 ms (byj-tk3h)
     (binding [ah/*tmux* ["tmux" "-L" label "-f" "/dev/null"]
-              terminal/*editor-timeout-ms* 300]
+              terminal/*editor-timeout-ms* 60000]
       (try
         (is (= {:ran [] :failed {}} (terminal/after-tools dir {:home home})) "nothing runs: nothing hears")
-        (doseq [n ["rec" "broken" "stuck"]] (terminal/start! dir {:name n :command ["sleep" "300"]}))
+        (doseq [n ["rec" "broken"]] (terminal/start! dir {:name n :command ["sleep" "300"]}))
         (let [{:keys [ran failed]} (terminal/after-tools dir {:home home})]
           (is (= ["rec"] ran) "each running one with :after-tools, in the project directory")
           (is (= "ran\n" (slurp log)) "and never one that does not run")
-          (is (= "no" (get failed "broken")))
-          (is (re-find #"timed out after 300 ms" (get failed "stuck")) "a stuck one is given up on"))
+          (is (= {"broken" "no"} failed)))
+        (testing "a stuck one is given up on"
+          (doseq [n ["rec" "broken"]] (terminal/stop! dir n))
+          (terminal/start! dir {:name "stuck" :command ["sleep" "300"]})
+          (let [{:keys [ran failed]} (binding [terminal/*editor-timeout-ms* 300] (terminal/after-tools dir {:home home}))]
+            (is (= [] ran))
+            (is (= ["stuck"] (keys failed)))
+            (is (re-find #"timed out after 300 ms" (str (get failed "stuck"))))))
         (finally (fx/sh {:out :string :err :string} "tmux" "-L" label "-f" "/dev/null" "kill-server"))))))
 
 (deftest a-running-editor-says-what-the-person-is-looking-at
