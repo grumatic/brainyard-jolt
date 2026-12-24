@@ -17,6 +17,7 @@
   (:require [clojure.string :as str]
             [brainyard.effect :as fx]
             [brainyard.json :as json]
+            [brainyard.sandbox :as sandbox]
             [jolt.http-client :as http]))
 
 (def default-url "https://registry.modelcontextprotocol.io")
@@ -123,16 +124,18 @@
   bounded by `search-ms` and cancelled with whatever cancels its caller
   (RFC-009)."
   [url query limit]
-  (try
-    (let [r (fx/run-value!!
-             (fx/timeout
-              (fx/task-of #(http/get (str (or url default-url) "/v0/servers?version=latest&limit=" limit
-                                          "&search=" (java.net.URLEncoder/encode (str query) "UTF-8"))
-                                     {:socket-timeout 10000 :conn-timeout 5000 :throw-exceptions false}))
-              search-ms ::timeout))
-          r (if (= ::timeout r) {:status ::timeout} r)]
-      (cond
-        (= 200 (:status r)) {:entries (parse (:body r))}
-        (= ::timeout (:status r)) {:error (str "the MCP registry did not answer in " (quot search-ms 1000) " s")}
-        :else {:error (str "the MCP registry answered " (:status r))}))
-    (catch Throwable e {:error (str "the MCP registry could not be reached: " (ex-message e))})))
+  (if (sandbox/network-denied?)
+    {:error (str "the MCP registry could not be reached: " sandbox/network-denied-words)}
+    (try
+      (let [r (fx/run-value!!
+               (fx/timeout
+                (fx/task-of #(http/get (str (or url default-url) "/v0/servers?version=latest&limit=" limit
+                                            "&search=" (java.net.URLEncoder/encode (str query) "UTF-8"))
+                                       {:socket-timeout 10000 :conn-timeout 5000 :throw-exceptions false}))
+                search-ms ::timeout))
+            r (if (= ::timeout r) {:status ::timeout} r)]
+        (cond
+          (= 200 (:status r)) {:entries (parse (:body r))}
+          (= ::timeout (:status r)) {:error (str "the MCP registry did not answer in " (quot search-ms 1000) " s")}
+          :else {:error (str "the MCP registry answered " (:status r))}))
+      (catch Throwable e {:error (str "the MCP registry could not be reached: " (ex-message e))}))))

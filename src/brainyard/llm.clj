@@ -26,6 +26,7 @@
             [brainyard.effect :as fx]
             [brainyard.events :as events]
             [brainyard.json :as json]
+            [brainyard.sandbox :as sandbox]
             [brainyard.signature :as sig]
             [jolt.http-client :as http]
             [jolt.process :as p]))
@@ -522,7 +523,14 @@
 
 (declare without-image-data)
 
+(defn- refuse-denied!
+  "Throw, not to be retried, when this run is denied the network (byj-1v78.43)."
+  []
+  (when (sandbox/network-denied?)
+    (throw (ex-info (str "network error: " sandbox/network-denied-words) {:retryable? false}))))
+
 (defn- post-json [lm url headers body on-event]
+  (refuse-denied!)
   (let [t0 (System/currentTimeMillis)
         _ (events/emit! on-event :llm.wire/request
                         {:provider (:provider lm) :model (:model lm) :url url
@@ -728,6 +736,7 @@
   status through `api-error`, a curl that reached nothing as a retryable
   network error."
   [lm url headers body on-wire on-data]
+  (refuse-denied!)
   (let [t0 (System/currentTimeMillis)
         dir (io/file (System/getProperty "java.io.tmpdir") (str "byj-sse-" (random-uuid)))
         body-file (io/file dir "body.json")]
@@ -1338,6 +1347,7 @@
      :usage (if (bedrock-anthropic? model) (anthropic-usage usage) (bedrock-converse-usage usage))}))
 
 (defmethod chat* :bedrock [lm messages opts]
+  (refuse-denied!)
   ;; streamed when asked and curl and the credentials are there; otherwise —
   ;; no curl, a CLI that cannot export them — the CLI's way, whole
   (if-let [creds (and (stream? lm opts) (aws/export-credentials (:profile lm)))]

@@ -37,6 +37,7 @@
             [brainyard.env-files :as env-files]
             [brainyard.json :as json]
             [brainyard.llm :as llm]
+            [brainyard.sandbox :as sandbox]
             [brainyard.which :as which]
             [jolt.http-client :as http]))
 
@@ -80,16 +81,17 @@
   "The models a local Ollama has pulled, as their names, or nil when it does
   not answer in `ollama-timeout-ms`."
   []
-  (try
-    (let [r (fx/run-value!!
-             (fx/timeout
-              (fx/task-of #(http/get (str (ollama-base) "/api/tags")
-                                     {:socket-timeout ollama-timeout-ms :conn-timeout ollama-timeout-ms
-                                      :throw-exceptions false}))
-              ollama-timeout-ms ::timeout))]
-      (when (and (map? r) (= 200 (:status r)))
-        (vec (keep #(blank->nil (:name %)) (:models (json/read-str (str (:body r))))))))
-    (catch Throwable _ nil)))
+  (when-not (sandbox/network-denied?)
+    (try
+      (let [r (fx/run-value!!
+               (fx/timeout
+                (fx/task-of #(http/get (str (ollama-base) "/api/tags")
+                                       {:socket-timeout ollama-timeout-ms :conn-timeout ollama-timeout-ms
+                                        :throw-exceptions false}))
+                ollama-timeout-ms ::timeout))]
+        (when (and (map? r) (= 200 (:status r)))
+          (vec (keep #(blank->nil (:name %)) (:models (json/read-str (str (:body r))))))))
+      (catch Throwable _ nil))))
 
 (defn- aws-files? []
   (let [h (user-home/dir)]

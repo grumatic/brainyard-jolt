@@ -25,6 +25,7 @@
             [clojure.string :as str]
             [brainyard.effect :as fx]
             [brainyard.json :as json]
+            [brainyard.sandbox :as sandbox]
             [jolt.http-client :as http]))
 
 (def usage-url "https://api.anthropic.com/api/oauth/usage")
@@ -153,6 +154,7 @@
 (defn- get-usage
   "The endpoint's answer: `{:status :headers :body}`."
   [token]
+  (when (sandbox/network-denied?) (throw (ex-info sandbox/network-denied-words {})))
   (http/get usage-url {:headers {"Authorization" (str "Bearer " token)
                                  "anthropic-beta" beta-header
                                  "User-Agent" user-agent}

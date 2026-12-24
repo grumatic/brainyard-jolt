@@ -32,7 +32,8 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [brainyard.effect :as fx]
-            [brainyard.json :as json]))
+            [brainyard.json :as json]
+            [brainyard.sandbox :as sandbox]))
 
 ;; --- versions ----------------------------------------------------------------------
 
@@ -88,28 +89,30 @@
   cannot be seen and when it has no release yet, so a 404 asks for the repo
   itself to tell the two apart."
   [repo tok get]
-  (let [r (try (api-get get (str "/repos/" repo "/releases/latest") tok)
-               (catch Throwable e {:status -1 :body (ex-message e)}))]
-    (cond
-      (= 200 (:status r))
-      (let [{:keys [tag_name body html_url assets]} (json/read-str (:body r))]
-        {:tag tag_name :version tag_name :notes body :url html_url
-         :assets (into {} (map (juxt :name :id)) assets)
-         :sizes (into {} (map (juxt :name :size)) assets)})
+  (if (sandbox/network-denied?)
+    {:error sandbox/network-denied-words :reason :failed}
+    (let [r (try (api-get get (str "/repos/" repo "/releases/latest") tok)
+                 (catch Throwable e {:status -1 :body (ex-message e)}))]
+      (cond
+        (= 200 (:status r))
+        (let [{:keys [tag_name body html_url assets]} (json/read-str (:body r))]
+          {:tag tag_name :version tag_name :notes body :url html_url
+           :assets (into {} (map (juxt :name :id)) assets)
+           :sizes (into {} (map (juxt :name :size)) assets)})
 
-      (= 404 (:status r))
-      (let [seen (try (:status (api-get get (str "/repos/" repo) tok)) (catch Throwable _ -1))]
-        (cond
-          (= 200 seen) {:error (str repo " has no release yet") :reason :no-release}
-          (nil? tok) {:error (str "no GitHub token to read " repo " (a private repo) — set GH_TOKEN, "
-                                  "or GH_TOKEN=$(gh auth token --user <account that can see it>)")
-                      :reason :no-token}
-          :else {:error (str "this token cannot see " repo " — use one for an account that can: "
-                             "GH_TOKEN=$(gh auth token --user <account>)")
-                 :reason :no-access}))
+        (= 404 (:status r))
+        (let [seen (try (:status (api-get get (str "/repos/" repo) tok)) (catch Throwable _ -1))]
+          (cond
+            (= 200 seen) {:error (str repo " has no release yet") :reason :no-release}
+            (nil? tok) {:error (str "no GitHub token to read " repo " (a private repo) — set GH_TOKEN, "
+                                    "or GH_TOKEN=$(gh auth token --user <account that can see it>)")
+                        :reason :no-token}
+            :else {:error (str "this token cannot see " repo " — use one for an account that can: "
+                               "GH_TOKEN=$(gh auth token --user <account>)")
+                   :reason :no-access}))
 
-      :else {:error (str "GitHub answered " (:status r) " for " repo "'s latest release")
-             :reason :failed})))
+        :else {:error (str "GitHub answered " (:status r) " for " repo "'s latest release")
+               :reason :failed}))))
 
 ;; --- a binary --------------------------------------------------------------------------
 
@@ -600,7 +603,8 @@
   (let [f (check-file home)
         repo (:update-source config)
         cache (let [c (read-check f)] (when (= repo (:repo c)) c))]
-    (when (check-due? cache now)
+    ;; a run denied the network asks nothing, so the last answer stays
+    (when (and (check-due? cache now) (not (sandbox/network-denied?)))
       (fx/run-detached (fx/timeout (fx/task-of #(refresh-check! f repo (token env sh) get now)) check-timeout-ms)
                        "update-check"))
     (check-notice cache current)))

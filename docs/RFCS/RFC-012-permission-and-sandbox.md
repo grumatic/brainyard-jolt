@@ -1014,7 +1014,11 @@ The child of a generated profile without network is also told so
 `permission-test/sandbox-child-env`). The profile refuses a connect at once,
 which `jolt.http-client`'s timed connect takes for one in progress and waits
 out, so `fetch-url` and `web-search` answer without trying
-(`web-test/a-run-denied-the-network-is-told-at-once`). The network rule is the
+(`web-test/a-run-denied-the-network-is-told-at-once`). So do the process's
+other requests: a model call, streamed or not, the Ollama check, the MCP
+registry, `byj update` run from inside such a run, and Claude usage; the
+startup update check is not started
+(`permission-test/a-run-denied-the-network-makes-no-request`). The network rule is the
 Unix sockets' too, as in brainyard's profile: such a session binds no
 `ask.sock`, so no other process reaches it, and it says why
 (`channel-test/a-run-denied-the-network-says-why-it-has-no-channel`). A custom

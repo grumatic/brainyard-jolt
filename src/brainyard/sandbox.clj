@@ -108,6 +108,12 @@
   []
   (and (sandboxed?) (= "1" (System/getenv "BY_SANDBOX_NET_DENIED"))))
 
+(def network-denied-words
+  "Why a request this process would make is not tried: the profile refuses the
+  connect at once, which `jolt.http-client`'s timed connect takes for one in
+  progress and waits out (byj-1v78.43)."
+  "the network is denied to this run (--sandbox-no-network), so no request was made")
+
 (defn child-env
   "What `relaunch!` adds to the child's environment: that it is sandboxed, and
   whether the generated profile denies it the network. A custom profile says

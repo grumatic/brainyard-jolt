@@ -21,7 +21,12 @@
             [brainyard.profile]
             [brainyard.project-loops :as project-loops]
             [brainyard.sandbox :as sandbox]
-            [brainyard.tools :as tools]))
+            [brainyard.tools :as tools]
+            [brainyard.claude-usage :as claude-usage]
+            [brainyard.mcp-registry :as mcp-registry]
+            [brainyard.provider-ready :as provider-ready]
+            [brainyard.update :as update-check]
+            [jolt.http-client :as http]))
 
 (defn- fresh-dir [name]
   (let [d (io/file "target/permission-test" name)]
@@ -1501,6 +1506,42 @@
     (is (= "0" (get (sandbox/child-env opts) "BY_SANDBOX_NET_DENIED"))))
   (testing "a custom profile says for itself what it denies"
     (is (= "0" (get (sandbox/child-env (assoc opts :network? false :profile-file "/p.sb")) "BY_SANDBOX_NET_DENIED")))))
+
+(deftest a-run-denied-the-network-makes-no-request
+  (testing "the other requests this process makes say so at once (byj-1v78.43)"
+    (let [calls (atom 0)
+          request (fn [& _] (swap! calls inc) {:status 200 :body "{}"})
+          home (str (System/getProperty "java.io.tmpdir") "/byj-denied-" (random-uuid))]
+      (with-redefs [sandbox/network-denied? (constantly true)
+                    http/get request
+                    http/post request]
+        (is (str/includes? (try (llm/chat {:format :openai :provider :openai :base-url "http://127.0.0.1:9/v1" :model "m"}
+                                          [{:role "user" :content "hi"}])
+                                ""
+                                (catch Throwable e (str (ex-message e))))
+                           "--sandbox-no-network"))
+        (is (str/includes? (try (llm/chat {:format :openai :provider :openai :base-url "http://127.0.0.1:9/v1" :model "m"}
+                                          [{:role "user" :content "hi"}] {:on-chunk identity})
+                                ""
+                                (catch Throwable e (str (ex-message e))))
+                           "--sandbox-no-network")
+            "a streamed call starts no curl")
+        (is (str/includes? (try (llm/chat {:format :bedrock :provider :bedrock :model "m"} [{:role "user" :content "hi"}])
+                                ""
+                                (catch Throwable e (str (ex-message e))))
+                           "--sandbox-no-network")
+            "Bedrock starts neither curl nor the aws CLI")
+        (is (nil? (provider-ready/ollama-models)))
+        (is (str/includes? (:error (mcp-registry/search nil "x" 5)) "--sandbox-no-network"))
+        (is (str/includes? (:error (update-check/latest-release "o/r" nil request)) "--sandbox-no-network"))
+        (is (nil? (update-check/startup-check! {:update-source "o/r"}
+                                               {:home home :now 0 :current "v0.0.1" :env {} :sh request :get request})))
+        (is (not (.exists (io/file home))) "no check is recorded over the last one")
+        (claude-usage/reset!*)
+        (is (str/includes? (:error (claude-usage/usage {:read-oauth (constantly {:access-token "tok"}) :home home}))
+                           "--sandbox-no-network"))
+        (claude-usage/reset!*)
+        (is (zero? @calls))))))
 
 (deftest sandbox-self-argv
   (testing "BY_SANDBOX_SELF first"
