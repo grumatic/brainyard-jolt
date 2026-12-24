@@ -1,6 +1,6 @@
 # 자동화와 자기개선
 
-검증한 빌드: `byj v0.3.25-138-g365eff8 (365eff8, byj-self-test, 2026-12-24T14:44:03+09:00)`
+검증한 빌드: `byj v0.3.25-140-gfe49771 (fe49771, byj-self-test, 2026-12-24T17:40:23+09:00)`
 
 ## 기능 요구사항
 
@@ -47,7 +47,7 @@
 | AUT-21 | FR-AUT-5 | TUI(tmux) | `/loop QA-LOOP-WORD` | 간격 없는 loop 가 바로 턴을 돎 | 통과 |  |
 | AUT-22 | FR-AUT-5 | TUI(tmux) | `/loop 5m QA-TICK-WORD` | `Scheduled every 5 min` 을 알리고 첫 턴을 돎 | 통과 |  |
 | AUT-23 | FR-AUT-5 | TUI(tmux) | `/schedule` | 예약한 작업이 cron 과 함께 나옴 | 통과 |  |
-| AUT-24 | FR-AUT-5 | TUI(tmux) | `/schedule remove qa-tick-word-1798091674258` | 작업을 지웠다고 알림 | 통과 |  |
+| AUT-24 | FR-AUT-5 | TUI(tmux) | `/schedule remove qa-tick-word-1798102305925` | 작업을 지웠다고 알림 | 통과 |  |
 | AUT-25 | FR-AUT-6 | TUI(tmux) | `/review` | `agent$explore` 를 부르고 답이 화면에 | 통과 |  |
 | AUT-26 | FR-AUT-6 | TUI(tmux) | `/plan` | `agent$plan` 을 부르고 답이 화면에 | 통과 |  |
 | AUT-27 | FR-AUT-6 | TUI(tmux) | `/drive` | 명령이 지시문으로 바뀌어 턴이 돌고 답이 화면에 | 통과 |  |
@@ -113,7 +113,7 @@
 
 ## 검증하지 않은 것
 
-- `/workflow prepare` 가 brief 이슈를 실제로 파일하는 것 (준비 지시가 모델에 가는 것까지만 확인), GitHub 이슈 tracker
-- 실제 모델로의 `loops eval` / `propose` / `improve run` 측정 (대역만), 후보가 이겨서 올라가는 경로
-- `programs compile` 이 demo 를 실제로 바꾸는 경우 (대역에서는 모두 no-op)
+- `/workflow prepare` 가 brief 이슈를 실제로 파일하는 것 (준비 지시가 모델에 가는 것까지만 확인), GitHub 이슈 tracker (단위 테스트 `a-run-is-prepared-with-the-person-and-reviewed` 는 있다)
+- 실제 모델로의 `loops eval` / `propose` / `improve run` 측정 (대역만), 후보가 이겨서 올라가는 경로 (`loop_eval_test` 의 단위 테스트가 다루지만 끝에서 끝까지는 확인하지 않았다)
+- `programs compile` 이 demo 를 실제로 바꾸는 경우 (대역에서는 모두 no-op. `programs_test` 의 단위 테스트가 다루지만 끝에서 끝까지는 확인하지 않았다)
 - 실제 Claude Code·Codex 세션으로의 위임 (대역만)
