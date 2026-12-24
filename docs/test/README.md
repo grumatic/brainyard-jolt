@@ -2,7 +2,7 @@
 
 기능 요구사항과 테스트 시나리오, 그 결과를 영역별로 적는다. 결함과 개선 항목은 비드 `byj-1v78` 아래에서 관리한다.
 
-검증한 빌드: `byj v0.3.25-131-g0bffeb0 (0bffeb0, byj-self-test, 2026-12-24T08:09:36+09:00)`
+검증한 빌드: `byj v0.3.25-133-ga82f478 (a82f478, byj-self-test, 2026-12-24T10:44:40+09:00)`
 
 ## 방법
 
@@ -19,25 +19,25 @@
 |---|---|---|---|
 | [명령줄](01-cli.md) | 5 | 35 | 35 |
 | [전체 화면 TUI](02-tui.md) | 10 | 46 | 46 |
-| [세션과 턴](03-sessions-turns.md) | 7 | 40 | 40 |
+| [세션과 턴](03-sessions-turns.md) | 7 | 45 | 45 |
 | [권한과 설정](04-permissions-config.md) | 11 | 31 | 31 |
 | [확장(MCP·스킬·도구·에이전트)](05-extensions.md) | 9 | 36 | 36 |
-| [자동화와 자기개선](06-automation.md) | 11 | 75 | 75 |
+| [자동화와 자기개선](06-automation.md) | 13 | 86 | 86 |
 | [외부 연동](07-integration.md) | 9 | 45 | 45 |
 
 ## 전체 검사
 
 | 명령 | exit | 요약 |
 |---|---|---|
-| `dev/cold-load.sh` | 0 | ok    brainyard.worktree ok    brainyard.worktree-test 312 namespaces, 12 at a time, in 56 s  |
-| `jolt test:byj` | 0 | 12 shard(s), 210 s: #0 28 tests · #1 28 tests · #2 12 tests · #3 143 tests · #4 139 tests · #5 170 tests · #6 132 tests · #7 215 tests · #8 370 tests · #9 164 t… |
-| `jolt test:sdk` | 0 | == sdk/python .........................                                                [100%] 25 passed in 45.59s  |
-| `dev/acp-interop.sh` | 0 | ok 14 — fs/read_text_file and fs/write_text_file: update-file read the buffer and wrote into it 14 checks passed == brainyard's client: skipped (no ../brainyard… |
-| `jolt test-serial:byj` | 0 | 0 failures, 0 errors.  the serial suite took 709 s, past its 360 s budget: time each namespace and cut what grew (byj-gly.382, byj-gly.442, byj-gly.444)  |
+| `dev/cold-load.sh` | 0 | 312 namespaces, 12 at a time, in 31 s |
+| `jolt test:byj` | 0 | Ran 1913 tests. 18832 assertions passed, 0 failures, 0 errors. |
+| `jolt test:sdk` | 0 | 25 passed in 41.13s |
+| `dev/acp-interop.sh` | 0 | 14 checks passed |
+| `jolt test-serial:byj` | 0 | Ran 1913 tests, 18832 assertions, 0 failures, 0 errors. 650 s, past the 360 s budget (byj-mf8a) |
 
 ## 화면 검증이 없는 영역
 
-- 위임 세션: 자동 테스트(`jolt test:byj`)만 있고 화면 시나리오는 없다.
+- 위임 세션: 가짜 Claude Code·Codex 로만 확인했다. 실제 CLI 의 화면과는 다를 수 있다.
 - 모델 제공자(openai, anthropic, bedrock, openrouter, ollama, freellm, claude-code)의 실제 호출: 확인하지 않았다. 비용이 든다.
 - brainyard 와의 동작 비교: 이번에는 재개(`-r`) 등 결함을 판단할 때만 했다. 전수 비교는 하지 않았다.
 - 남은 검증은 `byj-1v78.31` 에서 추적한다.
@@ -99,6 +99,9 @@
 | byj-1v78.51 | P3 | closed | improve run: 상한 없는 라이브 실행이 측정을 시작한다고 알린 뒤에 거절하고, --max-usd 를 말하지 않는다 |
 | byj-1v78.52 | P2 | closed | predictor: 스키마에 맞지 않는 응답의 :usage 가 버려져 비용 미상으로 세고, improve run 이 끝남 |
 | byj-1v78.53 | P3 | closed | loops tasks retire: 없는 ID 만 주면 0개를 빼고도 exit 0, pins released 라고 말함 |
+| byj-1v78.54 | P2 | closed | /drive·/workflow 의 단계 턴이 쓴 모델 호출 수와 토큰이 세션 usage 에서 빠진다 |
+| byj-1v78.55 | P3 | closed | byj session list: 첫 질문에 줄바꿈이 있으면 한 행이 여러 줄로 깨진다 |
+| byj-1v78.56 | P3 | closed | 위임 세션 판정에 넘기는 screen 에 pane 의 빈 줄이 그대로 실린다 |
 
 ## 다시 검증할 때
 

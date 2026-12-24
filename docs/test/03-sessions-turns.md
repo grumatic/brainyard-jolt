@@ -1,6 +1,6 @@
 # 세션과 턴
 
-검증한 빌드: `byj v0.3.25-131-g0bffeb0 (0bffeb0, byj-self-test, 2026-12-24T08:09:36+09:00)`
+검증한 빌드: `byj v0.3.25-133-ga82f478 (a82f478, byj-self-test, 2026-12-24T10:44:40+09:00)`
 
 ## 기능 요구사항
 
@@ -8,11 +8,11 @@
 |---|---|---|---|
 | FR-SES-1 | 세션을 나열하고, 위치를 말하고, 이름을 바꾼다 | RFC-016 | 통과 4/4 |
 | FR-SES-2 | 저장된 세션을 재개·초기화·재시작한다. 없는 세션은 거절한다 | RFC-016 | 통과 5/5 |
-| FR-SES-3 | 라이브 세션·팀·위임 세션을 조회한다 | RFC-031, RFC-032 | 통과 6/6 |
+| FR-SES-3 | 라이브 세션·팀·위임 세션을 조회한다 | RFC-031, RFC-032 | 통과 8/8 |
 | FR-SES-4 | 턴을 git 스냅샷으로 남기고 비교·되돌리기·분기한다 | RFC-069 | 통과 9/9 |
 | FR-SES-5 | 에이전트 루프는 없는 도구 호출을 알리고, 하위 에이전트의 답을 받고(편집 에이전트는 파일을 고친다), 압축 요약을 다음 호출에 싣는다 | RFC-004 | 통과 5/5 |
 | FR-SES-6 | 읽을 수 없는 모델 답은 다시 청하고, 계속 읽을 수 없으면 이유를 말하고 멈춘다. 그 호출들도 호출 수와 토큰에 들어간다 | RFC-004 | 통과 3/3 |
-| FR-SES-7 | 팀원을 띄워 일을 맡기면 팀원이 받고, 상태를 보고, 닫으면 팀원이 끝난다. 팀원은 자기 git worktree 를 가질 수 있고, 리더를 다시 이은 뒤 `team$resume` 으로 되살린다 | RFC-032 | 통과 8/8 |
+| FR-SES-7 | 팀원을 띄워 일을 맡기면 팀원이 받고, 상태를 보고, 닫으면 팀원이 끝난다. 팀원은 자기 git worktree 를 가질 수 있고, 리더를 다시 이은 뒤 `team$resume` 으로 되살린다 | RFC-032 | 통과 11/11 |
 
 ## 테스트 시나리오
 
@@ -32,9 +32,9 @@
 | SES-11 | FR-SES-4 | CLI | `byj turns rewind zzz 1` | exit 1, 출력 `not kept` | 통과 |  |
 | SES-12 | FR-SES-4 | CLI | `byj turns undo zzz` | exit 1, 출력 `no rewind` | 통과 |  |
 | SES-13 | FR-SES-4 | CLI | `byj turns fork zzz 1` | exit 1, 출력 `no session zzz` | 통과 |  |
-| SES-14 | FR-SES-1 | CLI | `byj session list` | exit 0, 출력 `1798068327366-dcb3c021` | 통과 |  |
-| SES-15 | FR-SES-4 | CLI | `byj turns list 1798068327366-dcb3c021` | exit 0, 출력 `파일 작업` | 통과 |  |
-| SES-16 | FR-SES-4 | CLI | `byj turns diff 1798068327366-dcb3c021 1` | exit 0, 출력 `docs/새파일.md` | 통과 | byj-1v78.13 |
+| SES-14 | FR-SES-1 | CLI | `byj session list` | exit 0, 출력 `1798077208851-2a077fd4` | 통과 |  |
+| SES-15 | FR-SES-4 | CLI | `byj turns list 1798077208851-2a077fd4` | exit 0, 출력 `파일 작업` | 통과 |  |
+| SES-16 | FR-SES-4 | CLI | `byj turns diff 1798077208851-2a077fd4 1` | exit 0, 출력 `docs/새파일.md` | 통과 | byj-1v78.13 |
 | SES-17 | FR-SES-4 | TUI(tmux) | `/rewind` | 화면에 `파일 작업` | 통과 |  |
 | SES-20 | FR-SES-4 | TUI(tmux) | `/undo-turn 1` | 턴 1 이 만든 docs/새파일.md 가 없어짐 | 통과 |  |
 | SES-18 | FR-SES-2 | TUI(tmux) | `/clear` | 화면에 `(?s).*` | 통과 |  |
@@ -58,8 +58,12 @@
 | SES-38 | FR-SES-7 | TUI(tmux) | `team$resume` | 두 팀원이 같은 이름으로 다시 뜸 | 통과 |  |
 | SES-39 | FR-SES-7 | TUI(tmux) | `되살린 뒤 team$assign` | 맡긴 일이 팀원의 모델 입력에 감 | 통과 |  |
 | SES-40 | FR-SES-7 | TUI(tmux) | `팀원 둘인 팀의 team$close` | 팀원 프로세스가 없고 답이 화면에 | 통과 |  |
+| SES-41 | FR-SES-3 | TUI | `/drive 뒤 /usage` | 비드 턴의 호출까지 세어 상태줄의 호출 수와 같음 | 통과 | byj-1v78.54 |
+| SES-42 | FR-SES-3 | CLI | `첫 질문이 여러 줄인 세션의 byj session list` | 한 세션이 한 행 | 통과 | byj-1v78.55 |
+| SES-43 | FR-SES-7 | TUI | `/assistant 로 worktree 팀원을 띄워 커밋을 맡김` | 커밋이 팀원 브랜치에만 생기고 master 는 그대로 | 통과 |  |
+| SES-44 | FR-SES-7 | TUI | `커밋이 있는 팀원의 team$close` | 팀원은 끝나고 worktree 와 브랜치는 남음 | 통과 |  |
+| SES-45 | FR-SES-7 | TUI | `/handover 새 세션` | 새 세션이 brief 를 받아 답하고 두 세션이 live | 통과 |  |
 
 ## 검증하지 않은 것
 
-- Claude Code·Codex 위임 세션
-- 팀원이 자기 worktree 에서 고치고 커밋하는 것
+- 실제 모델로 하는 팀원의 작업 (대역만)

@@ -1,6 +1,6 @@
 # 전체 화면 TUI
 
-검증한 빌드: `byj v0.3.25-131-g0bffeb0 (0bffeb0, byj-self-test, 2026-12-24T08:09:36+09:00)`
+검증한 빌드: `byj v0.3.25-133-ga82f478 (a82f478, byj-self-test, 2026-12-24T10:44:40+09:00)`
 
 ## 기능 요구사항
 
@@ -71,6 +71,5 @@
 ## 검증하지 않은 것
 
 - ctrl+v 의 클립보드 이미지
-- `/claude` `/codex` `/agent-author` `/share` 의 실제 실행
-- `/drive` `/team` `/handover` `/plan` `/review` `/edit` `/assistant` 가 맡은 일의 완주 (화면에서는 지시문·도구 호출·사용법까지만 확인)
+- `/agent-author` `/share` 의 실제 실행
 - `/login` 의 성공 경로

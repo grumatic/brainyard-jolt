@@ -1,6 +1,6 @@
 # 자동화와 자기개선
 
-검증한 빌드: `byj v0.3.25-131-g0bffeb0 (0bffeb0, byj-self-test, 2026-12-24T08:09:36+09:00)`
+검증한 빌드: `byj v0.3.25-133-ga82f478 (a82f478, byj-self-test, 2026-12-24T10:44:40+09:00)`
 
 ## 기능 요구사항
 
@@ -17,6 +17,8 @@
 | FR-AUT-9 | `programs` 는 기록된 호출로 데이터셋을 만들어 측정·컴파일하고, 제안은 확인해야 적용하며, 잘못된 입력은 거절한다 | RFC-021 | 통과 10/10 |
 | FR-AUT-10 | `loops tasks` 는 남긴 턴으로 과제를 만들고 빼며, `loops eval` / `propose` 는 후보 루프를 측정하고 이기지 못하면 올리지 않는다 | RFC-071 | 통과 7/7 |
 | FR-AUT-11 | `improve run` 은 사람이 시작하고 라이브 모델에는 상한(`--max-usd`)이 있어야 하며, 후보를 단계별로 측정하고 status·archive·resume 을 지원한다 | RFC-078 | 통과 10/10 |
+| FR-AUT-12 | `/claude` `/codex` 는 위임 세션을 띄워 판정하며 끝까지 보고, 사람이 필요하면 멈춰 알리고 답을 받아 같은 세션을 잇는다. 에이전트 페이지와 `session delegates` 에 보인다 | RFC-031 | 통과 7/7 |
+| FR-AUT-13 | `/drive` `/plan` `/review` `/edit` 는 맡은 일을 끝까지 하고, 읽기 전용 역할의 쓰기와 허용 밖 명령은 실행하지 않는다 | RFC-073, RFC-018 | 통과 4/4 |
 
 ## 테스트 시나리오
 
@@ -45,7 +47,7 @@
 | AUT-21 | FR-AUT-5 | TUI(tmux) | `/loop QA-LOOP-WORD` | 간격 없는 loop 가 바로 턴을 돎 | 통과 |  |
 | AUT-22 | FR-AUT-5 | TUI(tmux) | `/loop 5m QA-TICK-WORD` | `Scheduled every 5 min` 을 알리고 첫 턴을 돎 | 통과 |  |
 | AUT-23 | FR-AUT-5 | TUI(tmux) | `/schedule` | 예약한 작업이 cron 과 함께 나옴 | 통과 |  |
-| AUT-24 | FR-AUT-5 | TUI(tmux) | `/schedule remove qa-tick-word-1798068696289` | 작업을 지웠다고 알림 | 통과 |  |
+| AUT-24 | FR-AUT-5 | TUI(tmux) | `/schedule remove qa-tick-word-1798077576938` | 작업을 지웠다고 알림 | 통과 |  |
 | AUT-25 | FR-AUT-6 | TUI(tmux) | `/review` | `agent$explore` 를 부르고 답이 화면에 | 통과 |  |
 | AUT-26 | FR-AUT-6 | TUI(tmux) | `/plan` | `agent$plan` 을 부르고 답이 화면에 | 통과 |  |
 | AUT-27 | FR-AUT-6 | TUI(tmux) | `/drive` | 명령이 지시문으로 바뀌어 턴이 돌고 답이 화면에 | 통과 |  |
@@ -97,9 +99,21 @@
 | AUT-73 | FR-AUT-11 | CLI | `improve run --max-usd 1 (모델 제안 no, 대역)` | 제안자가 바꿀 것이 없다고 하면 올리지 않고 끝남 | 통과 |  |
 | AUT-74 | FR-AUT-10 | CLI | `loops tasks retire ID 뒤 다시 build` | 뺀 과제가 돌아오지 않음 | 통과 |  |
 | AUT-75 | FR-AUT-10 | CLI | `없는 과제 retire` | 이유를 말함 | 통과 |  |
+| AUT-76 | FR-AUT-12 | TUI (대역 Claude Code) | `/claude 일` | worktree 에서 판정 턴 두 번 뒤 done | 통과 |  |
+| AUT-77 | FR-AUT-12 | CLI | `byj session delegates · attach ID` | 세션이 나오고 byj tmux 서버의 attach 명령을 냄 | 통과 |  |
+| AUT-78 | FR-AUT-12 | TUI | `에이전트 페이지 (빈 줄에서 ←)` | 위임 세션이 done 으로 보임 | 통과 |  |
+| AUT-79 | FR-AUT-12 | TUI (대역 Codex) | `/codex 일 (파일을 고침)` | byj 가 worktree 브랜치에 커밋하고 게시 명령을 알림, done | 통과 |  |
+| AUT-80 | FR-AUT-12 | TUI (대역 Claude Code) | `권한 대화창에서 멈춘 위임 세션` | needs-person 이 되고 에이전트 페이지가 응답 대기로 셈 | 통과 |  |
+| AUT-81 | FR-AUT-12 | 모델 입력 | `판정 호출의 screen` | pane 끝의 빈 줄이 실리지 않음 | 통과 | byj-1v78.56 |
+| AUT-82 | FR-AUT-12 | TUI (대역 Claude Code) | `사람의 답으로 그 세션을 이음` | 같은 세션이 대화창에 답하고 done | 통과 |  |
+| AUT-83 | FR-AUT-13 | TUI | `/drive (ready 비드 하나)` | 일하고 커밋하고 판정 뒤 비드를 닫음 | 통과 |  |
+| AUT-84 | FR-AUT-13 | TUI | `/plan 일` | plan 에이전트가 .brainyard/plans 에 계획을 저장하고 답이 옴 | 통과 |  |
+| AUT-85 | FR-AUT-13 | TUI | `/review (검토자가 파일을 쓰려 함)` | 쓰기는 실행되지 않고 파일이 그대로 | 통과 |  |
+| AUT-86 | FR-AUT-13 | TUI | `/edit 변경 (에이전트가 python3 -c 시도)` | python3 -c 는 거절되고 파일은 바뀜 | 통과 |  |
 
 ## 검증하지 않은 것
 
 - `/workflow prepare` 가 brief 이슈를 실제로 파일하는 것 (준비 지시가 모델에 가는 것까지만 확인), GitHub 이슈 tracker
 - 실제 모델로의 `loops eval` / `propose` / `improve run` 측정 (대역만), 후보가 이겨서 올라가는 경로
 - `programs compile` 이 demo 를 실제로 바꾸는 경우 (대역에서는 모두 no-op)
+- 실제 Claude Code·Codex 세션으로의 위임 (대역만)
