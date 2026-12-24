@@ -637,3 +637,15 @@
   (testing "and a callback that never throws leaves no trace"
     (is (not (contains? (fx/run-value!! (fx/streaming-process {:in "" :err :string} (fn [_]) "echo" "x"))
                         :on-line-error)))))
+
+(deftest a-command-handed-the-terminal-keeps-its-interrupt-to-itself
+  ;; byj-1v78.57, provenance P-74: ctrl-c in a handed-over `codex login` ended byj
+  (testing "what a terminal sends the whole group does not end this process"
+    (is (zero? (:exit (fx/sh {:in :inherit :out :string}
+                             "sh" "-c" "sleep 0.5; kill -INT $PPID; kill -QUIT $PPID; sleep 0.2")))))
+  (testing "the command does not inherit the ignoring"
+    ;; compared, not fixed at 130: a suite run in the background already
+    ;; ignores SIGINT, and every child of it does too
+    (let [script "sleep 0.2; kill -INT $$; exit 0"]
+      (is (= (:exit (fx/sh {:out :string} "sh" "-c" script))
+             (:exit (fx/sh {:in :inherit :out :string} "sh" "-c" script)))))))

@@ -121,7 +121,9 @@ Stdout and stderr are jolt's to close, which it does as of 0.8.15, the
 `:jolt/min-version` floor (jolt-lang/jolt#1175: `InputStreamReader.close` did
 not close the stream it wrapped, so the `slurp` behind `:out :string` never
 closed the pipe). Until then `release!` closed them; it went with
-`byj-gly.262`. `sh` runs a short command to its end. No namespace but this one
+`byj-gly.262`. `sh` runs a short command to its end. A command `sh` hands the
+terminal (`:in :inherit`) has its ctrl-c and ctrl-backslash to itself: byj
+ignores SIGINT and SIGQUIT until it ends (provenance P-74). No namespace but this one
 runs `jolt.process` (`effect-ratchet-test`).
 
 **`start` carries a test run's isolation to its children** (`byj-9og`): a

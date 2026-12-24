@@ -27,6 +27,7 @@
   park inside a lazy body (`mapv` included), `run!!` only at the edges."
   (:require [clojure.string :as str]
             [ebb.core :as m]
+            [jolt.ffi :as ffi]
             [jolt.process :as p]))
 
 (def ^:dynamic *on-failure*
@@ -370,14 +371,46 @@
              (finally (try (.close os) (catch Throwable _ nil))))))
     proc))
 
+(ffi/defcfn ^:private c-signal "signal" [:int :long] :long)
+(ffi/defcfn ^:private c-sigaction "sigaction" [:int :pointer :pointer] :int)
+
+(def ^:private terminal-signals
+  "SIGINT and SIGQUIT: what a terminal in cooked mode sends its whole foreground
+  process group for ctrl-c and ctrl-backslash. The same numbers on Linux and
+  macOS."
+  [2 3])
+
+(defn- leaving-interrupts
+  "Run `f` with this process ignoring the terminal's ctrl-c and ctrl-backslash,
+  and put back what handled them after, as system(3) does while its child has
+  the terminal. Call it with the child already started, so that the child does
+  not inherit the ignoring."
+  [f]
+  (let [saved (mapv (fn [sig]
+                      ;; a struct sigaction: 16 bytes on macOS, 152 on Linux
+                      (let [old (ffi/alloc 256)]
+                        (c-sigaction sig ffi/null old)
+                        (c-signal sig 1) ; SIG_IGN
+                        [sig old]))
+                    terminal-signals)]
+    (try (f)
+         (finally (doseq [[sig old] saved]
+                    (c-sigaction sig old ffi/null)
+                    (ffi/free old))))))
+
 (defn sh
   "Run a subprocess to its end and return `jolt.process`'s result map — the
   one way the port runs a short command it waits for. `opts` are `jolt.process` opts; the command is spread (provenance P-1).
   Blocks: an edge, or a fn already off the fiber; code that parks uses
-  `process-task`."
+  `process-task`.
+
+  A command handed the terminal (`:in :inherit`) has its ctrl-c to itself:
+  this process ignores it until the command ends."
   [opts & cmd]
   (let [proc (apply start opts cmd)]
-    @proc))
+    (if (= :inherit (:in opts))
+      (leaving-interrupts #(deref proc))
+      @proc)))
 
 (def ^:dynamic *kill-grace-ms*
   "How long a cancelled subprocess tree is given to end on the SIGTERM
