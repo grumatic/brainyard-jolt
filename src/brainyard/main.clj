@@ -2494,6 +2494,28 @@
                               "e.g. BY_SANDBOX_SELF=target/byj. Running unsandboxed."))
             false)))))
 
+(defn- unsandboxed-words
+  "What to say of sandbox flags that would be dropped (byj-1v78.58):
+  `{:refuse msg}` for a command that never reaches the relaunch, `{:warn msg}`
+  for its BY_SANDBOX or for a flag that does nothing without `--sandbox`, nil
+  where there is nothing to say."
+  [{:keys [command] :as opts} env-fn]
+  (when-not (= "1" (env-fn "BY_SANDBOX_CHILD"))
+    (let [reaches? (or (and (#{:run :ask} command) (not (:attach opts)))
+                       (= :programs command)
+                       (and (= :loops command) (loop-author-subs (first (:questions opts)))))
+          env? (= "1" (env-fn "BY_SANDBOX"))
+          extra (some (fn [[k flag]] (when (k opts) flag))
+                      [[:sandbox-no-network "--sandbox-no-network"] [:sandbox-profile "--sandbox-profile"]
+                       [:sandbox-allow-write "--sandbox-allow-write"]])
+          flag (if (:sandbox opts) "--sandbox" extra)]
+      (cond
+        (and reaches? extra (not (:sandbox opts)) (not env?))
+        {:warn (str extra " does nothing without --sandbox")}
+        reaches? nil
+        flag {:refuse (str "byj " (name command) (when (:attach opts) " --attach") " does not take " flag)}
+        env? {:warn (str "BY_SANDBOX does not apply to byj " (name command))}))))
+
 (declare update-command*)
 
 (defn- install-notes
@@ -3572,7 +3594,10 @@
                                              :todo-slug])
                     working-dir (assoc :working-dir working-dir)
                     max-iterations (assoc :max-iterations max-iterations))
-        tree-name (or (:loop opts) (if (= :run command) session/session-loop agent/react-loop))]
+        tree-name (or (:loop opts) (if (= :run command) session/session-loop agent/react-loop))
+        unsandboxed (when-not (or help (seq errors) (:version opts) (:unknown-command opts))
+                      (unsandboxed-words opts (env-fn (or working-dir (System/getProperty "user.dir") "."))))]
+    (some-> (:warn unsandboxed) err-println)
     (cond
       ;; brainyard's layout: the commands, a command's, one subcommand's
       help (print (cli-help/text (help-words opts) (version/version-long)))
@@ -3637,6 +3662,12 @@
           :turns (and (= "list" (first qs)) (nnext qs))
           false))
       (do (err-println (str "byj " (name command) ": unexpected argument " (last (:questions opts))))
+          (*exit* 2))
+
+      (:refuse unsandboxed)
+      (do (if (:json opts)
+            (println (json/write-str {:error (:refuse unsandboxed)}))
+            (err-println (str "byj: " (:refuse unsandboxed))))
           (*exit* 2))
 
       (= :update command)

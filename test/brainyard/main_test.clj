@@ -683,6 +683,26 @@
                        (if-let [c (::exit (ex-data e))] (reset! code c) (throw e))))))]
     {:exit @code :out out :err (str err)}))
 
+(deftest a-command-never-sandboxed-refuses-the-sandbox-flags
+  (testing "acp and update say so and run nothing (byj-1v78.58)"
+    (doseq [[args flag] [[["--sandbox" "acp"] "--sandbox"]
+                         [["--sandbox-no-network" "update" "--check"] "--sandbox-no-network"]]]
+      (let [{:keys [exit err]} (apply run-main args)]
+        (is (= 2 exit))
+        (is (str/includes? err (str "does not take " flag))))))
+  (testing "a flag that does nothing without --sandbox is told"
+    (is (:warn (#'main/unsandboxed-words {:command :ask :sandbox-no-network true} (constantly nil))))
+    (is (nil? (#'main/unsandboxed-words {:command :ask :sandbox-no-network true} {"BY_SANDBOX" "1"}))))
+  (testing "ask --attach only sends to another session"
+    (is (:refuse (#'main/unsandboxed-words {:command :ask :attach "s" :sandbox true} (constantly nil)))))
+  (testing "the commands that reach the relaunch are left to it"
+    (doseq [opts [{:command :run} {:command :ask} {:command :programs}
+                  {:command :loops :questions ["check"]}]]
+      (is (nil? (#'main/unsandboxed-words (assoc opts :sandbox true) (constantly nil))))))
+  (testing "BY_SANDBOX is told, not refused, and a sandboxed child hears nothing"
+    (is (:warn (#'main/unsandboxed-words {:command :update} {"BY_SANDBOX" "1"})))
+    (is (nil? (#'main/unsandboxed-words {:command :update :sandbox true} {"BY_SANDBOX_CHILD" "1"})))))
+
 ;; --- no model provider ready: the mock (byj-1uqz) -------------------------------------
 
 (deftest a-question-naming-no-provider-is-answered-by-the-mock-while-none-is-ready

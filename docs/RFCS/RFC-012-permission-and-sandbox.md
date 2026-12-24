@@ -1029,6 +1029,14 @@ write rule each, for files beside a root rather than under one. A contained benc
 lock and temp siblings, which opening the home directory would be the only
 other way to allow (`byj-gly.288.12`).
 
+Only `run`, `ask` without `--attach`, `programs` and the subcommands of
+`loops` that check and edit a loop reach the relaunch. Every other command,
+`acp` and `update` among them, refuses a `--sandbox*` flag with exit 2 rather
+than drop it unsaid (an evaluation's turns are contained on their own,
+RFC-071). On a command that does reach it, a `--sandbox-*` flag given
+without `--sandbox` or `BY_SANDBOX=1` is said to do nothing; `BY_SANDBOX=1` in the environment is only reported to it
+(`main-test/a-command-never-sandboxed-refuses-the-sandbox-flags`).
+
 The child runs with `BY_SANDBOX_CHILD=1` so it does not sandbox itself again,
 inherits the terminal, and its exit status becomes the CLI's. Off macOS, or
 without `sandbox-exec`, the run says so and continues unsandboxed — as
