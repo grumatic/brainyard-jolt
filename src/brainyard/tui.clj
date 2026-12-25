@@ -634,6 +634,13 @@
 
 ;; --- the cells ---------------------------------------------------------------------
 
+(def red
+  "The screen's red: an error, a removed diff line, a failed call, a risky
+  permission mode, and a rail's `:red`. 167 is #d75f5f in the xterm palette,
+  softer than ANSI red, which many terminal themes paint at full brightness.
+  A 16-colour terminal folds it back to an ANSI red."
+  167)
+
 (def ^:private kind-style
   "How each kind of line reads on screen. The kernel says what a line IS; this
   is the only place that says what it looks like (RFC-026)."
@@ -647,7 +654,7 @@
    :code    {:color :green}
    :rule    {:dim true}
    :info    {:dim true}
-   :error   {:color :red}
+   :error   {:color red}
    :problem {:color :yellow}
    :trace   {:dim true}
    :tool    {:color :blue}
@@ -659,7 +666,7 @@
    :reason  {:dim true :color :cyan}
    ;; a diff's lines (byj-gly.381)
    :added   {:color :green}
-   :removed {:color :red}})
+   :removed {:color red}})
 
 ;; --- block markdown ------------------------------------------------------------------
 ;;
@@ -1639,7 +1646,7 @@
                   :after (call-note r)
                   :opens (child-of call r)
                   :bullet {:text (if (= :predictor (:step-kind call)) predictor-bullet bullet)
-                           :style (cond error? {:color :red}
+                           :style (cond error? {:color red}
                                         (some? r) {:color :green}
                                         :else {:dim true})}}]
                 (arg-entries call)
@@ -2429,7 +2436,7 @@
                    (for [l (wrap v width)] {:text l :style {}}))
                  (for [l (wrap (str (:doc it)) width) :when (not (str/blank? l))] {:text l :style {:dim true}})
                  (for [l (wrap (str (:note it)) width) :when (not (str/blank? l))]
-                   {:text l :style (if (:warn? it) {:color :red} {:dim true})}))
+                   {:text l :style (if (:warn? it) {:color red} {:dim true})}))
           n max-rows]
       (if (> (count lines) n)
         (conj (vec (take (dec n) lines))
@@ -3243,9 +3250,9 @@
     nil nil
     :auto ["▸▸" "auto mode on" :yellow true]
     :auto-approve ["▸▸" "auto-approve mode on" :magenta true]
-    :bypass ["▸▸" "bypass mode on" :red true]
+    :bypass ["▸▸" "bypass mode on" red true]
     :ask-each-time ["‖" "ask-each-time mode on" nil false]
-    :deny-by-default ["✕" "deny-by-default mode on" :red true]
+    :deny-by-default ["✕" "deny-by-default mode on" red true]
     ["?" (str (name mode) " mode on") nil true]))
 
 (def help-tips
@@ -4149,7 +4156,7 @@
   (into [:vbox {:width-request w}]
         (for [[t style segments] (frame/rail-lines (get-in c [:rail-views side]) (get @(:rails c) side) w
                                                    h (= side @(:rail-focus c)))
-              :let [label (fn [t style] [:label (merge {:label t} (cond-> (or style {}) (:color style) (update :color #(when-not (= :default %) %))))])]]
+              :let [label (fn [t style] [:label (merge {:label t} (cond-> (or style {}) (:color style) (update :color #(case % :default nil :red red %))))])]]
           ;; a row in pieces, each its own colour: the graph's lanes (byj-gly.398)
           (if segments
             (into [:hbox {}] (map (fn [[t s]] (label t s)) segments))

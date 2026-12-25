@@ -414,7 +414,7 @@
         (is (str/includes? text "  ⎿  four deps"))
         (is (str/includes? text "  ⎿  no such file"))
         (is (= :green (:fg (style-of r "⏺ bash"))))
-        (is (= :red (:fg (style-of r "⏺ read-file"))) "a failure reads as one")))
+        (is (= tui/red (:fg (style-of r "⏺ read-file"))) "a failure reads as one")))
 
     (testing "the next iteration freezes the block into the transcript"
       ((:on-event r) :agent.iteration/start {:iteration 2})
@@ -2040,7 +2040,7 @@
       (is (= (inc (at "read-file(path=/etc/passwd)")) (at "⛔ blocked by auto mode: reads password data"))
           "the second call of a tool gets the second verdict")
       (is (:dim (style-of r "✓ allowed by auto mode")))
-      (is (= :red (:fg (style-of r "⛔ blocked by auto mode")))))))
+      (is (= tui/red (:fg (style-of r "⛔ blocked by auto mode")))))))
 
 (deftest a-marked-settings-detail-is-wrapped-not-cut
   ;; byj-gly.283: the value, the doc and the note were cut at the screen edge,
@@ -2381,7 +2381,7 @@
     (testing "a change from elsewhere — an edited config — is shown too"
       (reset! box :bypass) (g/frame!)
       (is (str/starts-with? (footer) "  ▸▸ bypass mode on (shift+tab to cycle)"))
-      (is (= :red (:fg (style-of r "bypass mode on"))))
+      (is (= tui/red (:fg (style-of r "bypass mode on"))))
       (reset! box :deny-by-default) (g/frame!)
       (is (str/starts-with? (footer) "  ✕ deny-by-default mode on")))
     (testing "the terminal's shift+tab is the one that cycles, since glimmer-tui#15"
@@ -4019,6 +4019,19 @@
    :right [{:id "files" :title "Files" :items (fn [] [{:label "src/a.clj" :hint "M"}])}
            {:id "commits" :title "Commits" :items (fn [] [{:label "44c7e98 light tier"}])}]})
 
+(deftest the-screens-red-is-the-softer-one
+  ;; ANSI red is full brightness on many terminal themes: the screen paints
+  ;; its red as tui/red, a view's :red in a rail included
+  (is (= 167 tui/red) "#d75f5f")
+  (let [view {:id "errs" :title "Errs"
+              :items (fn [] [{:label "first"}
+                             {:label "failed thing" :style {:color :red}}
+                             {:label "row" :segments [["P0" {:color :red}] [" in pieces" {}]]}])}
+        r (mounted {:cols 100 :rows 12 :rails {:left [view]}})]
+    (g/press! 12) (g/frame!)
+    (is (= tui/red (:fg (style-of r "failed thing"))))
+    (is (= tui/red (:fg (style-of r "P0"))))))
+
 (deftest a-hidden-cursor-waits-at-the-caret
   ;; byj-gly.401: hidden while a rail has the keys, the terminal cursor was left
   ;; where painting ended — the rail's separator, the status line — and a
@@ -4498,7 +4511,7 @@
       (is (str/includes? t "+two"))
       (is (str/includes? t "+13 lines · click to show them") "the rest folded, as a long result is"))
     (is (= {:fg :green} (select-keys (style-of r "+two") [:fg])))
-    (is (= {:fg :red} (select-keys (style-of r "-three") [:fg])))
+    (is (= {:fg tui/red} (select-keys (style-of r "-three") [:fg])))
     (is (empty? @(:queue c)) "nothing for the session")))
 
 (deftest a-footer-never-pushes-the-rail-by-its-spacing
