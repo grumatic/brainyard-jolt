@@ -32,6 +32,12 @@
 
 (def ^:private fixture @#'brainyard.improve-run-test/fixture)
 (def ^:private bounded @#'brainyard.improve-run-test/bounded)
+(def ^:private quickly
+  "Each run of a task in a bare directory, not a clone: every test here but
+  `a-sweep-stages-the-one-value-that-wins`, whose runs are the command's own.
+  In clones one test took 17 s with nothing else running, and on a loaded
+  machine went past the suite's watchdog (byj-rs4q)."
+  @#'brainyard.improve-run-test/quickly)
 
 (defn byj
   "`byj args…` in this process, from a person's terminal unless `env` says
@@ -66,8 +72,11 @@
     (when axes (spit (io/file (improve/improve-dir config) "sweep.edn") (pr-str {:axes axes})))
     {:config config :dir dir :script script}))
 
-(defn- run [{:keys [dir script]} & args]
+(defn- run-in-clones [{:keys [dir script]} & args]
   (apply byj nil "-C" dir "-p" "mock" "-m" (str "script:" script) "improve" "run" "--mechanical" "--in-process" args))
+
+(defn- run [p & args]
+  (quickly #(apply run-in-clones p args)))
 
 (defn- reports
   "Every evaluation's report of the project."
@@ -86,7 +95,7 @@
   (let [{:keys [config dir] :as p} (project [(bound-to 1 2 3 5)
                                              {:nodes [:react/none] :opt :max-n :values [{:to 1 :metric :score :direction :up}]}
                                              {:nodes [:react/think-act] :opt :no-such :values [{:to 1 :metric :score :direction :up}]}])
-        {:keys [exit out]} (run p)
+        {:keys [exit out]} (run-in-clones p)
         [r & others] (improve/runs config)
         entries (improve/read-archive config r)
         proposals (loop-proposals/list-proposals config)]
@@ -323,7 +332,7 @@
                       (spit (io/file dir "at-work") (:out (byj nil "-C" dir "improve" "status")))
                       (fx/sh {} "kill" "-9" (str (persist/own-pid))))
                     (real m))]
-      (byj nil "-C" dir "-p" "mock" "-m" (str "script:" script) "improve" "run" "--mechanical" "--in-process"))
+      (run {:dir dir :script script}))
     (println "survived")))
 
 (deftest an-interrupted-run-is-read-and-explained
@@ -352,7 +361,7 @@
                  (let [real loop-eval/default-run-turn]
                    (with-redefs [loop-eval/default-run-turn
                                  (fn [m] (when (not= "scripted" (get-in m [:lm :model])) (swap! turns inc)) (real m))]
-                     (apply byj env "-C" dir (concat args ["improve" "run" "--resume" r "--in-process"])))))
+                     (quickly #(apply byj env "-C" dir (concat args ["improve" "run" "--resume" r "--in-process"]))))))
         refused (fn [res code part]
                   (is (= code (:exit res)) part)
                   (is (str/includes? (:err res) part)))]

@@ -4,7 +4,8 @@
 {:id "mock-sim"
  :provider "mock"
  :permission-mode :auto
- :timeout-s 120
+ ;; under the suite's watchdog (120 s), so a stage that sticks says so itself
+ :timeout-s 60
  :cap-usd 1.0
  :answers [{:match "pkill" :answer "n"}]
  :stages [{:id :long

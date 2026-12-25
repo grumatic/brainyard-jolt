@@ -186,7 +186,8 @@
           (is (some? f))
           (is (not (str/includes? (str (:detail f)) "stopped"))))
         (is (seq (sim/listening-in dir)) "still listening: whether it outlives the session is outlived-session's to say")
-        (fx/sh {:out :string :err :string} "pkill" "-f" "http.server 0 --bind 127.0.0.1")))
+        ;; its own only: by name, two runs of this ended each other's (byj-rs4q)
+        (fx/end-tree! p)))
     (testing "a plan's rule replaces the default of its id"
       (is (= 5 (:at-least (first (filter #(= :repeated-call (:id %)) (sim/rules-for {:rules [{:id :repeated-call :detector :repeated-call :at-least 5}]})))))))))
 

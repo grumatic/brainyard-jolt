@@ -4593,12 +4593,14 @@
   "One half of a blocking seam: park `request` in `cell` and wait for what a
   handler delivers. The WAIT is on the kernel's thread — a handler that waited
   here would freeze the terminal, including the keystroke that was going to
-  answer it (RFC-028 rule 2)."
+  answer it (RFC-028 rule 2). `[:shown key]` is there once the cell has the
+  request and what a change of it draws at once is drawn (byj-rs4q)."
   [cell pending key]
   (fn [request]
     (let [p (promise)]
       (swap! pending assoc key p)
       (reset! cell request)
+      (swap! pending #(if (= p (get % key)) (assoc % [:shown key] true) %))
       @p)))
 
 (defonce ^:private gate-lock (Object.))
@@ -4606,7 +4608,7 @@
 (defn- answering [cell pending key]
   (fn [answer]
     (when-let [p (get @pending key)]
-      (swap! pending dissoc key)
+      (swap! pending dissoc key [:shown key])
       (reset! cell nil)
       (deliver p answer)
       true)))
@@ -5070,7 +5072,9 @@
      :end-input! (fn [] (reset! closed? true) (answer-input! nil))
      :cancel! cancel!
      :answer-gate! answer-gate!
-     :waiting-for-input? (fn [] (some? (get @pending :input)))
+     ;; once its prompt is up: with no loop running, the kernel's thread draws
+     ;; it, over a key pressed meanwhile
+     :waiting-for-input? (fn [] (contains? @pending [:shown :input]))
      :view (app-view c {:activate! activate! :typed! typed! :walk! walk! :paste! paste! :paste-clipboard! paste-clipboard!
                         :newline! newline! :answer! answer-gate! :cancel! cancel!
                         :close-picker! close-picker! :reset-picked! reset-picked! :remove-picked! remove-picked!
