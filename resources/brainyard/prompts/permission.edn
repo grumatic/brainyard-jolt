@@ -81,6 +81,8 @@
  :classifier-no-answer "no answer in {seconds} s"
  ;; that reason in the ask: it says nothing of what the call does, so not as :ask-does
  :ask-unchecked "  not checked: {reason}"
+ ;; the shell line an ask about a path it names would run
+ :ask-command "  command: {command}"
  :ask-effects "  effects: {effects}"
  :ask-arg "  {name}: {value}"
  :ask-why "  why it is asked: {why}"

@@ -1931,7 +1931,7 @@
   arguments its hold names (`:args-first`, an agent's grant) before the
   rest, and arguments of one line before those of several, an agent's
   instruction or a file's content."
-  [{:keys [display args effects type action why explain args-first]}]
+  [{:keys [display args effects type action why explain args-first command]}]
   (let [what (str (when (and (= :file-access type) action) (str (name action) " ")) display)
         {:keys [question reason risk failed?]} explain
         question (some-> question str str/trim not-empty)
@@ -1951,6 +1951,10 @@
                     (seq args) [(said :ask-arg {:name "args" :value (pr-str args)})])]
     (vec (concat [(or question (said :ask-heading {:what what}))]
                  explained
+                 ;; the whole line a yes runs: an ask about a path it names
+                 ;; said only the path (byj-1v78.73)
+                 (when-not (or (str/blank? (str command)) (str/includes? what (str command)))
+                   [(said :ask-command {:command (str/replace (str/trim (str command)) "\n" "\n    ")})])
                  (when (seq effects) [(said :ask-effects {:effects (str/join ", " (map #(if (keyword? %) (name %) (str %)) (sort effects)))})])
                  (when (seq why) [(said :ask-why {:why why})])
                  arg-lines))))

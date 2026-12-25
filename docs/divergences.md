@@ -1958,6 +1958,15 @@ why and how to set up the provider it would have asked; an ACP client is told
 `:mock-when-no-provider? false` asks the default whatever its state.
 `byj doctor` says each provider's state (byj-t0mz).
 
+<!-- divergence: a-file-that-is-not-utf8-is-not-written-back -->
+**`update-file`, and `write-file` with `:append`, refuse a file that is not
+UTF-8** (byj-1v78.72). brainyard's `direct-update-file`
+(`agent/common/edit.clj`) reads a file as text and writes the text back, as
+the port did. In an EUC-KR file each byte that is not UTF-8 is read as U+FFFD,
+so changing one word damaged every Korean character in the file, and the
+result said only that it had worked. The port refuses, and leaves the file as
+it is; a file that really holds U+FFFD is text like any other.
+
 <!-- divergence: update-file-takes-old-new -->
 **update-file also takes `old`/`new` and `replace_all`, and a name given
 twice with two values is refused** (byj-gly.394, byj-gly.395). brainyard maps

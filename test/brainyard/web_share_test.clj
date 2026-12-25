@@ -61,6 +61,6 @@
       (is (str/includes? b "Local:  tmux -L s attach -t brainyard")))))
 
 (deftest the-flags-are-parsed
-  (is (= {:web true :web-port "7799" :web-readonly true :web-pass "pw"}
+  (is (= {:web true :web-port 7799 :web-readonly true :web-pass "pw"}
          (select-keys (main/parse-args ["run" "--web" "--web-port" "7799" "--web-readonly" "--web-pass" "pw"])
                       [:web :web-port :web-readonly :web-pass]))))

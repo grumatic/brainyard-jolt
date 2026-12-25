@@ -1186,6 +1186,7 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | A bd-only agent's shell — this repository's bead-keeper, `.brainyard/agents/beads` — runs `bd` and nothing else. | `agents-test/the-bead-keeper-runs-bd-and-nothing-else` |
 | Deny refuses under every mode, cannot be exempted by an allow glob, and can key on an effect — including a user tool's inherited effects. | `permission-test/deny-gate` |
 | Only a pattern or effect match asks; an allow glob exempts; the modes behave; headless, a denial and a throwing prompt all refuse; deny decides before permission. | `permission-test/permission-gate` |
+| An ask about a path a command names says the whole command, which is what a yes runs. | `permission-test/an-ask-about-a-path-says-the-command-it-would-run` |
 | The ask's question says what runs, its arguments in full, which rule asked (`:why`) and what each answer does, in `prompts/permission.edn`'s words, with the menu still its last line. | `permission-test/the-ask-says-what-runs-why-and-what-each-answer-does` |
 | An answer of `:permission/expired` is a refusal whose reason says no one answered in N s, in every mode and for an `:every-time?` request, remembers nothing, and is `:permission/decided` with `:expired true`; `0` never expires. | `permission-test/an-unanswered-ask-is-a-refusal-that-says-so` |
 | The terminal prompt shows the args and effects, remembers `a`/`d` for the session, and denies on end of input. | `permission-test/the-ask-channel` |

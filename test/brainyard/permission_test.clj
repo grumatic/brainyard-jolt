@@ -1344,6 +1344,19 @@
     (testing "without a config there is no remember option, and r is not an answer"
       (is (not (str/includes? (first @prompts) "remember"))))))
 
+(deftest an-ask-about-a-path-says-the-command-it-would-run
+  ;; byj-1v78.73: "permission: bash /etc/hosts" was all a yes to the whole line saw
+  (let [asked (atom nil)
+        ctx {:config {:working-dir "." :permission-mode :ask-each-time}
+             :tools (atom {"bash" {:name "bash" :command-params [:command]}})
+             :permission-fn (fn [req] (reset! asked req) :deny)}
+        line "cat /etc/hosts > x; echo done\rrm y"]
+    (permission/command-gate {:tool-name "bash" :args {:command line}} ctx {})
+    (is (= ["permission: bash /etc/hosts" (str "  command: " line)]
+           (take 2 (str/split (permission/ask-description @asked) #"\n"))))
+    (is (not (str/includes? (permission/ask-description {:type :command :display "git push" :command "git push"}) "command:"))
+        "said once when it is the heading")))
+
 (deftest an-ask-the-classifier-made-says-what-it-asks-in-the-persons-words
   ;; byj-ik7a: the ask opened with the raw command and a config key, the
   ;; classifier's reason after them, in English whatever the person wrote; it
@@ -1379,7 +1392,7 @@
                (take 2 (lines))))))
     (testing "a gate's own why stays, after them"
       (is (= ["permission: read /etc/hosts" "  what it does: reads hosts" "  why it is asked: outside"]
-             (str/split-lines (permission/ask-description {:type :file-access :action :read :display "/etc/hosts"
+             (str/split-lines (permission/ask-description {:type :file-access :action :read :display "/etc/hosts" :command " "
                                                             :why "outside" :explain {:reason "reads hosts"}})))))))
 
 (deftest the-ask-says-what-runs-why-and-what-each-answer-does

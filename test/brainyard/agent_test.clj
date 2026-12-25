@@ -228,6 +228,30 @@
 
 ;; --- tools -----------------------------------------------------------------------
 
+(deftest a-file-that-is-not-utf8-is-not-written-back
+  ;; byj-1v78.72: one ASCII word replaced in an EUC-KR file turned every
+  ;; Korean character in it to U+FFFD, and the result said :replaced 1
+  (let [dir (str (System/getProperty "java.io.tmpdir") "/byj-not-utf8-" (random-uuid))
+        f (io/file dir "e.txt")
+        bytes-of #(vec (java.nio.file.Files/readAllBytes (.toPath (io/file %))))
+        ctx {:config {:working-dir dir :project-dir dir}}]
+    (.mkdirs (io/file dir))
+    (try
+      (with-open [o (java.io.FileOutputStream. f)]
+        (.write o (byte-array (map unchecked-byte [0x78 0x3d 0x31 0x0a 0xc7 0xd1 0xb1 0xdb 0x0a]))))
+      (let [was (bytes-of f)]
+        (is (= 9 (count was)))
+        (is (re-find #"not UTF-8" (str (:error (tools/update-file {:path "e.txt" :pattern "x=1" :replacement "x=2"} ctx)))))
+        (is (re-find #"not UTF-8" (str (:error (tools/write-file {:path "e.txt" :content "more" :append true} ctx)))))
+        (is (= was (bytes-of f)) "not a byte of it moved"))
+      (testing "a replacement character that is really there is text"
+        (spit f "x=1 \uFFFD")
+        (is (= {:path "e.txt" :replaced 1} (tools/update-file {:path "e.txt" :pattern "x=1" :replacement "x=2"} ctx)))
+        (is (= "x=2 \uFFFD" (slurp f))))
+      (testing "and replacing the whole of it is the caller's to do"
+        (is (nil? (:error (tools/write-file {:path "e.txt" :content "new"} ctx)))))
+      (finally (doseq [x (reverse (file-seq (io/file dir)))] (io/delete-file x true))))))
+
 (deftest update-file-takes-the-names-models-send
   ;; byj-gly.394: 130 update-file calls in the logs were refused for sending
   ;; old/new (or Claude Code's old_string/new_string), not pattern/replacement
@@ -273,6 +297,8 @@
     (is (= "hello\nworld" (:content (call "read-file" {:path "a.txt"}))))
     (is (= "2\tworld" (:content (call "read-file" {:path "a.txt" :offset "2" :limit 1}))))
     (is (= {:path "a.txt" :replaced 1} (call "update-file" {:path "a.txt" :pattern "world" :replacement "jolt"})))
+    ;; byj-1v78.69: counting an empty pattern never ended
+    (is (re-find #"pattern is empty" (:error (call "update-file" {:path "a.txt" :pattern "" :replacement "x"}))))
     (is (= "hello\njolt" (slurp (io/file dir "a.txt"))))
     (is (:error (call "update-file" {:path "a.txt" :pattern "nope" :replacement ""})))
     (is (= {:status "completed" :exit-code 0 :output "hello\njolt"}

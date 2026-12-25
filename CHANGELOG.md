@@ -15,6 +15,19 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   do nothing; `/loop 0m …` and a `/loop` with no prompt show the usage.
   `byj --sessions` lists only sessions that can be resumed.
 
+- **A line on the screen keeps its end.** ✅, ❌ and other emoji, tabs and
+  colour codes were measured narrower than a terminal draws them, and each
+  took characters off the end of its line. A program's colour codes and
+  redrawn progress lines are shown as its terminal would have left them, and
+  a permission ask shows every control character.
+
+- **A permission ask about a path shows the command** a yes would run, and its
+  buttons wrap on a narrow screen instead of being cut off.
+
+- **`update-file` refuses an empty pattern**, which hung the turn for good,
+  **and a file that is not UTF-8**, as `write-file` with `:append` does:
+  changing one word of an EUC-KR file damaged every Korean character in it.
+
 - **`--permission-mode bypass` runs without asking anything**, for automation
   at your own risk. `auto-approve` still stops for what the project's profile
   holds for you, such as publishing; `bypass` does not, and calls no

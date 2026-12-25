@@ -843,7 +843,12 @@ Four things follow brainyard's renderer rather than the line one:
   the cursor position the terminal reports: all 13 glyphs agree, ZWJ families
   and skin tones included. The probe is for the terminal in front of you, and
   a glyph it shows drawn at another width is glimmer-tui's to fix, since it
-  owns the painting.
+  owns the painting. Until it is, `tui/drawable` hands it text it measures as
+  the terminal draws it (byj-1v78.70): a tab as spaces to its stop, a control
+  character as `^X`, an emoji that is wide by itself (✅ ❌ ⭐) with U+FE0F, and
+  a joined or skin-toned one as its plain members, which is what ncurses gives
+  cells to. A tool's output first loses its colour codes and redrawn lines
+  (`tui/printed`); an ask keeps them, as `^X`.
 - **A subagent has a transcript of its own.** A child turn's events carry
   `:subagent-id` (RFC-018). Its streamed reply, its iterations and its tool
   calls go into a buffer for that child instead of the root's transcript,
@@ -1740,6 +1745,7 @@ not repeat them (`byj-gly.252`).
 | A long result folds behind a count; a click opens and closes it in place, and ctrl-o hands its whole text to the editor. | `tui-test/a-long-result-folds-and-opens-in-an-editor` |
 | ctrl+g releases every call the turn waits on and says what moved; with nothing waiting it does nothing; the busy line offers it only for a call waited on past `background-hint-ms`. | `tui-test/ctrl-g-moves-the-calls-a-turn-waits-on-to-the-background` |
 | ctrl-f finds the newest match and marks it, Enter and the arrows step between matches, and Esc restores the draft and keeps the view. | `tui-test/ctrl-f-finds-a-line-in-the-transcript` |
+| A transcript row or an ask's line measures what the terminal draws: tabs, control characters and wide emoji never cut its end. | `tui-test/a-line-is-as-wide-as-it-is-drawn` |
 | The widths the renderer assumes for the glyphs a model writes are the ones tmux 3.6 measured. | `tui-test/the-glyph-widths-the-renderer-assumes` |
 | How much is shown follows the run's `:display-box` as it changes: traces under verbose, payloads under debug, and no tool block, live or frozen, under quiet. | `tui-test/the-display-level-is-read-as-it-changes` |
 | `/queue` is answered by the renderer at once, never queued itself, and lists and cancels what is waiting. | `tui-test/queue-is-the-renderers-own-command` |
@@ -1821,6 +1827,7 @@ not repeat them (`byj-gly.252`).
 | A plain multi-line field takes a bracketed paste and ctrl+v at the caret, CJK and all, and its row stays as wide as the box; a field with `:pass-paste?` leaves them to its container. | nothing: the session's prompt, the one field drawn now, passes its pastes on (`:pass-paste?`); the plain path's one user, a report modal, left byj (`byj-ahf.26`) |
 | The footer shows the permission mode in force, from shift+tab or from an edited config, and shift+tab steps the gates' box; the loop's own back-tab does not. | `tui-test/the-footer-shows-the-permission-mode-and-shift-tab-cycles-it` |
 | With a permission ask up, ← and → move the focused button as Tab and Shift+Tab do (wrapping, agreeing with them), Enter presses it, and neither reaches the input or opens the session list. | `tui-test/a-permission-ask-takes-left-and-right` |
+| The ask's buttons take as many rows as the screen's width needs, so each is on it. | `tui-test/an-asks-buttons-are-all-on-a-narrow-screen` |
 | The ask's modal shows the question's lines wrapped to its width and, when `:permission-ask-timeout-ms` is above 0, a countdown to the deadline; at zero the gate clears, the ask is answered `:permission/expired`, and the transcript says no one answered; an answer as the deadline passes stands. | `tui-test/an-unanswered-ask-expires-and-says-so`, `tui-test/the-ask-counts-down` |
 | An ask in the overlay — a permission or an injected turn — takes its own letters as keys (y, n, and the permission's a, r, d), and a letter never reaches the input. | `tui-test/a-permission-ask-takes-its-letters`, `tui-test/a-shared-session-shows-who-watches-and-asks-before-an-injected-turn` |
 | A shared session's footer counts the shares from this process and, apart, who watches, and says paused; a share started by reference counts with no presence of the session's; a join, a leave and a note are lines; an injected turn's overlay has refuse focused (Enter refuses) and y allows; one nobody answers in time expires and takes the overlay down; `/share stop` clears the mark. | `tui-test/a-shared-session-shows-who-watches-and-asks-before-an-injected-turn`, `share-test/presence-is-shown-and-share-commands-reach-the-sidecar` |

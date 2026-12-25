@@ -308,13 +308,27 @@
 
 (defn read-file [args ctx] (read-file* disk-fs args ctx))
 
+(defn- not-utf8
+  "Why `text`, read from file `f`, may not be written back: `f` holds bytes
+  that are not UTF-8 — an EUC-KR file, a binary one — each read as U+FFFD, so
+  writing any of it back replaced them all, and said only that it worked
+  (byj-1v78.72). Nil when it may."
+  [^java.io.File f path text]
+  (when (and (str/includes? (str text) "\uFFFD") (.isFile f))
+    (let [on-disk (java.nio.file.Files/readAllBytes (.toPath f))
+          back (.getBytes (str (slurp f)) "UTF-8")]
+      (when-not (and (= (count on-disk) (count back)) (= (seq on-disk) (seq back)))
+        (str path " is not UTF-8 text: writing it back would damage it")))))
+
 (defn write-file* [fs {:keys [path content append create-only]} ctx]
   (let [f (resolve-path ctx path)]
     ;; a record a user tool names is never replaced (byj-wxrb): two customers
     ;; given one ticket had kept the second's alone
     (if (and create-only (.exists f))
       {:error (str path " exists, and :create-only replaces nothing")}
-      (let [why ((:write fs) f (if append (str ((:read fs) f) content) content))]
+      (let [was (when append ((:read fs) f))
+            why (or (not-utf8 f path was)
+                    ((:write fs) f (if append (str was content) content)))]
         (if why {:error why} {:path path :chars (count content)})))))
 
 (defn write-file [args ctx] (write-file* disk-fs args ctx))
@@ -328,8 +342,12 @@
 (defn update-file* [fs {:keys [path pattern replacement all? expect-count]} ctx]
   (let [f (resolve-path ctx path)
         s (when-not (.isDirectory f) ((:read fs) f))]
-    (if (nil? s)
-      {:error (str "file not found: " path)}
+    (cond
+      (nil? s) {:error (str "file not found: " path)}
+      ;; found everywhere and nowhere: counting it never ended (byj-1v78.69)
+      (= "" (str pattern)) {:error "pattern is empty: give the text to replace"}
+      (not-utf8 f path s) {:error (not-utf8 f path s)}
+      :else
       (let [n (count-occurrences s pattern)]
         (cond
           (zero? n) {:error (str "pattern not found in " path)}

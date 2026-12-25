@@ -980,6 +980,50 @@
          (into {} (for [g ["a" "é" "日本" "✔" "❤️" "🇰🇷" "👍🏽" "👨‍👩‍👧" "🧑‍💻" "⏺" "⎿" "❯" "•"]]
                     [g (text/width g)])))))
 
+(deftest a-line-is-as-wide-as-it-is-drawn
+  ;; byj-1v78.70: a row is cut at what it measures. Measured as nothing or as
+  ;; one cell, a tab, an escape and ✅ each took characters off the line's end
+  (let [vs (str (char 0xfe0f)) esc (str (char 27))]
+    (is (= ["plain ~" "한글" "a       b" "ab      c" "한      b" "^[[31mred" "x^My"]
+           (map tui/drawable ["plain ~" "한글" "a\tb" "ab\tc" "한\tb" (str esc "[31mred") "x\ry"])))
+    (is (= [2 2 2 2 2] (map (comp text/width tui/drawable) ["✅" "❌" "⭐" "⚡" "⏰"])))
+    (is (= [(str "✅" vs) (str "⚠" vs) "✔"] (map tui/drawable [(str "✅" vs) (str "⚠" vs) "✔"]))
+        "one that says how it is drawn, or is a plain sign, is as it was")
+    (is (= ["👍" "👨👩👧"] (map tui/drawable ["👍🏽" "👨‍👩‍👧"])) "ncurses gives each member its own cells")
+    (is (= "a\n\n^Gb\n" (tui/drawable "a\n\n\u0007b\n")) "the lines stay the lines")
+    (testing "a program's output is as its terminal would have left it"
+      (is (= "red ok\n100% done\nend" (tui/printed (str esc "[1;31mred" esc "[0m ok\r\n10%\r100% done\r\n" esc "]0;title" (char 7) "end")))))
+    (testing "what a person is asked about hides nothing"
+      (is (= ["rm -rf x^Mecho hi"] (#'tui/gate-wrapped ["rm -rf x\recho hi"] 80))))
+    (testing "the input line wraps by the cells it draws"
+      (is (= [[0 3] [3 5]] (tui/visual-rows "✅✅✅✅✅" 7)))
+      (is (= [[0 2] [2 3]] (tui/visual-rows "a\tb" 9))))
+    (testing "and a copy is what was written"
+      (is (= "✅ ok ⚠️" (tui/selection-text [[[{:text (tui/drawable "✅ ok ⚠️")}] :answer]] {:x 0 :y 0 :w 40 :h 1} {:from [0 0] :to [39 0]}))))
+    (testing "and a search finds what was typed"
+      (is (= [0] (tui/find-rows [[[{:text (tui/drawable "✅ 통과")}] :answer]] "✅ 통과"))))))
+
+(deftest an-asks-buttons-are-all-on-a-narrow-screen
+  ;; byj-1v78.74
+  (let [cs [["allow once" "y"] ["deny" "n"] ["always" "a"] ["remember" "r"] ["deny always" "d"]]]
+    (is (= [cs] (tui/gate-button-rows cs 100)))
+    (is (= [(subvec cs 0 4) (subvec cs 4)] (tui/gate-button-rows cs 70)))
+    (is (= [(subvec cs 0 2) (subvec cs 2 4) (subvec cs 4)] (tui/gate-button-rows cs 34)))
+    (is (= 5 (count (tui/gate-button-rows cs 8))) "one a row, however narrow")))
+
+(deftest a-picker-counts-its-items-not-its-headings
+  ;; byj-1v78.71: /config said "↓ 255 more" of 250
+  (let [r (mounted {:cols 80 :rows 16})]
+    (reset! (:picker (:cells r))
+            {:title "things" :at 0 :top 0 :query ""
+             :items (vec (for [i (range 30)] {:id (str "i" i) :label (str "i" i) :value "" :group (str "g" (quot i 2))}))})
+    (g/frame!)
+    (let [text (screen-text r)
+          shown (count (re-seq #"(?m)^\s*›?\s+i\d+" text))
+          below (some->> (re-find #"↓ (\d+) more" text) second parse-long)]
+      (is (pos? shown))
+      (is (= 30 (+ shown (or below 0))) text))))
+
 (deftest the-display-level-is-read-as-it-changes
   (let [box (atom :normal)
         r (mounted {:cols 60 :rows 16 :display-box box})]
@@ -2036,11 +2080,12 @@
     (let [lines (vec (scr/lines (:screen r)))
           at #(first (keep-indexed (fn [i l] (when (str/includes? l %) i)) lines))]
       (is (= (inc (at "read-file(path=/etc/hosts)")) (at "✓ allowed by auto mode: reads a system file")))
-      (is (= (inc (at "bash(command=rm -rf ~/Documents)")) (at "⛔ blocked by auto mode: deletes your Documents")))
-      (is (= (inc (at "read-file(path=/etc/passwd)")) (at "⛔ blocked by auto mode: reads password data"))
+      ;; as it is drawn (byj-1v78.70)
+      (is (= (inc (at "bash(command=rm -rf ~/Documents)")) (at (tui/drawable "⛔ blocked by auto mode: deletes your Documents"))))
+      (is (= (inc (at "read-file(path=/etc/passwd)")) (at (tui/drawable "⛔ blocked by auto mode: reads password data")))
           "the second call of a tool gets the second verdict")
       (is (:dim (style-of r "✓ allowed by auto mode")))
-      (is (= tui/red (:fg (style-of r "⛔ blocked by auto mode")))))))
+      (is (= tui/red (:fg (style-of r (tui/drawable "⛔ blocked by auto mode"))))))))
 
 (deftest a-marked-settings-detail-is-wrapped-not-cut
   ;; byj-gly.283: the value, the doc and the note were cut at the screen edge,

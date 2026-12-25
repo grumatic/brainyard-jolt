@@ -412,6 +412,94 @@
 
 ;; --- text --------------------------------------------------------------------------
 
+(def ^:private emoji-ranges
+  "The characters a terminal draws as an emoji two cells wide by themselves
+  (Unicode's Emoji_Presentation) that glimmer-tui's table measures as one:
+  ✅ ❌ ⭐ ⚡ among them."
+  [[0x231a 0x231b] [0x23e9 0x23ec] [0x23f0 0x23f0] [0x23f3 0x23f3] [0x25fd 0x25fe]
+   [0x2614 0x2615] [0x2648 0x2653] [0x267f 0x267f] [0x2693 0x2693] [0x26a1 0x26a1]
+   [0x26aa 0x26ab] [0x26bd 0x26be] [0x26c4 0x26c5] [0x26ce 0x26ce] [0x26d4 0x26d4]
+   [0x26ea 0x26ea] [0x26f2 0x26f3] [0x26f5 0x26f5] [0x26fa 0x26fa] [0x26fd 0x26fd]
+   [0x2705 0x2705] [0x270a 0x270b] [0x2728 0x2728] [0x274c 0x274c] [0x274e 0x274e]
+   [0x2753 0x2755] [0x2757 0x2757] [0x2795 0x2797] [0x27b0 0x27b0] [0x27bf 0x27bf]
+   [0x2b1b 0x2b1c] [0x2b50 0x2b50] [0x2b55 0x2b55] [0x1f004 0x1f004] [0x1f0cf 0x1f0cf]
+   [0x1f18e 0x1f18e] [0x1f191 0x1f19a]])
+
+(defn- wide-emoji? [c]
+  (and (>= c 0x231a) (<= c 0x1f19a)
+       (boolean (some (fn [[lo hi]] (<= lo c hi)) emoji-ranges))))
+
+(defn- control? [c] (or (< c 32) (<= 0x7f c 0x9f)))
+
+(def ^:private tab-stop 8)
+
+(defn- drawable-line
+  "`drawable` for one line."
+  [line]
+  (let [cs (mapv int line) n (count cs) sb (StringBuilder.)]
+    (loop [i 0 col 0]
+      (when (< i n)
+        (let [c (nth cs i) nxt (when (< (inc i) n) (nth cs (inc i)))]
+          (cond
+            (= c 9) (let [k (- tab-stop (mod col tab-stop))]
+                      (.append sb (apply str (repeat k " ")))
+                      (recur (inc i) (+ col k)))
+            ;; as `cat -v` shows it: said, and as wide as it is measured
+            (control? c) (let [s (if (< c 32) (str "^" (char (+ c 64))) (if (= c 127) "^?" "·"))]
+                           (.append sb s)
+                           (recur (inc i) (+ col (count s))))
+            ;; what ncurses draws and what is measured are one only for an
+            ;; emoji alone: a skin tone goes, and a joined sequence is drawn
+            ;; as its members
+            (<= 0x1f3fb c 0x1f3ff) (recur (inc i) col)
+            (and (= c 0x200d) nxt (or (>= nxt 0x1f000) (<= 0x2600 nxt 0x27bf))) (recur (inc i) col)
+            (wide-emoji? c) (do (.append sb (str (char c)))
+                                (when-not (= nxt 0xfe0f) (.append sb (str (char 0xfe0f))))
+                                (recur (inc i) (+ col 2)))
+            :else (do (.append sb (str (char c)))
+                      (recur (inc i) (+ col (text/char-width c))))))))
+    (str sb)))
+
+(defn drawable
+  "`s` as text whose measured width is the width a terminal draws it at. A row
+  is cut at what it measures, and glimmer-tui measures a tab and a control
+  character as nothing and ✅ as one cell, so each took a character off the
+  end of its line, unsaid (byj-1v78.70). A tab becomes the spaces to its stop,
+  a control character `^X`, and an emoji carries the variation selector that
+  makes it measure two."
+  [s]
+  (let [s (str s)]
+    (if (re-matches #"[\n -~]*" s)
+      s
+      (str/join "\n" (map drawable-line (str/split s #"\r?\n" -1))))))
+
+(defn- undrawn
+  "Drawn text as it was written: without the variation selector `drawable`
+  gave an emoji that needs none."
+  [s]
+  (if (str/includes? s (str (char 0xfe0f)))
+    (:out (reduce (fn [{:keys [out prev]} ch]
+                    {:out (if (and (= 0xfe0f (int ch)) prev (wide-emoji? (int prev))) out (str out ch))
+                     :prev ch})
+                  {:out "" :prev nil} s))
+    s))
+
+(defn printed
+  "What a program printed, as the terminal it was meant for would have left it:
+  no colour or cursor sequences, and of a line it redrew with carriage returns
+  the last drawing. For output only: what is asked about, or was called with,
+  is shown with nothing left out."
+  [s]
+  (let [s (str s)]
+    (if-not (re-find #"[\x1b\r]" s)
+      s
+      (->> (str/split (-> s
+                          (str/replace #"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)" "")
+                          (str/replace #"\x1b\[[0-?]*[ -/]*[@-~]" ""))
+                      #"\r?\n" -1)
+           (map (fn [l] (or (last (remove str/blank? (str/split l #"\r"))) "")))
+           (str/join "\n")))))
+
 (defn wrap
   "`s` broken to `width` columns — on spaces where it can be, mid-word where a
   word is wider than the screen. A `:label` breaks only on newlines (RFC-028
@@ -1475,7 +1563,8 @@
   agent's EDN map, minified JSON — and wrapped, three lines were a dozen rows
   of someone else's transcript (byj-gly.139)."
   [result error?]
-  (let [lines (->> (str/split-lines (str/trim (str result))) (remove str/blank?) vec)
+  (let [result (printed result)
+        lines (->> (str/split-lines (str/trim (str result))) (remove str/blank?) vec)
         shown (take @result-rows lines)
         kind (if error? :error :trace)]
     (concat
@@ -1777,14 +1866,15 @@
   "One transcript entry as `[[runs kind] …]`, wrapped to `width` inside its own
   margin: a `:lead` in front of the first row and a `:hang` in front of the
   rest, so a wrapped list item stays under its bullet."
-  [{:keys [kind text lead hang clip after] :as entry} width]
+  [{:keys [kind lead hang clip after] :as entry} width]
   (case kind
-    :table (table-rows entry width)
+    :table (table-rows (update entry :rows (fn [rows] (mapv #(mapv drawable %) rows))) width)
     :hr [[[{:text (apply str (repeat (max 3 width) "─"))}] :rule]]
     ;; drawn as the entry it folds — a result's rest dim, a typed line's rest
     ;; on its band
     :fold (block-rows (assoc entry :kind (or (:as entry) :trace) :text (fold-text entry)) width)
     (let [lw (if lead (text/width (:text lead)) 0)
+          text (drawable (:text entry))
           body (cond
                  ;; a blank line is a paragraph break and keeps its row: spans
                  ;; of nothing are no runs, and no runs would swallow it
@@ -1939,6 +2029,14 @@
 
 (defn- clusters-of [s] (text/clusters (str s)))
 
+(defn- field-text
+  "Typed text as the input line draws it (`drawable`), a cluster at a time, so
+  what is painted, wrapped and pointed at by the caret is measured alike: after
+  a ✅ the caret stood a cell short of where the next character went
+  (byj-1v78.70). A tab is a whole stop wherever it stands."
+  [s]
+  (if (re-matches #"[ -~]*" s) s (apply str (map drawable (clusters-of s)))))
+
 (defn visual-rows
   "`v` as the rows a field `width` cells wide shows: `[[start end] …]`, indices
   into `v`, one logical line (between newlines) wrapped by cells into as many
@@ -1951,7 +2049,7 @@
             rows (loop [cs (clusters-of (subs v line-start line-end))
                         i line-start row-start line-start w 0 rs []]
                    (if-let [c (first cs)]
-                     (let [cw (text/width c)]
+                     (let [cw (text/width (field-text c))]
                        (if (and (> (+ w cw) width) (> i row-start))
                          (recur cs i i 0 (conj rs [row-start i]))
                          (recur (rest cs) (+ i (count c)) row-start (+ w cw) rs)))
@@ -1970,7 +2068,7 @@
   [v [start end] col]
   (loop [cs (clusters-of (subs v start end)) i start w 0]
     (if-let [c (first cs)]
-      (let [cw (text/width c)]
+      (let [cw (text/width (field-text c))]
         (if (> (+ w cw) col) i (recur (rest cs) (+ i (count c)) (+ w cw))))
       end)))
 
@@ -2029,7 +2127,7 @@
         width (max 1 (:wrap-width props 40))
         rows (visual-rows v width)
         r (row-of-index rows c)
-        col (text/width (subs v (first (nth rows r)) c))
+        col (text/width (field-text (subs v (first (nth rows r)) c)))
         [ls le] (line-bounds v c)
         ;; clamped to the text: ctrl-k and delete at the very end asked for the
         ;; character after the last, and an empty line threw
@@ -2103,7 +2201,7 @@
                 (let [rows (visual-rows v w)
                       top (area-window rows (row-of-index rows (area-caret (:state n))))]
                   (doseq [[i [start end]] (map-indexed vector (take h (drop top rows)))]
-                    (scr/put! screen x (+ y i) (text/pad (subs v start end) w) {}))))))
+                    (scr/put! screen x (+ y i) (text/pad (field-text (subs v start end)) w) {}))))))
    :focusable? (fn [_] true)
    ;; the caret, shown; while a rail has the keys (:hold?), the caret still,
    ;; hidden there — [x y false], glimmer-tui v0.2.13 — so a terminal that
@@ -2115,7 +2213,7 @@
                    rows (visual-rows v (:w rect))
                    r (row-of-index rows c)
                    top (area-window rows r)
-                   at [(+ (:x rect) (text/width (subs v (first (nth rows r)) c))) (+ (:y rect) (- r top))]]
+                   at [(+ (:x rect) (text/width (field-text (subs v (first (nth rows r)) c)))) (+ (:y rect) (- r top))]]
                (if (:hold? props) (conj at false) at)))
    :activate (fn [wid] (when-let [f (:on-activate (:props @wid))] (f)))
    :key (fn [wid e _] (boolean (area-key wid e)))})
@@ -2782,7 +2880,7 @@
          (keep (fn [row-y]
                  (when-let [[c1 c2] (row-span sel row-y (+ x w))]
                    (let [[runs] (nth rows (- row-y top))]
-                     (str/trimr (cells-between (apply str (map :text runs)) (- c1 x) (- c2 x)))))))
+                     (str/trimr (undrawn (cells-between (apply str (map :text runs)) (- c1 x) (- c2 x))))))))
          (str/join "\n"))))
 
 (declare plain-text mark-runs text-span)
@@ -2996,7 +3094,8 @@
   "The rows of `rows` (top-down) whose text holds `query`, ignoring case, as
   distances from the bottom — the offset's own unit — newest first."
   [rows query]
-  (let [q (str/lower-case (str/trim (str query)))
+  ;; the query as the rows were drawn, or an emoji in it matches nothing
+  (let [q (str/lower-case (str/trim (drawable query)))
         n (count rows)]
     (if (str/blank? q)
       []
@@ -3720,15 +3819,35 @@
 (defn- gate-wrapped
   "The question's lines as the modal draws them: each wrapped to its width."
   [prompt w]
-  (vec (mapcat #(wrap-hanging % (max 20 (- w 8))) prompt)))
+  (vec (mapcat #(wrap-hanging (drawable %) (max 20 (- w 8))) prompt)))
+
+(defn gate-button-rows
+  "An ask's `choices` in as many rows as a screen `w` columns wide needs to
+  show each whole: in one row, the last of them were cut off, and with them
+  what a key would answer (byj-1v78.74)."
+  [choices w]
+  (let [room (max 1 (- w 4))]
+    (:rows (reduce (fn [{:keys [rows used]} [label _ :as choice]]
+                     (let [cells (+ 4 (text/width (str label)))]
+                       (if (or (empty? rows) (> (+ used 2 cells) room))
+                         {:rows (conj rows [choice]) :used cells}
+                         {:rows (conj (pop rows) (conj (peek rows) choice)) :used (+ used 2 cells)})))
+                   {:rows [] :used 0} choices))))
+
+(defn- gate-height
+  "The rows an ask's window reckons with: the screen's, less the button rows
+  past the one `gate-chrome-rows` counts."
+  [{:keys [choices]} {:keys [w h]}]
+  (- h (max 0 (dec (count (gate-button-rows choices w))))))
 
 (defn- gate-scroll!
   "Move an ask's window: `how` is a key's name or a number of lines (the
   wheel). Reading it is answering it, so a scroll moves its deadline back to
   a whole timeout from now (byj-3thn). Truthy when an ask was up."
   [c how]
-  (when-let [{:keys [prompt top timeout-ms]} @(:gate c)]
-    (let [{w :w h :h} @(:size c)
+  (when-let [{:keys [prompt top timeout-ms] :as gate} @(:gate c)]
+    (let [{w :w} @(:size c)
+          h (gate-height gate @(:size c))
           {:keys [room n]} (gate-window (gate-wrapped prompt w) h top)
           page (max 1 (dec room))
           to (+ (or top 0) (case how "up" -1 "down" 1 "pgup" (- page) "pgdn" page "home" (- n) "end" n how))]
@@ -3749,7 +3868,7 @@
     ;; an empty box rather than nil when no ask is up: a component that renders
     ;; nothing renders an EMPTY TREE, and the reconciler has nothing to replace
     ;; the overlay with — the box is what takes its place (and takes no room)
-    (if-let [{:keys [prompt choices label focus deadline top]} @gate]
+    (if-let [{:keys [prompt choices label focus deadline top] :as ask} @gate]
       [:overlay {:anchor :center :modal true :on-close #(answer! "n")}
        [:frame {:label (or label "permission") :border :double :padding 1}
         (into [:vbox {:spacing 1}]
@@ -3757,8 +3876,9 @@
                ;; the question's lines together, a row between them and the buttons
                ;; a window of them, which the arrows, PgUp/PgDn and the wheel move (byj-3thn)
                [(into [:vbox {}] (let [wrapped (gate-wrapped prompt (:w @size))
-                                       lines (gate-lines wrapped (:h @size) top)
-                                       {:keys [fits?]} (gate-window wrapped (:h @size) top)
+                                       h (gate-height ask @size)
+                                       lines (gate-lines wrapped h top)
+                                       {:keys [fits?]} (gate-window wrapped h top)
                                        ;; as wide as its widest line, shown or not: the
                                        ;; frame would narrow and widen as the window moved
                                        wide (reduce max 0 (map text/width (concat wrapped lines)))
@@ -3768,13 +3888,17 @@
                                                     [:label {:label (pad line) :dim true}]
                                                     [:label {:label (pad line)}]))
                                                 lines)))]
-               [(into [:hbox {:spacing 2 :halign :center}]
-                      (for [[i [label letter]] (map-indexed vector choices)]
-                        [:button {:label label
-                                  ;; the ask's safe answer when it names one:
-                                  ;; an injected turn's refuse (byj-1wv.11)
-                                  :autofocus (= i (or focus 0))
-                                  :on-click #(answer! letter)}]))]
+               (let [rows (gate-button-rows choices (:w @size))
+                     firsts (reductions + 0 (map count rows))]
+                 [(into [:vbox {}]
+                        (for [[from row] (map vector firsts rows)]
+                          (into [:hbox {:spacing 2 :halign :center}]
+                                (for [[i [label letter]] (map-indexed vector row)]
+                                  [:button {:label label
+                                            ;; the ask's safe answer when it names one:
+                                            ;; an injected turn's refuse (byj-1wv.11)
+                                            :autofocus (= (+ from i) (or focus 0))
+                                            :on-click #(answer! letter)}]))))])
                (countdown-row deadline tick)))]]
       [:vbox {}])))
 
@@ -3797,7 +3921,10 @@
             n (count (filter #(= :item (first %)) lines))
             top (or top 0)
             shown (take rows (drop top lines))
-            below (max 0 (- (count lines) top rows))
+            ;; items, as the title counts them: a group's heading is not one
+            items-in (fn [ls] (count (filter #(= :item (first %)) ls)))
+            above (items-in (take top lines))
+            below (items-in (drop (+ top rows) lines))
             sel (picker-selected p)
             ;; the rows on screen set the column, not the longest id in the list
             col (reduce max 0 (for [[kind it] shown :when (= :item kind)] (text/width (str (:label it)))))
@@ -3833,7 +3960,7 @@
                                  :label (fit (:value it) (- w (text/width head)))
                                  :color (cond (:current? it) :green (:changed? it) :cyan :else :default)
                                  :dim (not (or on? (:changed? it) (:current? it)))}]]))))
-               [[:label {:label (str "   " (str/join " · " (remove nil? [(when (pos? top) (str "↑ " top))
+               [[:label {:label (str "   " (str/join " · " (remove nil? [(when (pos? above) (str "↑ " above))
                                                                          (when (pos? below) (str "↓ " below " more"))])))
                          :dim true}]]
                ;; what the marked one is, wrapped, in the rows reserved for
