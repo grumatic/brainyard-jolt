@@ -1265,7 +1265,7 @@ write path rather than two.
 permission mode is whatever `config.edn` or `--permission-mode` said at the
 start; changing it means editing the file or restarting. Here the full-screen
 session shows the mode in force in the footer (`▸▸ auto mode on (shift+tab to
-cycle)`) and shift+tab steps it — auto, auto-approve, ask-each-time — for the
+cycle)`) and shift+tab steps it — auto, auto-approve, ask-each-time, bypass — for the
 next tool call on, mid-turn included. The choice lives in a box every gate
 reads (`permission/mode`), and is the session's alone: nothing is written to
 the config, and the model has no way to reach it (RFC-012's rule that a
@@ -1276,8 +1276,9 @@ permission key is set only by a person holds).
 `:auto-approve`, and it has no project profile whose holds ask in it. Here
 `:auto-approve` still asks what the profile holds for the person, so an
 unattended run has `:bypass` (RFC-012 "Bypass asks nobody"): no gate asks and
-no classifier runs, and what is refused outright is refused still. A flag or
-the environment sets it, never a config file or a `.env`.
+no classifier runs, and what is refused outright is refused still. A person sets
+it with a flag, the environment, shift+tab or an SDK or ACP client, never in a
+config file or a `.env`.
 
 <!-- divergence: config-reload-reports-rather-than-applies -->
 **An edited config is in force from the next turn, not the next read.**

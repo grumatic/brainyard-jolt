@@ -2367,8 +2367,17 @@
       (is (= :ask-each-time @box))
       (is (str/starts-with? (footer) "  ‖ ask-each-time mode on"))
       (is (not (str/includes? (footer) "shift+tab")))
-      (g/press! tui/shift-tab) (g/frame!)
-      (is (= :auto @box)))
+      (with-redefs [brainyard.effect/tool-shell? (constantly false)]
+        (g/press! tui/shift-tab) (g/frame!)
+        (is (= :bypass @box) "a person may choose bypass here")
+        (is (str/starts-with? (footer) "  ▸▸ bypass mode on (shift+tab to cycle)"))
+        (g/press! tui/shift-tab) (g/frame!)
+        (is (= :auto @box))))
+    (testing "in a byj an agent's shell started, bypass is stepped over"
+      (reset! box :ask-each-time) (g/frame!)
+      (with-redefs [brainyard.effect/tool-shell? (constantly true)]
+        (g/press! tui/shift-tab) (g/frame!)
+        (is (= :auto @box))))
     (testing "a change from elsewhere — an edited config — is shown too"
       (reset! box :bypass) (g/frame!)
       (is (str/starts-with? (footer) "  ▸▸ bypass mode on (shift+tab to cycle)"))

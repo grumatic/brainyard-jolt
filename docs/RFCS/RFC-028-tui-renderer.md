@@ -1111,7 +1111,8 @@ Four things follow brainyard's renderer rather than the line one:
   `▸▸ auto-approve mode on` (magenta), `‖ ask-each-time mode on` (dim),
   `✕ deny-by-default mode on` (red), `▸▸ bypass mode on` (red) — with `(shift+tab to cycle)` after all
   but ask-each-time. Shift+tab steps `permission/cycle-modes`
-  (auto → auto-approve → ask-each-time) by writing the run's
+  (auto → auto-approve → ask-each-time → bypass, the last stepped over in a byj
+  an agent's shell started) by writing the run's
   `:permission-mode-box`, which every gate reads at every call (RFC-012), so
   the change reaches the next tool call, mid-turn included. Since
   glimmer-tui#15 the view's `:on-key` is offered `:back-tab` before the loop

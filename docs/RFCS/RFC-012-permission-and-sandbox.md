@@ -176,19 +176,21 @@ asked about "in every mode", it means every mode but this one.
   `:tool-deny-effects`, `:bash-deny-commands`, a command outside
   `:bash-allow-commands`, `:denied-paths`, another project's folder, a profile
   axis at `:never`, and the files no tool writes.
-- **A person chooses it for a run**: `--permission-mode bypass`,
-  `BY_PERMISSION_MODE` in the process's environment, or an SDK or ACP client.
+- **A person chooses it**: for a run, with `--permission-mode bypass` or
+  `BY_PERMISSION_MODE` in the process's environment; in an open session, with
+  shift+tab in the full-screen one or from an SDK or ACP client
+  (`session/set_mode`).
   No file does: in a `config.edn` or a `.env` it is dropped and said
   (`config/file-problem`), since a repository shares its config and a tool
   can write the person's own. In a shell an agent started (`BYJ_TOOL_SHELL`)
-  the flag is refused, the variable ignored, and a session of the SDK or of
-  `byj acp` neither opened in it nor switched to it
+  the flag is refused, the variable ignored, shift+tab steps over it, and a
+  session of the SDK or of `byj acp` is neither opened in it nor switched to it
   (`permission/bypass-refused`, `byj-p9g0`): a guard and not a boundary, as
   that variable is.
 - **A run says its mode**: `-v`'s first line names the mode in force, and
   `byj ask --json` has it as `permission-mode` (`byj-oryr`).
-- An agent's own mode never widens to it, an evaluation's clone reads it as
-  `:ask-each-time`, and shift+tab leaves it but does not step into it.
+- An agent's own mode never widens to it, and an evaluation's clone reads it as
+  `:ask-each-time`.
 
 ### Auto mode decides before it asks (`byj-gly.285`)
 
@@ -391,7 +393,8 @@ ended inside the 20 s limit. The codex CLI reports no cost.
 through `permission/mode`: the ctx's `:permission-mode-box` when there is one,
 else `:permission-mode`. The full-screen session makes the box and shift+tab
 steps it through `cycle-modes` (`:auto` → `:auto-approve` →
-`:ask-each-time`; `:deny-by-default` is a policy a config sets, not a posture
+`:ask-each-time` → `:bypass`, last so that going from `:auto` to
+`:ask-each-time` never passes through it; `:deny-by-default` is a policy a config sets, not a posture
 to toggle into) — read at each call, so a change reaches the next one,
 mid-turn included, and a subagent's gates read the same box. An edit to
 `:permission-mode` in `config.edn` is a choice too: the session writes it into
@@ -1152,6 +1155,7 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | In `:bypass` no gate asks and no classifier runs, headless too; what is refused outright is refused still. | `permission-test/bypass-asks-nobody-and-refuses-what-is-refused-outright` |
 | No `config.edn` and no `.env` sets `:bypass`: it is dropped and said; a flag or the process's environment does. | `config-test/no-file-turns-bypass-on`, `env-files-test/no-env-file-turns-bypass-on` |
 | From a shell an agent started, `:bypass` is refused as a flag and over ACP — `session/set_mode`, `permissionMode` and `config` — and any other mode is taken. | `main-test/bypass-is-taken-from-a-person-and-not-from-an-agents-shell`, `acp-test/bypass-is-not-taken-over-acp-from-an-agents-shell` |
+| Shift+tab steps into `:bypass` after `:ask-each-time`, and over it in a byj an agent's shell started. | `permission-test/a-chosen-mode-outranks-the-configured-one`, `tui-test/the-footer-shows-the-permission-mode-and-shift-tab-cycles-it` |
 | `-v`'s first line and `byj ask --json` name the mode in force. | `main-test/a-runs-output-names-its-permission-mode` |
 | A leader in `:bypass` answers its members' asks yes, unasked, but those of an agent with a stricter mode of its own. | `channel-test/a-leader-in-bypass-answers-its-members-unasked` |
 | Globs are whole-name, case-sensitive, `*`-only; the matched pattern is returned. | `permission-test/glob-matching` |

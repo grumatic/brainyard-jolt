@@ -368,7 +368,7 @@
    :hook-authoring? {:type "boolean" :default true :family :hooks :doc "Offer the hook$* commands."}
    :enable-user-hooks {:type "boolean" :default true :family :hooks :doc "Kill-switch for firing user hooks; the files stay on disk."}
    :permission-mode {:type "keyword" :default :auto :family :permissions
-                     :doc ":auto-approve | :ask-each-time | :deny-by-default | :auto (approve in a container; else, where a gate would ask, the auto-mode classifier decides and asks only where the person's yes is needed) | :bypass (nobody is asked anything, for automation at the person's own risk; what is refused outright still is; only --permission-mode or the environment sets it, never a file)."}
+                     :doc ":auto-approve | :ask-each-time | :deny-by-default | :auto (approve in a container; else, where a gate would ask, the auto-mode classifier decides and asks only where the person's yes is needed) | :bypass (nobody is asked anything, for automation at the person's own risk; what is refused outright still is; a person sets it with --permission-mode, the environment or shift+tab, never a file)."}
    :tool-approval-patterns {:type "vector" :default [] :merge :union :family :permissions :doc "Tool-name globs needing permission."}
    :claude-command {:type "string" :default "claude" :family :tools
                     :doc "The Claude Code CLI the agent page starts and resumes Claude Code sessions with (byj-gly.287.3, RFC-033)."}

@@ -94,9 +94,14 @@
       (is (str/includes? (:error (call c "user$tool$ls-home" {})) "denied by :tool-deny-effects :process")))))
 
 (deftest a-chosen-mode-outranks-the-configured-one
-  (testing "shift+tab steps auto → auto-approve → ask-each-time → auto, and in from outside the cycle"
-    (is (= [:auto-approve :ask-each-time :auto :auto]
-           (mapv permission/next-mode [:auto :auto-approve :ask-each-time :deny-by-default]))))
+  (testing "shift+tab steps auto → auto-approve → ask-each-time → bypass → auto, and in from outside the cycle"
+    (with-redefs [brainyard.effect/tool-shell? (constantly false)]
+      (is (= [:auto-approve :ask-each-time :bypass :auto :auto]
+             (mapv permission/next-mode [:auto :auto-approve :ask-each-time :bypass :deny-by-default])))))
+  (testing "in a byj an agent's shell started, bypass is stepped over"
+    (with-redefs [brainyard.effect/tool-shell? (constantly true)]
+      (is (= [:auto-approve :ask-each-time :auto :auto :auto]
+             (mapv permission/next-mode [:auto :auto-approve :ask-each-time :bypass :deny-by-default])))))
   (let [box (atom :ask-each-time)
         asked (atom 0)
         c (agent/make-ctx {:config {:working-dir "." :tool-approval-patterns ["bash"] :permission-mode :auto-approve}

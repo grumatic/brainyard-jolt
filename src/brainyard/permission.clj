@@ -342,8 +342,8 @@
   "Why `mode` may not be chosen in this process, or nil when it may: `:bypass`
   is a person's to choose, not an agent's for a byj its shell starts
   (`fx/tool-shell?`, byj-br8z). Asked wherever a run's mode is chosen: the
-  flag, and the SDK's and ACP's sessions (byj-p9g0). A guard and not a
-  boundary, as the variable it reads is."
+  flag, the SDK's and ACP's sessions (byj-p9g0), and shift+tab (`next-mode`).
+  A guard and not a boundary, as the variable it reads is."
   [mode]
   (when (and (= :bypass (some-> mode keyword)) (fx/tool-shell? #(System/getenv %)))
     "permission-mode bypass is a person's to choose: it is not taken from a shell an agent started"))
@@ -358,15 +358,18 @@
    {:id "bypass" :name "Bypass" :description "Nothing asks, what the project's profile holds included; for automation, at your own risk"}])
 
 (def cycle-modes
-  "The modes shift+tab steps through, in order. `:deny-by-default` is not one:
-  it is a policy a config sets, not a posture a person toggles into."
-  [:auto :auto-approve :ask-each-time])
+  "The modes shift+tab steps through, in order. `:bypass` is last, so a person
+  going from `:auto` to `:ask-each-time` never passes through it.
+  `:deny-by-default` is not one: it is a policy a config sets, not a posture a
+  person toggles into."
+  [:auto :auto-approve :ask-each-time :bypass])
 
 (defn next-mode
-  "The mode after `m` in `cycle-modes`; the first for one outside it."
+  "The mode after `m` in `cycle-modes`; the first for one outside it. One that
+  may not be chosen in this process (`bypass-refused`) is stepped over."
   [m]
   (let [i (or (first (keep-indexed #(when (= m %2) %1) cycle-modes)) -1)]
-    (nth cycle-modes (mod (inc i) (count cycle-modes)))))
+    (first (remove bypass-refused (drop (inc i) (concat cycle-modes cycle-modes))))))
 
 (defn deny-gate
   "Priority 95. A tool matching `:tool-deny-tools`, or with an effect in
