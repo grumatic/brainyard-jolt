@@ -121,7 +121,10 @@
          ;; reader went upstream (byj-gly.272), which was the flag's reason
          ;; (provenance P-24) — but on jolt 0.8.15 it is also the smaller and
          ;; faster build: 67 MB against 83 MB, a mock ask 0.36 s against 0.40 s
-         build:byj "dev/stamp-version.sh && mkdir -p target && jolt build -m brainyard.main -o target/byj --no-direct-link"
+         ;; --opt: without the inspector information jolt's default build puts in
+         ;; the app half, 62 MB against 215 MB on jolt 0.8.34 (byj-j5f1). An
+         ;; error report then names a frame by its defn's line, not the call's
+         build:byj "dev/stamp-version.sh && mkdir -p target && jolt build -m brainyard.main -o target/byj --no-direct-link --opt"
          ;; the SDK's client libraries against byj from this checkout (RFC-053)
          test:sdk "dev/sdk-test.sh"
          ;; brainyard's `bb install:ata`: target/byj as byj in

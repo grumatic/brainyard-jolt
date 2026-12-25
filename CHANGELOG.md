@@ -6,6 +6,10 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **The binary is 62 MB, not 215 MB** (arm64 macOS), starts sooner and takes
+  about half the memory. An error report now names the line a function starts
+  on, not the exact line inside it.
+
 - **`/login claude` signs in again when the sign-in has expired.** It said
   "Already signed in", as `claude auth status` does; the date is now read too.
   `byj doctor` and the choice of a default provider no longer take such a

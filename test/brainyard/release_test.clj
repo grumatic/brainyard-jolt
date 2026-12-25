@@ -286,6 +286,11 @@
                          s (rest c)]
                      (if (sequential? s) (first s) s)))])))
 
+(deftest the-binary-is-built-without-inspector-information
+  ;; byj-j5f1: jolt's default build made it 215 MB, 62 MB with --opt
+  (is (re-find #"jolt build .*--opt(\s|$)"
+               (get-in (edn/read-string (slurp "deps.edn")) [:tasks 'build:byj]))))
+
 (deftest every-lazily-resolved-namespace-is-in-the-binary
   ;; `jolt build -m brainyard.main` bakes only what brainyard.main reaches by
   ;; :require; a namespace reached only by requiring-resolve is left out unless

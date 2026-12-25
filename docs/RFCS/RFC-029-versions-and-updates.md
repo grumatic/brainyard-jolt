@@ -72,7 +72,23 @@ into place with the old one kept as `.prev`, as `byj update` installs, so
 `update --rollback` undoes it; it says when the binary was not built from the
 checkout's commit. `jolt version:byj`, and `jolt build:byj`, which stamps first and builds
 `--no-direct-link` — for size and speed now that nothing is rebound (RFC-028,
-provenance P-24, byj-gly.272). `dev/brew-formula.sh vX.Y.Z TAP-DIR` writes
+provenance P-24, byj-gly.272) and `--opt` (byj-j5f1). `--opt` leaves out the
+inspector information jolt's default build puts in the app half; an error
+report then gives a frame its `defn`'s line, not the exact call's. Measured on
+arm64 macOS, jolt 0.8.34, a mock `ask` as the median of seven:
+
+| build, all `--no-direct-link` | size | `ask` | resident |
+|---|---|---|---|
+| jolt's default | 215 MB | 1.02 s | 833 MB |
+| **`--opt`** | **62 MB** | **0.77 s** | **404 MB** |
+| `--opt --no-trace` | 58 MB | 0.55 s | 320 MB |
+| `--boot small` | 123 MB | 1.91 s | 741 MB |
+| `--boot plain` | 105 MB | 2.04 s | 1338 MB |
+
+`--no-trace` is not used: a report would then lose the frames tail calls
+erase. `--closed-world` prunes nothing here, since vars are resolved by name.
+
+`dev/brew-formula.sh vX.Y.Z TAP-DIR` writes
 byj's Homebrew formula from a published release ("Homebrew" below).
 `brainyard.update/homebrew-formula` names the formula whose keg holds a binary.
 
@@ -84,6 +100,7 @@ byj's Homebrew formula from a published release ("Homebrew" below).
 | `--version` and `-V` print `byj <version-long>`. | `version-test/the-cli-says-its-version` |
 | `/status` names the version. | `session-test/status-says-what-this-session-is` |
 | A snapshot records the build that wrote it. | `persist-test/a-switched-model-is-resumed` |
+| The binary is built without inspector information (`--opt`). | `release-test/the-binary-is-built-without-inspector-information` |
 | Only a tagged, clean build whose binary says its stamp's version is staged. | `release-test/only-a-tagged-clean-build-is-staged` |
 | A staged release holds this version's byj assets only — no other version's, and no other program's — all in `SHA256SUMS`, with its provenance. | `release-test/a-release-is-staged-with-its-checksums-and-provenance` |
 | A formula fetches each platform's asset by its browser URL on the public tap, with no token, at the sha256 `SHA256SUMS` gives; a platform with no asset is left out. | `release-test/a-formula-fetches-each-platforms-asset-from-the-public-tap` |
