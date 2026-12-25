@@ -13,12 +13,19 @@ mkdir -p "$out"
 fails=0
 for i in $(seq 1 "$n"); do
   f="$out/run-$i.out"
+  # by its exit status: what a suite guard fails (a turn kept here, a stray
+  # project) prints no FAIL in, and such a run was deleted as a pass (byj-urq2)
   jolt test:byj > "$f" 2>&1
+  status=$?
   line="$(tail -1 "$f")"
-  if grep -q 'FAIL in\|ERROR in' "$f"; then
+  if [ "$status" -ne 0 ]; then
     fails=$((fails + 1))
-    echo "run $i: FAILED — kept $f"
-    grep -A6 'FAIL in\|ERROR in' "$f" | head -20
+    echo "run $i: FAILED (exit $status) — kept $f"
+    if grep -q 'FAIL in\|ERROR in' "$f"; then
+      grep -A6 'FAIL in\|ERROR in' "$f" | head -20
+    else
+      tail -20 "$f"
+    fi
   else
     echo "run $i: $line"
     rm -f "$f"

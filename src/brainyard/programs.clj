@@ -103,6 +103,21 @@
   (spit f (pr-str x))
   (.getPath f))
 
+(defn claim-ms!
+  "The millisecond a new record is named by, now or the first after it that is
+  free, its place in `dir` taken: a directory `<ms>`, or with `ext` a file
+  `<ms><ext>`. Two made in one millisecond wrote over each other (byj-irv).
+  Making the place is what claims it, so two processes cannot both."
+  ([dir] (claim-ms! dir nil))
+  ([dir ext]
+   (.mkdirs (io/file dir))
+   (loop [ms (System/currentTimeMillis)]
+     (let [f (io/file dir (str ms ext))]
+       (cond
+         (if ext (.createNewFile f) (.mkdir f)) ms
+         (.exists f) (recur (inc ms))
+         :else (throw (ex-info (str "cannot write under " dir) {:dir (str dir)})))))))
+
 (defn- read-edn [f]
   (when (.isFile (io/file f))
     (try (edn/read-string (slurp f)) (catch Throwable _ nil))))
@@ -343,7 +358,7 @@
         report (ev/evaluate (predictor-program p run-opts) examples metric
                             :repeats (or repeats 1) :parallel (or parallel 1)
                             :max-calls max-calls :max-tokens max-tokens :max-usd max-usd)
-        ts (System/currentTimeMillis)
+        ts (claim-ms! (evals-dir config id) ".edn")
         ;; the model the calls ran on: a params file's :lm or a :tier beats the
         ;; ambient LM (predictor/resolve-lm), so stamping the ambient one said
         ;; :fixed of a run that sampled freely, and the reverse (byj-gly.229)
@@ -539,7 +554,7 @@
         no-winner? (contains? #{:zero-shot nil} (:candidate best))
         candidate (or (get (into {} labelled) (:candidate best))
                       (second (first labelled)))
-        ts (System/currentTimeMillis)
+        ts (claim-ms! (proposals-dir config id))
         winner (if no-winner? base candidate)
         ;; what was tried and lost is kept beside a dossier that changes nothing
         lost (when no-winner? (if instruct? candidate (when (seq (:demos candidate)) candidate)))
@@ -553,6 +568,7 @@
                                           :lm student-label
                                           :teacher (lm-label teacher-lm)}))
         _ (when-let [problems (predictor/validate-params pid-params)]
+            (.delete (io/file (proposals-dir config id) (str ts)))
             (throw (ex-info (str "Optimizer produced invalid params: " (str/join "; " problems))
                             {:problems problems})))
         zero-score (:score (first (remove :reference? leaderboard)))

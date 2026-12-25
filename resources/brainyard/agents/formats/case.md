@@ -13,7 +13,7 @@ costs nothing: no model is called.
     {:question "A-1001 환불해 주세요"
      :copy     ["data"]                              ; project paths the turn needs
      :given    {"data/note.txt" "…"}                 ; files written there first
-     :config   {:tool-approval-patterns ["user$tool$issue-refund"]}
+     :config   {:max-iterations 5}                   ; config keys, for this turn
      :replies  {"user/desk/classify" [{:category "refund"}]
                 "react/think-act"   [{:tool-calls [{:name "user$tool$lookup-order"
                                                     :args {:order_id "A-1001"}}]}
@@ -36,7 +36,9 @@ costs nothing: no model is called.
   A predictor the case scripts nothing for fails its call, saying so.
 - The scratch copy holds the project's `.brainyard/` (its `.env` and
   `.secrets.env` left out), what `:copy` names and what `:given` writes. The
-  turn asks nobody and reaches nothing beyond the machine.
+  turn asks nobody and reaches nothing beyond the machine: a call `:config`
+  says to ask about (`:tool-approval-patterns`) is refused, so set that only
+  in a case that expects the refusal, with the tool in `:not-called`.
 
 ## Make one, run them
 

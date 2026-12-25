@@ -41,6 +41,23 @@
 
 ;; --- datasets ------------------------------------------------------------------------
 
+(deftest two-records-made-in-one-millisecond-are-two
+  ;; byj-irv: a proposal and an eval report are named by the millisecond, and
+  ;; a second one in it was written over the first
+  (let [dir (io/file (System/getProperty "java.io.tmpdir") (str "byj-claim-" (random-uuid)))]
+    (try
+      (let [ds (vec (repeatedly 50 #(programs/claim-ms! dir)))
+            fs (vec (repeatedly 50 #(programs/claim-ms! dir ".edn")))]
+        (is (= 50 (count (set ds))))
+        (is (apply < ds) "still in the order they were made")
+        (is (= 50 (count (set fs))))
+        (is (every? #(.isDirectory (io/file dir (str %))) ds))
+        (is (every? #(.isFile (io/file dir (str % ".edn"))) fs)))
+      (spit (io/file dir "plain") "")
+      (is (thrown? Exception (programs/claim-ms! (io/file dir "plain" "under")))
+          "a place that cannot be made is said, not waited for")
+      (finally (doseq [x (reverse (file-seq dir))] (io/delete-file x true))))))
+
 (deftest a-split-is-content-addressed-so-it-survives-the-dataset-growing
   (let [exs (mapv ex (range 60))
         {:keys [train val test]} (ev/split exs)]

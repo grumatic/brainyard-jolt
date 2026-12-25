@@ -338,6 +338,7 @@ CLI: `by programs list|build-dataset|eval|compile|proposals|accept|reject`;
 
 | invariant | enforced by |
 |---|---|
+| A proposal and an eval report are named by the millisecond they were made in, the next free one when it is taken. | `programs-test/two-records-made-in-one-millisecond-are-two` |
 | A program proposal is accepted only with the `report.edn`, `REVIEW.md` and `candidate.edn` it was staged with, as `status.edn`'s `:staged-hashes` say, and refused, to be compiled again, when it recorded none; the `params.edn` a person edited is what is installed, and params edited into invalid ones are refused (byj-60wn.5) | `proposals-test/a-program-proposal-is-accepted-with-its-evidence-and-valid-params` |
 | **A secret never reaches a demo**: every example is redacted, and so are the params a proposal writes and the params accepting one installs. | `programs-test/a-secret-never-reaches-a-demo`, `programs-test/the-params-a-proposal-writes-are-redacted-too` |
 | A dataset that was not changed does not claim it was. | `programs-test/a-clean-dataset-does-not-claim-to-be-redacted` |
@@ -415,6 +416,3 @@ from the log it came from is one someone will be surprised by.
 - **No `predictor-agent`.** brainyard has a specialist that drives this
   lifecycle conversationally; the commands are reachable directly instead.
   Port it or record why not — `byj-05c5`.
-- **A proposal id is a millisecond** (`byj-irv`). Two compiles of one
-  predictor in the same millisecond would collide on a directory name
-  (`programs/compile-predictor`).

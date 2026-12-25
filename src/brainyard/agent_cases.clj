@@ -11,7 +11,7 @@
       {:question \"A-1001 환불해 주세요\"
        :copy     [\"data\"]                        ; project paths the turn needs
        :given    {\"data/note.txt\" \"…\"}          ; files written there first
-       :config   {:tool-approval-patterns [\"user$tool$issue-refund\"]}
+       :config   {:max-iterations 5}
        :replies  {\"user/classify\" [{:category \"refund\"}]        ; per predictor id,
                   \"react/think-act\" [{:tool-calls [{:name \"user$tool$lookup-order\"
                                                      :args {:order_id \"A-1001\"}}]}
