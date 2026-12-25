@@ -15,6 +15,7 @@
 | FR-EXT-7 | beads 가 있는 프로젝트에서 메모리를 저장·검색·삭제한다 | RFC-025 | 통과 6/6 |
 | FR-EXT-8 | 스킬을 찾아 설치하면 같은 세션에서 바로 부를 수 있다 (`npx` 대역) | RFC-018 | 통과 3/3 |
 | FR-EXT-9 | mcp-remote 를 거치는 원격 MCP 서버의 로그인 주소를 알리고, 도구를 부르고, `/mcp NAME auth` 로 다시 시작한다 (`npx` 대역) | RFC-024 | 통과 3/3 |
+| FR-EXT-10 | 파일 도구는 파일을 손상시키지 않고, 잘못된 인자에는 멈추지 않고 이유로 답한다 | RFC-007 | 통과 4/4 |
 
 ## 테스트 시나리오
 
@@ -56,6 +57,10 @@
 | EXT-34 | FR-EXT-8 | TUI(tmux) | `설치한 skill$qa-installed 를 부르는 턴` | `loaded: true` 와 답 | 통과 |  |
 | EXT-35 | FR-EXT-9 | TUI(tmux) | `원격 MCP 도구를 부르는 턴` | `echo: hi-remote` 와 답 | 통과 |  |
 | EXT-36 | FR-EXT-9 | TUI(tmux) | `/mcp rem auth` | 서버를 다시 시작했다는 안내 | 통과 |  |
+| EXT-37 | FR-EXT-10 | CLI | `update-file 의 빈 pattern` | 멈추지 않고 이유로 답함 | 통과 | byj-1v78.69 |
+| EXT-38 | FR-EXT-10 | CLI | `EUC-KR 파일에 update-file` | 거절하고 파일은 그대로 | 통과 | byj-1v78.72 |
+| EXT-39 | FR-EXT-10 | CLI | `BOM, CRLF 파일과 심볼릭 링크에 update-file` | BOM·CRLF·링크가 남음 | 통과 |  |
+| EXT-40 | FR-EXT-10 | CLI | `파일·셸·작업·웹 도구에 잘못된 인자 39가지` | 모두 답이 돌아오고 턴이 끝남 | 통과 |  |
 
 ## 검증하지 않은 것
 

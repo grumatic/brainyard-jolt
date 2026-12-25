@@ -17,6 +17,9 @@
 | FR-CFG-5 | 설정 파일의 문제는 한 번만 알린다 | RFC-013 | 통과 1/1 |
 | FR-PERM-5 | `--sandbox-no-network` 는 네트워크를 막고, 네트워크가 필요한 요청(웹 도구, 모델 호출, MCP 레지스트리 등)은 기다리지 않고 바로 그렇다고 답하며, 세션 채널이 없는 이유를 말한다 | RFC-012, RFC-007 | 통과 9/9 |
 | FR-PERM-6 | `--sandbox-profile FILE` 은 생성한 프로필 대신 그 파일로 가두고, 파일이 없으면 실패한다 | RFC-012 | 통과 3/3 |
+| FR-PERM-7 | `bypass` 모드는 사람이 플래그, 환경 변수, Shift+Tab 으로만 켠다. 묻지 않고 실행하되 막은 도구는 계속 막고, 결과가 모드를 말한다 | RFC-012 | 통과 11/11 |
+| FR-PERM-8 | 권한 대화상자는 실행될 명령 전체를 보이고, 좁은 화면에서도 모든 답을 고를 수 있다 | RFC-012, RFC-028 | 통과 3/3 |
+| FR-CFG-6 | 모르는 권한 모드와 환경 변수의 잘못된 값은 쓰지 않고 그렇다고 말한다 | RFC-012, RFC-013 | 통과 2/2 |
 
 ## 테스트 시나리오
 
@@ -57,6 +60,22 @@
 | PERM-20 | FR-PERM-5 | CLI | `byj --sandbox --sandbox-no-network -p openai --prompt hi (15초 안)` | 요청 없이 거절: `no request was made` | 통과 | byj-1v78.43 |
 | PERM-21 | FR-PERM-5 | CLI | `byj --sandbox --sandbox-no-network -p bedrock --prompt hi (15초 안)` | 요청 없이 거절: `no request was made` | 통과 | byj-1v78.43 |
 | PERM-22 | FR-PERM-5 | TUI(tmux) | `'--sandbox-no-network' 세션에서 /mcp find github` | 레지스트리를 묻지 않고 네트워크가 막혔다고 말함 | 통과 | byj-1v78.43 |
+| PERM-23 | FR-PERM-7 | CLI | `byj ask --json --permission-mode bypass` | 물어야 할 명령이 돌고 JSON 이 `bypass` 를 말함 | 통과 |  |
+| PERM-24 | FR-PERM-7 | CLI | `같은 명령을 기본 모드로` | 실행하지 않음 | 통과 |  |
+| PERM-25 | FR-PERM-7 | CLI | `BY_PERMISSION_MODE=bypass` | bypass 로 돎 | 통과 |  |
+| PERM-26 | FR-PERM-7 | CLI | `에이전트의 셸에서 --permission-mode bypass` | exit 2, 사람이 고른다고 말함 | 통과 |  |
+| PERM-27 | FR-PERM-7 | CLI | `에이전트의 셸에서 BY_PERMISSION_MODE=bypass` | 쓰지 않음 | 통과 |  |
+| PERM-28 | FR-PERM-7 | CLI | `config.edn 의 :permission-mode :bypass` | 쓰지 않고 그렇다고 말함 | 통과 |  |
+| PERM-29 | FR-PERM-7 | CLI | `byj config set permission-mode bypass` | 거절 | 통과 |  |
+| PERM-30 | FR-PERM-7 | CLI | `bypass 에서 :tool-deny-tools 의 도구` | 거절 | 통과 |  |
+| PERM-31 | FR-PERM-7 | TUI(tmux) | `Shift+Tab 을 네 번` | bypass 를 포함해 네 모드를 돎 | 통과 |  |
+| PERM-32 | FR-PERM-7 | TUI(tmux) | `bypass 에서 확인이 필요한 명령` | 대화상자 없이 돎 | 통과 |  |
+| PERM-33 | FR-PERM-7 | TUI(tmux) | `bypass 를 나온 뒤 같은 명령` | 다시 물음 | 통과 |  |
+| PERM-34 | FR-PERM-8 | TUI(tmux) | `70×20 에서 긴 명령의 확인` | 명령 전체를 스크롤해 볼 수 있고 제어 문자가 `^M` 으로 보임 | 통과 | byj-1v78.73 |
+| PERM-35 | FR-PERM-8 | TUI(tmux) | `70×20 의 답 버튼` | 다섯 개가 두 줄로 모두 보임 | 통과 | byj-1v78.74 |
+| PERM-36 | FR-PERM-8 | TUI(tmux) | `대화상자에서 Esc` | 실행하지 않음 | 통과 |  |
+| PERM-37 | FR-CFG-6 | CLI | `byj -p mock --permission-mode zzz` | exit 2, 고를 수 있는 모드를 말함 | 통과 | byj-1v78.60 |
+| PERM-38 | FR-CFG-6 | CLI | `BY_PERMISSION_MODE=zzz byj ask` | 경고하고 기본 모드로 돎 | 통과 | byj-1v78.60 |
 
 ## 검증하지 않은 것
 

@@ -2,7 +2,7 @@
 
 기능 요구사항과 테스트 시나리오, 그 결과를 영역별로 적는다. 결함과 개선 항목은 비드 `byj-1v78` 아래에서 관리한다.
 
-검증한 빌드: `byj v0.3.25-140-gfe49771 (fe49771, byj-self-test, 2026-12-24T17:40:23+09:00)`
+검증한 코드: `638be9d` (브랜치 `byj-qa-r15`). `fe49771` 까지의 시나리오 352개는 직전 커밋 `568eb54` 의 바이너리(`INT-07`, `INT-08` 은 `638be9d` 의 소스)로 다시 실행했다. 두 커밋의 차이는 제안과 평가 기록의 이름뿐이다.
 
 ## 방법
 
@@ -14,16 +14,18 @@
 - `TUI-26`(`/doctor`)은 `fe49771` 전체 실행에서 8초 안에 출력이 나오지 않아 실패했다. 따로 만든 스크립트로 다시 돌리니 3번 모두 2.4–2.9초에 나와 통과로 적었다. 당시 부하가 높아 검증 환경 탓으로 보지만 원인은 확인하지 못했다.
 - QA HOME 에는 Claude 로그인이 없다. 네트워크를 막으면 로컬 Ollama 에도 닿지 않아 mock 으로 바뀌므로, `--sandbox-no-network` 시나리오는 `-p claude-code` 를 지정한다.
 - 모델은 mock 제공자와 `claude -p` 를 흉내 내는 대역만 썼다. 실제 모델은 호출하지 않았다.
+- 2026-12-25 회차: 시나리오 묶음을 폴더, HOME, 소켓이 따로인 9개로 나눠 병렬로 실행했다. `PERM-03`, `PERM-04`, `SES-17` 은 묶음 실행에서 실패했다. 앞의 둘은 스크립트가 Shift+Tab 을 세 번 눌러 처음 모드로 돌아온다고 보았는데, 모드가 넷이 되어 `bypass` 에 머문 탓이다. `SES-17` 은 정해 둔 시간 안에 화면이 나오지 않은 것으로 보인다. 셋 다 화면을 기다리는 스크립트로 따로 돌려 통과했다.
+- 같은 회차에 cua-driver 로 macOS Terminal 창에서 이모지·표·탭이 있는 답과 입력줄을 확인했다(`TUI-66`).
 
 ## 영역별 결과
 
 | 영역 | 요구사항 | 시나리오 | 통과 |
 |---|---|---|---|
-| [명령줄](01-cli.md) | 6 | 43 | 43 |
-| [전체 화면 TUI](02-tui.md) | 12 | 62 | 62 |
-| [세션과 턴](03-sessions-turns.md) | 7 | 45 | 45 |
-| [권한과 설정](04-permissions-config.md) | 11 | 35 | 35 |
-| [확장(MCP·스킬·도구·에이전트)](05-extensions.md) | 9 | 36 | 36 |
+| [명령줄](01-cli.md) | 6 | 54 | 54 |
+| [전체 화면 TUI](02-tui.md) | 14 | 75 | 75 |
+| [세션과 턴](03-sessions-turns.md) | 8 | 49 | 49 |
+| [권한과 설정](04-permissions-config.md) | 14 | 51 | 51 |
+| [확장(MCP·스킬·도구·에이전트)](05-extensions.md) | 10 | 40 | 40 |
 | [자동화와 자기개선](06-automation.md) | 13 | 86 | 86 |
 | [외부 연동](07-integration.md) | 9 | 45 | 45 |
 
@@ -31,11 +33,11 @@
 
 | 명령 | exit | 요약 |
 |---|---|---|
-| `dev/cold-load.sh` | 0 | 312 namespaces, 12 at a time, in 28 s  |
-| `jolt test:byj` | 0 | Ran 1917 tests. 18860 assertions passed, 0 failures, 0 errors.  |
-| `jolt test:sdk` | 0 | 25 passed in 42.91s  |
-| `dev/acp-interop.sh` | 0 | 14 checks passed  |
-| `jolt test-serial:byj` | 1 | 1917 tests, 0 failures, 0 errors; 688 s > 360 s budget (byj-mf8a), QA session turn ref; BY_TEST_TIMEOUT_MS=600000 |
+| `dev/cold-load.sh` | 0 | 313 namespaces, 12 at a time, in 39 s |
+| `jolt test:byj` | 0 | Ran 1942 tests. 19139 assertions passed, 0 failures, 0 errors. |
+| `jolt test:sdk` | 0 | 25 passed in 46.01s |
+| `dev/acp-interop.sh` | 0 | 14 checks passed, 5 checks passed |
+| `jolt test-serial:byj` | 1 | `fe49771` 의 결과, 이번 회차에는 돌리지 않음: 1917 tests, 0 failures, 0 errors; 688 s > 360 s budget (byj-mf8a), QA session turn ref; BY_TEST_TIMEOUT_MS=600000 |
 
 ## 화면 검증이 없는 영역
 
@@ -107,6 +109,21 @@
 | byj-1v78.57 | P1 | closed | 터미널을 넘겨받은 프로그램에서 ctrl-c 를 누르면 byj 까지 종료된다 (/login 등) |
 | byj-1v78.58 | P4 | closed | byj update 등 일부 하위 명령이 --sandbox / --sandbox-no-network 를 말없이 무시한다 |
 | byj-1v78.59 | P4 | closed | 좁은 창에서 footer 오른쪽 글이 표시 없이 단어 중간에서 잘림 |
+| byj-1v78.60 | P2 | closed | 모르는 --permission-mode 값(플래그, 환경 변수, config.edn)이 말없이 받아들여진다 |
+| byj-1v78.61 | P2 | closed | --params, --agent-spec 에 없는 파일을 주면 Unhandled exception 과 스택 트레이스로 끝난다 |
+| byj-1v78.62 | P3 | closed | byj ask 가 빈 질문('' 또는 공백)으로 모델을 부른다 |
+| byj-1v78.63 | P3 | closed | 없는 --allow-path 디렉터리와 모르는 effect(--ask-effects, --deny-effects)를 말없이 받아들인다 |
+| byj-1v78.64 | P3 | closed | --web-port, --web-max-clients 에 숫자가 아닌 값을 주면 말없이 기본값을 쓴다 |
+| byj-1v78.65 | P3 | closed | byj --sessions 가 이어 갈 수 없는 기록을 'no session ID' 로 나열한다 |
+| byj-1v78.66 | P4 | closed | emacs install-el, loops format 이 남는 인자를 버리고, update --json 이 글로 답한다 |
+| byj-1v78.67 | P3 | closed | /loop 0m PROMPT 가 간격을 읽지 못하고 '0m PROMPT' 를 프롬프트로 돌린다 |
+| byj-1v78.68 | P4 | closed | ask --todo SLUG 가 체크리스트를 읽지 않는 루프에서는 말없이 무시된다 |
+| byj-1v78.69 | P1 | closed | update-file 에 빈 pattern 을 주면 턴이 영원히 멈춘다 |
+| byj-1v78.70 | P1 | closed | TUI: ✅ ❌ ⭐ 같은 이모지, 탭, ANSI 색 코드가 있는 줄의 끝 글자가 사라진다 |
+| byj-1v78.71 | P4 | closed | TUI: 선택 목록의 '↓ N more' 가 제목 줄까지 세어 전체 개수보다 크다 |
+| byj-1v78.72 | P1 | closed | update-file 과 write-file :append 가 UTF-8 이 아닌 파일의 나머지 내용을 깨뜨린다 |
+| byj-1v78.73 | P2 | closed | 권한 대화상자가 경로 때문에 물을 때 실행할 명령을 보여주지 않는다 |
+| byj-1v78.74 | P3 | closed | 권한 대화상자의 버튼이 좁은 화면에서 잘려 보이지 않는다 |
 
 ## 다시 검증할 때
 

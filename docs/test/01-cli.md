@@ -8,7 +8,7 @@
 |---|---|---|---|
 | FR-CLI-1 | 도움말(-h), 버전, 유효 설정(--print-config)을 exit 0 으로 출력한다 | help | 통과 3/3 |
 | FR-CLI-2 | `--prompt` / `ask` 는 질문 하나에 답하고 끝난다. `--json` 은 결과를 JSON 으로 낸다 | help | 통과 2/2 |
-| FR-CLI-3 | 잘못된 명령·플래그·값·인자·파일은 무엇이 틀렸는지 말하고 0 이 아닌 코드로 끝난다. 조용히 무시하지 않는다 | help | 통과 29/29 |
+| FR-CLI-3 | 잘못된 명령·플래그·값·인자·파일은 무엇이 틀렸는지 말하고 0 이 아닌 코드로 끝난다. 조용히 무시하지 않는다 | help | 통과 40/40 |
 | FR-CLI-4 | `doctor`, `init --check`, `update --check` 는 보고만 하고 아무것도 만들지 않는다 | RFC-029, RFC-040 | 통과 3/3 |
 | FR-CLI-5 | `init` 은 AGENTS.md, CLAUDE.md, beads 를 준비하고, 있던 글은 지키며 다시 실행해도 같다 | RFC-040 | 통과 3/3 |
 | FR-CLI-6 | `update --rollback` 은 바이너리를 직전 것과 맞바꾸고, 다시 하면 되돌리며, 직전 것이 없으면 이유를 말한다 | RFC-029 | 통과 3/3 |
@@ -60,6 +60,17 @@
 | CLI-41 | FR-CLI-3 | CLI | `byj update --check --sandbox-no-network --json` | exit 2, `"error":\s*"byj update does not take --sandbox-no-network"` | 통과 | byj-1v78.58 |
 | CLI-42 | FR-CLI-3 | CLI | `BY_SANDBOX=1 byj update --check` | exit 0, `BY_SANDBOX does not apply to byj update` | 통과 | byj-1v78.58 |
 | CLI-43 | FR-CLI-3 | CLI | `byj --sandbox-no-network -p mock --prompt hi` | exit 0, `--sandbox-no-network does nothing without --sandbox` | 통과 | byj-1v78.58 |
+| CLI-44 | FR-CLI-3 | CLI | `byj -p mock --params /nonexistent.edn --prompt hi` | exit 2, 한 줄 오류 | 통과 | byj-1v78.61 |
+| CLI-45 | FR-CLI-3 | CLI | `byj ask -p mock --agent-spec /nonexistent.json hi` | exit 2, 한 줄 오류 | 통과 | byj-1v78.61 |
+| CLI-46 | FR-CLI-3 | CLI | `byj ask -p mock ''` | exit 2, `blank` | 통과 | byj-1v78.62 |
+| CLI-47 | FR-CLI-3 | CLI | `byj -p mock --allow-path /nonexistent-x --prompt hi` | exit 0, 경고 | 통과 | byj-1v78.63 |
+| CLI-48 | FR-CLI-3 | CLI | `byj -p mock --deny-effects fs/wrte --prompt hi` | exit 0, 모르는 effect 경고 | 통과 | byj-1v78.63 |
+| CLI-49 | FR-CLI-3 | CLI | `byj -p mock --permission-mode deny-by-default --deny-effects fs/write,process --prompt hi` | exit 0, 아는 effect 에는 경고 없음 | 통과 | byj-1v78.63 |
+| CLI-50 | FR-CLI-3 | CLI | `byj --web --web-port abc -p mock` | exit 2, `--web-port needs` | 통과 | byj-1v78.64 |
+| CLI-51 | FR-CLI-3 | CLI | `byj emacs install-el a b` | exit 2, `unexpected argument` | 통과 | byj-1v78.66 |
+| CLI-52 | FR-CLI-3 | CLI | `byj loops format zzz` | exit 2, `unexpected argument` | 통과 | byj-1v78.66 |
+| CLI-53 | FR-CLI-3 | CLI | `byj update --check --json` | exit 2, JSON 오류 | 통과 | byj-1v78.66 |
+| CLI-54 | FR-CLI-3 | CLI | `byj ask -p mock --todo zzz hi` | exit 0, 쓰이지 않는다는 경고 | 통과 | byj-1v78.68 |
 
 ## 검증하지 않은 것
 
