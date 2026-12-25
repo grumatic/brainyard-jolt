@@ -368,6 +368,7 @@
    :hook-authoring? {:type "boolean" :default true :family :hooks :doc "Offer the hook$* commands."}
    :enable-user-hooks {:type "boolean" :default true :family :hooks :doc "Kill-switch for firing user hooks; the files stay on disk."}
    :permission-mode {:type "keyword" :default :auto :family :permissions
+                     :enum [:auto :auto-approve :ask-each-time :deny-by-default :bypass]
                      :doc ":auto-approve | :ask-each-time | :deny-by-default | :auto (approve in a container; else, where a gate would ask, the auto-mode classifier decides and asks only where the person's yes is needed) | :bypass (nobody is asked anything, for automation at the person's own risk; what is refused outright still is; a person sets it with --permission-mode, the environment or shift+tab, never a file)."}
    :tool-approval-patterns {:type "vector" :default [] :merge :union :family :permissions :doc "Tool-name globs needing permission."}
    :claude-command {:type "string" :default "claude" :family :tools
@@ -851,6 +852,14 @@
                  :when v]
              [k (coerce (get-in config-items [k :type]) v)])))
 
+(defn env-problems
+  "What is wrong with the values `env-layer` read, as `{k line}`: one that is
+  not its key's kind is dropped and said, as a file's is (byj-1v78.60)."
+  [env]
+  (into {} (for [[k v] env :when (not (valid? k v))]
+             [k (str (env-name k) " in the environment: wrong value, ignored: "
+                     (or (value-problem k v) (str k " has a wrong value")))])))
+
 (def next-session-keys
   "Keys only read when a run STARTS, so a change to one waits for the next
   session: what the front end, the event bus, startup pruning, the model's cache settings and the session loop's own bounds were
@@ -950,6 +959,8 @@
         local-file (try (local-config-file project-dir) (catch Throwable _ nil))
         local (if (and local-file (.isFile local-file)) (read-file local-file others) {:config {} :problems [] :issues []})
         env (env-layer env-fn)
+        env-bad (env-problems env)
+        env (apply dissoc env (keys env-bad))
         overrides (select-keys overrides config-keys)
         ;; the run's working dir IS the default for the key, so :allowed-dirs
         ;; and the tools resolve against the directory the caller meant
@@ -966,7 +977,7 @@
                (cond-> c (nil? (:allowed-dirs c))
                        (assoc :allowed-dirs (default-allowed-dirs (:project-dir c)))))
      :sources (reduce (fn [acc [label m]] (into acc (for [k (keys m)] [k label]))) {} layers)
-     :problems (vec (concat (:problems user) (:problems project) (:problems local)))
+     :problems (vec (concat (:problems user) (:problems project) (:problems local) (map env-bad (sort (keys env-bad)))))
      ;; the same as data, a key at a time (`read-file`)
      :issues (vec (concat (:issues user) (:issues project) (:issues local)))
      :files (vec (keep (fn [[f r]] (when (and f (.isFile f) (seq (:config r))) (.getPath f)))

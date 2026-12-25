@@ -988,6 +988,13 @@
       (is (= {:interval "20m" :prompt "watch the deploy"} (session/parse-loop "watch the deploy every 20 minutes")))
       (is (= {:prompt "check every PR"} (session/parse-loop "check every PR")) "every, not followed by a time")
       (is (= {:interval "5m" :prompt "/usage"} (session/parse-loop "5m /usage"))))
+    (testing "no time, or no prompt: the usage, nothing asked (byj-1v78.67)"
+      (doseq [w ["0m hi" "hi every 0 minutes" "5m" "every 20m" "every 5 minutes" " "]]
+        (is (nil? (session/parse-loop w)) w))
+      (is (= {:prompt "every PR"} (session/parse-loop "every PR")))
+      (let [{:keys [out prompts]} (run-session ["/loop 0m hi"] (answer "ok") :config cfg)]
+        (is (empty? prompts))
+        (is (some #(str/includes? % "usage: /loop") (said out :info)))))
     (testing "no interval: run now, self-paced, told the exact line to arm the next with"
       (let [{:keys [prompts]} (run-session ["/loop wait on the CI run"] (answer "ok") :config cfg)
             q (asked prompts)]

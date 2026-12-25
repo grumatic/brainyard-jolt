@@ -406,3 +406,15 @@
     (let [d (fresh-dir "bypass-run")]
       (is (= :bypass (:permission-mode (:config (load :working-dir d :overrides {:permission-mode :bypass})))))
       (is (= :bypass (:permission-mode (:config (load :working-dir d :env-fn {"BY_PERMISSION_MODE" "bypass"}))))))))
+
+(deftest a-wrong-value-in-the-environment-is-dropped-and-said
+  ;; byj-1v78.60: a mode byj does not have was in force, the gates asking
+  (let [{:keys [config problems]} (load :working-dir (fresh-dir "env-wrong")
+                                        :env-fn {"BY_PERMISSION_MODE" "deny-by-defalt" "BY_MAX_ITERATIONS" "abc" "BY_EFFORT" "low"})]
+    (is (= [:auto (:max-iterations config/defaults) :low] ((juxt :permission-mode :max-iterations :effort) config)))
+    (is (= 2 (count problems)) (pr-str problems))
+    (is (some #(str/includes? % "BY_PERMISSION_MODE in the environment: wrong value, ignored") problems)))
+  (let [d (write-config! (fresh-dir "mode-wrong") {:agent {:config {:permission-mode :ask-each-tme}}})
+        {:keys [config problems]} (load :working-dir d)]
+    (is (= :auto (:permission-mode config)))
+    (is (some #(str/includes? % ":permission-mode should be") problems))))

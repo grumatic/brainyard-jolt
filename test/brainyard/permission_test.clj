@@ -2166,3 +2166,11 @@
       (f {:type :command :command "ls"} ctx))
     (is (= [1 10 5] ((juxt :llm-calls :input-tokens :output-tokens) (:usage @st))))
     (is (= 1 (count (:usage-calls @st))))))
+
+(deftest a-mode-byj-does-not-have-is-refused
+  ;; byj-1v78.60
+  (is (str/includes? (permission/mode-refused :deny-by-defalt) "one of auto, "))
+  (doseq [m [nil :auto :auto-approve :ask-each-time :deny-by-default]]
+    (is (nil? (permission/mode-refused m)) (str m)))
+  (is (= (set (get-in config/config-items [:permission-mode :enum])) (set (map (comp keyword :id) permission/modes)))
+      "the schema's values are the modes"))

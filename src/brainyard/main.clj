@@ -228,7 +228,11 @@
           ;; sharing the session in the browser through ttyd (byj-gly.22): brainyard's flags
           ("--web" "--web-tmux" "--web-readonly" "--web-once")
           (recur more (assoc opts (first (web-share/flags a)) true))
-          ("--web-port" "--web-bind" "--web-user" "--web-pass" "--web-max-clients")
+          ("--web-port" "--web-max-clients")
+          (recur (rest more) (number-opt opts a (first (web-share/flags a)) (first more)
+                                         #(let [n (parse-long %)] (when (and n (<= 0 n 65535)) n))
+                                         "a whole number from 0"))
+          ("--web-bind" "--web-user" "--web-pass")
           (recur (rest more) (assoc opts (first (web-share/flags a)) (first more)))
           ;; the session shared through the byj-share sidecar (RFC-043): link, class:CODE,
           ;; or an ended share's id to reopen with -r (shr_…)
@@ -298,7 +302,11 @@
           "--agent-spec" (recur (rest more) (assoc opts :agent-spec (first more)))
           "--label" (recur (rest more) (assoc opts :label (first more)))
           "--leader" (recur (rest more) (assoc opts :leader (first more)))
-          "--permission-mode" (recur (rest more) (assoc opts :permission-mode (keyword (first more))))
+          "--permission-mode" (recur (rest more)
+                                     (let [m (keyword (first more))]
+                                       (if-let [why (when-not (= :bypass m) (permission/mode-refused m))]
+                                         (update opts :errors (fnil conj []) (str "--" why))
+                                         (assoc opts :permission-mode m))))
           "--sandbox" (recur more (assoc opts :sandbox true))
           "--container" (recur more (assoc opts :container true))
           ;; eval bench's skill axis (byj-gly.288.34): skills roots, or none at all
@@ -2108,12 +2116,21 @@
       (out (session/transcript-text (:transcript data))))
     (when on-event (on-event event data))))
 
+(defn- read-named-file
+  "The text of the file `flag` names, or the run ended in one line: a file
+  that is not there was a stack trace (byj-1v78.61)."
+  [flag file]
+  (try (slurp file)
+       (catch Throwable e
+         (err-println (str "error: " flag " " file ": " (if (.exists (java.io.File. (str file))) (ex-message e) "no such file")))
+         (*exit* 2))))
+
 (defn- read-agent-spec
   "The agent spec `--agent-spec FILE` names (byj-cdj9): JSON as `byj agent
   check` reads it, from FILE or, for `-`, stdin; a spec that does not parse,
   or that loading would refuse, ends the run, saying why."
   [file]
-  (let [text (if (= "-" file) (slurp *in*) (slurp file))
+  (let [text (if (= "-" file) (slurp *in*) (read-named-file "--agent-spec" file))
         parsed (try {:ok (json/read-str text)} (catch Throwable e {:error (ex-message e)}))
         m (:ok parsed)
         r (when (map? m) (let [spec (agent-reach/spec-of m)] (agents/parse-agent (str (:name spec)) spec)))]
@@ -2277,10 +2294,36 @@
         (some-> (resume-hint [final]) println)))))
 
 (defn- read-params-file [path]
-  (let [m (edn/read-string (slurp path))]
+  (let [text (read-named-file "--params" path)
+        m (try (edn/read-string text) (catch Throwable _ nil))]
     (when-not (and (map? m) (every? string? (keys m)))
-      (throw (ex-info (str path ": expected {\"predictor-id\" params}") {})))
+      (err-println (str "error: --params " path ": expected EDN {\"predictor-id\" params}"))
+      (*exit* 2))
     m))
+
+(defn- idle-option-words
+  "What of the command line does nothing in this run, a line each: said, not
+  refused, since a directory may be made later and a tool of the project's
+  bring an effect of its own. An `--allow-path` that is no directory, an
+  effect no tool here has — a `--deny-effects` typed wrong denied nothing and
+  said nothing (byj-1v78.63) — and `--todo` with a loop that reads no
+  checklist (byj-1v78.68)."
+  [{:keys [allowed-dirs tool-ask-effects tool-deny-effects todo-slug]} base working-dir]
+  (let [asked (into (set tool-ask-effects) tool-deny-effects)
+        reg (when (seq asked) (some-> (agent/make-ctx (select-keys base [:lm :config :tools :mcp-box])) :tools))
+        known (into #{:session/other-project} (mapcat #(toolbox/effects reg %)) (when reg (keys @reg)))]
+    (concat
+     (for [d allowed-dirs
+           :let [d (str/replace-first (str d) #"^~(?=/|$)" (str (System/getenv "HOME")))
+                 f (java.io.File. d)
+                 f (if (.isAbsolute f) f (java.io.File. (str working-dir) d))]
+           :when (not (.isDirectory f))]
+       (str "--allow-path " d ": no such directory"))
+     (for [e (sort (remove known asked))]
+       (str (if (contains? (set tool-deny-effects) e) "--deny-effects " "--ask-effects ") (subs (str e) 1)
+            ": no tool here has this effect"))
+     (when (and todo-slug (not-any? #{:config/todo-slug} (tree-seq coll? seq (:tree base))))
+       ["--todo does nothing here: this loop reads no checklist, as brainyard/loops/plan-act-eval.edn does"]))))
 
 (defn- show-predictor [id {:keys [working-dir params-file agent]}]
   (let [wd (or working-dir (System/getProperty "user.dir"))
@@ -3672,6 +3715,8 @@
           (:doctor :acp :update) (seq qs)
           :project (and (= "list" (first qs)) (next qs))
           :turns (and (= "list" (first qs)) (nnext qs))
+          :emacs (and (= "install-el" (first qs)) (next qs))
+          :loops (and (= "format" (first qs)) (next qs))
           false))
       (do (err-println (str "byj " (name command) ": unexpected argument " (last (:questions opts))))
           (*exit* 2))
@@ -3680,6 +3725,12 @@
       (do (if (:json opts)
             (println (json/write-str {:error (:refuse unsandboxed)}))
             (err-println (str "byj: " (:refuse unsandboxed))))
+          (*exit* 2))
+
+      ;; its report is words: a program that asked for data was given them
+      ;; and not told (byj-1v78.66)
+      (and (= :update command) (:json opts))
+      (do (println (json/write-str {:error "byj update does not take --json"}))
           (*exit* 2))
 
       (= :update command)
@@ -3823,7 +3874,9 @@
       sessions
       (let [wd (or working-dir (System/getProperty "user.dir") ".")
             {:keys [config]} (config/load-config {:working-dir wd :overrides overrides :env-fn (env-fn wd)})
-            rows (persist/summaries config)]
+            ;; what can be resumed, or was and does not read: not the record
+            ;; an `ask` leaves (byj-1v78.65)
+            rows (filter #(persist/resumable? (persist/session-dir config (:id %))) (persist/summaries config))]
         (if (empty? rows)
           (println "no saved sessions")
           (doseq [{:keys [id turn-count usage updated-at problem]} rows]
@@ -3882,6 +3935,11 @@
           (println (format "%-30s %-8s %s" key (name source) (pr-str value)))))
 
       print-predictor (show-predictor print-predictor opts)
+
+      ;; a question of no words is none, as --prompt "" is (byj-1v78.62)
+      (and (= :ask command) (some str/blank? questions))
+      (do (err-println "ask: a question is blank")
+          (*exit* 2))
 
       (or (= :session command) (and (= :ask command) (:attach opts)))
       (let [wd (or working-dir (System/getProperty "user.dir") ".")
@@ -3997,7 +4055,9 @@
         ;; a question's agent before the header, which names the mode it runs
         ;; in, the agent's own stricter one included (byj-oryr). ask runs
         ;; turns: an agent's own loop is its tree whole (byj-1n6)
-        base (if (#{:loops :programs :run} command) base (with-persona base (assoc opts :turn? true)))]
+        base (if (#{:loops :programs :run} command) base (with-persona base (assoc opts :turn? true)))
+        _ (when (#{:ask :run} command)
+            (doseq [w (idle-option-words opts base working-dir)] (err-println (str "warning: " w))))]
         (when verbose
           (err-println (str "provider " (name provider) " · model " (:model lm)
                             " · permission mode " (name (permission/mode base))

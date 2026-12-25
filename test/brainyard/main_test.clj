@@ -1252,7 +1252,20 @@
                          [["-r" "" "session" "list"] "-r needs a session id"]
                          [["-C" "/nonexistent-byj" "-p" "mock" "--prompt" "hi"] "no such directory"]
                          [["-C" dir "-p" "mock" "-l" "/nonexistent.edn" "ask" "hi"] "loop tree not found"]
-                         [["-C" dir "--print-tree" "-l" "/nonexistent.edn"] "loop tree not found"]]]
+                         [["-C" dir "--print-tree" "-l" "/nonexistent.edn"] "loop tree not found"]
+                         ;; byj-1v78.60, .61, .62, .64, .66
+                         [["-C" dir "-p" "mock" "--permission-mode" "deny-by-defalt" "ask" "hi"]
+                          "--permission-mode is one of auto, "]
+                         [["-C" dir "-p" "mock" "--params" "/nonexistent.edn" "ask" "hi"] "--params /nonexistent.edn: no such file"]
+                         [["-C" dir "-p" "mock" "--params" dir "ask" "hi"] (str "--params " dir)]
+                         [["-C" dir "-p" "mock" "--agent-spec" "/nonexistent.json" "ask" "hi"]
+                          "--agent-spec /nonexistent.json: no such file"]
+                         [["-C" dir "-p" "mock" "ask" ""] "a question is blank"]
+                         [["-C" dir "-p" "mock" "ask" "-q" "  " "-q" "b"] "a question is blank"]
+                         [["--web" "--web-port" "abc"] "--web-port needs a whole number from 0"]
+                         [["--web" "--web-max-clients" "-1"] "--web-max-clients needs a whole number from 0"]
+                         [["emacs" "install-el" "a"] "unexpected argument a"]
+                         [["loops" "format" "zzz"] "unexpected argument zzz"]]]
       (let [{:keys [exit err]} (apply run-main args)]
         (testing (str/join " " args)
           (is (= 2 exit))
@@ -1269,6 +1282,28 @@
     (is (empty? (:errors (main/parse-args ["--share"])))))
   (testing "a negative number is a value, not an option"
     (is (empty? (:errors (main/parse-args ["config" "set" "max-iterations" "-5"]))))))
+
+(deftest an-option-that-does-nothing-here-is-said
+  ;; byj-1v78.63, .68: a rule or a directory typed wrong did nothing, unsaid
+  (let [words (fn [opts tree] (#'main/idle-option-words opts {:lm {:provider :mock :format :mock :model "mock"}
+                                                             :config {:event-log? false :working-dir "."} :tree tree} "."))]
+    (is (empty? (words {:allowed-dirs ["src" "/"] :tool-deny-effects #{:fs/write :process} :tool-ask-effects #{:net/http}} [])))
+    (is (= ["--allow-path /nonexistent-byj: no such directory"] (words {:allowed-dirs ["/nonexistent-byj"]} [])))
+    (is (= #{"--deny-effects fs/wrte: no tool here has this effect" "--ask-effects zzz: no tool here has this effect"}
+           (set (words {:tool-deny-effects #{:fs/wrte :fs/write} :tool-ask-effects #{:zzz}} []))))
+    (is (some? (first (words {:todo-slug "x"} [:sequence {}]))))
+    (is (empty? (words {:todo-slug "x"} [:sequence {} [:action {:in {:slug :config/todo-slug}}]])))))
+
+(deftest sessions-lists-what-can-be-resumed
+  ;; byj-1v78.65: an ask's record was a row reading "no session ID"
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "byj-sessions-" (System/nanoTime))) .mkdirs))
+        cfg {:project-dir dir}]
+    (.mkdirs (persist/session-dir cfg "1700000000000-aaaaaaaa"))
+    (is (str/includes? (:out (run-main "-C" dir "--sessions")) "no saved sessions"))
+    (spit (io/file (doto (persist/session-dir cfg "1700000000001-bbbbbbbb") .mkdirs) "session.edn") "{:broken")
+    (let [{:keys [out]} (run-main "-C" dir "--sessions")]
+      (is (str/includes? out "1700000000001-bbbbbbbb") "one that does not read is still said")
+      (is (not (str/includes? out "aaaaaaaa"))))))
 
 (deftest what-is-missing-from-a-command-is-said
   ;; byj-1v78.47: "nil" for a word not given, and a stack trace from

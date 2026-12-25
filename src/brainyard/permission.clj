@@ -357,6 +357,16 @@
    {:id "deny-by-default" :name "Deny by default" :description "Gated calls are refused"}
    {:id "bypass" :name "Bypass" :description "Nothing asks, what the project's profile holds included; for automation, at your own risk"}])
 
+(defn mode-refused
+  "Why `mode` may not be a run's, or nil when it may: one byj does not have,
+  which the gates would read as `:ask-each-time` — a `deny-by-default` typed
+  wrong asked where it should refuse (byj-1v78.60) — or `:bypass` where it is
+  not a person's choice (`bypass-refused`)."
+  [mode]
+  (or (when (and mode (not (some #(= (name mode) (:id %)) modes)))
+        (str "permission-mode is one of " (str/join ", " (map :id modes)) ", not " (pr-str (name mode))))
+      (bypass-refused mode)))
+
 (def cycle-modes
   "The modes shift+tab steps through, in order. `:bypass` is last, so a person
   going from `:auto` to `:ask-each-time` never passes through it.

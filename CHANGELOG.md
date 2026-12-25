@@ -6,6 +6,15 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **What is typed wrong is said, not run with.** A permission mode byj does
+  not have is refused as a flag, and dropped with a warning in a config file
+  or the environment, where any variable of the wrong kind now is too. A
+  missing `--params` or `--agent-spec` file is one line, not a stack trace;
+  `byj ask` refuses a blank question; `--web-port` needs a number;
+  `--allow-path`, `--deny-effects`, `--ask-effects` and `--todo` warn when they
+  do nothing; `/loop 0m …` and a `/loop` with no prompt show the usage.
+  `byj --sessions` lists only sessions that can be resumed.
+
 - **`--permission-mode bypass` runs without asking anything**, for automation
   at your own risk. `auto-approve` still stops for what the project's profile
   holds for you, such as publishing; `bypass` does not, and calls no

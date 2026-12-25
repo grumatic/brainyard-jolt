@@ -330,6 +330,8 @@
   blank? [ctx] (str/blank? (:input (mem ctx))))
 (declare tool-line needs-usage? agent-command command-tools)
 
+(declare parse-loop)
+
 (defn ^{:reads #{:input} :writes #{}}
   command?
   "A `/` line the command path takes: every one but `/<tool> args` naming a
@@ -341,8 +343,9 @@
   (let [input (:input (mem ctx))]
     (and (str/starts-with? input "/")
          ;; `/loop <prompt>` is a turn, its input rewritten (`loop-request`);
-         ;; a bare /loop is the command that says how to use it (byj-gly.325)
-         (not (re-find #"^/loop\s+\S" input))
+         ;; a bare /loop is the command that says how to use it (byj-gly.325),
+         ;; as one with no prompt or an interval of no time is (byj-1v78.67)
+         (not (some-> (re-matches #"/loop\s+([\s\S]+)" input) second parse-loop))
          (not (when-let [[e words] (agent-command (:config ctx) input)]
                 (and (command-tools ctx e) (or (seq words) (:default-request e)))))
          (let [[tool args] (tool-line ctx input)]
@@ -2033,19 +2036,24 @@
 (defn parse-loop
   "`/loop` line's words as `{:interval :prompt}` — Claude Code's /loop: a
   leading `5m`, else a trailing `every 5m` / `every 5 minutes`; none, a
-  self-paced loop. nil when there is no prompt."
+  self-paced loop. nil when there is no prompt, or an interval that is no
+  time (`0m`): the line is then `/loop`'s usage, not a question (byj-1v78.67)."
   [words]
   (let [w (str/trim (str words))
         unit {"s" "s" "sec" "s" "secs" "s" "second" "s" "seconds" "s" "m" "m" "min" "m" "mins" "m" "minute" "m"
               "minutes" "m" "h" "h" "hr" "h" "hrs" "h" "hour" "h" "hours" "h" "d" "d" "day" "d" "days" "d"}]
-    (when-not (str/blank? w)
-      (if-let [[_ iv rest-w] (re-matches #"(\d+[smhd])\s+([\s\S]+)" w)]
-        {:interval iv :prompt (str/trim rest-w)}
-        (if-let [[_ p n u] (re-matches #"([\s\S]+?)\s+every\s+(\d+)\s*([a-z]+)\s*" w)]
-          (if-let [u (unit u)]
-            {:interval (str n u) :prompt (str/trim p)}
-            {:prompt w})
-          {:prompt w})))))
+    (when-not (or (str/blank? w)
+                  (re-matches #"\d+[smhd]" w)
+                  (some-> (re-matches #"every\s+\d+\s*([a-z]+)" w) second unit))
+      (let [r (if-let [[_ iv rest-w] (re-matches #"(\d+[smhd])\s+([\s\S]+)" w)]
+                {:interval iv :prompt (str/trim rest-w)}
+                (if-let [[_ p n u] (re-matches #"([\s\S]+?)\s+every\s+(\d+)\s*([a-z]+)\s*" w)]
+                  (if-let [u (unit u)]
+                    {:interval (str n u) :prompt (str/trim p)}
+                    {:prompt w})
+                  {:prompt w}))]
+        (when (or (nil? (:interval r)) (schedule/interval->cron (:interval r)))
+          r)))))
 
 (defn ^{:reads #{:input} :writes #{:input}}
   loop-request
