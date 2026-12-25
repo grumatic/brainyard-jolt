@@ -643,6 +643,9 @@
   (testing "what a terminal sends the whole group does not end this process"
     (is (zero? (:exit (fx/sh {:in :inherit :out :string}
                              "sh" "-c" "sleep 0.5; kill -INT $PPID; kill -QUIT $PPID; sleep 0.2")))))
+  (testing "nor does one sent as the command starts and ends (byj-ypiw)"
+    (is (every? zero? (repeatedly 10 #(:exit (fx/sh {:in :inherit :out :string}
+                                                    "sh" "-c" "kill -INT $PPID"))))))
   (testing "the command does not inherit the ignoring"
     ;; compared, not fixed at 130: a suite run in the background already
     ;; ignores SIGINT, and every child of it does too

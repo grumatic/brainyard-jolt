@@ -380,23 +380,45 @@
   macOS."
   [2 3])
 
+(defn- handle-interrupt!
+  "Give SIGINT to `handler` in jolt's own signal thread, or with none have the
+  thread ignore it, and return the handler it had. nil on a jolt before 0.8.28,
+  which has neither class: naming one throws there."
+  ([] (handle-interrupt! nil))
+  ([handler]
+   (try (sun.misc.Signal/handle (sun.misc.Signal. "INT")
+                                (or handler sun.misc.SignalHandler/SIG_IGN))
+        (catch Throwable _ nil))))
+
 (defn- leaving-interrupts
-  "Run `f` with this process ignoring the terminal's ctrl-c and ctrl-backslash,
-  and put back what handled them after, as system(3) does while its child has
-  the terminal. Call it with the child already started, so that the child does
-  not inherit the ignoring."
-  [f]
-  (let [saved (mapv (fn [sig]
-                      ;; a struct sigaction: 16 bytes on macOS, 152 on Linux
-                      (let [old (ffi/alloc 256)]
-                        (c-sigaction sig ffi/null old)
-                        (c-signal sig 1) ; SIG_IGN
-                        [sig old]))
-                    terminal-signals)]
-    (try (f)
-         (finally (doseq [[sig old] saved]
-                    (c-sigaction sig old ffi/null)
-                    (ffi/free old))))))
+  "Start a child with `start-child` and wait for its result, with this process
+  ignoring the terminal's ctrl-c and ctrl-backslash, and put back what handled
+  them after, as system(3) does while its child has the terminal.
+
+  Ignored in two places. jolt blocks SIGINT and has a thread wait for it, and
+  Linux keeps a blocked signal for that thread though the process ignores it,
+  so the thread is told first (provenance P-74): the child does not inherit
+  that. It would inherit the process's own ignoring, which therefore starts
+  after it does. The thread may still be taking the interrupt that ended the
+  child, so what handled it is put back a moment later."
+  [start-child]
+  (let [handler (handle-interrupt!)]
+    (try
+      (let [child (start-child)
+            saved (mapv (fn [sig]
+                          ;; a struct sigaction: 16 bytes on macOS, 152 on Linux
+                          (let [old (ffi/alloc 256)]
+                            (c-sigaction sig ffi/null old)
+                            (c-signal sig 1) ; SIG_IGN
+                            [sig old]))
+                        terminal-signals)]
+        (try @child
+             (finally
+               (when handler (Thread/sleep 50))
+               (doseq [[sig old] saved]
+                 (c-sigaction sig old ffi/null)
+                 (ffi/free old)))))
+      (finally (when handler (handle-interrupt! handler))))))
 
 (defn sh
   "Run a subprocess to its end and return `jolt.process`'s result map — the
@@ -407,10 +429,9 @@
   A command handed the terminal (`:in :inherit`) has its ctrl-c to itself:
   this process ignores it until the command ends."
   [opts & cmd]
-  (let [proc (apply start opts cmd)]
-    (if (= :inherit (:in opts))
-      (leaving-interrupts #(deref proc))
-      @proc)))
+  (if (= :inherit (:in opts))
+    (leaving-interrupts #(apply start opts cmd))
+    @(apply start opts cmd)))
 
 (def ^:dynamic *kill-grace-ms*
   "How long a cancelled subprocess tree is given to end on the SIGTERM

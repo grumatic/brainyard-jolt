@@ -15,6 +15,9 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   do nothing; `/loop 0m …` and a `/loop` with no prompt show the usage.
   `byj --sessions` lists only sessions that can be resumed.
 
+- **ctrl-c in a program byj hands the terminal to no longer ends byj on
+  Linux.** `/login codex` and the like: the earlier fix held on macOS only.
+
 - **A line on the screen keeps its end.** ✅, ❌ and other emoji, tabs and
   colour codes were measured narrower than a terminal draws them, and each
   took characters off the end of its line. A program's colour codes and
