@@ -8,6 +8,8 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 - **`/login claude` signs in again when the sign-in has expired.** It said
   "Already signed in", as `claude auth status` does; the date is now read too.
+  `byj doctor` and the choice of a default provider no longer take such a
+  sign-in for ready.
 
 - **What is typed wrong is said, not run with.** A permission mode byj does
   not have is refused as a flag, and dropped with a warning in a config file

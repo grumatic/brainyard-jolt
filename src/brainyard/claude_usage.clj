@@ -85,6 +85,16 @@
     (or (when (.isFile f) (parse-blob (try (slurp f) (catch Throwable _ nil))))
         (some #(some-> (read-secret %) parse-blob) (keychain-services dir)))))
 
+(defn sign-in
+  "How the sign-in `m` stands — `read-oauth`'s answer, or `usage`'s `:account`:
+  true, false for none, or `:expired` once its refresh token's date has
+  passed, which only a new login mends. With no date it stands (byj-do8e)."
+  [m]
+  (let [ends (:refresh-expires-at m)]
+    (cond (nil? m) false
+          (and ends (<= ends (System/currentTimeMillis))) :expired
+          :else true)))
+
 (defn profile
   "The account's display fields, from `~/.claude.json`: `{:email :organization}`."
   [& [home]]

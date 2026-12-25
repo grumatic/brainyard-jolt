@@ -6,7 +6,8 @@
 ;; ready; `:setup` is what to do, in order.
 {:claude-code {:label "Claude Code: your Claude subscription, through the claude CLI; no API key"
                :needs {:cli-missing "the claude CLI"
-                       :not-signed-in "a sign-in to Claude Code"}
+                       :not-signed-in "a sign-in to Claude Code"
+                       :sign-in-expired "a new sign-in to Claude Code: the last one has expired"}
                :setup ["install it: curl -fsSL https://claude.ai/install.sh | bash"
                        "sign in: run claude and follow its login (in a session: /login claude)"
                        "or, with no browser: claude setup-token, then the token as CLAUDE_CODE_OAUTH_TOKEN: printf %s TOKEN | byj env set CLAUDE_CODE_OAUTH_TOKEN --secret --scope user"]}

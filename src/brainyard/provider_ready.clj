@@ -11,8 +11,9 @@
   needs to answer:
 
     claude-code  the claude CLI on PATH, signed in (its credentials file or
-                 keychain item, `claude-usage/read-oauth`) or given a token or
-                 key (`llm/process-secrets`, Claude Code's own settings)
+                 keychain item, `claude-usage/read-oauth`, not past its date)
+                 or given a token or key (`llm/process-secrets`, Claude Code's
+                 own settings)
     anthropic    ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN  ┐ the run's
     openai       OPENAI_API_KEY                             │ environment:
     openrouter   OPENROUTER_API_KEY                         │ the process's,
@@ -124,8 +125,8 @@
     :quick?   read only what is quick — files, the environment, a local
               socket: what a run asks before its first turn. Without it, as
               `byj doctor` does, a CLI is asked (`aws sts`, `codex login status`)
-    :claude   whether Claude Code is signed in, when the caller knows
-              (doctor's `claude-usage` reading); else its credentials are read
+    :claude   how Claude Code's sign-in stands (`claude-usage/sign-in`), when
+              the caller knows (doctor's reading); else its credentials are read
     :codex    doctor's Codex reading, `{:available? :signed-in?}`
     :ollama-fn  → the models a local Ollama has, or nil (`ollama-models`)
     :aws-fn     → `:signed-in`, `:not-signed-in` or `:cli-missing` (`auth/status`)"
@@ -146,8 +147,8 @@
       :claude-code
       (if-not (on-path "claude")
         (state id false :why :cli-missing)
-        (let [signed (if (some? claude) claude
-                         (some? (claude-usage/read-oauth {:env env})))
+        (let [stands (if (some? claude) claude (claude-usage/sign-in (claude-usage/read-oauth {:env env})))
+              signed (true? stands)
               [k via] (when-not signed (key-of env (butlast (:claude-code llm/process-secrets))))
               kept (when-not (or signed k)
                      (first (keys (dissoc (llm/claude-settings-credentials (claude-usage/config-dir env))
@@ -155,7 +156,7 @@
           (cond signed (state id true :via "signed-in")
                 k (state id true :via via :key k)
                 kept (state id true :via "claude-settings" :key kept)
-                :else (state id false :why :not-signed-in))))
+                :else (state id false :why (if (= :expired stands) :sign-in-expired :not-signed-in)))))
       :codex
       (cond
         (not (on-path "codex")) (state id false :why :cli-missing)

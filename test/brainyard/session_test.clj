@@ -2064,6 +2064,17 @@
     (is (some #(and (= :error (first %)) (str/includes? (str (second %)) "needs agent$init")) out))
     (is (not (some #(= [:answer "never asked"] %) out)) "no turn ran")))
 
+;; byj-do8e
+(deftest doctor-takes-an-expired-claude-sign-in-for-none
+  (let [stands (fn [u] (with-redefs [brainyard.provider-ready/assumed-ready? (constantly false)
+                                     brainyard.provider-ready/readiness :claude]
+                         (:providers (@#'session/with-providers {} {:u u}))))
+        ends #(hash-map :logged-in? true :account {:refresh-expires-at (+ (System/currentTimeMillis) %)})]
+    (is (= [:expired true true true false]
+           (map stands [(ends -1000) (ends 60000) {:logged-in? true :account {}} {:logged-in? true} {:logged-in? false}])))
+    (testing "an hour past its date is expired, not 0 days left"
+      (is (= [-1 0 2] (map #(@#'session/refresh-days (ends %)) [-3600000 3600000 (+ 60000 (* 2 86400000))]))))))
+
 (deftest login-signs-in-through-the-front-ends-terminal
   ;; /login (RFC-006, byj-gly.311): the overview, a target's login with the
   ;; terminal the front end hands over, and what a session with none says

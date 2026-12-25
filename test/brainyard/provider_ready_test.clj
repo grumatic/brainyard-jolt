@@ -68,6 +68,26 @@
       (is (= {:ready true :via "claude-settings" :key "ANTHROPIC_API_KEY"}
              (select-keys (pr/check :claude-code opts) [:ready :via :key]))
           "a key kept in Claude Code's own settings"))
+    (testing "Claude Code: a sign-in past its date is not one (byj-do8e)"
+      (let [home (fresh-dir "expired")
+            opts (dissoc opts :claude)
+            sign-in! (fn [ends] (spit (io/file home "claude" ".credentials.json")
+                                      (json/write-str {:claudeAiOauth (cond-> {:accessToken "sk-secret" :expiresAt 1}
+                                                                        ends (assoc :refreshTokenExpiresAt (+ (System/currentTimeMillis) ends)))})))
+            env #(env-of home (merge {"PATH" (str dir "/bin")} %))
+            read #(pr/check :claude-code (assoc opts :env (env %) :quick? true))]
+        (.mkdirs (io/file home "claude"))
+        (sign-in! -1000)
+        (is (= {:ready false :needs "a new sign-in to Claude Code: the last one has expired"} (select-keys (read {}) [:ready :needs])))
+        (is (= "no model provider is ready — claude-code needs a new sign-in to Claude Code: the last one has expired"
+               (pr/fallback-reason :claude-code (assoc opts :env (env {"PATH" (str dir "/bin")})))) "nor what a run that names none asks")
+        (is (= {:ready true :via "env" :key "ANTHROPIC_API_KEY"} (select-keys (read {"ANTHROPIC_API_KEY" "k"}) [:ready :via :key]))
+            "a key given it still serves")
+        (is (not (str/includes? (pr-str (read {})) "sk-secret")))
+        (doseq [ends [60000 nil]]
+          (sign-in! ends)
+          (is (= {:ready true :via "signed-in"} (select-keys (read {}) [:ready :via])) (str "ends in " ends)))
+        (is (false? (:ready (pr/check :claude-code (assoc opts :claude :expired :env (env {}))))) "as doctor, which has read it, says")))
     (testing "Ollama: answering with a model pulled"
       (is (= {:ready false :needs "a model pulled" :models []} (select-keys (pr/check :ollama (assoc opts :ollama-fn (constantly []))) [:ready :needs :models])))
       (is (= {:ready true :via "local" :models ["m:1"]} (select-keys (pr/check :ollama (assoc opts :ollama-fn (constantly ["m:1"]))) [:ready :via :models]))))

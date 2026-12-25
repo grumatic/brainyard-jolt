@@ -73,7 +73,8 @@ and a params file choose theirs as before (RFC-018, RFC-032, RFC-021).
 
 `provider-ready/check` reads whether each provider would answer, with no model
 call (byj-t0mz): claude-code the claude CLI on PATH and signed in (its
-credentials file or keychain item) or given `CLAUDE_CODE_OAUTH_TOKEN`,
+credentials file or keychain item, not past its refresh token's date:
+`claude-usage/sign-in`, byj-do8e) or given `CLAUDE_CODE_OAUTH_TOKEN`,
 `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` (in the run's environment or
 Claude Code's own settings); anthropic, openai, openrouter their key and
 freellm its base URL in the run's environment (the process's, then the
@@ -769,7 +770,7 @@ brainyard-playground-apps' Desktop (`claude-usage.ts`).
 | `/login` reaches the front end's terminal through the session (`:hand-terminal`), and a session with none runs nothing. | `session-test/login-signs-in-through-the-front-ends-terminal` |
 | A run asks `-p`/`-m`, else `:default-lm`, else `claude-code/sonnet`; an API key in the environment does not choose; a malformed label, or one naming a provider byj does not have, falls back and is said. | `main-test/a-run-asks-the-configured-model-not-whichever-key-is-set` |
 | A `-p` naming a provider byj does not have is a usage error before anything runs: exit 2 and the providers it has, as `{"error"}` with `--json`; no model is made (byj-c4j3). | `main-test/an-unknown-provider-is-a-usage-error-before-any-model` |
-| Each provider's readiness is read from what it needs, with no model call and never a key's value; each provider has words for what it needs and how it is set up. | `provider-ready-test/each-provider-is-read-from-what-it-needs`, `provider-ready-test/every-provider-has-words-for-a-person` |
+| Each provider's readiness is read from what it needs, with no model call and never a key's value; a Claude sign-in past its date is not ready; each provider has words for what it needs and how it is set up. | `provider-ready-test/each-provider-is-read-from-what-it-needs`, `provider-ready-test/every-provider-has-words-for-a-person`, `session-test/doctor-takes-an-expired-claude-sign-in-for-none` |
 | With no provider ready, a run that names none answers with the mock and says why and what to set up — as a session opens and under each answer, on `byj ask`'s stderr, as an ACP session's `lm.fallback`; a provider named is never replaced; `:mock-when-no-provider? false` asks the default. | `provider-ready-test/a-run-that-names-none-answers-with-the-mock-while-no-provider-is-ready`, `provider-ready-test/a-session-on-the-fallback-says-so-as-it-opens-and-under-each-answer`, `main-test/a-question-naming-no-provider-is-answered-by-the-mock-while-none-is-ready`, `acp-test/a-session-naming-no-provider-runs-on-the-mock-while-none-is-ready` |
 | A character outside the BMP reaches a provider as itself and comes back as itself: `brainyard.json` writes non-ASCII as UTF-8 rather than as escapes, and reads a surrogate-pair escape as one character (provenance P-20). | `json-test/a-character-outside-the-bmp-survives-a-round-trip`, `json-test/a-surrogate-pair-from-a-provider-is-one-character` |
 | A streamed reply arrives in fragments as it is written, and parses to exactly what the unstreamed one does. | `agent-test/the-reply-can-arrive-as-it-is-written` |

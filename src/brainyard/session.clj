@@ -1763,13 +1763,17 @@
            (provider-ready/assumed-ready?) (mapv (fn [id] {:id id :ready nil}) provider-ready/order)
            :else
            (provider-ready/readiness {:env (:env-fn ctx)
-                                      :claude (boolean (:logged-in? (:u g)))
+                                      :claude (and (boolean (:logged-in? (:u g)))
+                                                   ;; signed in, by an answer with no account: no date
+                                                   (claude-usage/sign-in (or (:account (:u g)) {})))
                                       :codex (:codex g)
                                       :default-lm (get-in ctx [:config :default-lm])}))))
 
-(defn- refresh-days [u]
+(defn- refresh-days
+  "Whole days Claude Code's refresh token has left, below 0 once it has expired."
+  [u]
   (when-let [t (get-in u [:account :refresh-expires-at])]
-    (quot (- t (System/currentTimeMillis)) 86400000)))
+    (Math/floorDiv (long (- t (System/currentTimeMillis))) 86400000)))
 
 (defn- codex-text
   "/doctor's Codex lines, when the codex tool was found: the sign-in, and the
