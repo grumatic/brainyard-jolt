@@ -2087,7 +2087,9 @@ an editor or a Claude Code session and takes it back (`tui/hand-over!`). So
 `/login claude`, `codex`, `gh` and `bedrock` run the CLI's own login — `claude
 auth login`, `codex login`, `gh auth login`, `aws sso login` — then ask it
 again, through the front end's `:hand-terminal` seam (RFC-027). Headless, the
-command is said, as in brainyard. Also unlike brainyard: codex, gh and aws are
+command is said, as in brainyard. A Claude sign-in whose refresh token has
+expired is taken as not signed in, whatever `claude auth status` says
+(`byj-gly.484`). Also unlike brainyard: codex, gh and aws are
 targets; the API-key targets are every provider that reads a key; and MCP
 OAuth servers are not targets, since this port's MCP is stdio only (RFC-024).
 

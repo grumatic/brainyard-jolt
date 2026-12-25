@@ -2067,26 +2067,28 @@
 (deftest login-signs-in-through-the-front-ends-terminal
   ;; /login (RFC-006, byj-gly.311): the overview, a target's login with the
   ;; terminal the front end hands over, and what a session with none says
-  (let [handed (atom [])
-        {:keys [out]} (run-session ["/login" "/login nope" "/logout" "/login openai"] (answer "ok")
-                                   :hand-terminal (fn [argv env] (swap! handed conj argv)))
-        said (mapv second out)]
-    (is (some #(and (str/starts-with? (str %) "Sign-in targets:") (str/includes? % "claude")) said) "the overview")
-    (is (some #{"no sign-in target nope — /login lists them"} said))
-    (is (some #{"usage: /logout TARGET — /login lists them"} said))
-    (is (some #(str/includes? (str %) "OPENAI_API_KEY") said) "an API key: where to put it")
-    (is (empty? @handed) "nothing run for those")
-    (testing "a CLI target not signed in: its login, run with the terminal the front end handed over"
-      (let [bin (.getCanonicalPath (doto (java.io.File. "target/session-test/login-bin") .mkdirs))
-            f (java.io.File. bin "claude")]
-        (spit f "#!/bin/bash\necho '{\"loggedIn\": false}'\n")
-        (.setExecutable f true)
-        (let [{:keys [out]} (run-session ["/login claude"] (answer "ok")
-                                         :env-fn #(if (= "PATH" %) bin (System/getenv %))
-                                         :hand-terminal (fn [argv env] (swap! handed conj argv)))]
-          (is (= [["claude" "auth" "login"]] @handed))
-          (is (some #{"claude: claude auth login ran — now not signed in."} (map second out))))))
-    (is (every? #(some #{%} (map first session/commands)) ["/login" "/logout"]) "listed, so completed and in /help")))
+  ;; and never the person's own keychain, which a claude's status reads (byj-gly.484)
+  (with-redefs [brainyard.claude-usage/read-keychain (constantly nil)]
+   (let [handed (atom [])
+         {:keys [out]} (run-session ["/login" "/login nope" "/logout" "/login openai"] (answer "ok")
+                                    :hand-terminal (fn [argv env] (swap! handed conj argv)))
+         said (mapv second out)]
+     (is (some #(and (str/starts-with? (str %) "Sign-in targets:") (str/includes? % "claude")) said) "the overview")
+     (is (some #{"no sign-in target nope — /login lists them"} said))
+     (is (some #{"usage: /logout TARGET — /login lists them"} said))
+     (is (some #(str/includes? (str %) "OPENAI_API_KEY") said) "an API key: where to put it")
+     (is (empty? @handed) "nothing run for those")
+     (testing "a CLI target not signed in: its login, run with the terminal the front end handed over"
+       (let [bin (.getCanonicalPath (doto (java.io.File. "target/session-test/login-bin") .mkdirs))
+             f (java.io.File. bin "claude")]
+         (spit f "#!/bin/bash\necho '{\"loggedIn\": false}'\n")
+         (.setExecutable f true)
+         (let [{:keys [out]} (run-session ["/login claude"] (answer "ok")
+                                          :env-fn #(if (= "PATH" %) bin (System/getenv %))
+                                          :hand-terminal (fn [argv env] (swap! handed conj argv)))]
+           (is (= [["claude" "auth" "login"]] @handed))
+           (is (some #{"claude: claude auth login ran — now not signed in."} (map second out))))))
+     (is (every? #(some #{%} (map first session/commands)) ["/login" "/logout"]) "listed, so completed and in /help"))))
 
 (deftest what-a-sessions-commands-left-running-ends-with-it
   ;; byj-gly.315.16: a server a turn starts with & outlived the session

@@ -59,7 +59,8 @@
         ;; the front end's seam: here, the command run on the test's PATH
         hand (fn [argv _env] (swap! ran conj argv)
                (apply fx/sh {:out :string :err :string} (str bin "/" (first argv)) (rest argv)))
-        opts {:path bin :env {} :hand-terminal hand}
+        ;; no date, and never the person's own keychain
+        opts {:path bin :env {} :hand-terminal hand :read-oauth (constantly nil)}
         claude (auth/find-target "claude")]
     (fake-clis bin)
     (testing "where each stands, by the CLI's own word"
@@ -89,9 +90,54 @@
         (is (str/includes? said "OPENAI_API_KEY"))
         (is (str/includes? said "~/.brainyard/.env"))
         (is (str/includes? said "Nothing here writes a key")))
-      (is (not (str/includes? (auth/overview {:path bin :env {"OPENAI_API_KEY" "sk-secret"}}) "sk-secret"))))
+      (is (not (str/includes? (auth/overview (assoc opts :env {"OPENAI_API_KEY" "sk-secret"})) "sk-secret"))))
     (testing "the overview: every target, where it stands"
-      (let [o (auth/overview {:path bin :env {}})]
+      (let [o (auth/overview opts)]
         (is (re-find #"(?m)^  claude +not signed in" o))
         (is (re-find #"(?m)^  codex +signed in" o))
         (is (re-find #"(?m)^  gh +not installed" o))))))
+
+;; byj-gly.484: `claude auth status` says loggedIn for a sign-in that has expired
+(deftest an-expired-sign-in-is-not-signed-in-though-the-cli-says-so
+  (let [bin (fresh-dir "expired-bin")
+        conf (fresh-dir "expired-conf")
+        creds (io/file conf ".credentials.json")
+        day 86400000
+        sign-in! (fn [ends]
+                   (spit creds (str "{\"claudeAiOauth\":{\"accessToken\":\"sk-secret\",\"refreshToken\":\"rt-secret\",\"expiresAt\":1"
+                                    (when ends (str ",\"refreshTokenExpiresAt\":" (+ (System/currentTimeMillis) ends))) "}}")))
+        ;; as claude does on its first answer: signed in, an expired file gone
+        cli! (fn [method]
+               (tool! bin "claude" (str "case \"$1 $2\" in\n"
+                                        "  'auth status') rm -f " creds "; echo '{\"loggedIn\": true" method "}';;\n"
+                                        "esac")))
+        ran (atom [])
+        opts {:path bin :env {"CLAUDE_CONFIG_DIR" conf}}
+        handed (assoc opts :hand-terminal (fn [argv _env] (swap! ran conj argv) (sign-in! (* 30 day))))
+        claude (auth/find-target "claude")
+        by-plan ", \"authMethod\": \"claude.ai\""]
+    (cli! by-plan)
+    (testing "expired: the login is run on the first try, and it is asked again after"
+      (sign-in! (- day))
+      (is (= "claude: claude auth login ran — now signed in." (auth/login! claude handed)))
+      (is (= [["claude" "auth" "login"]] @ran)))
+    (testing "expired, with no terminal: the command is said"
+      (sign-in! (- day))
+      (is (= "Run: claude auth login" (auth/login! claude opts))))
+    (testing "expired: the overview says so, and reads no credential out"
+      (sign-in! (- day))
+      (let [o (auth/overview opts)]
+        (is (re-find #"(?m)^  claude +not signed in" o))
+        (is (not (str/includes? o "secret")))))
+    (testing "a date to come, or none: the CLI's word"
+      (doseq [ends [day nil]]
+        (sign-in! ends)
+        (is (= :signed-in (auth/status claude opts)) (str ends))))
+    (testing "a claude that does not say how it signed in is held to the date"
+      (cli! "")
+      (sign-in! (- day))
+      (is (= :not-signed-in (auth/status claude opts))))
+    (testing "an API key in use instead: an expired sign-in left behind does not count"
+      (cli! ", \"authMethod\": \"api_key\"")
+      (sign-in! (- day))
+      (is (= :signed-in (auth/status claude opts))))))

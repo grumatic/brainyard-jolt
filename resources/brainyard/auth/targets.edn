@@ -7,6 +7,10 @@
 ;;
 ;; :status  :argv run without a terminal (5 s at most); signed in when it exits
 ;;          0, and — with :json-key — when that key of its JSON output is true.
+;;          :expiry — the CLI says signed in though the sign-in is past its
+;;          date (claude 2.1.358, byj-gly.484): :read names the reader of that
+;;          date (`auth/expiry-readers`), and :only is the key and value of the
+;;          JSON output that say this sign-in is the one in use, not an API key.
 ;; :login / :logout  the arguments the CLI is run with, the terminal handed to it.
 ;; Commands checked 2026-10-09: claude 2.1.294 (auth status --json / login /
 ;; logout), gh 2.79.0 (auth status / login / logout); codex from its source
@@ -15,7 +19,8 @@
 [{:id "claude" :aliases ["claude-code"]
   :label "Claude Code — your Claude subscription: the claude-code provider, agent$claude"
   :command "claude"
-  :status {:argv ["auth" "status" "--json"] :json-key :loggedIn}
+  :status {:argv ["auth" "status" "--json"] :json-key :loggedIn
+           :expiry {:read :claude-oauth :only [:authMethod "claude.ai"]}}
   :login ["auth" "login"] :logout ["auth" "logout"]}
  {:id "codex"
   :label "Codex CLI — your ChatGPT plan or an OpenAI key"

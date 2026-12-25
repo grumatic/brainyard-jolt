@@ -665,7 +665,8 @@ with one method (`brainyard.auth`).
 
 - **`:cli`, another CLI's own login** (brainyard's `:cli-delegate`). The
   targets are data, `resources/brainyard/auth/targets.edn`:
-  - `claude`: `claude auth status --json`, signed in when `loggedIn` is true;
+  - `claude`: `claude auth status --json`, signed in when `loggedIn` is true
+    and its sign-in is not past its date (below);
   - `codex`: `codex login status`, by its exit code;
   - `gh`: `gh auth status`;
   - `bedrock`: `aws sts get-caller-identity`, with `--profile` from
@@ -679,6 +680,14 @@ with one method (`brainyard.auth`).
   stands.
   - Headless, with no seam, the command is said instead.
   - A target already signed in is said so, and nothing is run.
+  - **A sign-in past its date is not signed in** (`byj-gly.484`). `claude auth
+    status` says `loggedIn` though its refresh token has expired (measured on
+    2.1.358), so `/login claude` refused to sign in. A target's `:expiry`
+    names what reads the date (`auth/expiry-readers`; claude's
+    `:refresh-expires-at`, `claude-usage/read-oauth`) and the answer it holds
+    for: `authMethod` `claude.ai`, not an API key or a token used instead. It
+    is read before the CLI is asked, which may remove an expired sign-in as it
+    answers. With no date, the CLI's word stands. No credential is read out.
   - A CLI that is not installed is said how to install, from `/init`'s
     requirements.
 - **`:api-key`**: every provider in `llm/providers` with an `:api-key-env`.
@@ -753,7 +762,7 @@ brainyard-playground-apps' Desktop (`claude-usage.ts`).
 | `codex exec` answers as a model, not an agent: the person's config, rules, AGENTS.md, shell and Codex's own instructions off, nothing persisted, the system prompt as developer_instructions, the conversation on stdin. Its reply is the last agent message, its tokens are reported with cached reads apart, and it is priced as OpenAI's API would bill it. | `codex-provider-test/a-turn-is-answered-by-codex-exec`, `no-model-means-codexs-own-default` |
 | A codex call that wants a JSON reply is told that its sandbox is not the work's limit and that tools run from `tool-calls`; one that wants text is not. | `codex-provider-test/a-call-that-wants-json-is-told-the-sandbox-is-not-the-works-limit` |
 | A codex reply's schema is sent only when strict-eligible, and a call with no message fails with what Codex said. | `codex-provider-test/a-turn-is-answered-by-codex-exec`, `a-strict-schema-is-the-replys-shape`, `a-reply-with-no-message-fails-with-what-codex-said` |
-| `/login`'s targets are the CLIs in `targets.edn` and every API-key provider, found by id or alias. A CLI's status is its own word. A target not signed in has its login run with the terminal handed over, and is asked again after. One signed in is not run again. Headless, the command is said. A missing CLI is said how to install. An API key is said where to put and never read out. | `auth-test/the-targets-are-the-clis-and-the-api-key-providers`, `auth-test/signing-in-runs-the-clis-own-login-with-the-terminal` |
+| `/login`'s targets are the CLIs in `targets.edn` and every API-key provider, found by id or alias. A CLI's status is its own word, but for a sign-in in use that is past its date. A target not signed in has its login run with the terminal handed over, and is asked again after. One signed in is not run again. Headless, the command is said. A missing CLI is said how to install. An API key is said where to put and never read out. | `auth-test/the-targets-are-the-clis-and-the-api-key-providers`, `auth-test/signing-in-runs-the-clis-own-login-with-the-terminal`, `auth-test/an-expired-sign-in-is-not-signed-in-though-the-cli-says-so` |
 | The subscription's windows are read by shape, a null one left out; the credentials in Claude Code's order, the file before the keychain; a snapshot kept five minutes, a Retry-After honoured even when forced, a failure keeping the last reading and saying why, and with none, unknown — never a number. | `claude-usage-test/the-windows-are-read-by-shape-and-a-null-one-is-absent`, `claude-usage-test/the-credentials-are-read-in-claude-codes-order`, `claude-usage-test/the-snapshot-is-kept-and-the-endpoint-is-not-pressed` |
 | `/doctor` gives the tools, the project, the account and its refresh token's days, and the windows; `/usage` adds the windows when asked, and on another provider in auto does not ask. | `session-test/the-subscription-is-shown-by-usage-and-doctor` |
 | The status line warns of a window at 90% from the last snapshot only. | `tui-test/a-subscription-window-near-its-limit-is-shown-beside-the-counts` |

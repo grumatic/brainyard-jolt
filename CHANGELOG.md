@@ -6,6 +6,9 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **`/login claude` signs in again when the sign-in has expired.** It said
+  "Already signed in", as `claude auth status` does; the date is now read too.
+
 - **What is typed wrong is said, not run with.** A permission mode byj does
   not have is refused as a flag, and dropped with a warning in a config file
   or the environment, where any variable of the wrong kind now is too. A
