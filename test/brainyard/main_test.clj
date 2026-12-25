@@ -718,6 +718,15 @@
           (is (str/includes? err "a person's to choose")))
         (is (re-find #"(?m)^:permission-mode +caller +:ask-each-time" (:out (byj "ask-each-time"))))))))
 
+;; byj-oryr: a run in bypass could not be told from any other by its output
+(deftest a-runs-output-names-its-permission-mode
+  (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "mode-said-" (System/nanoTime))) .mkdirs))]
+    (with-redefs [brainyard.effect/tool-shell? (constantly false)]
+      (doseq [m ["bypass" "auto-approve"]]
+        (let [{:keys [out err]} (run-main "-C" dir "ask" "-p" "mock" "--permission-mode" m "-v" "--json" "hi")]
+          (is (= m (:permission-mode (json/read-str out))))
+          (is (str/includes? err (str " · permission mode " m " · "))))))))
+
 ;; --- no model provider ready: the mock (byj-1uqz) -------------------------------------
 
 (deftest a-question-naming-no-provider-is-answered-by-the-mock-while-none-is-ready

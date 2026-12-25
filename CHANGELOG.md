@@ -11,7 +11,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   holds for you, such as publishing; `bypass` does not, and calls no
   classifier. Your deny lists, `:denied-paths` and a profile's `:never` still
   refuse. Give it as the flag or as `BY_PERMISSION_MODE=bypass` in the
-  environment: byj ignores it in a `config.edn` or a `.env`, and says so.
+  environment: byj ignores it in a `config.edn` or a `.env`, and says so. An
+  agent cannot turn it on for a byj its shell starts, `byj acp` included.
+
+- **A run's output names its permission mode**: in the first line `-v`
+  prints, and as `permission-mode` in `byj ask --json`.
 
 - **No project's environment files are open to an agent's tools.** With
   `:project-homes-shared?` on, an agent could read and write another

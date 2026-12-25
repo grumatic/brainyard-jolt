@@ -32,6 +32,7 @@
             [brainyard.env-files :as env-files]
             [brainyard.launch :as launch]
             [brainyard.mcp :as mcp]
+            [brainyard.permission :as permission]
             [brainyard.persist :as persist]
             [brainyard.predictor :as predictor]
             [brainyard.schedule :as schedule]
@@ -184,6 +185,9 @@
                   :problems problems}))
         {:keys [config problems]} (load)
         _ (doseq [p problems] (problem! on-problem (str "config: " p)))
+        ;; from :permission-mode or :config alike (byj-p9g0)
+        _ (when-let [why (permission/bypass-refused (:permission-mode config))]
+            (throw (ex-info why {:permission-mode :bypass})))
         provider (some-> provider keyword)
         [provider model] (launch/lm-choice provider model config #(problem! on-problem %))
         ;; no model provider ready: the mock for a session that names none,
@@ -568,8 +572,11 @@
 
 (defn set-mode!
   "The permission mode from now on (RFC-012): `:auto`, `:auto-approve`,
-  `:ask-each-time` or `:deny-by-default`."
+  `:ask-each-time`, `:deny-by-default` or `:bypass`, which throws where it is
+  not a person's choice (`permission/bypass-refused`, byj-p9g0)."
   [session mode]
+  (when-let [why (permission/bypass-refused mode)]
+    (throw (ex-info why {:permission-mode :bypass})))
   (reset! (:permission-mode-box session) (keyword mode)))
 
 (defn close!

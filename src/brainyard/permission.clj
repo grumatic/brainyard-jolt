@@ -338,6 +338,16 @@
   [ctx]
   (= :bypass (mode ctx)))
 
+(defn bypass-refused
+  "Why `mode` may not be chosen in this process, or nil when it may: `:bypass`
+  is a person's to choose, not an agent's for a byj its shell starts
+  (`fx/tool-shell?`, byj-br8z). Asked wherever a run's mode is chosen: the
+  flag, and the SDK's and ACP's sessions (byj-p9g0). A guard and not a
+  boundary, as the variable it reads is."
+  [mode]
+  (when (and (= :bypass (some-> mode keyword)) (fx/tool-shell? #(System/getenv %)))
+    "permission-mode bypass is a person's to choose: it is not taken from a shell an agent started"))
+
 (def modes
   "Every permission mode, named and said for a person choosing one: ACP's
   session modes, and `byj config --json`'s choices (byj-d9q)."

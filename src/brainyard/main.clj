@@ -1523,7 +1523,10 @@
         (when-not (agent/answered? result)
           (reset! failed? true))
         (cond
-          json (println (json/write-str (update result :terminated-by #(some-> % name))))
+          json (println (json/write-str (-> result
+                                            (update :terminated-by #(some-> % name))
+                                            ;; what the run was let do unasked (byj-oryr)
+                                            (assoc :permission-mode (name (permission/mode base))))))
           (:error result) (err-println "error:" (:error result))
           :else (do (println (:answer result))
                     ;; answered by the mock a run fell back to: why, on
@@ -3633,8 +3636,8 @@
 
       ;; bypass is the person's to choose, not an agent's for a byj its shell
       ;; starts: a guard, as the improvement run's is (byj-br8z)
-      (and (= :bypass (:permission-mode opts)) (fx/tool-shell? #(System/getenv %)))
-      (let [problem "--permission-mode bypass is a person's to choose: it is not taken from a shell an agent started"]
+      (permission/bypass-refused (:permission-mode opts))
+      (let [problem (str "--" (permission/bypass-refused (:permission-mode opts)))]
         (if (:json opts)
           (println (json/write-str {:error problem}))
           (err-println (str "byj: " problem)))
@@ -3990,9 +3993,14 @@
                   ;; the same sinks behind another viewer: the full-screen
                   ;; renderer takes the tracer's place, since the tracer writes
                   ;; to stderr and would draw over the screen (byj-gly.141)
-                  :event-bus-for (fn [session-config viewer] (event-bus session-config viewer))}]
+                  :event-bus-for (fn [session-config viewer] (event-bus session-config viewer))}
+        ;; a question's agent before the header, which names the mode it runs
+        ;; in, the agent's own stricter one included (byj-oryr). ask runs
+        ;; turns: an agent's own loop is its tree whole (byj-1n6)
+        base (if (#{:loops :programs :run} command) base (with-persona base (assoc opts :turn? true)))]
         (when verbose
           (err-println (str "provider " (name provider) " · model " (:model lm)
+                            " · permission mode " (name (permission/mode base))
                             " · working dir " working-dir " · loop " tree-name)))
         ;; one directory listing at startup; never touches a live session
         (when (:prune-sessions? config)
@@ -4044,7 +4052,6 @@
                                       *restart* (assoc :restart! (let [box *restart*]
                                                                    (fn [id] (reset! box {:resume id}) false)))))))
             (System/exit 1))
-          ;; ask runs turns: an agent's own loop is its tree whole (byj-1n6)
-          (run-ask opts (with-persona base (assoc opts :turn? true))))))
+          (run-ask opts base))))
         (finally (some-> update-notice err-println)
                  (mcp/stop-all! mcp-box))))))))

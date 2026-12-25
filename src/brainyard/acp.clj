@@ -1726,7 +1726,10 @@
    "session/set_mode" (fn [conn {:keys [sessionId modeId]}]
                         (when-not (some #(= modeId (:id %)) modes)
                           (throw (rpc-error -32602 (str "unknown mode " modeId))))
-                        (sdk/set-mode! (session-of conn sessionId) modeId)
+                        (let [s (session-of conn sessionId)]
+                          (try (sdk/set-mode! s modeId)
+                               (catch clojure.lang.ExceptionInfo e
+                                 (throw (rpc-error -32602 (ex-message e))))))
                         {})})
 
 (defn handlers

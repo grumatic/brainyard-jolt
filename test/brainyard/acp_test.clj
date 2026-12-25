@@ -91,6 +91,41 @@
       (acp/receive! (:conn c) "{not json")
       (is (some #(= -32700 (get-in % [:error :code])) @(:seen c))))))
 
+;; byj-p9g0: the flag was refused there, and ACP took it three ways
+(deftest bypass-is-not-taken-over-acp-from-an-agents-shell
+  (let [dir (fresh-dir "bypass")
+        model (script! dir [{:answer "hi" :goal-achieved true}])
+        c (client)
+        _ (call c "initialize" {:protocolVersion 1})
+        open! (fn [more]
+                (call c "session/new" {:cwd dir :mcpServers []
+                                       :_meta {:brainyard (merge {:provider "mock" :model model :config {:builtin-agents? false}} more)}}))
+        set-mode! (fn [sid mode] (call c "session/set_mode" {:sessionId sid :modeId mode}))
+        mode-of (fn [sid] @(get-in @(:state (:conn c)) [:sessions sid :permission-mode-box]))
+        refused? (fn [r] (and (= -32602 (get-in r [:error :code]))
+                              (str/includes? (str (get-in r [:error :message])) "a person's to choose")))
+        by-config {:config {:builtin-agents? false :permission-mode "bypass"}}]
+    (testing "from a shell an agent started, however it is asked for"
+      (with-redefs [fx/tool-shell? (constantly true)]
+        (is (refused? (open! {:permissionMode "bypass"})))
+        (is (refused? (open! by-config)))
+        (let [sid (get-in (open! {:permissionMode "ask-each-time"}) [:result :sessionId])]
+          (is (refused? (set-mode! sid "bypass")))
+          (is (= :ask-each-time (mode-of sid)) "the mode it had stays")
+          (is (= {} (:result (set-mode! sid "auto-approve"))) "any other mode is taken")
+          (is (= :auto-approve (mode-of sid)))
+          (call c "session/close" {:sessionId sid}))))
+    (testing "a person's application chooses it"
+      (with-redefs [fx/tool-shell? (constantly false)]
+        (doseq [more [{:permissionMode "bypass"} by-config]]
+          (let [r (:result (open! more))]
+            (is (= "bypass" (get-in r [:modes :currentModeId])))
+            (call c "session/close" {:sessionId (:sessionId r)})))
+        (let [sid (get-in (open! {}) [:result :sessionId])]
+          (is (= {} (:result (set-mode! sid "bypass"))))
+          (is (= :bypass (mode-of sid)))
+          (call c "session/close" {:sessionId sid}))))))
+
 (deftest a-prompt-streams-its-turn-and-ends
   (let [dir (fresh-dir "prompt")
         _ (spit (io/file dir "notes.md") "the notes")

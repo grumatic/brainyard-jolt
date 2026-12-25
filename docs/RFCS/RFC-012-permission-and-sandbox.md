@@ -181,8 +181,12 @@ asked about "in every mode", it means every mode but this one.
   No file does: in a `config.edn` or a `.env` it is dropped and said
   (`config/file-problem`), since a repository shares its config and a tool
   can write the person's own. In a shell an agent started (`BYJ_TOOL_SHELL`)
-  the flag is refused and the variable ignored: a guard and not a boundary,
-  as that variable is.
+  the flag is refused, the variable ignored, and a session of the SDK or of
+  `byj acp` neither opened in it nor switched to it
+  (`permission/bypass-refused`, `byj-p9g0`): a guard and not a boundary, as
+  that variable is.
+- **A run says its mode**: `-v`'s first line names the mode in force, and
+  `byj ask --json` has it as `permission-mode` (`byj-oryr`).
 - An agent's own mode never widens to it, an evaluation's clone reads it as
   `:ask-each-time`, and shift+tab leaves it but does not step into it.
 
@@ -1147,6 +1151,8 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | A chosen mode (`:permission-mode-box`) outranks the configured one, and a change reaches the next call; an edited `:permission-mode` waits for the next session, and the session says so, since a file tool can write `config.edn` (byj-gly.226). | `permission-test/a-chosen-mode-outranks-the-configured-one`, `session-test/an-edited-permission-key-waits-for-the-next-session` |
 | In `:bypass` no gate asks and no classifier runs, headless too; what is refused outright is refused still. | `permission-test/bypass-asks-nobody-and-refuses-what-is-refused-outright` |
 | No `config.edn` and no `.env` sets `:bypass`: it is dropped and said; a flag or the process's environment does. | `config-test/no-file-turns-bypass-on`, `env-files-test/no-env-file-turns-bypass-on` |
+| From a shell an agent started, `:bypass` is refused as a flag and over ACP — `session/set_mode`, `permissionMode` and `config` — and any other mode is taken. | `main-test/bypass-is-taken-from-a-person-and-not-from-an-agents-shell`, `acp-test/bypass-is-not-taken-over-acp-from-an-agents-shell` |
+| `-v`'s first line and `byj ask --json` name the mode in force. | `main-test/a-runs-output-names-its-permission-mode` |
 | A leader in `:bypass` answers its members' asks yes, unasked, but those of an agent with a stricter mode of its own. | `channel-test/a-leader-in-bypass-answers-its-members-unasked` |
 | Globs are whole-name, case-sensitive, `*`-only; the matched pattern is returned. | `permission-test/glob-matching` |
 | `:auto` asks outside a container; an unknown mode asks. | `permission-test/modes` |

@@ -22,7 +22,8 @@ model, how to route what it returns, when to stop.
 adds `:result`, the tree's status, and for a turn whose tree failed
 `:failure {:node :message}`, the last of the turn's own steps that failed
 (byj-payl.5). `byj ask --json` prints it as `failure`, and the plain output
-says it on stderr.
+says it on stderr; it adds `permission-mode`, the mode in force (RFC-012,
+byj-oryr).
 
 ## Model
 
