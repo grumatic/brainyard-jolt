@@ -219,11 +219,10 @@ though the judge is told most have nothing: so a person decides each, and it is
 off until asked for.
 
 What is **not** shown is that a later session does better for them. Replayed
-as each repository's store under RFC-042's gates, they were hinted on 23 of
-310 later questions, and almost none of those was about the memory: a store
-of a few memories takes common words for rare ones (`byj-slyo`). Until
-that is mended their use is `memory$recall`, `memory$read` and a person's
-`/memory`.
+as each repository's store, they were hinted on 23 of 310 later questions,
+and almost none of those was about the memory; RFC-042's gates were mended for
+it (`byj-slyo`), and over all 713 questions 35 of the 66 hints they now get
+are right. None was asked of a model with and without them.
 
 ### Bounds
 
@@ -269,5 +268,4 @@ Config (RFC-013): `:memory?` (true), `:memory-recall-cmd`, `:memory-read-cmd`,
 
 ## Known gaps
 
-- Nothing shows that proposed memories help a later session; the hint that
-  would bring one up is mostly noise in a small store (`byj-slyo`).
+- Nothing shows that proposed memories help a later session (`byj-tmcy`).

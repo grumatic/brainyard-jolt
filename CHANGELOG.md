@@ -10,6 +10,10 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   is about, and `memory$history` finds two-syllable words (세션, 권한), with
   any particle. It found none before.
 
+- **A turn is told far fewer memories that have nothing to do with it.** A long
+  question, or a project's everyday words, no longer bring up a memory:
+  measured on recorded questions, nearly four wrong hints in five are gone.
+
 - **`memory$history` searches a repository's other worktrees too**, and says
   which one a turn came from.
 

@@ -83,7 +83,7 @@
                                                               :at (apply max 0 (map :at (filter #(= (:id r) (:session %)) (turns repo))))}))]
                t (turns repo)
                :let [ms (filterv #(< (:at %) (:at t)) store)
-                     hits (when (seq ms) (memory/rank ms (subs (:question t) 0 (min 2000 (count (:question t)))) {:min-terms 1 :min-score 4.5 :min-share 0.5 :max 3}))]
+                     hits (when (seq ms) (memory/rank ms (subs (:question t) 0 (min 2000 (count (:question t)))) {:min-terms 1 :min-score 4.25 :min-cover 0.25 :min-share 0.5 :length 0.25 :max 3}))]
                :when (seq ms)]
            {:repo repo :question (:question t) :hits (mapv :key hits)}))))
 

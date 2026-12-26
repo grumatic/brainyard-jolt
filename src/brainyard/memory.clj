@@ -365,13 +365,17 @@
   fewer — scores at least `min-share` of the best match's score (so a word
   the best match shared with the question does not drag in every memory
   that mentions it), scores at least `min-score` in all — one ordinary word
-  in common is not relevance — and is not in `exclude`; at most `max`. A
-  question with no word worth matching matches nothing: nothing is better
+  in common is not relevance — and at least `min-cover` of what all the
+  question's words would score, so a long question does not reach a memory by
+  its many ordinary words, and is not in `exclude`; at most `max`. A memory
+  of more words than the store's average scores less, and a shorter one more,
+  by `length` (0 to 1): one that tells a long story holds a word of
+  everything. A question with no word worth matching matches nothing: nothing is better
   than everything. A word's rarity is reckoned as if the store held `prior`
   more memories without it, so a small store scores as a larger one would.
   What the thresholds buy is measured in RFC-042."
-  [memories question {:keys [min-terms min-share min-score max exclude prior]
-                      :or {min-terms 1 min-share 0 min-score 0 max 3 prior 16}}]
+  [memories question {:keys [min-terms min-share min-score min-cover length max exclude prior]
+                      :or {min-terms 1 min-share 0 min-score 0 min-cover 0 length 0 max 3 prior 16}}]
   (let [q (keywords question)
         docs (mapv (fn [m] (assoc m ::words (set (keywords (str (:key m) " " (:content m)))))) memories)
         n (count docs)
@@ -381,6 +385,9 @@
         ;; nothing, and a store of three barely more (byj-gly.335)
         idf (fn [w] (Math/log (/ (+ 1.0 n prior) (+ 1.0 (get df w 0)))))
         need (min min-terms (count q))
+        asked (reduce + 0 (map idf q))
+        average (/ (reduce + 0.0 (map (comp count ::words) docs)) (clojure.core/max 1 n))
+        long-by (fn [d] (if (pos? average) (/ (count (::words d)) average) 1))
         excluded (set exclude)]
     (if (empty? q)
       []
@@ -388,8 +395,8 @@
            (remove #(excluded (:key %)))
            (keep (fn [d] (let [hit (filterv (::words d) q)]
                            (when (and (seq hit) (>= (count hit) need))
-                             (let [score (reduce + (map idf hit))]
-                               (when (>= score min-score)
+                             (let [score (/ (reduce + (map idf hit)) (+ (- 1 length) (* length (long-by d))))]
+                               (when (and (>= score min-score) (>= score (* min-cover asked)))
                                  (-> (dissoc d ::words)
                                      (assoc :matched hit :score score))))))))
            (sort-by (juxt (comp - :score) :key))

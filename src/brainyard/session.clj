@@ -2988,8 +2988,8 @@
   "The memories this turn's question is about, as a hint for the turn's
   user-context zone (byj-gly.335, RFC-042): `memory/rank` over the store's
   listing, with the node's thresholds — `:min-terms`, `:min-score`,
-  `:min-share`, `:max` — and each hit's key and first line, clipped to
-  `:line-chars`, in the words of prompts/memory-hint.edn. Nil when
+  `:min-cover`, `:min-share`, `:length`, `:max` — and each hit's key and
+  first line, clipped to `:line-chars`, in the words of prompts/memory-hint.edn. Nil when
   `:memory-hint?` is off, memory is off, or nothing matches well enough.
   Every turn, not once a session: the zone is not carried into the next
   turn's history, so a hint given once is not there to be seen again."
@@ -2998,7 +2998,7 @@
         q (:input @st-memory)
         hits (when (and (:memory-hint? config) (not (false? (:memory? config))) (not (str/blank? (str q))))
                (memory/rank (store-memories ctx config (:refresh-ms node 300000)) q
-                            (select-keys node [:min-terms :min-score :min-share :max])))
+                            (select-keys node [:min-terms :min-score :min-cover :min-share :length :max])))
         {:keys [hint item]} (memory-hint-templates)
         clip (fn [s n] (let [s (str/trim (str s))] (if (> (count s) n) (str (subs s 0 n) "…") s)))]
     (swap! st-memory assoc :memory-hint

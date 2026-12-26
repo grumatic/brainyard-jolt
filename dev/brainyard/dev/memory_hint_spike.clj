@@ -59,8 +59,9 @@
    {:min-terms 1 :min-score 3 :min-share 0.5}
    {:min-terms 1 :min-score 3 :min-share 0.5 :prior 0}
    {:min-terms 1 :min-score 4 :min-share 0.5}
-   ;; the session tree's (loops/session.edn :session/memory-hint)
    {:min-terms 1 :min-score 4.5 :min-share 0.5}
+   ;; the session tree's (loops/session.edn :session/memory-hint)
+   {:min-terms 1 :min-score 4.25 :min-cover 0.25 :min-share 0.5 :length 0.25}
    {:min-terms 1 :min-score 2.5 :min-share 0.5}])
 
 (defn measure

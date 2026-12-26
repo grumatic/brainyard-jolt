@@ -2,7 +2,8 @@
 
 **Status:** decided and built, 2026-10-10. Decision bead `byj-gly.335`.
 Spike: `dev/brainyard/dev/memory_hint_spike.clj` (`report` offline, `live`
-against a model).
+against a model). Gates measured again on people's own questions, 2026-12-27
+(`byj-slyo`): `dev/brainyard/dev/memory_hint_replay_spike.clj`.
 
 ## Purpose
 
@@ -46,10 +47,14 @@ when nothing matches.
    it holds in its key or content, of their rarity across the store — inverse
    document frequency, reckoned as if the store held `:prior` (16) more
    memories without the word, so a store of three scores as a larger one
-   would.
+   would. A memory of more words than the store's average scores less, one of
+   fewer more, by `:length` (0.25): one that tells a long story holds a word
+   of everything.
 4. **The gates**, all from the session tree's `:session/memory-hint` node:
-   `:min-terms` 1 word in common, `:min-score` 4.5 in all (about two rare
-   words — one ordinary word is not relevance), `:min-share` 0.5 of the best
+   `:min-terms` 1 word in common, `:min-score` 4.25 in all (about two rare
+   words — one ordinary word is not relevance), `:min-cover` 0.25 of what all
+   the question's words would score (a long question passes `:min-score` by
+   its ordinary words alone), `:min-share` 0.5 of the best
    match's score (a word the best match shares does not drag in every memory
    that mentions it), `:max` 3.
 5. **The hint** (`prompts/memory-hint.edn`): a heading, then each memory's key
@@ -80,7 +85,7 @@ a person asks rather than in the memory's words: 17 each needing one memory,
 | `min-terms 1, min-share 0.5` | 16/17 | 12/17 | 16/36 | 10 over 8 | ~308 |
 | `min-terms 2` | 13/17 | 12/17 | 13/32 | 3 over 8 | ~304 |
 | `min-terms 1, max 1` | 12/17 | 12/17 | 12/17 | 5 over 8 | ~146 |
-| **`min-terms 1, min-score 4.5, min-share 0.5`** (the tree's) | **13/17** | 12/17 | 13/24 | **1 over 8** | ~232 |
+| **`min-terms 1, min-score 4.5, min-share 0.5`** (the tree's until `byj-slyo`) | **13/17** | 12/17 | 13/24 | **1 over 8** | ~232 |
 
 *found*: questions whose memory was hinted; *first*: hinted first; *precise*:
 hinted memories that were the one needed; *noise*: memories hinted for
@@ -90,6 +95,46 @@ The four misses are vocabulary, not thresholds: "verify the picker on a real
 terminal" shares no word with a memory about tmux. Loosening `min-score`
 finds three of them back and hints 7 memories over the 8 questions that need
 none. Weighting a key's words more found nothing more and was dropped.
+
+### On people's own questions: is a hint about the question? (`byj-slyo`, 2026-12-27)
+
+The 25 questions above are short, each written about a memory or about
+nothing. The ones people asked are not: replayed over 713 recorded questions
+of four repositories, more than eight hints in ten named a memory the question
+had no need of. Three things did it: a project's everyday words (its name,
+*workflow*, *run*) are rare in a store of a few memories; a long question
+holds enough of them to pass any fixed score; and one long memory, which holds
+them all, took most of the hints.
+
+What each question needs was labelled once by a model (Sonnet, 25 calls, $0.70),
+told that a shared subject is not enough, and skimmed by an agent; no person
+checked it. *Stored* is the memories two of the repositories had (31);
+*proposed*, those RFC-020's judge named (24, in stores of 5 to 8).
+
+| gates | stored: right of hinted | proposed: right of hinted | together |
+|---|---|---|---|
+| `min-score 4.5, min-share 0.5` (before) | 24 of 200 | 47 of 195 | 18% |
+| and `length 0.25` | 24 of 179 | 50 of 203 | 19% |
+| and `min-cover 0.25` | 14 of 77 | 33 of 61 | 34% |
+| and both | 16 of 54 | 34 of 62 | 43% |
+| **both, and `min-score 4.25`** (the tree's) | **16 of 55** | **35 of 66** | **42%** |
+| `min-cover 0.35`, `length 0.25` | 14 of 37 | 17 of 24 | 51% |
+| `min-cover 0.45` | 12 of 30 | 12 of 15 | 53% |
+
+Nearly four wrong hints in five are gone (324 to 70), and three right ones in
+ten with them (71 to 51). The lower `min-score` costs nothing here and keeps
+a memory a little longer than its one neighbour in reach of two rare words,
+which in a store of two score 4.5 exactly. On
+the 25 questions the tree's gates still find 13 of 17, with 2 memories
+hinted over the 8 that need none, not 1. Stricter gates are a little more
+often right and lose half the right hints. Weighing words by the project's
+past questions as well, or a memory's first line over the rest, was
+no better than these two and needs more read or more said.
+
+Of the 194 needs the labels name, 51 are hinted. With next to no gate
+(`min-score 2`) 117 would be, among 1,159 hints; the other 77 share no
+word that counts: "커밋해줘" needs the memory that says, in English, how commits
+are written. That is the synonyms gap below, not a threshold.
 
 ### Live: does a hint change what a model does?
 
@@ -156,7 +201,7 @@ question once.
 ## API
 
 `brainyard.memory`: `keywords`, `rank` (opts `:min-terms :min-score
-:min-share :max :exclude :prior`).
+:min-cover :min-share :length :max :exclude :prior`).
 
 `brainyard.session`: the leaf `:session/memory-hint` (node opts above, plus
 `:line-chars :refresh-ms`), `memory-changed!`. The session ctx keeps the
@@ -172,12 +217,13 @@ Config: `:memory-hint?` (true).
 | invariant | enforced by |
 |---|---|
 | A question's words are lower-case, three letters or more, without stopwords or possessives, stemmed; a memory is kept only past every gate, best first, and a question with nothing to match matches nothing. | `memory-test/a-question-finds-the-memories-it-shares-rare-words-with` |
+| A long question's ordinary words reach no memory; a memory longer than the others scores less; a question about a memory still finds it, past the session tree's own gates. | `memory-test/a-hint-is-about-the-question-not-about-the-project` |
 | A Korean question's words are matched without their particles, past the same gates. | `memory-test/a-korean-question-finds-its-memories` |
 | A matching question gets the memory's key and first line in the turn's `user-context`, never the rest of it; a question about nothing stored gets no hint; every turn its own; the store listed once a session; on by default, off with `:memory-hint? false`. | `session-test/a-turn-is-told-the-memories-its-question-is-about` |
 | A listing's non-text values are not memories (bd's `schema_version`). | `memory-test/a-person-lists-rewrites-and-deletes-through-the-store` |
 | The hint sits after every cache breakpoint. | `user-context` is in `llm/volatile-zones` (RFC-015); nothing tests the hint's place in it beyond the session test reading it there |
 | No turn is told of past turns. | nothing tests it: there is no such leaf |
-| What the thresholds buy is what this RFC says. | `dev/brainyard/dev/memory_hint_spike.clj` `report` — a spike, run by hand |
+| What the thresholds buy is what this RFC says. | `dev/brainyard/dev/memory_hint_spike.clj` and `memory_hint_replay_spike.clj`, `report` — spikes, run by hand |
 
 ## Known gaps
 
@@ -185,7 +231,9 @@ Config: `:memory-hint?` (true).
   17 above). A model's keyword extraction, only when the lexical match is
   empty, would cost a call a turn; not built, and not measured
   (`byj-tj23`).
-- **The thresholds are absolute**, tuned on 17 memories. The prior steadies a
-  small store; a store of hundreds may want `min-score` raised. The spike is
-  how to tell (`byj-svr7`). They were tuned on English questions; Korean
-  passes the same gates and its rate is not measured.
+- **`min-score` is absolute**, and was tuned on 17 memories. The prior steadies
+  a small store; a store of hundreds may want it raised. The spikes are how
+  to tell (`byj-svr7`).
+- **More than half the hints are still wrong**, by the labels above. A wrong
+  one costs a line and its reading; what it does to an answer is not
+  measured.

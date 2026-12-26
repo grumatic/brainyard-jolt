@@ -4,7 +4,8 @@
 (ns brainyard.memory-test
   "Memory (RFC-020): a store is a command, it is never injected, and a project
   without one simply has no memory tools."
-  (:require [clojure.java.io :as io]
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [brainyard.persist]
@@ -377,6 +378,36 @@
       (is (empty? (memory/rank ms "" {})))
       (is (= ["clj-edit-balanced"] (map :key (memory/rank ms "check the TUI with tmux" {:exclude ["live-tui-checks-use-tmux"]})))))))
 
+;; what the session tree's :session/memory-hint gives, read from the tree
+(def ^:private tree-gates
+  (delay (some #(when (and (map? %) (= :session/memory-hint (:id %))) (select-keys % [:min-terms :min-score :min-cover :min-share :length :max]))
+               (tree-seq coll? seq (edn/read-string (slurp "resources/brainyard/loops/session.edn"))))))
+
+(deftest a-hint-is-about-the-question-not-about-the-project
+  ;; byj-slyo: of the hints given over people's own questions, nine in ten were wrong
+  (let [ms [{:key "browser-check-session"
+             :content (str "Never open the agent's own session in the browser: use the check script. It starts the workbench app of this "
+                           "project on another port, runs the workflow server, keeps the state under the profile, stops the process, and "
+                           "lists every run again; a person installs the packages, and the agent answers with the git log and the test report.")}
+            {:key "copy-buttons-use-copytext" :content "Copy buttons call copyText: navigator.clipboard fails in a frame."}
+            {:key "merge-pull-rebase" :content "Never pull with rebase after a merge: it flattens the merge."}]
+        long-question (str "Run the workflow again for the project app and change the profile page: add a colour picker with palettes, translate "
+                           "every label to Korean, animate the sidebar, shrink the header, export invoices as spreadsheets and email them monthly, "
+                           "then draw the architecture diagram and the glossary for new customers.")
+        keys-of (fn [q opts] (mapv :key (memory/rank ms q opts)))]
+    (testing "a long question's many ordinary words reach no memory, though they add up"
+      (is (= ["browser-check-session"] (keys-of long-question (dissoc @tree-gates :min-cover))) "without the gate they did")
+      (is (= [] (keys-of long-question @tree-gates))))
+    (testing "a question about a memory still finds it, first"
+      (is (= "copy-buttons-use-copytext" (first (keys-of "the copy buttons in the frame do nothing" @tree-gates))))
+      (is (= "browser-check-session" (first (keys-of "open this session in the browser" @tree-gates)))))
+    (testing "of two that hold the same words, the shorter memory is first"
+      (let [two [{:key "a" :content (str "tmux pane " (str/join " " (map #(str "word" %) (range 60))))} {:key "b" :content "tmux pane"}]]
+        (is (= ["a" "b"] (mapv :key (memory/rank two "tmux pane" {}))))
+        (is (= ["b" "a"] (mapv :key (memory/rank two "tmux pane" {:length 0.25}))))))
+    (testing "no memories, no hint"
+      (is (= [] (memory/rank [] "tmux pane" @tree-gates))))))
+
 (deftest a-korean-question-finds-its-memories
   ;; only a-z and 0-9 were words, so a Korean question had none (byj-hot8)
   (is (= ["권한" "모드" "세션" "멈추" "문제"] (memory/keywords "권한 모드에서 세션이 멈추는 문제")))
@@ -387,7 +418,7 @@
   (let [ms [{:key "permission-prompt" :content "권한 창은 세션마다 한 번만 띄운다."}
             {:key "deploy-freeze" :content "배포는 금요일에 하지 않는다."}]]
     (is (= ["permission-prompt"]
-           (map :key (memory/rank ms "세션에서 권한을 묻는 창이 자꾸 떠" {:min-terms 1 :min-score 4.5 :min-share 0.5})))
+           (map :key (memory/rank ms "세션에서 권한을 묻는 창이 자꾸 떠" @tree-gates)))
         "past the session tree's own gates")
     (is (empty? (memory/rank ms "화면 색을 바꿔줘" {})))))
 

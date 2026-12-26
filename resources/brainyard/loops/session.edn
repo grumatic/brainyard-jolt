@@ -69,11 +69,13 @@
      [:action {:id :session/begin-turn :fn :session/begin-turn}]
      ;; the memories this question is about, by their keys, for the turn's
      ;; user-context (byj-gly.335, RFC-042) — :memory-hint?, on by default. The
-     ;; thresholds are what dev/brainyard/dev/memory_hint_spike.clj measured:
-     ;; a word in common, scoring 4.5 or more (about two rare words) and at
-     ;; least half the best match's
+     ;; thresholds are what dev/brainyard/dev/memory_hint_spike.clj and
+     ;; memory_hint_replay_spike.clj measured: a word in common, scoring 4.25
+     ;; or more (about two rare words), a quarter of what all the question's
+     ;; words would, and at least half the best match's; a memory longer than
+     ;; the others scores a little less (byj-slyo)
      [:action {:id :session/memory-hint :fn :session/memory-hint
-               :min-terms 1 :min-score 4.5 :min-share 0.5 :max 3 :line-chars 120 :refresh-ms 300000}]
+               :min-terms 1 :min-score 4.25 :min-cover 0.25 :min-share 0.5 :length 0.25 :max 3 :line-chars 120 :refresh-ms 300000}]
      ;; a setting a judge staged after the last turn (byj-kre5.3), named once
      ;; in this turn's user-context
      [:action {:id :session/config-hint :fn :session/config-hint}]
