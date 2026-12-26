@@ -117,6 +117,42 @@ Before the hint named `:key`, every hinted run's first `memory$read` passed
 
 Six runs a model, once: a direction, not a rate.
 
+### Offline: would a hint of past turns do the same? No (`byj-nc3z`, 2026-12-26)
+
+A turn is not told of the earlier turns its question resembles;
+`memory$history` stays a pull (RFC-020). Measured before building:
+`dev/brainyard/dev/history_hint_spike.clj` replays, in time order, 336
+questions people asked in 5 repositories against the turns other sessions
+had finished by then, 97 on average. A hinted turn is *related* when both
+turns touched a file few turns touch.
+
+| told | turns given a hint | hints related |
+|---|---|---|
+| 3 turns at random | 100% | 3% of 1008 |
+| the 3 newest | 100% | 3% of 1008 |
+| shared rarity 4.5 (this RFC's gate) | 57% | 8% of 415 |
+| 8, and 0.3 of the question's own | 11% | 18% of 45 |
+| 12, and 0.3 of the question's own | 4% | 26% of 19 |
+| 8, 0.3, matching past answers too | 21% | 11% of 105 |
+| cosine 0.3 of the two questions | 13% | 10% of 61 |
+| cosine 0.5 | 3% | 18% of 17 |
+| a session's first question, 8 and 0.3 | 32% of 34 | 25% of 16 |
+
+Better than chance and not good enough: at the best setting about three
+hints in four pointed at unrelated work, on one turn in 25. Read by eye they
+were worse than the count: "commit" matched every other "commit", and a long
+past prompt matched whatever shared its words. A memory is written to be
+found, a key and a first line naming its topic; a question is not. Touching
+the same file is a strict test and misses a related turn that touched none,
+so the rates are low estimates, but the reading agrees with them. Three of
+1,629 questions spoke of an earlier time, so waiting for one that does would
+rarely fire either.
+
+The live half was not run: it asks what a hint changes when it is right, and
+these are seldom right. A `/loop`'s repeated prompt, matched with itself,
+first made the strictest setting look 82% related; the spike counts each
+question once.
+
 ## API
 
 `brainyard.memory`: `keywords`, `rank` (opts `:min-terms :min-score
@@ -140,6 +176,7 @@ Config: `:memory-hint?` (true).
 | A matching question gets the memory's key and first line in the turn's `user-context`, never the rest of it; a question about nothing stored gets no hint; every turn its own; the store listed once a session; on by default, off with `:memory-hint? false`. | `session-test/a-turn-is-told-the-memories-its-question-is-about` |
 | A listing's non-text values are not memories (bd's `schema_version`). | `memory-test/a-person-lists-rewrites-and-deletes-through-the-store` |
 | The hint sits after every cache breakpoint. | `user-context` is in `llm/volatile-zones` (RFC-015); nothing tests the hint's place in it beyond the session test reading it there |
+| No turn is told of past turns. | nothing tests it: there is no such leaf |
 | What the thresholds buy is what this RFC says. | `dev/brainyard/dev/memory_hint_spike.clj` `report` — a spike, run by hand |
 
 ## Known gaps
