@@ -6,6 +6,8 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+## v0.3.26 — 2026-12-26
+
 - **The binary is 62 MB, not 215 MB** (arm64 macOS), starts sooner and takes
   about half the memory. An error report now names the line a function starts
   on, not the exact line inside it.
