@@ -1,0 +1,15 @@
+;; Memories a judge proposed (byj-4t3l), in a person's words. :said is shown when
+;; some are staged: {items} the :item lines, {id} a proposal's id, {line} its
+;; memory. :body is what /proposals show gives: {memory}, the {quote} it rests
+;; on, the {session} and its turns {first} to {last}, and {store}, the command
+;; that would keep it.
+{:said "worth remembering? Proposed from this session, and not kept until you accept:
+{items}
+/proposals show ID, /proposals accept ID, or /proposals reject ID."
+ :item "  `{id}` — {line}"
+ :body "{memory}
+
+Read in session {session}, turns {first}–{last}:
+  \"{quote}\"
+
+Accepted, it is stored with `{store}`, and a later turn whose question shares its words is told of it. A store others read, as beads are once pushed, shows it to them too."}

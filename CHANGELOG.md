@@ -18,6 +18,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   match comes first, a word nobody used no longer hides the rest, and a turn it
   finds can be read whole.
 
+- **A session can propose what is worth remembering**
+  (`:enable-memory-suggestions true`, off by default). Every 15 turns a light
+  model names up to three things a later session would need, and
+  `/proposals accept memory/KEY` stores one. Nothing is stored unasked.
+
 ## v0.3.26 — 2026-12-26
 
 - **The binary is 62 MB, not 215 MB** (arm64 macOS), starts sooner and takes

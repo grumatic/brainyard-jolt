@@ -41,6 +41,7 @@
             [brainyard.project-connectors-test]
             [brainyard.main-test]
             [brainyard.memory-test]
+            [brainyard.memory-proposals-test]
             [brainyard.persist-test]
             [brainyard.predictor-test]
             [brainyard.prompt-golden-test]
@@ -163,6 +164,7 @@
     brainyard.project-connectors-test
     brainyard.main-test
     brainyard.memory-test
+    brainyard.memory-proposals-test
     brainyard.persist-test
     brainyard.predictor-test
     brainyard.prompt-golden-test

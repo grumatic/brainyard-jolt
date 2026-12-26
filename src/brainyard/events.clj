@@ -172,6 +172,7 @@
    :session.turn/recap {:level :trace :doc "A long turn's recap (session/recap); {:turn :recap :next-step :conversation-title :session-name :cost}."}
    :session.tool/judged {:level :trace :doc "A tool-distillation judge ran (RFC-010, byj-gly.249); {:outcome :staged|:not-reusable|:below-threshold|:invalid-name|:empty-body|:prose-output-schema|:unreadable-draft|:no-score|:invalid|:mismatch|:no-replay|:error :proof :verified|:unproved|… :name :score :trigger :repeated-body|:multi-tool-body :turns :runs :cost}."}
    :session.config/suggested {:level :trace :doc "A config-suggestion judge ran (byj-kre5.3); {:outcome :staged|:none|:error :turn :candidates :key :id :cost :error}."}
+   :session.memory/suggested {:level :trace :doc "A memory-suggestion judge ran (byj-4t3l); {:outcome :staged|:none|:error :turn :candidates :ids :refused :cost :error}."}
    :permission/asked {:level :trace :label "permission asked"
                       :doc "A gate handed a request to the person's prompt (RFC-043, read only on :subscribe); {:id :tool :summary}."}
    :permission/decided {:level :trace :label "permission decided"

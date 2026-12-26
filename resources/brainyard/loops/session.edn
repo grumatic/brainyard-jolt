@@ -185,7 +185,17 @@
       [:sequence {:id :session/config-suggest-path}
        [:condition {:id :session/config-suggest? :fn :session/config-suggest?}]
        [:action {:id :session/config-suggest :fn :session/config-suggest :predictor "session/suggest-config"}]]
-      [:sequence {:id :session/no-config-suggest}]]]]]]
+      [:sequence {:id :session/no-config-suggest}]]
+     ;; memory suggestions (byj-4t3l), off unless :enable-memory-suggestions.
+     ;; Every :every turns this process ran, a light judge reads the last
+     ;; :window of them and names at most three things a later session would
+     ;; need; each is staged at /proposals as memory/<key> and stored only
+     ;; when a person accepts it. What it is worth: RFC-020
+     [:fallback {:id :session/memory-suggest-guard}
+      [:sequence {:id :session/memory-suggest-path}
+       [:condition {:id :session/memory-suggest? :fn :session/memory-suggest? :every 15}]
+       [:action {:id :session/memory-suggest :fn :session/memory-suggest :predictor "session/suggest-memory" :window 15}]]
+      [:sequence {:id :session/no-memory-suggest}]]]]]]
  ;; the judges still running off the turn get a
  ;; short grace to finish
  ;; (brainyard's await-background-jobs!) before close cancels what is left

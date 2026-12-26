@@ -413,6 +413,7 @@ with its maps' keys in order.
 | tool | every field of `proposal.edn` (score, rationale, proof, sources), in its `:staged-hashes` | `tool.edn` and `body.clj`: compiled against the session's tools (`/proposals accept` passes them as `:tools`) |
 | program | `report.edn`, `REVIEW.md`, `candidate.edn`, in `status.edn`'s `:staged-hashes` | `params.edn`: `predictor/validate-params`, and redacted (RFC-021) |
 | config | `:signal :count :evidence :why`, in the file's `:staged-hashes` | `:value`: `config-proposals/value-refusal` (RFC-013) |
+| memory | `:key :quote :session :turns`, in the file's `:staged-hashes` | `:memory`: not blank, at most 1200 characters, no secret, its key not stored since (RFC-020) |
 | loop | `loop.edn`, `report.edn`, `why.md`, in `meta.edn`'s `:evidence` | its tree is the evidence; staging's checks run again (RFC-071) |
 
 An `ID` is `KIND/NAME`, or a bare name only one kind has. brainyard's

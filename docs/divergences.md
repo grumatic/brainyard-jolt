@@ -2322,6 +2322,16 @@ distillation is off (`brainyard.config-hints`,
 `config/<key>` and named once in the next turn's user-context. At most one a
 session; only a person accepts it (RFC-013 "Proposed settings", `byj-kre5`).
 
+<!-- divergence: memory-suggestions -->
+**What a session learned is proposed, not stored.** brainyard consolidates its
+episodes into facts by itself, on a cadence, and nobody is asked. Here, with
+`:enable-memory-suggestions` on (off by default), a judge
+(`session/suggest-memory`) names at most three things the last turns taught,
+each with the session's words it rests on, and they are staged at `/proposals`
+as `memory/<key>`. Only a person's accept runs the store's command, since a
+wrong memory misleads every later session and a beads store is published when
+pushed (RFC-020 "What a session proposes", `byj-4t3l`).
+
 <!-- divergence: improvement-runs -->
 **A run a person starts looks for a better loop.** brainyard's loops are code,
 and nothing in it proposes a change to one. Here `byj improve run` makes

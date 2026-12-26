@@ -1,0 +1,37 @@
+;; Memory suggestions' judge (byj-4t3l): reads the turns since it last looked and
+;; names what a later session would need and could not find for itself. What it
+;; names is staged at /proposals as memory/<key>; only a person accepts it. Not
+;; a brainyard predictor: its consolidation reducer stores facts unasked
+;; (divergence `memory-suggestions`).
+;;
+;; The session tree runs it (loops/session.edn, :session/memory-suggest) off the
+;; turn, when :enable-memory-suggestions is on and :every turns have passed. The
+;; wording is what dev/brainyard/dev/memory_candidates_spike.clj measured
+;; (RFC-020).
+{:id "session/suggest-memory"
+ :strategy :predict
+ :tier :light
+ :description "Name what a finished session learned that a later one will need and could not find for itself."
+ :instructions "A coding session is over. You decide what, if anything, is worth remembering for LATER sessions of this project, which will see none of this one. A person reads each candidate and says yes or no, so a weak one costs them time. Most sessions have none; propose none rather than a doubtful one, and never more than three.
+
+Worth remembering:
+- a rule or preference the PERSON stated for how work is done here, meant to last beyond this task
+- a decision and its reason, where the reason is not obvious from the result
+- a fact about the environment, a service or a tool that took work to find out and will matter again
+- an approach that was tried and failed, and why
+
+Not worth remembering:
+- what was done, changed, released, fixed or filed: the commits, the issues and the changelog have it
+- what the code, its documents or its tests say, and above all anything :instructions-file already says: every later session is given that file
+- a defect that this session or a filed issue fixes: once fixed, the memory is wrong
+- an instruction for this one task (do not push yet), or a fact true of one file's present state
+- the state of work in progress, numbers, versions and dates that will be stale in a month
+- general knowledge, and anything the store's keys show is already kept
+- a password, a token, a customer's data, or anything about a person beyond how they want the work done
+
+- :candidates  one entry per memory, empty when there is none. :key is a short slug naming the topic as someone would search for it. :memory is one to three sentences for someone who was not here, the first saying the point by itself, with the reason. Write it in the language the PERSON writes in, keeping commands, file names and identifiers as they are: a later question finds it by the words they share. :quote is a passage copied exactly from the session that shows it, at most 200 characters."
+ :inputs [[:session {:desc "The session's turns, oldest first"} :string]
+          [:instructions-file {:desc "The project's AGENTS.md, which every session is given"} :string]
+          [:stored-keys {:desc "The keys of the memories already kept"} :string]]
+ :outputs [[:candidates {:desc "At most three; empty when nothing is worth keeping"}
+            [:vector [:map [:key :string] [:memory :string] [:quote :string]]]]]}

@@ -8,7 +8,7 @@
   stage `SKILL.md` drafts (RFC-017), a compiled program stages predictor
   params (RFC-021), tool distillation stages user tools (RFC-010), and a
   candidate loop that won its evaluation stages a tree (RFC-071), and a session's own record stages a setting
-  (byj-kre5.2). Each
+  (byj-kre5.2), and what it learned a memory (byj-4t3l). Each
   kind keeps its drafts where it always did and knows how to make one live.
   This namespace puts them behind one list, one id scheme and one
   accept/reject, so the session has a single `/proposals` and the model a
@@ -33,6 +33,7 @@
             [clojure.string :as str]
             [brainyard.config-proposals :as config-proposals]
             [brainyard.loop-proposals :as loop-proposals]
+            [brainyard.memory-proposals :as memory-proposals]
             [brainyard.programs :as programs]
             [brainyard.self-improve :as self-improve]
             [brainyard.tool-distill :as tool-distill]))
@@ -138,10 +139,17 @@
    :accept config-proposals/accept!
    :reject config-proposals/reject!})
 
+(def ^:private memory-kind
+  ;; byj-4t3l: what a session learned, stored as memory$remember stores it
+  {:list memory-proposals/list-proposals
+   :read memory-proposals/read-proposal
+   :accept memory-proposals/accept!
+   :reject memory-proposals/reject!})
+
 (defn kinds
   "Every kind of proposal, in the order they are listed."
   []
-  (array-map :skill skill-kind :tool tool-kind :program program-kind :loop loop-kind :config config-kind))
+  (array-map :skill skill-kind :tool tool-kind :program program-kind :loop loop-kind :config config-kind :memory memory-kind))
 
 ;; --- one gate ------------------------------------------------------------------------
 

@@ -207,6 +207,13 @@ what `config-proposals/refusal` would not stage. `config-suggest` asks
 next turn's `config-hint` names it once in user-context
 (`prompts/config-hint.edn`).
 
+**Memory suggestions** (`byj-4t3l`), off unless `:enable-memory-suggestions`,
+come last. `memory-suggest?` holds once in the node's `:every` turns, counted
+from the first this process ran, where there is a store. `memory-suggest` asks
+`session/suggest-memory` off the turn what the last `:window` turns taught,
+stages at most three at `/proposals` as `memory/<key>`, and reports each
+verdict as `:session.memory/suggested` (RFC-020 "What a session proposes").
+
 A run is not scored in the session: whoever scores runs reads the
 trajectory after it (RFC-025; RFC-070 "Standing alone").
 

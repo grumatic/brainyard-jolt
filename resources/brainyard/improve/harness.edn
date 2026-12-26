@@ -11,7 +11,7 @@
    "agents/general-purpose.md" "agents/improve.md" "agents/init.md" "agents/plan.md" "agents/workflow.md"
    "answer-format.md" "coach.edn" "config-hint.edn" "console-activity.edn"
    "delegation-table.md" "editor-context.edn" "hook-create.md" "improve-brief.edn" "instructions.edn"
-   "loop-format.md" "loop-notices.edn" "loop.edn" "memory-hint.edn"
+   "loop-format.md" "loop-notices.edn" "loop.edn" "memory-hint.edn" "memory-suggest.edn"
    "meta-agent-create.md" "permission.edn" "predictor-retry.md"
    "react-agent-instruction.md" "react-instructions.md" "routine-report.edn"
    "schemas.edn" "signature.edn" "skill-agent.md" "skill-substrate.md"
@@ -49,6 +49,6 @@
    "react/evaluate-answer.edn" "react/think-act.edn" "sdk/structured-answer.edn"
    "session/compact.edn" "session/distill-skill.edn" "session/distill-tool.edn"
    "session/recap.edn" "session/refine-skill.edn" "session/rephrase-command.edn"
-   "session/suggest-config.edn" "team/judge-permission.edn" "todo/eval.edn"
+   "session/suggest-config.edn" "session/suggest-memory.edn" "team/judge-permission.edn" "todo/eval.edn"
    "todo/from-plan.edn" "workflow/answer-ask.edn" "workflow/judge.edn"
    "workflow/route.edn"]}

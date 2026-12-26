@@ -182,6 +182,49 @@ Each turn is told, by key and first line, the few memories its question
 shares rare words with — the contents stay a pull. RFC-042 decides it and
 records the measurements.
 
+### What a session proposes (byj-4t3l)
+
+A memory is found when somebody wrote it, and nobody did: in 2,400 recorded
+turns `memory$remember` was called 11 times. With
+`:enable-memory-suggestions` on (off by default), and a store to keep one in,
+the session tree's `:session/memory-suggest` asks a light model, every
+`:every` turns this process ran (15), what the last `:window` turns (15)
+taught that a later session would need and could not find for itself
+(`predictors/session/suggest-memory.edn`). It reads the turns, secrets
+redacted, the project's `AGENTS.md`, since what that says every session is
+given already, and the keys stored or proposed before. It runs off the turn.
+
+At most three are staged, each a `memory/<key>` proposal at `/proposals`
+(RFC-017) in the project's folder of the home, `memory/proposals/<key>.edn`.
+Staging refuses, with no model's word for it, a quote the turns do not hold, a
+key that is no slug, is stored, or was proposed before whatever the person
+decided, and a text that looks like it holds a secret. Only a person accepts,
+and only then does the store's command run. Accepting refuses a key stored
+since, as the store would write over it. A store others read, as beads are
+once pushed, shows an accepted memory to them too, and the proposal says so.
+
+**Measured** (`dev/brainyard/dev/memory_candidates_spike.clj`), 2026-12-26,
+the longest three sessions of each of four repositories, on Haiku:
+
+| judge | candidates | quote in the session | cost a session |
+|---|---|---|---|
+| 25 turns, no `AGENTS.md` | 27 | 27 | $0.003–0.010 |
+| 25 turns, `AGENTS.md`, stricter words | 24 | 24 | $0.005–0.013 |
+| as shipped: 15 turns | 24 | 24 | $0.004–0.009 |
+
+Of the 24 as shipped, an agent's one reading, not a person's, took 15 for
+worth keeping, 7 for already written in the repository or in another
+candidate, and 2 for out of date. No session was ever judged to have nothing,
+though the judge is told most have nothing: so a person decides each, and it is
+off until asked for.
+
+What is **not** shown is that a later session does better for them. Replayed
+as each repository's store under RFC-042's gates, they were hinted on 23 of
+310 later questions, and almost none of those was about the memory: a store
+of a few memories takes common words for rare ones (`byj-slyo`). Until
+that is mended their use is `memory$recall`, `memory$read` and a person's
+`/memory`.
+
 ### Bounds
 
 A command is run with a deadline (`:memory-timeout-ms`, 15s) and its output is
@@ -220,7 +263,11 @@ Config (RFC-013): `:memory?` (true), `:memory-recall-cmd`, `:memory-read-cmd`,
 | Earlier sessions' turns are searchable, of equal matches the newest first, excluding the current one; nothing extra is captured to make it work. | `memory-test/earlier-sessions-are-the-record-that-was-already-being-kept` |
 | History is searched in Korean, whatever particles a word carries, and in every checkout of the repository, never another project's. | `memory-test/history-is-searched-in-korean-and-in-every-checkout` |
 | An answer history cut says where the rest is, and `memory$history` with `turn` reads that turn of the current session whole; a turn with no session number (an agent instance's) is cut as before. | `memory-test/a-turn-history-cut-short-is-read-whole-by-its-number` |
+| A session proposes memories only when asked to and where a store is, once in the node's `:every` turns, from the turns up to the one it was asked after; nothing is stored until a person accepts. | `memory-proposals-test/a-session-proposes-what-it-learned`, `memory-proposals-test/memory-suggestions-are-off-until-asked-for` |
+| What is staged is shown by the session's own words, holds no secret, and has a key neither stored nor proposed before. | `memory-proposals-test/a-candidate-is-staged-only-when-the-session-shows-it` |
+| Accepting stores the text under its key once, never over a memory stored since, and a store that fails leaves the proposal waiting; a rejected key is not proposed again. | `memory-proposals-test/a-person-decides-what-is-remembered` |
 
 ## Known gaps
 
-None known.
+- Nothing shows that proposed memories help a later session; the hint that
+  would bring one up is mostly noise in a small store (`byj-slyo`).

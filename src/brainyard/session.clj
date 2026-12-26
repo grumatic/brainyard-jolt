@@ -47,6 +47,8 @@
             [brainyard.hooks :as hooks]
             [brainyard.links :as links]
             [brainyard.memory :as memory]
+            [brainyard.memory-proposals :as memory-proposals]
+            [brainyard.session-history :as session-history]
             [brainyard.permission :as permission]
             [brainyard.share-tools :as share-tools]
             [brainyard.persist :as persist]
@@ -90,7 +92,7 @@
 
 (defn- mem [ctx] @(:st-memory ctx))
 
-(declare allow-path! share-command note! command-file-error)
+(declare allow-path! share-command note! command-file-error memory-changed!)
 
 
 (defn- record!
@@ -204,7 +206,7 @@
 
 (defn ^{:reads #{} :writes #{:ended :history-context :previous-turns :transcript :turn-count :usage
                               :skill-distill-tally :skill-distill-candidates :console-activity :resumed-from
-                              :config-suggestion :config-suggested :config-judged}}
+                              :config-suggestion :config-suggested :config-judged :memory-judged-turn}}
   init
   "Start empty, or from the snapshot `:resume` names (RFC-016), then tell the
   hooks which it was (byj-gly.334)."
@@ -239,7 +241,9 @@
           :console-activity []
           ;; config suggestions (byj-kre5.3): none staged yet, none to name,
           ;; no key judged
-          :config-suggestion nil :config-suggested false :config-judged #{}})
+          :config-suggestion nil :config-suggested false :config-judged #{}
+          ;; memory suggestions (byj-4t3l): counted from this process's first turn
+          :memory-judged-turn nil})
   ;; a new session on the mock a run fell back to, no provider being ready:
   ;; said as it opens, before its first question, and not recorded (byj-1uqz)
   (when-not (:resume config)
@@ -420,6 +424,8 @@
           e
           (do (when-let [box (:ctx-box ctx)]
                 (let [now (merge ctx @box)] (rebuild-ctx! now (:config now))))
+              ;; a memory accepted is in the store: the next turn lists it again
+              (when (= :memory (:kind r)) (memory-changed! ctx))
               ;; a loop is expanded when a session starts: one accepted
               ;; now is not the procedure of this session (RFC-071)
               (str (or (:said r) (str "accepted " (:id r)))
@@ -3800,6 +3806,74 @@
              nil))))))
   :success)
 
+;; --- memory suggestions (byj-4t3l) ------------------------------------------------------
+
+(defn ^{:reads #{:memory-judged-turn :turn-count} :writes #{:memory-judged-turn}}
+  memory-suggest?
+  "Condition `:session/memory-suggest?` — `:enable-memory-suggestions` is on,
+  the project has a store to keep one in, no judge of one is running, and the
+  node's `:every` turns have passed since the last. Counted from the first
+  turn this process ran, so a session resumed for one question is not judged
+  again for the turns before it."
+  [{:keys [st-memory config node] :as ctx}]
+  (let [n (:turn-count @st-memory 0)
+        since (or (:memory-judged-turn @st-memory) (dec n))]
+    (boolean (and (:enable-memory-suggestions config)
+                  (not (false? (:memory? config)))
+                  (:session-id config)
+                  (do (swap! st-memory assoc :memory-judged-turn since)
+                      (>= (- n since) (:every node 15)))
+                  (not (off-turn-busy? ctx :memory-suggest (:session-id config)))
+                  (memory/cmd config :memory-store-cmd)
+                  (memory/available? config)))))
+
+(defn ^{:reads #{:turn-count} :writes #{:memory-judged-turn :usage :usage-calls :transcript}}
+  memory-suggest
+  "Action `:session/memory-suggest` — ask the node's predictor
+  (session/suggest-memory) what the last `:window` turns taught that a later
+  session would need, and stage what it names at /proposals as
+  `memory/<key>` (`memory-proposals/stage!` refuses what the session does not
+  show, holds a secret, or was proposed before). Off the turn, as every judge
+  is. Each verdict is `:session.memory/suggested`."
+  [{:keys [st-memory config node] :as ctx}]
+  (let [turn (:turn-count @st-memory)
+        said (fn [r] (events/emit! ctx :session.memory/suggested (assoc r :turn turn)))]
+    (swap! st-memory assoc :memory-judged-turn turn)
+    (off-turn! ctx :memory-suggest (:session-id config) (str "self-improve: suggest memories after turn " turn)
+     (fn []
+       (try
+         (let [listed (memory/list-memories config)
+               ;; a store that cannot be listed cannot say a key is taken, and
+               ;; storing over one would lose it
+               _ (when (:error listed) (throw (ex-info (:error listed) {})))
+               stored (mapv :key (:memories listed))
+               ;; up to the turn it was asked after: another may have ended since
+               turns (->> (session-history/texts config (:session-id config))
+                          (filter #(<= (:turn % 0) turn))
+                          (take-last (:window node 15)) vec)
+               text (memory-proposals/session-text turns node)
+               known (distinct (concat stored (memory-proposals/known-keys config)))
+               [outputs cost] (judge! ctx {:session text
+                                           :instructions-file (memory-proposals/instructions-text config)
+                                           :stored-keys (if (seq known) (str/join ", " known) "(none)")})
+               cands (vec (take 3 (filter map? (:candidates outputs))))
+               rs (mapv #(memory-proposals/stage! config text stored
+                                                  (assoc % :session (:session-id config)
+                                                         :turns [(:turn (first turns)) (:turn (last turns))]))
+                        cands)
+               ok (filterv :id rs)
+               {:keys [item] say :said} (memory-proposals/words-of)]
+           (when (seq ok)
+             (emit ctx :info (fill-once say {:items (str/join "\n" (for [{:keys [id memory]} ok]
+                                                                     (fill-once item {:id id :line (first (str/split-lines memory))})))})))
+           (said {:outcome (if (seq ok) :staged :none) :candidates (count cands) :ids (mapv :id ok)
+                  :refused (vec (keep :error rs)) :cost cost}))
+         (catch Throwable e
+           (when (fx/cancelled? e) (throw e))
+           (said {:outcome :error :error (or (ex-message e) (str e))})
+           nil)))))
+  :success)
+
 (defn ^{:reads #{:turn} :writes #{}}
   refine?
   "Condition `:session/refine?` — refinement is on and the turn that just
@@ -3966,6 +4040,8 @@
    :session/config-hint #'config-hint
    :session/config-suggest? #'config-suggest?
    :session/config-suggest #'config-suggest
+   :session/memory-suggest? #'memory-suggest?
+   :session/memory-suggest #'memory-suggest
    :session/drain-self-improve #'drain-self-improve
    :session/refine? #'refine?
    :session/refine #'refine
