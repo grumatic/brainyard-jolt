@@ -13,6 +13,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 - **`memory$history` searches a repository's other worktrees too**, and says
   which one a turn came from.
 
+- **`memory$history` searches every turn a project recorded**, not only those
+  its sessions still hold after compaction, which was about half. The best
+  match comes first, a word nobody used no longer hides the rest, and a turn it
+  finds can be read whole.
+
 ## v0.3.26 — 2026-12-26
 
 - **The binary is 62 MB, not 215 MB** (arm64 macOS), starts sooner and takes

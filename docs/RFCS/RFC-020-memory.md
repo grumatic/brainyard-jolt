@@ -1,6 +1,6 @@
 # RFC-020 — Memory
 
-**Status:** implemented (`byj-gly.19`, `byj-gly.53`) as an external store plus
+**Status:** implemented (`byj-gly.19`, `byj-gly.53`, `byj-a5v6`) as an external store plus
 recall over this project's own session history. brainyard's memory subsystem is
 deliberately not ported.
 
@@ -72,10 +72,42 @@ snapshot holds its turns (RFC-016): question, answer, how it ended, and the tool
 trail. That is brainyard's L2, written since persistence landed. What was
 missing was a way to read it.
 
-`memory$history` searches it: every token of 3+ characters — 2+ in Korean, its
-particles dropped — must appear in a
-turn's question or answer, newest first, over the most recent sessions. A
-repository's checkouts are one record: a linked worktree is a project of its
+`memory$history` searches it: the query's words of 3+ characters — 2+ in Korean, its
+particles dropped, stopwords left out — against each turn's question and
+answer. It reads what every session left (`session-history/texts`): the
+trajectory, which keeps every turn, then the snapshot, whose window
+compaction and the turn cap shorten. Reading the snapshot alone missed about
+half the turns recorded here (`byj-a5v6`: 1,128 of 2,088, by their
+questions). A one-shot `ask`'s turns count; a subagent's, a compacted
+summary and a deleted session's do not, and a turn a fork copied is given
+once. What was read is kept in the process until the session's files change:
+0.4 s for this repository the first time, 0.02 s after.
+
+**The best match is first** (`memory/best-turns`). A turn needs at least half
+the words, and by rarity half of what the best-matched turn holds, whatever
+its length; the words it lacks are said,
+`:missing`, so one word nobody used no longer finds nothing. A word counts
+for its rarity over the turns, half as much again in the question, and a turn
+longer than the average for a little less. Measured on 163 queries over the
+registry's recorded turns — three words of a turn's recap, which another
+model call wrote, looking for that turn:
+
+| score | first | in five | MRR |
+|---|---|---|---|
+| all words, newest first | 44 | 75 | 0.356 |
+| rarity | 44 | 75 | 0.354 |
+| rarity, question ×0.5 | 47 | 76 | 0.368 |
+| rarity, length 0.25 | 48 | 78 | 0.375 |
+| **both** | **53** | 77 | 0.392 |
+
+A small gain, on queries whose words all exist; what giving partial matches
+buys is not in it.
+
+**A found turn is read whole** with its `:session` and `:turn`:
+`{:session :turn :question :answer}`. The id is looked up among the sessions
+the search reads, never made a path.
+
+A repository's checkouts are one record: a linked worktree is a project of its
 own (RFC-074), so the search also reads its main checkout's sessions and its
 other worktrees', and a turn from one says which, `:checkout`
 (`byj-hot8`). The
@@ -103,7 +135,7 @@ separate in a way that is worth keeping straight:
 Nothing is captured into the curated store: only `memory$remember` writes
 there, deliberately, since a store shared with a person is not a transcript.
 
-`memory$history` needs no store at all — the snapshots are ours — so it is
+`memory$history` needs no store at all — the sessions are ours — so it is
 there whenever `:memory?` is on, even where `bd` is not installed.
 
 ### Nothing is injected
@@ -164,13 +196,13 @@ and the port, which never learns where a memory lives, does not check.
 
 ## API
 
-`brainyard.memory`: `default-cmds`, `cmd`, `available?`, `search-history`,
+`brainyard.memory`: `default-cmds`, `cmd`, `available?`, `search-history`, `earlier-turn`,
 `commands`; for `/memory`, `parse-listing`, `list-memories`, `matching`,
 `forget!`, `rewrite!`.
 
 Config (RFC-013): `:memory?` (true), `:memory-recall-cmd`, `:memory-read-cmd`,
 `:memory-store-cmd`, `:memory-list-cmd`, `:memory-forget-cmd`, `:memory-hint?` (RFC-042), `:memory-max-chars` (4000), `:memory-timeout-ms` (15000),
-`:memory-snippet-chars` (500, the answer excerpt in a history hit).
+`:memory-snippet-chars` (1000, the answer excerpt in a history hit).
 
 ## Invariants
 
@@ -184,7 +216,8 @@ Config (RFC-013): `:memory?` (true), `:memory-recall-cmd`, `:memory-read-cmd`,
 | `search` has no memory section, and `memory$recall` answers either way. | `memory-test/search-has-no-memory-section` |
 | The store's command runs in the session's project, not wherever the process started — a team member runs from the checkout (byj-gly.255). | `memory-test/a-store-runs-in-the-sessions-project` |
 | `/memory` lists through the store's JSON listing, searches every word in key or content, deletes with the store's forget, and an edit is stored under the same key only when it changed and is not empty; headless, edit says how instead; `:memory? false` turns it off. | `memory-test/a-person-lists-rewrites-and-deletes-through-the-store`, `session-test/memory-lists-searches-edits-and-deletes-the-projects-memories` |
-| Earlier sessions' turns are searchable, newest first, excluding the current one; nothing extra is captured to make it work. | `memory-test/earlier-sessions-are-the-record-that-was-already-being-kept` |
+| History is the whole record: turns only the trajectory keeps are found, a deleted session's, a subagent's and a summary are not; the best match is first, and a found turn is read whole by its session and turn, an id that names no session of the project refused. | `memory-test/history-is-the-whole-record-ranked-and-read-whole` |
+| Earlier sessions' turns are searchable, of equal matches the newest first, excluding the current one; nothing extra is captured to make it work. | `memory-test/earlier-sessions-are-the-record-that-was-already-being-kept` |
 | History is searched in Korean, whatever particles a word carries, and in every checkout of the repository, never another project's. | `memory-test/history-is-searched-in-korean-and-in-every-checkout` |
 | An answer history cut says where the rest is, and `memory$history` with `turn` reads that turn of the current session whole; a turn with no session number (an agent instance's) is cut as before. | `memory-test/a-turn-history-cut-short-is-read-whole-by-its-number` |
 

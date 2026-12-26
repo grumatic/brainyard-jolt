@@ -188,7 +188,7 @@
                    (spit f (pr-str {:schema-version 1 :id id :created-at at :updated-at at
                                     :turn-count (count turns) :previous-turns turns}))))
         _ (write! "older" [{:question "how does the retry budget work?"
-                            :answer "three attempts, then the turn aborts"}] 1000)
+                            :answer "three attempts are made, then the turn aborts"}] 1000)
         _ (write! "newer" [{:question "where is the retry budget enforced?"
                             :answer "repair-action counts consecutive failures"}
                            {:question "unrelated" :answer "nothing to do with it"}] 2000)
@@ -201,7 +201,7 @@
         (is (= 2 (:count r)))
         (is (= ["where is the retry budget enforced?" "how does the retry budget work?"]
                (map :question (:turns r)))
-            "newest first")
+            "of two that match alike, the newest first")
         (is (= "repair-action counts consecutive failures" (:answer (first (:turns r)))))
         (is (= "newer" (:session (first (:turns r)))))))
 
@@ -209,8 +209,11 @@
       (is (not-any? #(= "current" (:session %))
                     (:turns (call ctx "memory$history" {:query "retry budget"})))))
 
-    (testing "every token must appear, and a query of only short words finds nothing"
-      (is (= 0 (:count (call ctx "memory$history" {:query "retry elephant"}))))
+    (testing "a word no turn holds does not hide the rest, and is said; a query of only short words finds nothing"
+      (let [r (call ctx "memory$history" {:query "retry elephant"})]
+        (is (= 2 (:count r)))
+        (is (every? #(= ["elephant"] (:missing %)) (:turns r))))
+      (is (= 0 (:count (call ctx "memory$history" {:query "retry elephant giraffe"}))) "under half of the words is no match")
       (is (= 0 (:count (call ctx "memory$history" {:query "a b"})))))
 
     (testing "and it is bounded"
@@ -221,6 +224,54 @@
       (is (= #{"older" "newer" "current"}
              (set (map #(.getName %) (filter #(.isDirectory %) (.listFiles (io/file (brainyard.persist/state-dir {:project-dir dir} "sessions")))))))
           "no extra store, no second copy of a turn"))))
+
+(deftest history-is-the-whole-record-ranked-and-read-whole
+  ;; the snapshot is a window: half of what was recorded was only in the
+  ;; trajectory, and a found answer could not be read past its clip (byj-a5v6)
+  (let [dir (fresh-dir "record")
+        home (io/file (brainyard.persist/state-dir {:project-dir dir} "sessions"))
+        put! (fn [id file & forms]
+               (let [f (io/file home id file)]
+                 (.mkdirs (.getParentFile f))
+                 (spit f (apply str (map #(str (pr-str %) "\n") forms)))))
+        rec (fn [turn q a & [more]]
+              (merge {:v 3 :ts (* 1000 turn) :session "s" :agent "react-agent" :turn turn :question q
+                      :iterations [{:n 1 :channel "answer" :answer a}]} more))
+        snap (fn [id turns n] {:schema-version 1 :id id :created-at 1 :updated-at 9000 :turn-count n :previous-turns turns})
+        long-answer (str "the lock is a file " (apply str (repeat 2000 "x")) " and it ends here")
+        _ (put! "long" "trajectory.edn"
+                (rec 1 "how is the session lock kept?" long-answer)
+                (rec 1 "lock details" "a subagent's own turn" {:owner "root"})
+                (rec 2 "what colour is the lock icon?" "red")
+                (rec 3 "what about the budget?" "three"))
+        ;; compacted: turns 1 and 2 are a summary, and 3 is all it kept
+        _ (put! "long" "session.edn"
+                (snap "long" [{:turn 2 :compacted 2 :question "summary" :answer "the lock was discussed" :terminated-by :compacted}
+                              {:turn 3 :question "what about the budget?" :answer "three"}] 3))
+        _ (put! "asked" "trajectory.edn" (rec 4 "is the lock released?" "yes, at close"))
+        _ (put! "forked" "trajectory.edn" (rec 3 "what about the budget?" "three"))
+        _ (put! "gone" "trajectory.edn" (rec 5 "lock lock lock" "deleted"))
+        _ (put! "gone" "meta.edn" {:deleted true :deleted-at 1})
+        config {:working-dir dir :project-dir dir :session-id "now"}
+        ctx (agent/make-ctx {:config config})
+        search (fn [q] (:turns (call ctx "memory$history" {:query q})))]
+    (testing "turns the snapshot let go of are found, and a one-shot ask's; a summary, a subagent's and a deleted session's are not"
+      (is (= #{["asked" 4] ["long" 2] ["long" 1]} (set (map (juxt :session :turn) (search "lock"))))))
+    (testing "the turn that holds the rarer words first, not the newest"
+      (is (= ["long" 1] ((juxt :session :turn) (first (search "session lock file"))))))
+    (testing "a turn a fork copied is given once"
+      (is (= 1 (count (search "budget")))))
+    (testing "a found turn is read whole, by its session and turn"
+      (let [{:keys [session turn answer]} (first (search "session lock file"))
+            r (call ctx "memory$history" {:session session :turn turn})]
+        (is (str/ends-with? answer "…"))
+        (is (= {:session "long" :turn 1 :question "how is the session lock kept?" :answer long-answer} r))))
+    (testing "no such turn, a deleted session and an id that is a path are refused in a line"
+      (doseq [[s t] [["long" 9] ["gone" 5] ["../sessions/long" 1] ["nope" 1]]]
+        (is (str/includes? (:error (call ctx "memory$history" {:session s :turn t})) "of this project with a turn"))))
+    (testing "a session that went on is read again"
+      (put! "asked" "trajectory.edn" (rec 4 "is the lock released?" "yes, at close") (rec 5 "and the walrus?" "no walrus"))
+      (is (= [["asked" 5]] (map (juxt :session :turn) (search "walrus")))))))
 
 (deftest history-is-searched-in-korean-and-in-every-checkout
   ;; two-syllable words were dropped as too short, and a worktree's sessions are
@@ -251,7 +302,7 @@
       (testing "two-syllable words, whatever particle the query or the turn puts on them"
         (is (= ["in-wt" "in-main"] (map first (found main "세션 권한"))))
         (is (= ["in-wt" "in-main"] (map first (found main "세션에서는 권한을"))))
-        (is (= ["in-main"] (map first (found main "세션 멈춘다"))) "every word must appear")
+        (is (= ["in-main"] (map first (found main "세션 멈춘다"))) "one that holds only the common word is left out")
         (is (empty? (found main "창")) "one syllable is too short to search"))
       (testing "the main checkout and its worktree find each other's, said by :checkout; another project's never"
         (is (= [["in-wt" wt] ["in-main" nil]] (found main "권한")))

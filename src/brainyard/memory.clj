@@ -145,15 +145,20 @@
     (recur (subs w 0 (- (count w) (count e))))
     w))
 
+(declare stopwords)
+
 (defn- query-tokens
-  "The words of a history query every one of which a turn must hold: three
-  characters or more, or two of Korean, whose endings are dropped."
+  "The words of a history query: three characters or more, or two of Korean,
+  whose endings are dropped, without the marks around them. Stopwords are
+  left out, unless there is nothing else."
   [query]
-  (->> (str/split (str/lower-case (str/trim (str query))) #"\s+")
-       (keep (fn [w] (if (korean? w)
-                       (when (>= (count w) 2) (korean-stem w))
-                       (when (>= (count w) 3) w))))
-       distinct))
+  (let [ws (->> (str/split (str/lower-case (str query)) #"\s+")
+                (map #(str/replace % #"^[^a-z0-9가-힣]+|[^a-z0-9가-힣]+$" ""))
+                (keep (fn [w] (if (korean? w)
+                                (when (>= (count w) 2) (korean-stem w))
+                                (when (>= (count w) 3) w))))
+                distinct)]
+    (or (seq (remove stopwords ws)) ws)))
 
 (defn- checkouts
   "The configs whose sessions are this project's record: its own, then its
@@ -170,40 +175,94 @@
                 :when (and path (not= path own) (or (= main slug) (= main worktree-of)))]
             {:project-dir path :working-dir path ::checkout path}))))
 
+(defn- recorded-sessions
+  "Every session of this project's `checkouts` that is not deleted, as
+  `{:id :config}`: one with no snapshot too, whose trajectory a one-shot
+  `ask` left."
+  [config]
+  (for [c (checkouts config)
+        d (persist/session-dirs c)
+        :let [id (.getName ^java.io.File d)]
+        :when (not (persist/deleted-at c id))]
+    {:id id :config c}))
+
+(defn- texts-of [{:keys [id config]}]
+  (try (session-history/texts config id) (catch Throwable _ [])))
+
+(defn- best-turns
+  "The `turns` that hold enough of `tokens`, best first: at least half of
+  them, and by rarity at least half of what the best-matched turn holds — its
+  length moves a turn down, never out. A word counts for more the
+  fewer turns hold it, as in `rank`, and half as much again in the question;
+  a turn longer than the average counts for a little less, since a long
+  answer holds a word of everything. The weights are measured (RFC-020). Of
+  two that score alike the newer is first. A turn that lacks some of the
+  words says which, `:missing`."
+  [turns tokens]
+  (let [turns (mapv (fn [t] (let [q (str/lower-case (str (:question t)))
+                                  hay (str q " " (str/lower-case (str (:answer t))))]
+                              (assoc t ::len (count hay)
+                                     ::held (filterv #(str/includes? hay %) tokens)
+                                     ::asked (filterv #(str/includes? q %) tokens))))
+                    turns)
+        avg (/ (reduce + 1.0 (map ::len turns)) (max 1 (count turns)))
+        df (frequencies (mapcat ::held turns))
+        n (count turns)
+        idf (memoize (fn [w] (Math/log (/ (+ 17.0 n) (+ 1.0 (get df w 0))))))
+        hits (->> turns
+                  (filter #(and (seq (::held %)) (>= (* 2 (count (::held %))) (count tokens))))
+                  (map #(assoc % ::weight (reduce + (map idf (::held %)))))
+                  (map #(assoc % ::score (/ (+ (::weight %)
+                                              (* 0.5 (reduce + (map idf (::asked %)))))
+                                           (+ 0.75 (* 0.25 (/ (::len %) avg))))))
+                  (sort-by (juxt (comp - ::score) (comp - :at))))
+        best (reduce max 0 (map ::weight hits))]
+    (for [h hits :when (>= (* 2 (::weight h)) best)
+          :let [lacks (vec (remove (set (::held h)) tokens))]]
+      (cond-> (dissoc h ::held ::asked ::len ::weight ::score) (seq lacks) (assoc :missing lacks)))))
+
 (defn search-history
   "Turns from EARLIER sessions of this project, its other checkouts' among
-  them (`checkouts`), whose question or answer holds every word of `query`
-  (`query-tokens`) — brainyard's L2, which it keeps in SQLite and this
-  port already has on disk: a session snapshot holds its turns (RFC-016), so the
+  them (`checkouts`), whose question or answer holds the words of `query`
+  (`query-tokens`), the best match first (`best-turns`) — brainyard's L2,
+  which it keeps in SQLite and this port already has on disk: a session's
+  trajectory and snapshot hold its turns (`session-history/texts`), so the
   cross-session record of what was asked and answered was written the whole
   time. Nothing new is captured; what was missing was a way to read it. A turn
-  of another checkout says which, `:checkout`.
+  of another checkout says which, `:checkout`; one a fork copied is given
+  once.
 
   The current session is excluded, as brainyard's L2 recall excludes it: those
   turns are already in the history the model is looking at."
-  [config query {:keys [limit sessions snippet]
-                 :or {limit 5 sessions 200 snippet 500}}]
+  [config query {:keys [limit snippet] :or {limit 5 snippet 500}}]
   (let [tokens (query-tokens query)
-        hit? (fn [t] (let [hay (str/lower-case (str (:question t) " " (:answer t)))]
-                       (every? #(str/includes? hay %) tokens)))
         current (str (:session-id config))]
     (when (seq tokens)
-      (->> (checkouts config)
-           (mapcat (fn [c] (map #(assoc % ::config c) (persist/summaries c))))
-           (remove :problem)
-           (remove #(= current (str (:id %))))
-           (sort-by #(or (:updated-at %) 0) >)
-           (take sessions)
-           (mapcat (fn [{:keys [id updated-at] c ::config}]
-                     (let [snap (persist/read-session c id)]
-                       (for [t (:previous-turns snap) :when (hit? t)]
-                         (cond-> {:session id :when (clock/ago updated-at) :at (or updated-at 0)
-                                  :question (clip (:question t) 200)
-                                  :answer (clip (:answer t) snippet)}
-                           (::checkout c) (assoc :checkout (::checkout c)))))))
-           (sort-by :at >)
-           (take limit)
-           (mapv #(dissoc % :at))))))
+      (let [turns (->> (recorded-sessions config)
+                       (remove #(= current (:id %)))
+                       (mapcat (fn [s] (map #(assoc % :session (:id s) :checkout (::checkout (:config s))) (texts-of s))))
+                       (sort-by (comp - :at))
+                       ;; the newest of the turns that say the same
+                       (reduce (fn [[seen out] t]
+                                 (let [k [(:question t) (:answer t)]]
+                                   (if (seen k) [seen out] [(conj seen k) (conj out t)])))
+                               [#{} []])
+                       second)]
+        (vec (for [t (take limit (best-turns turns tokens))]
+               (cond-> {:session (:session t) :turn (:turn t) :when (clock/ago (:at t))
+                        :question (clip (:question t) 200)
+                        :answer (clip (:answer t) snippet)}
+                 (:missing t) (assoc :missing (:missing t))
+                 (:checkout t) (assoc :checkout (:checkout t)))))))))
+
+(defn earlier-turn
+  "Turn `n` of session `id`, one of this project's or its other checkouts',
+  whole, as `{:session :turn :question :answer}`, or nil. The id is matched
+  against the sessions there are, never made a path."
+  [config id n]
+  (when-let [s (first (filter #(= (str id) (:id %)) (recorded-sessions config)))]
+    (when-let [t (first (filter #(= n (:turn %)) (texts-of s)))]
+      {:session (:id s) :turn n :question (:question t) :answer (:answer t)})))
 
 ;; --- what a person curates: /memory (byj-gly.327) -------------------------------------
 
@@ -381,7 +440,7 @@
     r))
 
 (defn commands
-  "`memory$*`. `memory$history` needs nothing but this project's own snapshots;
+  "`memory$*`. `memory$history` needs nothing but what this project's sessions left;
   the other three need the store's command to exist."
   [config]
   (let [chars (:memory-max-chars config 4000)
@@ -392,17 +451,25 @@
        :description (tool-words/description "memory$history")
        :input-schema [:map [:query {:optional true} [:string {:desc (tool-words/description "memory$history :query")}]]
                            [:turn {:optional true} [:int {:desc (tool-words/description "memory$history :turn")}]]
+                           [:session {:optional true} [:string {:desc (tool-words/description "memory$history :session")}]]
                            [:limit {:optional true} [:int {:desc (tool-words/description "memory$history :limit")}]]]
        :output-schema [:or {:desc (tool-words/description "memory$history result")}
-                 [:map [:turns [:vector [:map [:session :string] [:when :string]
+                 [:map [:turns [:vector [:map [:session :string] [:turn :int] [:when :string]
                                          [:question :string] [:answer :string]
+                                         [:missing {:optional true} [:vector :string]]
                                          [:checkout {:optional true} :string]]]]
                   [:count :int]]
-                 [:map [:turn :int] [:question :string] [:answer :string]]
+                 [:map [:session {:optional true} :string] [:turn :int] [:question :string] [:answer :string]]
                  [:map [:error :string]]]
        :effects #{:fs/read}
-       :fn (fn [{:keys [query turn limit]} ctx]
+       :fn (fn [{:keys [query turn session limit]} ctx]
              (cond
+               ;; a turn a search found, by the session it named; this session's
+               ;; own id is the turn alone
+               (and (some? turn) (not (str/blank? (str session)))
+                    (not= (str session) (str (:session-id (:config ctx)))))
+               (or (earlier-turn (:config ctx) session turn)
+                   {:error (tool-words/says "memory/no-such-session-turn" {:session session :turn turn})})
                (some? turn)
                (if-let [t (session-turn ctx turn)]
                  t

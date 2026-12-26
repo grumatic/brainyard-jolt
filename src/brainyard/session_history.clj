@@ -24,7 +24,8 @@
   turn refs keep of it — what a rewind goes back to (byj-d8c.1). A call
   that ran a subagent holds that subagent's turn as `:children`, from the
   subagent's own record (byj-cux). Reads only."
-  (:require [clojure.string :as str]
+  (:require [clojure.java.io :as io]
+            [clojure.string :as str]
             [brainyard.changes :as changes]
             [brainyard.persist :as persist]
             [brainyard.trajectory :as trajectory]))
@@ -156,3 +157,50 @@
                   (kept (:turn %)) (assoc :checkpoint (kept (:turn %)))
                   ;; its recap, as the snapshot keeps it (byj-s5h)
                   (get (:recaps snap) (:turn %)) (assoc :recap (get (:recaps snap) (:turn %))))))))
+
+(defn- read-texts [config id]
+  (let [snap (persist/read-session config id)
+        prev (when-not (:problem snap)
+               (for [[n e] (persist/numbered (:previous-turns snap) (:turn-count snap 0))
+                     :when (and (pos-int? n) (not (:compacted e)) (not= :compacted (:terminated-by e)))]
+                 [n {:turn n :question (str (:question e)) :answer (str (:answer e)) :at (or (:updated-at snap) 0)}]))
+        recs (for [[n r] (numbered-records (trajectory/read-trajectories config id) [])
+                   :when (pos-int? n)]
+               [n {:turn n :question (str (:question r)) :answer (str (trajectory/record-answer r)) :at (or (:ts r) 0)}])]
+    (->> (concat prev recs)
+         ;; the record wins, for its own time — but it cuts a very long
+         ;; answer, which the snapshot may hold whole
+         (reduce (fn [m [n t]]
+                   (let [p (get m n)]
+                     (assoc m n (if (and p (= (norm (:question p)) (norm (:question t)))
+                                         (> (count (:answer p)) (count (:answer t))))
+                                  (assoc t :answer (:answer p))
+                                  t))))
+                 (sorted-map))
+         vals
+         vec)))
+
+(defonce ^:private texts-cache
+  ;; {session folder [stamp texts]}: a trajectory holds every tool's result, so
+  ;; reading a project's costs a second where its questions and answers are
+  ;; small. A folder whose files changed is read again
+  (atom {}))
+
+(defn texts
+  "What session `id` was asked and answered, ascending: `{:turn :question
+  :answer :at}` — `turns` without what a client draws and without git, for a
+  search over many sessions (byj-a5v6). From the trajectory, which keeps
+  every turn, and the snapshot, whose window compaction and the turn cap
+  shorten. A subagent's turns are not the session's. Read once until a file
+  of it changes."
+  [config id]
+  (let [dir (persist/session-dir config id)
+        stamp (vec (for [n ["trajectory.edn" "session.edn"] :let [f (io/file dir n)]]
+                     [(.lastModified f) (.length f)]))
+        k (.getPath dir)
+        [was kept] (get @texts-cache k)]
+    (if (= was stamp)
+      kept
+      (let [ts (read-texts config id)]
+        (swap! texts-cache assoc k [stamp ts])
+        ts))))
