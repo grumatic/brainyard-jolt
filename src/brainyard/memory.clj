@@ -35,6 +35,7 @@
             [brainyard.effect :as fx]
             [brainyard.json :as json]
             [brainyard.persist :as persist]
+            [brainyard.projects :as projects]
             [brainyard.session-history :as session-history]
             [ebb.core :as m]))
 
@@ -119,33 +120,87 @@
   (let [s (str/trim (str s))]
     (if (> (count s) n) (str (subs s 0 n) "…") s)))
 
+;; Korean puts its particles on the word — 세션이, 세션을, 세션에서는 are all 세션
+;; — and its words are short: two syllables is the usual noun. Matched as
+;; English is, a Korean question found nothing (byj-hot8). Not the model's to
+;; read: a filter on what is matched, as `stopwords` is.
+(def ^:private korean-endings
+  "Particles, and the endings that make a noun a verb, the longest first."
+  (sort-by (comp - count)
+           ["은" "는" "이" "가" "을" "를" "의" "에" "로" "와" "과" "도" "만"
+            "으로" "에서" "에게" "까지" "부터" "보다" "처럼" "마다" "이나" "라는" "이라는"
+            "하는" "하고" "하면" "하기" "하지" "하여" "해서" "해줘" "한다" "했다" "합니다" "해주세요" "됩니다" "되는" "된다"]))
+
+(def ^:private korean-ending? (set korean-endings))
+
+(defn- korean? [w] (boolean (re-find #"[가-힣]" w)))
+
+(defn- korean-stem
+  "A word without the endings it carries, two characters or more kept: 세션에서는
+  is 세션. Stripped until none is left, so a noun that happens to end in one
+  (테스트결과) is cut the same with a particle as without."
+  [w]
+  (if-let [e (some (fn [e] (when (and (str/ends-with? w e) (>= (- (count w) (count e)) 2)) e))
+                   korean-endings)]
+    (recur (subs w 0 (- (count w) (count e))))
+    w))
+
+(defn- query-tokens
+  "The words of a history query every one of which a turn must hold: three
+  characters or more, or two of Korean, whose endings are dropped."
+  [query]
+  (->> (str/split (str/lower-case (str/trim (str query))) #"\s+")
+       (keep (fn [w] (if (korean? w)
+                       (when (>= (count w) 2) (korean-stem w))
+                       (when (>= (count w) 3) w))))
+       distinct))
+
+(defn- checkouts
+  "The configs whose sessions are this project's record: its own, then its
+  repository's other checkouts — for a linked worktree its main one, and
+  every worktree of it with a record, one since removed and one the list
+  leaves out (`:listed? false`) too. Each worktree is a
+  project of its own (RFC-074), so work done in one was unknown to the
+  others (byj-hot8)."
+  [config]
+  (let [own (persist/project-of config)
+        main (projects/project-slug (or (projects/main-checkout own) own))]
+    (into [config]
+          (for [{:keys [slug path worktree-of]} (projects/list-projects (projects/projects-root) {:unlisted? true})
+                :when (and path (not= path own) (or (= main slug) (= main worktree-of)))]
+            {:project-dir path :working-dir path ::checkout path}))))
+
 (defn search-history
-  "Turns from EARLIER sessions of this project whose question or answer matches
-  every token of `query` — brainyard's L2, which it keeps in SQLite and this
+  "Turns from EARLIER sessions of this project, its other checkouts' among
+  them (`checkouts`), whose question or answer holds every word of `query`
+  (`query-tokens`) — brainyard's L2, which it keeps in SQLite and this
   port already has on disk: a session snapshot holds its turns (RFC-016), so the
   cross-session record of what was asked and answered was written the whole
-  time. Nothing new is captured; what was missing was a way to read it.
+  time. Nothing new is captured; what was missing was a way to read it. A turn
+  of another checkout says which, `:checkout`.
 
   The current session is excluded, as brainyard's L2 recall excludes it: those
   turns are already in the history the model is looking at."
   [config query {:keys [limit sessions snippet]
                  :or {limit 5 sessions 200 snippet 500}}]
-  (let [tokens (->> (str/split (str/lower-case (str/trim (str query))) #"\s+")
-                    (filter #(>= (count %) 3)))
+  (let [tokens (query-tokens query)
         hit? (fn [t] (let [hay (str/lower-case (str (:question t) " " (:answer t)))]
                        (every? #(str/includes? hay %) tokens)))
         current (str (:session-id config))]
     (when (seq tokens)
-      (->> (persist/summaries config)
+      (->> (checkouts config)
+           (mapcat (fn [c] (map #(assoc % ::config c) (persist/summaries c))))
            (remove :problem)
            (remove #(= current (str (:id %))))
+           (sort-by #(or (:updated-at %) 0) >)
            (take sessions)
-           (mapcat (fn [{:keys [id updated-at]}]
-                     (let [snap (persist/read-session config id)]
+           (mapcat (fn [{:keys [id updated-at] c ::config}]
+                     (let [snap (persist/read-session c id)]
                        (for [t (:previous-turns snap) :when (hit? t)]
-                         {:session id :when (clock/ago updated-at) :at (or updated-at 0)
-                          :question (clip (:question t) 200)
-                          :answer (clip (:answer t) snippet)}))))
+                         (cond-> {:session id :when (clock/ago updated-at) :at (or updated-at 0)
+                                  :question (clip (:question t) 200)
+                                  :answer (clip (:answer t) snippet)}
+                           (::checkout c) (assoc :checkout (::checkout c)))))))
            (sort-by :at >)
            (take limit)
            (mapv #(dissoc % :at))))))
@@ -210,7 +265,13 @@
     "these" "those" "into" "about" "after" "before" "been" "being" "does" "doing" "done" "each"
     "just" "like" "make" "more" "most" "much" "must" "only" "other" "over" "same" "some" "such"
     "very" "also" "here" "want" "need" "please" "thing" "things" "something" "work" "works"
-    "check" "look" "tell" "show" "know" "think" "it's" "i'm" "don't" "can't" "let's" "okay"})
+    "check" "look" "tell" "show" "know" "think" "it's" "i'm" "don't" "can't" "let's" "okay"
+    ;; Korean, as `korean-stem` leaves them; the endings stand alone after a
+    ;; word in another script (TUI에서)
+    "이것" "그것" "저것" "여기" "거기" "우리" "무엇" "무슨" "어떤" "어떻게" "언제" "어디" "누가" "그리고" "그런데"
+    "그러면" "하지만" "대해" "대한" "위해" "위한" "경우" "정도" "지금" "이제" "다시" "먼저" "우선" "모두" "모든" "다른"
+    "있는" "있다" "있어" "있나" "있습니다" "없는" "없다" "없어" "없습니다" "같은" "해줘" "해주세요" "해봐" "주세요" "알려줘" "보여줘"
+    "확인" "작업" "필요" "관련" "좋겠다" "싶다" "싶어" "인가" "인지" "니까" "이다" "입니다"})
 
 (defn- stem
   "A word cut to what its forms share — retries and retry, tests and testing
@@ -221,14 +282,18 @@
     (or (cut w "ies" "y") (cut w "ing" "") (cut w "ed" "") (cut w "es" "") (cut w "s" "") w)))
 
 (defn keywords
-  "The words of `text` worth matching on: lower-case, three letters or more,
-  no stopwords, each stemmed, distinct, in order."
+  "The words of `text` worth matching on: lower-case, three letters or more —
+  two in Korean — no stopwords, each stemmed, distinct, in order. A word in
+  two scripts is two: TUI에서 is tui."
   [text]
-  (->> (re-seq #"[a-z0-9]+(?:'[a-z]+)?" (str/lower-case (str text)))
+  (->> (re-seq #"[a-z0-9]+(?:'[a-z]+)?|[가-힣]+" (str/lower-case (str text)))
        ;; a possessive is its word: the TUI's is the TUI
        (map #(str/replace % #"'s$" ""))
-       (remove #(or (< (count %) 3) (stopwords %)))
-       (map stem)
+       (keep (fn [w]
+               (if (korean? w)
+                 (let [s (korean-stem w)]
+                   (when-not (or (< (count w) 2) (stopwords w) (stopwords s) (korean-ending? w)) s))
+                 (when-not (or (< (count w) 3) (stopwords w)) (stem w)))))
        distinct
        vec))
 
@@ -330,7 +395,8 @@
                            [:limit {:optional true} [:int {:desc (tool-words/description "memory$history :limit")}]]]
        :output-schema [:or {:desc (tool-words/description "memory$history result")}
                  [:map [:turns [:vector [:map [:session :string] [:when :string]
-                                         [:question :string] [:answer :string]]]]
+                                         [:question :string] [:answer :string]
+                                         [:checkout {:optional true} :string]]]]
                   [:count :int]]
                  [:map [:turn :int] [:question :string] [:answer :string]]
                  [:map [:error :string]]]

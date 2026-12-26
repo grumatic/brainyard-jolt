@@ -8,6 +8,7 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [brainyard.persist]
+            [brainyard.projects :as projects]
             [brainyard.agent :as agent]
             [brainyard.memory :as memory]
             [brainyard.history]
@@ -221,6 +222,44 @@
              (set (map #(.getName %) (filter #(.isDirectory %) (.listFiles (io/file (brainyard.persist/state-dir {:project-dir dir} "sessions")))))))
           "no extra store, no second copy of a turn"))))
 
+(deftest history-is-searched-in-korean-and-in-every-checkout
+  ;; two-syllable words were dropped as too short, and a worktree's sessions are
+  ;; kept apart from its main checkout's (byj-hot8)
+  (let [base (.getCanonicalPath (io/file (fresh-dir "checkouts")))
+        before (System/getProperty "brainyard.projects-home")
+        main (str base "/main") wt (str base "/wt") other (str base "/other")
+        write! (fn [dir id q a at]
+                 (let [f (io/file (brainyard.persist/state-dir {:project-dir dir} "sessions") id "session.edn")]
+                   (.mkdirs (.getParentFile f))
+                   (spit f (pr-str {:schema-version 1 :id id :created-at at :updated-at at
+                                    :turn-count 1 :previous-turns [{:question q :answer a}]}))))
+        found (fn [dir query]
+                (map (juxt :session :checkout)
+                     (memory/search-history {:project-dir dir :working-dir dir :session-id "now"} query {})))]
+    (try
+      (System/setProperty "brainyard.projects-home" (str base "/home"))
+      (let [gd (io/file main ".git" "worktrees" "wt")]
+        (.mkdirs gd) (.mkdirs (io/file wt)) (.mkdirs (io/file other))
+        (spit (io/file gd "commondir") "../..\n")
+        (spit (io/file wt ".git") (str "gitdir: " (.getPath gd) "\n")))
+      (doseq [d [main other]] (projects/register-project! (projects/projects-root) d))
+      ;; a worktree's record is often one the list leaves out
+      (projects/ensure-record! (projects/projects-root) wt)
+      (write! main "in-main" "세션이 권한 창에서 멈춘다" "고쳤다" 1000)
+      (write! wt "in-wt" "권한은 세션마다 다르다" "그렇다" 2000)
+      (write! other "in-other" "세션 권한" "다른 프로젝트" 3000)
+      (testing "two-syllable words, whatever particle the query or the turn puts on them"
+        (is (= ["in-wt" "in-main"] (map first (found main "세션 권한"))))
+        (is (= ["in-wt" "in-main"] (map first (found main "세션에서는 권한을"))))
+        (is (= ["in-main"] (map first (found main "세션 멈춘다"))) "every word must appear")
+        (is (empty? (found main "창")) "one syllable is too short to search"))
+      (testing "the main checkout and its worktree find each other's, said by :checkout; another project's never"
+        (is (= [["in-wt" wt] ["in-main" nil]] (found main "권한")))
+        (is (= [["in-wt" nil] ["in-main" main]] (found wt "권한")))
+        (is (= [["in-other" nil]] (found other "권한"))))
+      (finally
+        (if before (System/setProperty "brainyard.projects-home" before) (System/clearProperty "brainyard.projects-home"))))))
+
 (deftest a-store-runs-in-the-sessions-project
   (let [dir (fresh-dir "where")
         pwd (script! dir "pwd.sh" "echo \"ran in $(pwd -P)\"")
@@ -286,6 +325,20 @@
       (is (empty? (memory/rank ms "commit this" {})))
       (is (empty? (memory/rank ms "" {})))
       (is (= ["clj-edit-balanced"] (map :key (memory/rank ms "check the TUI with tmux" {:exclude ["live-tui-checks-use-tmux"]})))))))
+
+(deftest a-korean-question-finds-its-memories
+  ;; only a-z and 0-9 were words, so a Korean question had none (byj-hot8)
+  (is (= ["권한" "모드" "세션" "멈추" "문제"] (memory/keywords "권한 모드에서 세션이 멈추는 문제")))
+  (is (= ["세션"] (memory/keywords "세션이 세션을 세션에서는 세션")) "a word is itself under any particle")
+  (is (= ["tui" "화면"] (memory/keywords "TUI에서 화면을 확인해줘")) "a particle after another script is no word")
+  (is (= (memory/keywords "테스트결과") (memory/keywords "테스트결과를")) "a noun ending as a particle does is cut the same")
+  (is (= [] (memory/keywords "이것 좀 해줘")))
+  (let [ms [{:key "permission-prompt" :content "권한 창은 세션마다 한 번만 띄운다."}
+            {:key "deploy-freeze" :content "배포는 금요일에 하지 않는다."}]]
+    (is (= ["permission-prompt"]
+           (map :key (memory/rank ms "세션에서 권한을 묻는 창이 자꾸 떠" {:min-terms 1 :min-score 4.5 :min-share 0.5})))
+        "past the session tree's own gates")
+    (is (empty? (memory/rank ms "화면 색을 바꿔줘" {})))))
 
 (deftest the-suite-never-reaches-the-developers-store
   ;; the test runner sets this for every run (byj-gly.382); set here too, so the

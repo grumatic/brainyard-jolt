@@ -38,7 +38,10 @@ when nothing matches.
    `memory$remember`, `/memory edit`, `/memory delete` (`memory-changed!`).
 2. **A question's words** (`memory/keywords`): lower-case, three letters or
    more, stopwords and possessives dropped, crudely stemmed (`retries` and
-   `retry` meet).
+   `retry` meet). In Korean, two syllables or more, without the particles and
+   verb endings a word carries (`세션이` and `세션에서는` are `세션`); a word in
+   two scripts is two (`byj-hot8`: before it a Korean question had no words,
+   and so never a hint).
 3. **A memory's score** (`memory/rank`) is the sum, over the question's words
    it holds in its key or content, of their rarity across the store — inverse
    document frequency, reckoned as if the store held `:prior` (16) more
@@ -133,6 +136,7 @@ Config: `:memory-hint?` (true).
 | invariant | enforced by |
 |---|---|
 | A question's words are lower-case, three letters or more, without stopwords or possessives, stemmed; a memory is kept only past every gate, best first, and a question with nothing to match matches nothing. | `memory-test/a-question-finds-the-memories-it-shares-rare-words-with` |
+| A Korean question's words are matched without their particles, past the same gates. | `memory-test/a-korean-question-finds-its-memories` |
 | A matching question gets the memory's key and first line in the turn's `user-context`, never the rest of it; a question about nothing stored gets no hint; every turn its own; the store listed once a session; on by default, off with `:memory-hint? false`. | `session-test/a-turn-is-told-the-memories-its-question-is-about` |
 | A listing's non-text values are not memories (bd's `schema_version`). | `memory-test/a-person-lists-rewrites-and-deletes-through-the-store` |
 | The hint sits after every cache breakpoint. | `user-context` is in `llm/volatile-zones` (RFC-015); nothing tests the hint's place in it beyond the session test reading it there |
@@ -146,4 +150,5 @@ Config: `:memory-hint?` (true).
   (`byj-tj23`).
 - **The thresholds are absolute**, tuned on 17 memories. The prior steadies a
   small store; a store of hundreds may want `min-score` raised. The spike is
-  how to tell (`byj-svr7`).
+  how to tell (`byj-svr7`). They were tuned on English questions; Korean
+  passes the same gates and its rate is not measured.

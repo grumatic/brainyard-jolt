@@ -72,8 +72,13 @@ snapshot holds its turns (RFC-016): question, answer, how it ended, and the tool
 trail. That is brainyard's L2, written since persistence landed. What was
 missing was a way to read it.
 
-`memory$history` searches it: every token of 3+ characters must appear in a
-turn's question or answer, newest first, over the most recent sessions. The
+`memory$history` searches it: every token of 3+ characters — 2+ in Korean, its
+particles dropped — must appear in a
+turn's question or answer, newest first, over the most recent sessions. A
+repository's checkouts are one record: a linked worktree is a project of its
+own (RFC-074), so the search also reads its main checkout's sessions and its
+other worktrees', and a turn from one says which, `:checkout`
+(`byj-hot8`). The
 **current session is excluded**, as brainyard's L2 recall excludes it — those
 turns are already in the history context the model is looking at.
 
@@ -180,6 +185,7 @@ Config (RFC-013): `:memory?` (true), `:memory-recall-cmd`, `:memory-read-cmd`,
 | The store's command runs in the session's project, not wherever the process started — a team member runs from the checkout (byj-gly.255). | `memory-test/a-store-runs-in-the-sessions-project` |
 | `/memory` lists through the store's JSON listing, searches every word in key or content, deletes with the store's forget, and an edit is stored under the same key only when it changed and is not empty; headless, edit says how instead; `:memory? false` turns it off. | `memory-test/a-person-lists-rewrites-and-deletes-through-the-store`, `session-test/memory-lists-searches-edits-and-deletes-the-projects-memories` |
 | Earlier sessions' turns are searchable, newest first, excluding the current one; nothing extra is captured to make it work. | `memory-test/earlier-sessions-are-the-record-that-was-already-being-kept` |
+| History is searched in Korean, whatever particles a word carries, and in every checkout of the repository, never another project's. | `memory-test/history-is-searched-in-korean-and-in-every-checkout` |
 | An answer history cut says where the rest is, and `memory$history` with `turn` reads that turn of the current session whole; a turn with no session number (an agent instance's) is cut as before. | `memory-test/a-turn-history-cut-short-is-read-whole-by-its-number` |
 
 ## Known gaps

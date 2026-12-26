@@ -6,6 +6,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **Memory works in Korean.** A question in Korean is now told the memories it
+  is about, and `memory$history` finds two-syllable words (세션, 권한), with
+  any particle. It found none before.
+
+- **`memory$history` searches a repository's other worktrees too**, and says
+  which one a turn came from.
+
 ## v0.3.26 — 2026-12-26
 
 - **The binary is 62 MB, not 215 MB** (arm64 macOS), starts sooner and takes
