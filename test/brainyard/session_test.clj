@@ -1083,20 +1083,37 @@
         (is (not (str/includes? (system prompts) "Second line, never shown.")) "the first line only")
         (is (not (str/includes? uc "test-cadence")) "a memory it shares nothing with is not named")
         (is (str/includes? uc "memory$read"))))
-    (testing "a question about nothing stored: no hint at all"
-      (let [{:keys [prompts]} (run-session ["write a haiku about autumn"] (answer "ok") :config cfg)]
-        (is (not (str/includes? (system prompts) "Possibly relevant memories")))))
+    (testing "a question that matches nothing: the store's names and no more, for one asked in other words (byj-tj23)"
+      (let [seen (atom [])
+            {:keys [prompts]} (run-session ["전체 화면을 실제 터미널에서 확인해줘"] (answer "ok") :config cfg
+                                           :on-event (fn [e d] (when (= "session.memory" (namespace e)) (swap! seen conj [e d]))))
+            uc (user-context prompts)]
+        (is (not (str/includes? (system prompts) "Possibly relevant memories")))
+        (is (str/includes? uc "## This project's memories"))
+        (is (str/includes? uc "`live-tui-checks-use-tmux`, `test-cadence`"))
+        (is (not (str/includes? (system prompts) "Drive the built TUI")) "never a first line")
+        (is (= [[:session.memory/listed {:count 2}]] @seen))))
+    (testing "a store of more than :names-max names none"
+      (let [many (script! "many.sh" (str "echo '" (json/write-str (into {} (for [i (range 41)] [(str "note-" i) "A fact."]))) "'"))
+            {:keys [prompts]} (run-session ["write a haiku about autumn"] (answer "ok") :config (assoc cfg :memory-list-cmd [many]))]
+        (is (not (str/includes? (system prompts) "## This project's memories")))))
+    (testing "an empty store names none"
+      (let [none (script! "none.sh" "echo '{}'")
+            {:keys [prompts]} (run-session ["write a haiku about autumn"] (answer "ok") :config (assoc cfg :memory-list-cmd [none]))]
+        (is (not (str/includes? (system prompts) "## This project's memories")))))
     (testing "every turn its own; the store listed once for the session"
       (spit (str dir "/lists") "")
       (let [{:keys [prompts]} (run-session ["drive the built TUI with tmux" "a haiku" "drive the built TUI with tmux again"] (answer "ok") :config cfg)
-            told (mapv #(str/includes? (:content (first %)) "live-tui-checks-use-tmux") prompts)]
+            told (mapv #(str/includes? (:content (first %)) "- `live-tui-checks-use-tmux` — ") prompts)]
         (is (= [true false true] (take 3 told)) "the three turns' calls; a recap may follow")
         (is (= 1 (count (str/split-lines (str/trim (slurp (str dir "/lists")))))) "listed once")))
     (testing "on by default; :memory-hint? false turns it off"
       (let [{:keys [prompts]} (run-session ["drive the built TUI picker with tmux"] (answer "ok") :config (dissoc cfg :memory-hint?))]
         (is (str/includes? (system prompts) "Possibly relevant memories")))
       (let [{:keys [prompts]} (run-session ["drive the built TUI picker with tmux"] (answer "ok") :config (assoc cfg :memory-hint? false))]
-        (is (not (str/includes? (system prompts) "Possibly relevant memories")))))))
+        (is (not (str/includes? (system prompts) "Possibly relevant memories"))))
+      (let [{:keys [prompts]} (run-session ["write a haiku about autumn"] (answer "ok") :config (assoc cfg :memory-hint? false))]
+        (is (not (str/includes? (system prompts) "## This project's memories")) "nor the names")))))
 
 (deftest a-question-that-says-at-here-is-told-what-the-person-is-looking-at
   ;; byj-gly.453: read from the running editor as the turn begins, never left

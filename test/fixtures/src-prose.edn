@@ -19,7 +19,7 @@
   ["config.clj" "config-items"            143 :doc]
   ["config_proposals.clj" "accept!"       1 :cli]
   ["emacs.clj" "install-el-text"          1 :cli]
-  ["events.clj" "catalogue"               40 :doc]
+  ["events.clj" "catalogue"               41 :doc]
   ["improve_run.clj" "dearer"             1 :cli]
   ["improve_run.clj" "judge"              1 :cli]
   ["improve_run.clj" "run-smoke"          1 :cli]

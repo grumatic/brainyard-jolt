@@ -3,7 +3,10 @@
 **Status:** decided and built, 2026-10-10. Decision bead `byj-gly.335`.
 Spike: `dev/brainyard/dev/memory_hint_spike.clj` (`report` offline, `live`
 against a model). Gates measured again on people's own questions, 2026-12-27
-(`byj-slyo`): `dev/brainyard/dev/memory_hint_replay_spike.clj`.
+(`byj-slyo`): `dev/brainyard/dev/memory_hint_replay_spike.clj`. The names, when
+no word matches, the same day (`byj-tj23`):
+`dev/brainyard/dev/memory_synonyms_spike.clj` and `memory_hint_spike`'s
+`names-live`.
 
 ## Purpose
 
@@ -14,7 +17,8 @@ key, `bd prime`'s 14 KB, brainyard's `## Recalled Memory` every turn — spends
 tokens on memories the question has nothing to do with.
 
 The decision: **each turn is told, by key and first line, the few memories
-its question shares rare words with; the contents stay a pull.** Measured
+its question shares rare words with, or, when it shares none, the names alone
+of a small store; the contents stay a pull.** Measured
 below, it turns a weaker model that never pulled into one that reads the
 right memory in one call, and costs a stronger model that already pulls
 nothing it notices.
@@ -28,8 +32,9 @@ what words a turn is told of them, and when the store is listed.
 keeps them, or whether the model will use a hint. The match is lexical and
 local: no model call, no embedding.
 
-**It hands** the turn a few lines in its `user-context` zone, and nothing
-when nothing matches.
+**It hands** the turn a few lines in its `user-context` zone; when nothing
+matches, the names of a store of up to `:names-max`, and of a larger one
+nothing.
 
 ## Model
 
@@ -65,7 +70,14 @@ when nothing matches.
    its words, so `memory$remember` asks for a key naming the topic and a
    first line that says it, because the hint shows those two
    (`tools/descriptions/memory.edn`).
-6. **Every turn, not once a session.** The zone is not carried into the next
+6. **When no memory passes the gates**, the names alone of all the store
+   holds, if it holds no more than `:names-max` (40): the prompt's `:names`,
+   with the word to read one that bears on the question and none otherwise. A
+   match on words cannot tell that "커밋해줘" needs a memory in English on how
+   commits are written, or that a picker "on a real terminal" is the one about
+   tmux; the turn's own model can, from a name, at no call of its own. Thirty
+   names are about 700 characters.
+7. **Every turn, not once a session.** The zone is not carried into the next
    turn's history, so a hint given once is not there to be seen again.
 
 `:memory-hint?` (default on) turns it off; so does `:memory? false`. A tree
@@ -134,7 +146,7 @@ no better than these two and needs more read or more said.
 Of the 194 needs the labels name, 51 are hinted. With next to no gate
 (`min-score 2`) 117 would be, among 1,159 hints; the other 77 share no
 word that counts: "커밋해줘" needs the memory that says, in English, how commits
-are written. That is the synonyms gap below, not a threshold.
+are written. No threshold reaches those; the names do (below).
 
 ### Live: does a hint change what a model does?
 
@@ -161,6 +173,62 @@ Before the hint named `:key`, every hinted run's first `memory$read` passed
 `:name` and spent a call on the error.
 
 Six runs a model, once: a direction, not a rate.
+
+### In other words, or another language: who reads the question? (`byj-tj23`, 2026-12-27)
+
+Over the same 713 questions and labels, with Haiku, thirty questions to a
+call: a model that gives the question more words to match on, one that picks
+from the memories' names and first lines, and one that gives each *memory*, once,
+the words people would ask for it in. Right of hinted, stored and proposed
+together, each used only when the words match found nothing:
+
+| way | calls | right of hinted |
+|---|---|---|
+| the words match alone | none | 51 of 121 (42%) |
+| more words for the question | one a turn | 72 of 194 (37%) |
+| more words for the memory | one a memory | 51 of 137 (37%) |
+| a pick from names and first lines | one a turn | 109 of 210 (51%) |
+
+Words written beforehand found nothing new. More words for the question
+found 21 more needs and 52 more wrong hints. The pick was best, though its task is
+the labels' own, which favours it; one question to a call, as a session
+would send it, it did less well. Every 6th question, 119, with 29 needs:
+
+| way | right of hinted | a call |
+|---|---|---|
+| the words match | 9 of 27 | none |
+| and a pick, when it finds nothing | 19 of 70 | 4.4 s (median), $0.0007 |
+| and a pick from the names alone | 17 of 87 | the same |
+
+Six turns in seven would wait those four seconds, for a right hint in about
+one of ten. So no model is called before the turn. But a name was nearly
+enough to pick by, and the turn's own model reads the question anyway: it is
+given the names.
+
+Live, in the scratch project below: its three facts asked for in Korean, which
+shares no word with the store, four times by Haiku and twice by Sonnet; then
+six questions that need no memory, three on other things and three beside a
+memory's subject, twice and once.
+
+| model | told | found the memory it needed | median model calls | median input tokens |
+|---|---|---|---|---|
+| Haiku | nothing | 6 of 12 | 4 | 73K |
+| Haiku | the names | 12 of 12 | 2 | 42K |
+| Sonnet | nothing | 6 of 6, by `memory$recall` | 2 | 28K |
+| Sonnet | the names | 6 of 6, by `memory$read` | 2 | 28K |
+
+Told nothing, Haiku never looked for a memory before saying whether to deploy
+on a Friday, and twice looked for the rounding rule in words that missed it.
+Told the names, no model read a memory for the questions on other things (0 of 9
+runs) or for two of the three beside a subject (0 of 6); asked to convert a logo,
+both read the logo's colours, each time: a call wasted. Eight names cost
+about 170 tokens a call. A first round, in which the names did not reach the
+prompt for a reason not found, is not counted; the spike now says of each run
+what it was told.
+
+A few runs, eight names, one language: a direction, not a rate. How often a
+model reads needlessly among thirty names, on a project's own questions, is
+not measured live; asked only to pick, Haiku named one for 45 of the 119.
 
 ### Offline: would a hint of past turns do the same? No (`byj-nc3z`, 2026-12-26)
 
@@ -204,11 +272,12 @@ question once.
 :min-cover :min-share :length :max :exclude :prior`).
 
 `brainyard.session`: the leaf `:session/memory-hint` (node opts above, plus
-`:line-chars :refresh-ms`), `memory-changed!`. The session ctx keeps the
+`:line-chars :names-max :refresh-ms`), `memory-changed!`. The session ctx keeps the
 listing in `:memory-cache`. The hint reaches the turn through the react
 scope's `:in` as `:memory-hint`, which `react/init` appends to `user-context`.
 
-Event `:session.memory/hinted` (`:trace`): `{:keys :matched}`.
+Events (`:trace`): `:session.memory/hinted` `{:keys :matched}`;
+`:session.memory/listed` `{:count}`, when the names were given instead.
 
 Config: `:memory-hint?` (true).
 
@@ -219,7 +288,7 @@ Config: `:memory-hint?` (true).
 | A question's words are lower-case, three letters or more, without stopwords or possessives, stemmed; a memory is kept only past every gate, best first, and a question with nothing to match matches nothing. | `memory-test/a-question-finds-the-memories-it-shares-rare-words-with` |
 | A long question's ordinary words reach no memory; a memory longer than the others scores less; a question about a memory still finds it, past the session tree's own gates. | `memory-test/a-hint-is-about-the-question-not-about-the-project` |
 | A Korean question's words are matched without their particles, past the same gates. | `memory-test/a-korean-question-finds-its-memories` |
-| A matching question gets the memory's key and first line in the turn's `user-context`, never the rest of it; a question about nothing stored gets no hint; every turn its own; the store listed once a session; on by default, off with `:memory-hint? false`. | `session-test/a-turn-is-told-the-memories-its-question-is-about` |
+| A matching question gets the memory's key and first line in the turn's `user-context`, never the rest of it; a question that matches none gets the store's names alone, and nothing from an empty store or one past `:names-max`; every turn its own; the store listed once a session; on by default, off with `:memory-hint? false`. | `session-test/a-turn-is-told-the-memories-its-question-is-about` |
 | A listing's non-text values are not memories (bd's `schema_version`). | `memory-test/a-person-lists-rewrites-and-deletes-through-the-store` |
 | The hint sits after every cache breakpoint. | `user-context` is in `llm/volatile-zones` (RFC-015); nothing tests the hint's place in it beyond the session test reading it there |
 | No turn is told of past turns. | nothing tests it: there is no such leaf |
@@ -227,10 +296,10 @@ Config: `:memory-hint?` (true).
 
 ## Known gaps
 
-- **Synonyms.** A question in other words than the memory's is missed (4 of
-  17 above). A model's keyword extraction, only when the lexical match is
-  empty, would cost a call a turn; not built, and not measured
-  (`byj-tj23`).
+- **Other words, past the names' reach.** A store of more than `:names-max`
+  memories names none; 40 was chosen, not measured (`byj-svr7`). And a
+  question whose words match the wrong memory is told of that one and not of
+  the names.
 - **`min-score` is absolute**, and was tuned on 17 memories. The prior steadies
   a small store; a store of hundreds may want it raised. The spikes are how
   to tell (`byj-svr7`).

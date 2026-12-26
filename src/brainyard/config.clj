@@ -307,7 +307,7 @@
    :memory-read-cmd {:family :memory :type "vector" :default ["bd" "recall"] :doc "Command that reads one memory: it is given the key."}
    :memory-store-cmd {:family :memory :type "vector" :default ["bd" "remember"] :doc "Command that writes a memory: it is given the content."}
    :memory-hint? {:family :memory :type "boolean" :default true
-                  :doc "Tell each turn which of the project's memories its question is about: their keys and first lines, matched on words with no model call, in the turn's own section of the prompt — never their contents, which stay memory$read's. The thresholds are the session tree's :session/memory-hint node (byj-gly.335, RFC-042)."}
+                  :doc "Tell each turn which of the project's memories its question is about: their keys and first lines, matched on words with no model call, in the turn's own section of the prompt — never their contents, which stay memory$read's. When none matches, the names alone of a small store, for a question in other words or another language. The thresholds are the session tree's :session/memory-hint node (byj-gly.335, RFC-042)."}
    :memory-list-cmd {:family :memory :type "vector" :default ["bd" "memories" "--json"] :doc "Command that lists every memory for /memory, printing JSON: an object of key to content, or an array of {key, value} (byj-gly.327)."}
    :memory-forget-cmd {:family :memory :type "vector" :default ["bd" "forget"] :doc "Command that deletes one memory for /memory: it is given the key (byj-gly.327)."}
    :memory-max-chars {:family :memory :type "integer" :default 4000 :doc "Cap on what a memory command returns to the model."}

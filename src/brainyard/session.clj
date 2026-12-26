@@ -2989,25 +2989,33 @@
   user-context zone (byj-gly.335, RFC-042): `memory/rank` over the store's
   listing, with the node's thresholds — `:min-terms`, `:min-score`,
   `:min-cover`, `:min-share`, `:length`, `:max` — and each hit's key and
-  first line, clipped to `:line-chars`, in the words of prompts/memory-hint.edn. Nil when
-  `:memory-hint?` is off, memory is off, or nothing matches well enough.
+  first line, clipped to `:line-chars`, in the words of prompts/memory-hint.edn.
+  When nothing matches well enough, the names alone of all the store holds,
+  if it holds no more than `:names-max`: a question may be about a memory in
+  other words, or another language, and the model that reads it can tell
+  (byj-tj23). Nil when `:memory-hint?` is off, memory is off, or neither.
   Every turn, not once a session: the zone is not carried into the next
   turn's history, so a hint given once is not there to be seen again."
   [{:keys [st-memory node] :as ctx}]
   (let [config (config-now ctx)
         q (:input @st-memory)
-        hits (when (and (:memory-hint? config) (not (false? (:memory? config))) (not (str/blank? (str q))))
-               (memory/rank (store-memories ctx config (:refresh-ms node 300000)) q
-                            (select-keys node [:min-terms :min-score :min-cover :min-share :length :max])))
-        {:keys [hint item]} (memory-hint-templates)
+        memories (when (and (:memory-hint? config) (not (false? (:memory? config))) (not (str/blank? (str q))))
+                   (store-memories ctx config (:refresh-ms node 300000)))
+        hits (memory/rank memories q (select-keys node [:min-terms :min-score :min-cover :min-share :length :max]))
+        listed (when (and (empty? hits) (<= 1 (count memories) (:names-max node 0))) (map :key memories))
+        {:keys [hint item names name-item]} (memory-hint-templates)
         clip (fn [s n] (let [s (str/trim (str s))] (if (> (count s) n) (str (subs s 0 n) "…") s)))]
     (swap! st-memory assoc :memory-hint
-           (when (seq hits)
+           (cond
+             (seq hits)
              (fill hint {:items (str/join "\n" (for [{:keys [key content]} hits]
                                                  (fill item {:key key :line (clip (first (str/split-lines (str content)))
-                                                                                  (:line-chars node 120))})))})))
-    (when (seq hits)
-      (events/emit! ctx :session.memory/hinted {:keys (mapv :key hits) :matched (mapv :matched hits)}))))
+                                                                                  (:line-chars node 120))})))})
+             (seq listed)
+             (fill names {:items (str/join ", " (map #(fill name-item {:key %}) listed))})))
+    (cond
+      (seq hits) (events/emit! ctx :session.memory/hinted {:keys (mapv :key hits) :matched (mapv :matched hits)})
+      (seq listed) (events/emit! ctx :session.memory/listed {:count (count listed)}))))
 
 (defn- editor-context-templates
   "`prompts/editor-context.edn`, as the project's overlay has it (byj-8wu)."

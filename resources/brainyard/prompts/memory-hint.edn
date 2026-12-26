@@ -3,11 +3,21 @@
 ;; those stay a pull, memory$read. Added to the turn's user-context zone, the
 ;; volatile tail of the prompt, so the cached prefix is untouched. Read by the
 ;; model, so a resource (RFC-001). {items} the :item lines, one per memory;
-;; {key} a memory's key, {line} its first line, clipped.
+;; {key} a memory's key, {line} its first line, clipped. :names is the same when
+;; no memory shares enough words with the question and the store is small
+;; (:names-max): every memory's name and no more, {items} the :name-item of each
+;; (byj-tj23).
 {:hint
  "## Possibly relevant memories
 
 Written down in an earlier session and sharing words with this question — a match on words, not a judgement that they apply:
 {items}
 Read one whole with memory$read, giving the name above as :key, before relying on it; ignore any that do not bear on the question."
- :item "- `{key}` — {line}"}
+ :item "- `{key}` — {line}"
+ :names
+ "## This project's memories
+
+Written down in earlier sessions. None shares enough words with this question to be picked out; one may still bear on it in other words or another language. By name:
+{items}
+When a name bears on what is asked, read that memory with memory$read, giving the name as :key, before you act or answer; when none does, read none."
+ :name-item "`{key}`"}

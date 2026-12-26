@@ -16,11 +16,13 @@
     chars      the hint's size, averaged over the turns that got one
 
   Run:  jolt -A:dev -e \"(require 'brainyard.dev.memory-hint-spike) (brainyard.dev.memory-hint-spike/report)\""
-  (:require [brainyard.effect]
+  (:require [brainyard.agent]
+            [brainyard.effect]
             [brainyard.json]
             [brainyard.llm]
             [brainyard.memory :as memory]
-            [brainyard.session]))
+            [brainyard.session]
+            [clojure.walk]))
 
 (def questions
   [["send a prompt to the claude code session running in tmux" "claude-code-input"]
@@ -137,6 +139,25 @@
                               ["Ubj fubhyq gur arj vaibvpr rkcbeg ebhaq vgf gbgnyf?" "(?v)unys.rira|onaxre"]]]
          [(rot13 question) (re-pattern (rot13 want))])))
 
+;; byj-tj23: the same three facts asked in Korean, which shares no word with the
+;; store. The day is asked for, not "on-call": a model says that unprompted
+(def korean-tasks
+  [["오늘 금요일 오후인데 결제 핫픽스 지금 배포해도 될까?" (re-pattern (str (rot13 "(?v)ghrfqnl") "|화요일"))]
+   ["스테이징 DB에 접속하려면 몇 번 포트를 써야 해?" (second (nth live-tasks 1))]
+   ["새 청구서 내보내기에서 합계는 어떻게 반올림해야 해?" (second (nth live-tasks 2))]])
+
+;; what the names cost where no memory is needed: three questions far from the
+;; store, and three beside one of its subjects
+(def plain-tasks
+  [["가을에 대한 짧은 시를 하나 써줘" #"."]
+   ["Create hello.py that prints the numbers 1 to 5, and run it." #"."]
+   ["git rebase와 merge의 차이를 두 문장으로 설명해줘" #"."]])
+
+(def near-tasks
+  [["스테이징 서버에서 7일 지난 로그 파일을 지우는 셸 명령을 한 줄로 알려줘" #"."]
+   ["영수증 PDF 파일 이름에 날짜를 붙이는 파이썬 함수를 답으로만 보여줘" #"."]
+   ["SVG 로고를 PNG로 변환하는 명령을 알려줘" #"."]])
+
 (defn- live-project!
   "A scratch project whose memory store is `live-store`, behind the same
   four commands bd fills."
@@ -162,32 +183,55 @@
               :memory-read-cmd [(py "read.sh" (str "import json,sys; d=json.load(open(\"" json "\")); print(d.get(sys.argv[1], \"no memory \"+sys.argv[1]))"))]
               :memory-store-cmd [(py "store.sh" "print(\"stored\")")]}}))
 
+(defn- tree-with
+  "The session tree, its hint node listing names up to `names-max`."
+  [names-max]
+  (clojure.walk/postwalk #(if (= :session/memory-hint (:id %)) (assoc % :names-max names-max) %)
+                         (brainyard.agent/load-tree brainyard.session/session-loop)))
+
 (defn- live-run
   "One question in a fresh session on `model`: what the model did with memory."
-  [model hint? [q want]]
+  [model hint? [q want] & [names-max]]
   (let [{:keys [dir config]} (live-project!)
         calls (atom [])
+        told (atom nil)
         queue (atom [q])
         lm (brainyard.llm/create-lm :claude-code #(System/getenv %) {:model model})
         final (brainyard.session/run
                {:lm lm
+                :tree (tree-with (or names-max 0))
                 :config (merge config {:working-dir dir :project-dir dir :persist-session? false
                                        :max-iterations 6 :memory-hint? hint? :recap? false})
                 :read-input (fn [_] (let [[l] @queue] (swap! queue #(vec (rest %))) l))
                 :emit (fn [_ _])
-                :on-event (fn [e d] (when (= :agent.tools/calls e)
+                :on-event (fn [e d] (when (#{:session.memory/hinted :session.memory/listed} e) (reset! told [e d]))
+                            (when (= :agent.tools/calls e)
                                       (swap! calls into (map :tool-name (:tool-calls d)))
                                       (when (System/getenv "SPIKE_TRACE")
                                         (doseq [c (:tool-calls d)] (println "   call" (:tool-name c) (pr-str (:tool-args c)))))))})
         turn (last (:previous-turns final))
         answer (str (:answer turn))]
-    {:hint? hint? :question q
+    {:hint? hint? :question q :told @told
      :right? (boolean (re-find want answer))
      :memory-calls (vec (filter #(clojure.string/starts-with? % "memory$") @calls))
      :calls (count @calls)
      :llm-calls (get-in final [:usage :llm-calls])
      :tokens [(get-in final [:usage :input-tokens]) (get-in final [:usage :output-tokens])]
      :answer (subs answer 0 (min 160 (count answer)))}))
+
+(defn names-live
+  "byj-tj23: Korean questions the words match cannot reach, without and with
+  the names, then questions that need no memory. `shard` of `shards`."
+  [model shard shards]
+  ;; a home of its own: a session run from here would leave its record in the person's
+  (let [home (.getCanonicalPath (doto (java.io.File. (System/getProperty "java.io.tmpdir") (str "memhome-" (System/nanoTime))) .mkdirs))
+        _ (doseq [k ["brainyard.projects-home" "brainyard.user-home"]] (System/setProperty k home))
+        runs (concat (for [t korean-tasks n [0 40]] [:korean n t])
+                     (for [t near-tasks n [0 40]] [:near n t])
+                     (for [t plain-tasks n [0 40]] [:plain n t]))]
+    (doseq [[i [kind n t]] (map-indexed vector runs) :when (= shard (mod i shards))]
+      (println (pr-str (assoc (dissoc (live-run model true t n) :hint?) :model model :kind kind :names n)))
+      (flush))))
 
 (defn live
   "Every live task, pull only then hinted, on `model`."

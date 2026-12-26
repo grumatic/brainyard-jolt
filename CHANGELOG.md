@@ -14,6 +14,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   question, or a project's everyday words, no longer bring up a memory:
   measured on recorded questions, nearly four wrong hints in five are gone.
 
+- **A question finds a memory written in other words, or another language.**
+  When no memory shares its words, a turn is told the names of up to 40, and
+  the model reads the one that bears on it: a Korean question now reaches a
+  memory in English. No extra model call; `:memory-hint? false` turns it off.
+
 - **`memory$history` searches a repository's other worktrees too**, and says
   which one a turn came from.
 

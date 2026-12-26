@@ -179,8 +179,9 @@ learns where a memory lives.
 ### What a turn is told (byj-gly.335)
 
 Each turn is told, by key and first line, the few memories its question
-shares rare words with — the contents stay a pull. RFC-042 decides it and
-records the measurements.
+shares rare words with, or the names alone of a small store when it shares
+none — the contents stay a pull. RFC-042 decides it and records the
+measurements.
 
 ### What a session proposes (byj-4t3l)
 
@@ -254,7 +255,7 @@ Config (RFC-013): `:memory?` (true), `:memory-recall-cmd`, `:memory-read-cmd`,
 | A failing store is reported, never thrown, and its output is capped. | `memory-test/a-store-is-a-command` |
 | Where the store is bd and there is no beads database, the three tools answer with one line saying so, never bd's usage-metrics notice or its commands (byj-1v78.32). | `memory-test/bd-with-no-database-is-said-in-a-line` |
 | A store that is not on PATH, `:memory? false`, or an empty command each leave the corresponding tools unregistered. | `memory-test/a-project-without-a-store-has-no-memory-tools` |
-| No memory's content reaches the prompt; the layer's standing cost is three lines while a store exists and nothing when it does not. A matching question's turn is told keys and first lines (RFC-042). | `memory-test/memory-is-never-injected`, `session-test/a-turn-is-told-the-memories-its-question-is-about` |
+| No memory's content reaches the prompt; the layer's standing cost is three lines while a store exists and nothing when it does not. A matching question's turn is told keys and first lines, another's a small store's names (RFC-042). | `memory-test/memory-is-never-injected`, `session-test/a-turn-is-told-the-memories-its-question-is-about` |
 | `search` has no memory section, and `memory$recall` answers either way. | `memory-test/search-has-no-memory-section` |
 | The store's command runs in the session's project, not wherever the process started — a team member runs from the checkout (byj-gly.255). | `memory-test/a-store-runs-in-the-sessions-project` |
 | `/memory` lists through the store's JSON listing, searches every word in key or content, deletes with the store's forget, and an edit is stored under the same key only when it changed and is not empty; headless, edit says how instead; `:memory? false` turns it off. | `memory-test/a-person-lists-rewrites-and-deletes-through-the-store`, `session-test/memory-lists-searches-edits-and-deletes-the-projects-memories` |

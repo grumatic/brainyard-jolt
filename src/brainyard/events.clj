@@ -208,6 +208,7 @@
    :task/auto-armed {:level :trace :doc "A turn ended leaving tasks running, so one wakeup was armed for them; {:task-ids}."}
    :session.turn/start {:level :trace :doc "A session turn began; {:turn :question}, and :injected-by when it came over the channel from someone (RFC-043)."}
    :session.memory/hinted {:level :trace :doc "A turn was told which memories its question is about (byj-gly.335); {:keys :matched}."}
+   :session.memory/listed {:level :trace :doc "A turn whose question matched no memory was told the names of all the store holds (byj-tj23); {:count}."}
    :session.editor/context {:level :trace :doc "A question mentioned @here and the turn was told what the person is looking at in their editor, or that it could not be read (byj-gly.453); {:program :file :region-chars} or {:error}."}
    :agents/defined {:level :trace :doc "An agent was written to .brainyard/agents; {:name :dir}."}
    :agents/deleted {:level :trace :doc "One was removed; {:name :dir}."}

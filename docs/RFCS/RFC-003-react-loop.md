@@ -57,7 +57,7 @@ brainyard's ThinkActCode are not sent. `context-briefing` belonged to the code
 channel. `recalled-memory` pushed the contents of recalled memories; here they
 are pulled, with `memory$read` and `memory$recall` (RFC-020), and what a turn
 is pushed is only the key and first line of the few memories its question
-shares rare words with, when `:memory-hint?` is on, as it is by default
+shares rare words with, or a small store's keys alone when none, when `:memory-hint?` is on, as it is by default
 (RFC-042, divergence `memory-is-never-injected`).
 
 **History is printed data.** The `iterations` input is `(pr-str iterations)` —

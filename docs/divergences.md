@@ -888,8 +888,9 @@ user message — up to ten hits of 600 characters — and offers a
 `:recall-mode "conditional"` keyword gate to claw back some of what that costs.
 Here the contents are never pushed: `memory$read` and `memory$recall` are tools
 the model calls. What a turn is told is the key and first line of the few
-memories its question shares rare words with — none when nothing matches —
-in the volatile tail of the prompt (RFC-042, `byj-gly.335`). Measured, a
+memories its question shares rare words with — the names alone of a small
+store when nothing matches (`byj-tj23`) — in the volatile tail of the prompt
+(RFC-042, `byj-gly.335`). Measured, a
 weaker model that never pulled read the right memory in one call once told
 its key, and a stronger one that pulled anyway was unchanged.
 
