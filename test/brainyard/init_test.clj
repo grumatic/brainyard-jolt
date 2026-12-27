@@ -364,13 +364,15 @@
     (fx/sh {:dir project :out :string :err :string} "git" "init" "-q")
     (fx/sh {:dir project :out :string :err :string} "git" "-c" "user.name=t" "-c" "user.email=t@x.invalid" "commit" "-q" "--allow-empty" "-m" "start")
     (testing "no bd: nothing is run, and it says why"
-      (is (= "bd is not installed" (:skipped (init/beads {} {:dir project :path (fresh-dir "no-bd")}))))
+      (is (= {:skipped "bd is not installed" :done false}
+             (select-keys (init/beads {} {:dir project :path (fresh-dir "no-bd")}) [:skipped :done])))
       (is (not (.exists (io/file project ".beads")))))
     (let [r (init/beads {} {:dir project :path bin :prefix "demo" :codex? false})]
       (testing "bd init, non-interactive, with the prefix; then bd's Claude Code setup, as its check asked"
         (is (= [{:argv "bd init --non-interactive --init-if-missing --prefix demo" :ok? true}
                 {:argv "bd setup claude" :ok? true}]
                (:ran r)))
+        (is (true? (:done r)) "all of it went through (byj-zgjx.6)")
         (is (= ["init --non-interactive --init-if-missing --prefix demo" "setup claude --check" "setup claude"] (calls))))
       (testing "the block bd put in a CLAUDE.md that imports AGENTS.md is removed"
         (is (= "@AGENTS.md\n" (slurp (io/file project "CLAUDE.md"))))
@@ -392,6 +394,11 @@
       (spit log "")
       (is (str/includes? (:text (init/beads {} {:dir project :path bin :codex? true})) "already in place"))
       (is (every? #(str/ends-with? % "--check") (calls))))
+    (testing "a bd command that fails leaves it not done (byj-zgjx.6)"
+      (let [bad (fresh-dir "bin-bd-bad")]
+        (tool! bad "git" "exec /usr/bin/git \"$@\"")
+        (tool! bad "bd" "echo 'database is locked' >&2; exit 1")
+        (is (false? (:done (init/beads {} {:dir project :path bad :codex? false}))))))
     (testing "bd's blocks removed, and only those"
       (is (= "a\n\nc\n" (init/remove-beads-blocks "a\n\n<!-- BEGIN BEADS INTEGRATION v:1 -->\nb\n<!-- END BEADS INTEGRATION -->\n\nc\n"))))))
 
@@ -427,7 +434,9 @@
              (select-keys (beads-line) [:ok :text]))))
     (testing "a profile naming no tracker at all keeps beads out too"
       (profile! {:issues []})
-      (is (= "the profile names no issue tracker" (:skipped (init/beads {} {:dir project :path bin :codex? false}))))
+      (is (= {:skipped "the profile names no issue tracker" :done true}
+             (select-keys (init/beads {} {:dir project :path bin :codex? false}) [:skipped :done]))
+          "nothing to set up is nothing left undone")
       (is (not (.exists (io/file log)))))
     (testing "a draft of the profile again keeps where it says the issues are kept"
       (profile! {:issues [{:tracker :linear}]})
@@ -474,12 +483,16 @@
     (testing "a yes: installed with the package manager, asking nothing of its own"
       (let [r (install (ask {:allowed true}) ["tmux"])]
         (is (= ["tmux"] (:installed r)))
+        (is (true? (:done r)))
         (is (= "install tmux\n" (slurp log)))))
     (testing "one installed already, one unknown, and one only the person can run, are only said"
       (reset! asked [])
       (let [r (install (ask {:allowed true}) "git, nope claude")]
         (is (empty? @asked))
         (is (str/includes? (:text r) "git: already installed (2.50.1)"))
+        (is (empty? (:installed r)) "one there before is not said installed")
+        (is (false? (:done r)))
+        (is (true? (:done (install {} "git"))) "there already is as asked")
         (is (str/includes? (:text r) "nope: not one of the tools /init knows"))
         (is (str/includes? (:text r) "claude: run it yourself — curl -fsSL https://claude.ai/install.sh | bash"))))))
 
@@ -519,6 +532,7 @@
       (let [[r steps] (run-init project "Prepare this project for brainyard." {:scaffold true :beads false :draft true} seen)]
         (is (= ["init$check" "init/plan" "init$survey" "init/agents-md" "init$scaffold" "init$check" "init$next"] steps))
         (is (= [:plan :draft] @seen))
+        (is (true? (:goal-achieved r)) "each step it chose was done (byj-zgjx.6)")
         (is (str/includes? (slurp (io/file project "AGENTS.md")) "A demo. Test with `make test`."))
         (is (= 1 (count (re-seq #"## This project" (slurp (io/file project "AGENTS.md"))))) "the draft in place of the placeholder")
         (is (str/starts-with? (:answer r) "Wrote, in "))
@@ -535,6 +549,7 @@
             [r steps] (run-init project "check" {:scaffold false :beads false :draft false} seen)]
         (is (= ["init$check" "init/plan" "init$check" "init$next"] steps))
         (is (str/starts-with? (:answer r) "Tools:\n"))
+        (is (true? (:goal-achieved r)) "a check asked for is done once said")
         (is (str/includes? (:answer r) "\n\nNext:\n") "the check, then what to do next")
         (testing "its commands are in the turn's record, not only its answer (byj-gly.322)"
           ;; this run's record: the last written (the set-up above wrote one too)
@@ -552,7 +567,8 @@
     ;; why, whichever comes first here: no bd on a machine without it (a CI
     ;; runner), else no .beads in the project (byj-ahf.29)
     (is (re-find #"^Starter issues not filed: (bd is not installed|beads is not set up here)\." (:answer r))
-        "what it did, said first")))
+        "what it did, said first")
+    (is (false? (:goal-achieved r)) "a step chosen and skipped is not done (byj-zgjx.6)")))
 
 (deftest the-init-loop-is-sound
   (is (nil? (:problems (loop-author/check-tree-name "brainyard/loops/init.edn"
@@ -657,13 +673,15 @@
     (fx/sh {:dir project :out :string :err :string} "git" "init" "-q")
     (init/scaffold {} {:dir project})
     (testing "no beads: nothing filed"
-      (is (= "beads is not set up here" (:skipped (init/onboard {} {:dir project :path bin :missing missing})))))
+      (is (= {:skipped "beads is not set up here" :done false}
+             (select-keys (init/onboard {} {:dir project :path bin :missing missing}) [:skipped :done]))))
     (.mkdirs (io/file project ".beads"))
     (let [r (init/onboard {} {:dir project :path bin :missing missing})
           creates (filter #(str/starts-with? % "create") (calls))]
       (testing "an empty repository: the epic, then what to do first, the draft after the goal, a missing tool"
         (is (= ["t-1" "t-2" "t-3" "t-4" "t-5" "t-6"] (:filed r)))
         (is (= 6 (count creates)))
+        (is (true? (:done r)))
         (is (every? #(str/includes? % "--labels brainyard-onboarding") creates) "each labelled, so a second run can tell")
         (is (str/includes? (first creates) "--title Get started with brainyard --type epic"))
         (is (every? #(str/includes? % "--parent t-1") (rest creates)) "the rest are its children")
@@ -683,6 +701,7 @@
       (spit (io/file bin "bd.log") "")
       (let [r (init/onboard {} {:dir project :path bin :missing missing})]
         (is (= "already filed" (:skipped r)))
+        (is (true? (:done r)) "filed before is as asked")
         (is (not-any? #(str/starts-with? % "create") (calls)))))
     (testing "a project with code: no draft issue, since /init drafted it"
       (let [bin2 (fresh-dir "bin-onboard-code")
@@ -888,6 +907,7 @@
             calls (str/split-lines (slurp (io/file bin "bd.log")))
             p (init/project-status project)]
         (is (:written? r))
+        (is (true? (:done r)) "written, and each first issue filed")
         (is (= [{:tracker :beads}] (:issues (edn/read-string (slurp f))))
             "the issues are kept in beads, and no epic is named (byj-yq9)")
         (is (= :collaborator (get-in p [:profile :preset])))
@@ -1016,7 +1036,14 @@
     (is (= [:plan :profile] @seen))
     (is (str/includes? (:answer r) "so the profile is written as they confirmed it: .brainyard/profile.edn (collaborator)"))
     (is (str/includes? (slurp (io/file project "AGENTS.md")) "<!-- BEGIN BRAINYARD:profile -->"))
-    (is (str/includes? (:answer r) "✓ profile: collaborator") "and the check after says so")))
+    (is (str/includes? (:answer r) "✓ profile: collaborator") "and the check after says so")
+    (is (true? (:goal-achieved r))))
+  (testing "a no to the profile leaves /init's goal unachieved (byj-zgjx.6)"
+    (let [[r _] (run-init (fresh-dir "agent-init-profile-no") "/init A small web workspace."
+                          {:scaffold true :beads false :draft false :profile true} (atom [])
+                          (fn [_] {:denied true :reason "not yet"}))]
+      (is (str/includes? (:answer r) "The profile was not written (not yet)"))
+      (is (false? (:goal-achieved r))))))
 
 (deftest init-plan-reads-the-line-the-person-typed
   ;; byj-u8mk: the session's agent called agent$init with "/init" alone;

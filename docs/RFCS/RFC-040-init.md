@@ -324,6 +324,12 @@ is.
 7. `init$install`, when the person named tools to install.
 8. The report: what was written, what bd did, the profile, and what was installed, then
    `init$check` again. A request that only checks gets the check alone.
+9. The turn's `:goal-achieved` (`byj-zgjx.6`): true when every step the plan
+   chose was done, by each command's own `:done`. A step that failed, that
+   the person declined, or that was skipped for want of bd leaves it false;
+   a check alone, or a step whose work was there already, does not. What the
+   check still marks ✗ and the plan did not choose is not counted: the
+   report says it.
 
 Each `init$*` step after the plan is `:on-error :success`, so one that fails
 leaves its words in the report and the rest still run. A plan that fails
@@ -760,6 +766,7 @@ All of them are planned. Nothing enforces them until their beads are built.
 | Nothing is installed without a yes from the person, every time; headless runs and a no only give the command; only a package manager that asks nothing is run; a tool already installed, an unknown one, or one only the person can install is only described. | `init-test/installing-asks` |
 | `/init` drafts the project's section from the survey, writes the files with it, and answers with what it did and the check again; a request that only checks writes nothing and answers with the check. | `init-test/init-sets-up-a-project-and-reports-what-it-did` |
 | The loop checks clean. | `init-test/the-init-loop-is-sound` |
+| /init's `:goal-achieved` is true only when each step its plan chose was done | `init-test/init-sets-up-a-project-and-reports-what-it-did`, `init-test/the-loop-files-starter-issues-when-the-plan-says`, `init-test/the-init-loop-drafts-the-profile-when-the-person-says-what-the-project-is-for` |
 | agent$init is its own loop, with the `init$*` commands only. | `agents-test/the-shipped-roster` |
 | Every turn's prompt carries the project's AGENTS.md once, however it is reached — after the instruction, before the answer format — and, at the default budget, this repository's whole; a CLAUDE.md that is only the import shows nothing; `[]` turns it off. | `agent-test/the-projects-instructions-are-in-the-prompt` |
 | The person's own instruction files follow the project's under `## User Instructions`, in their order, within a budget of their own; one already shown as the project's is not shown again; the default is `~/.brainyard/AGENTS.md` alone; `[]` turns them off. AGENTS.md comes before CLAUDE.md. | `agent-test/the-persons-own-instructions-follow-the-projects`, `agent-test/the-projects-instructions-are-in-the-prompt` |

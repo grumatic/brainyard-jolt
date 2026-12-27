@@ -33,13 +33,13 @@
  [:action {:id :drive/seed :fn :mem/set
            :set {:stop false :stopped "" :log "" :failures 0 :retry "" :retry-note "" :since "" :attempts 0 :progress ""
                  :bead "" :title "" :brief "" :head "" :work "" :work-usage {} :check "" :bead-status ""
-                 :status "" :question "" :summary ""}}]
+                 :status "" :question "" :summary "" :finished false :unfinished false}}]
  [:repeat {:id :drive/steps :max-n :config/drive-max-steps :until :mem/true? :key :stop}
   [:sequence {:id :drive/step}
    [:action {:id :drive/next :fn :tool/run :tool "drive$next"
              :in {:failures :failures :usage :usage :since :since :retry :retry :retry-note :retry-note
                   :attempts :attempts :retry-progress :progress :log :log}
-             :out {:stop :stop :stopped :stopped :bead :bead :title :title :brief :brief :head :head :since :since
+             :out {:stop :stop :stopped :stopped :finished :finished :bead :bead :title :title :brief :brief :head :head :since :since
                    :log :log}}]
    [:fallback {:id :drive/step-guard}
     ;; nothing to work on, or a limit reached: succeed, and :until ends the run
@@ -58,10 +58,12 @@
      [:action {:id :drive/settle :fn :tool/run :tool "drive$settle"
                :in {:bead :bead :title :title :status :status :question :question :summary :summary
                     :bead-status :bead-status :failures :failures :log :log :work-usage :work-usage
-                    :attempts :attempts :work :work}
+                    :attempts :attempts :work :work :unfinished :unfinished}
                :out {:failures :failures :retry :retry :retry-note :retry-note :attempts :attempts :progress :progress
-                     :stop :stop :stopped :stopped :log :log}}]]]]]
+                     :stop :stop :stopped :stopped :log :log :unfinished :unfinished}}]]]]]
  [:action {:id :drive/report :fn :tool/run :tool "drive$report"
-           :in {:log :log :stopped :stopped :since :since} :out {:answer :text}}]
+           :in {:log :log :stopped :stopped :since :since :finished :finished :unfinished :unfinished}
+           ;; whether the run got through its work, not what a bead's turn said
+           :out {:answer :text :goal-achieved :done}}]
  [:action {:id :drive/stamp :fn :react/stamp-answer}]
  [:action {:id :drive/store :fn :react/store-trajectory}]]

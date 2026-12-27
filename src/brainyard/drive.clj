@@ -66,6 +66,8 @@
 
 (defn- stop [why] {:stop true :stopped why :bead "" :brief ""})
 
+(defn- yes? [x] (contains? #{true "true"} x))
+
 (defn bead-attempts
   "How many turns one bead gets in a run before it is set aside: config's
   `:drive-bead-attempts`, at least 1 (byj-dw0)."
@@ -283,8 +285,10 @@
   first step first releases what an earlier run claimed and never settled —
   cancelled or dead in a turn (`run-over?`) — each a line of `:log`. Where
   the profile has the person choose the work (`:issue/work :ask`), the
-  person is asked first. `{:stop :stopped :bead :title :brief :head
-  :since}`; `:since` is when the run began, kept by the tree."
+  person is asked first. `{:stop :stopped :finished :bead :title :brief :head
+  :since}`; `:since` is when the run began, kept by the tree; `:finished`
+  is true only when every tracker of the profile /drive works was read and
+  none has ready work (byj-zgjx.6)."
   [config ctx args]
   (let [dir (dir-of config args)
         w (words)
@@ -341,10 +345,12 @@
                             {:errors []} here)
               b (:item found)]
           (cond
-            (nil? b) (stop (str (fill (get-in w [:stops :nothing-ready])
-                                      {:what (str/join " and " (map #(:kind (kind-words w %)) here))})
-                                (when-let [e (seq (remove nil? (:errors found)))]
-                                  (str " (" (str/join "; " e) ")"))))
+            (nil? b) (let [e (seq (remove nil? (:errors found)))]
+                       (assoc (stop (str (fill (get-in w [:stops :nothing-ready])
+                                               {:what (str/join " and " (map #(:kind (kind-words w %)) here))})
+                                         (when e (str " (" (str/join "; " e) ")"))))
+                              ;; a tracker that could not be read may have some
+                              :finished (and (nil? e) (= here driven))))
             (= :never (profile/level p :issue/work)) (stop (get-in w [:stops :work-never]))
             :else
             (let [no (when (= :ask (profile/level p :issue/work))
@@ -410,7 +416,11 @@
   a comment saying what its turns got to, and the run goes on to the next
   ready bead (byj-dw0); `ask` and `stop` end the run with the question or
   why. Every step is a line of the run's log.
-  `{:failures :retry :retry-note :attempts :progress :stop :stopped :log}`."
+  `:unfinished`, once true, stays so for the run: a bead was set aside, or
+  one judged done was left open though the profile has /drive close it — a
+  no, or a close that failed (byj-zgjx.6).
+  `{:failures :retry :retry-note :attempts :progress :stop :stopped :log
+  :unfinished}`."
   [config ctx args]
   (let [dir (dir-of config args)
         w (words)
@@ -420,6 +430,7 @@
         status (keyword (str/lower-case (str/trim (str (:status args)))))
         summary (str/trim (str (:summary args)))
         failures (or (num-of (:failures args)) 0)
+        unfinished? (yes? (:unfinished args))
         attempts (inc (or (num-of (:attempts args)) 0))
         progress (clip (:work args) progress-max-chars)
         log (str (:log args))
@@ -445,6 +456,7 @@
             r (when (and (not closed?) (nil? no) reach?)
                 (close! tl bead (str "/drive: " summary)))]
         {:failures 0 :retry "" :retry-note "" :attempts 0 :progress "" :stop false :stopped ""
+         :unfinished (or unfinished? (not (or closed? (= :never lvl) (:ok? r))))
          :log (line (str "✓ " bead " " title " — " summary
                          (cond closed? " (closed in its turn)"
                                no (str " (left open: " no ")")
@@ -453,7 +465,7 @@
       :retry
       (if (< attempts (bead-attempts config))
         {:failures (inc failures) :retry bead :retry-note summary :attempts attempts :progress progress
-         :stop false :stopped ""
+         :stop false :stopped "" :unfinished unfinished?
          :log (line (str "↻ " bead " " title " — " summary))}
         ;; its turns are spent: set aside for the person, and on to the next
         (let [said (fn [r] (when (and r (not (:ok? r))) (str " (" (:said r) ")")))
@@ -466,15 +478,16 @@
                             (do (update-claims! dir dissoc bead) nil)
                             (said (comment! tl bead (fill (word w bead :set-aside-note) vars)))))]
           {:failures (inc failures) :retry "" :retry-note "" :attempts 0 :progress "" :stop false :stopped ""
+           :unfinished true
            :log (line (str "⏸ " bead " " title " — " summary "; "
                            (fill (word w bead :set-aside) vars)
                            (when (not-empty failed) (str " — " tool " said:" failed))))}))
       :ask
       (let [q (str/trim (str (:question args)))]
-        {:failures failures :retry "" :retry-note "" :attempts 0 :progress "" :stop true
+        {:failures failures :retry "" :retry-note "" :attempts 0 :progress "" :stop true :unfinished true
          :stopped (str bead " needs you: " (if (str/blank? q) summary q))
          :log (line (str "? " bead " " title " — " summary))})
-      {:failures failures :retry "" :retry-note "" :attempts 0 :progress "" :stop true
+      {:failures failures :retry "" :retry-note "" :attempts 0 :progress "" :stop true :unfinished true
        :stopped (str bead " cannot go on: " summary)
        :log (line (str "✗ " bead " " title " — " summary))})
       spend (merge spend))))
@@ -483,7 +496,10 @@
   "The run's answer (`drive$report`): each step's line and why it stopped.
   A bead this run claimed and did
   not settle — a question or a stop ended the run, or a limit did — is
-  released first, so the next run finds it ready (byj-2pv)."
+  released first, so the next run finds it ready (byj-2pv). `:done`, the
+  turn's `:goal-achieved`, is whether the run got through its work: nothing
+  was ready any more (`:finished`), and it left nothing it took up
+  `:unfinished` (byj-zgjx.6)."
   [config args]
   (let [dir (dir-of config args)
         tl (tools config args dir (profile/read-profile dir))
@@ -495,7 +511,8 @@
                                       id)
                              (:released-end (words))))
         log (str/trim (str/join "\n" (remove str/blank? (cons (str (:log args)) released))))]
-    {:text (str "/drive:\n"
+    {:done (and (yes? (:finished args)) (not (yes? (:unfinished args))))
+     :text (str "/drive:\n"
                 (if (str/blank? log) "nothing was worked on." log)
                 "\n\nStopped: " (let [s (str/trim (str (:stopped args)))] (if (str/blank? s) "the step limit was reached." s)))}))
 
@@ -510,7 +527,7 @@
                      (any-arg :retry (tool-words/description "drive$next :retry")) (any-arg :retry-note (tool-words/description "drive$next :retry-note"))
                      (any-arg :retry-progress (tool-words/description "drive$next :retry-progress")) (any-arg :attempts (tool-words/description "drive$next :attempts"))
                      (any-arg :log (tool-words/description "drive$next :log"))]
-      :output-schema [:map [:stop :any] [:stopped :any] [:bead :any] [:brief :any] [:log {:optional true} :any]
+      :output-schema [:map [:stop :any] [:stopped :any] [:finished {:optional true} :any] [:bead :any] [:brief :any] [:log {:optional true} :any]
                       [:title {:optional true} :any] [:head {:optional true} :any] [:since {:optional true} :any]]
       :effects #{:fs/read :fs/write :process}
       :fn (fn [args ctx] (next-bead config ctx args))}
@@ -526,16 +543,18 @@
                      (any-arg :status (tool-words/description "drive$settle :status")) (any-arg :question (tool-words/description "drive$settle :question")) (any-arg :summary (tool-words/description "drive$settle :summary"))
                      (any-arg :bead-status (tool-words/description "drive$settle :bead-status")) (any-arg :failures (tool-words/description "drive$settle :failures"))
                      (any-arg :log (tool-words/description "drive$settle :log")) (any-arg :work-usage (tool-words/description "drive$settle :work-usage"))
-                     (any-arg :attempts (tool-words/description "drive$settle :attempts")) (any-arg :work (tool-words/description "drive$settle :work"))]
+                     (any-arg :attempts (tool-words/description "drive$settle :attempts")) (any-arg :work (tool-words/description "drive$settle :work"))
+                     (any-arg :unfinished (tool-words/description "drive$settle :unfinished"))]
       :output-schema [:map [:failures :any] [:stop :any] [:stopped :any] [:log :any]
-                      [:retry :any] [:retry-note :any] [:attempts :any] [:progress :any]
+                      [:retry :any] [:retry-note :any] [:attempts :any] [:progress :any] [:unfinished :boolean]
                       [:usage-cost-usd {:optional true} :any] [:usage-counts {:optional true} :any]]
       :effects #{:fs/read :fs/write :process}
       :fn (fn [args ctx] (settle config ctx args))}
      {:name "drive$report" :kind :command
       :description (tool-words/description "drive$report")
       :input-schema [:map (any-arg :dir (tool-words/description "drive$report :dir")) (any-arg :log (tool-words/description "drive$report :log")) (any-arg :stopped (tool-words/description "drive$report :stopped"))
-                     (any-arg :since (tool-words/description "drive$report :since"))]
-      :output-schema [:map [:text :string]]
+                     (any-arg :since (tool-words/description "drive$report :since"))
+                     (any-arg :finished (tool-words/description "drive$report :finished")) (any-arg :unfinished (tool-words/description "drive$report :unfinished"))]
+      :output-schema [:map [:text :string] [:done :boolean]]
       :effects #{:fs/read :fs/write :process}
       :fn (fn [args _] (report config args))}]))

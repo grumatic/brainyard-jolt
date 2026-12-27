@@ -585,6 +585,14 @@ errs toward holding: `git -C x log --grep commit y` matches
    byj-1v78.54).
 
 **`drive$report`** answers with a line per step and why the run stopped.
+Its `:done` is the turn's `:goal-achieved` (`byj-zgjx.6`): true when the
+run got through its work — it ended because every tracker it works was read
+and had nothing ready (`drive$next`'s `:finished`), and it left nothing it
+took up `:unfinished` (`drive$settle`'s): a bead set aside, or one judged
+done and still open though the profile has `/drive` close it. A run with
+nothing ready from the start is done too. One a limit, a question, a stop or
+the step cap ended is not. It speaks of this run, not of the project's goal:
+a bead blocked, or set aside by an earlier run, does not count.
 
 **A claim is released when its run ends** (`byj-2pv`). `bd ready` leaves a
 claimed bead out, so a bead a run claimed and did not settle was passed
@@ -684,6 +692,7 @@ steps offer `/drive` first (`init/next-steps.edn` `:drive`,
 | A bead a run claimed and did not settle is released when the run ends, or by the next run's first step when it was cancelled or its process died; another live session's is left | `drive-test/a-claim-a-run-never-settled-is-released`, `drive-test/a-run-that-ends-on-a-question-releases-its-bead`, `drive-test/drive-works-the-goals-beads-until-nothing-is-ready` |
 | A bead judged unfinished after its `:drive-bead-attempts` turns is set aside — unclaimed, labelled `human`, a comment saying how far it got — and the run goes on; a bead so labelled is not driven | `drive-test/a-bead-whose-turns-are-spent-is-set-aside-for-the-person`, `drive-test/drive-sets-aside-a-bead-it-cannot-finish-and-goes-on` |
 | The drive loop works each ready bead in a turn of its own until nothing is ready, and its answer says each outcome and why it stopped | `drive-test/drive-works-the-goals-beads-until-nothing-is-ready`, `drive-test/the-drive-loop-is-sound` |
+| A run's `:goal-achieved` is true only when nothing is ready any more and each bead it took up was finished and closed as the profile says | `drive-test/a-run-is-done-when-nothing-is-ready-and-nothing-it-took-up-is-left`, `drive-test/drive-works-the-goals-beads-until-nothing-is-ready`, `drive-test/drive-sets-aside-a-bead-it-cannot-finish-and-goes-on` |
 | A profile keeping its issues in GitHub is driven through gh: the oldest open issue no one is assigned and no one set aside, claimed by assigning it, checked, closed, set aside with a label the repository is given if it has none, released when the run ends; in the profile's repository when it names one; the trackers in the profile's order | `drive-test/a-profile-that-keeps-its-issues-in-github-is-driven-through-gh`, `drive-test/drive-works-a-profiles-github-issues-until-nothing-is-ready` |
 | `:issue/work` and `:decision/scope` are held by words and the drive loop, not by a gate | nothing enforces it, by design |
 

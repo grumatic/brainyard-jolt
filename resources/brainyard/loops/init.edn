@@ -16,6 +16,11 @@
 ;; check again — for a request that only checks, the check alone — then what
 ;; to do next (init$next, from init/next-steps.edn).
 ;;
+;; Its goal is achieved when every step the plan chose was done: a :did-* is
+;; true until its step runs, and then what the step says of itself — so one
+;; that failed, was declined or was skipped for want of a tool leaves the
+;; goal unachieved, while a check alone achieves it (byj-zgjx.6).
+;;
 ;; Check it before changing it: `byj loops check brainyard/loops/init.edn`.
 [:sequence {:id :init/turn}
  [:action {:id :init/start :fn :react/init}]
@@ -23,7 +28,8 @@
            :set {:scaffold false :beads false :draft false :install "" :prefix ""
                  :onboard false :profile false :profiled ""
                  :goal "" :in "" :out "" :done "" :preset "" :autonomy "" :issues ""
-                 :survey "" :notes "" :examples "" :wrote "" :beads-done "" :onboarded "" :installed "" :after "" :next ""}}]
+                 :survey "" :notes "" :examples "" :wrote "" :beads-done "" :onboarded "" :installed "" :after "" :next ""
+                 :did-draft true :did-scaffold true :did-beads true :did-profile true :did-onboard true :did-install true}}]
  [:action {:id :init/check :fn :tool/run :tool "init$check" :out {:report :text}}]
  ;; the line the person typed for /init, word for word, when they typed
  ;; it: the session's agent may have put it in its own words, or passed
@@ -40,17 +46,17 @@
    [:action {:id :init/survey :fn :tool/run :tool "init$survey" :on-error :success :out {:survey :text}}]
    [:action {:id :init/agents-md :fn :predictor/run :predictor "init/agents-md"
              :in {:request :question :survey :survey} :out {:notes :notes :examples :examples}}]]
-  [:action {:id :init/no-notes :fn :mem/set :set {}}]]
+  [:action {:id :init/no-notes :fn :mem/set :set {:did-draft false}}]]
 
  [:fallback {:id :init/scaffold?}
   [:condition {:id :init/no-scaffold? :fn :mem/match? :key :scaffold :pattern "^false$"}]
   [:action {:id :init/scaffold :fn :tool/run :tool "init$scaffold" :on-error :success
-            :in {:notes :notes} :out {:wrote :text}}]]
+            :in {:notes :notes} :out {:wrote :text :did-scaffold :done}}]]
 
  [:fallback {:id :init/beads?}
   [:condition {:id :init/no-beads? :fn :mem/match? :key :beads :pattern "^false$"}]
   [:action {:id :init/beads :fn :tool/run :tool "init$beads" :on-error :success
-            :in {:prefix :prefix} :out {:beads-done :text}}]]
+            :in {:prefix :prefix} :out {:beads-done :text :did-beads :done}}]]
 
  ;; the project's profile (RFC-073): drafted from the person's words, shown
  ;; to them, written only on their yes — after beads, so its first issues
@@ -75,24 +81,34 @@
               :out {:goal :goal :in :in :out :out :done :done :preset :preset :autonomy :autonomy :issues :issues}}]]
    [:action {:id :init/profile-write :fn :tool/run :tool "init$profile" :on-error :success
              :in {:goal :goal :in :in :out :out :done :done :preset :preset :autonomy :autonomy :issues :issues}
-             :out {:profiled :text}}]]]
+             :out {:profiled :text :did-profile :done}}]]]
 
  ;; starter issues, once beads is there, so `bd ready` has a first step
  [:fallback {:id :init/onboard?}
   [:condition {:id :init/no-onboard? :fn :mem/match? :key :onboard :pattern "^false$"}]
   [:action {:id :init/onboard :fn :tool/run :tool "init$onboard" :on-error :success
-            :out {:onboarded :text}}]]
+            :out {:onboarded :text :did-onboard :done}}]]
 
  [:fallback {:id :init/install?}
   [:condition {:id :init/no-install? :fn :mem/match? :key :install :pattern "^\\s*$"}]
   [:action {:id :init/install :fn :tool/run :tool "init$install" :on-error :success
-            :in {:tools :install} :out {:installed :text}}]]
+            :in {:tools :install} :out {:installed :text :did-install :done}}]]
 
  ;; where it stands now, after whatever was done
  [:action {:id :init/recheck :fn :tool/run :tool "init$check" :out {:after :text}}]
  ;; and what to do next, the first of it offered as the next prompt
  [:action {:id :init/next :fn :tool/run :tool "init$next" :on-error :success
            :in {:examples :examples} :out {:next :text :next-user-prompt :prompt}}]
+ [:fallback {:id :init/achieved?}
+  [:sequence {:id :init/all-done}
+   [:condition {:id :init/did-draft? :fn :mem/true? :key :did-draft}]
+   [:condition {:id :init/did-scaffold? :fn :mem/true? :key :did-scaffold}]
+   [:condition {:id :init/did-beads? :fn :mem/true? :key :did-beads}]
+   [:condition {:id :init/did-profile? :fn :mem/true? :key :did-profile}]
+   [:condition {:id :init/did-onboard? :fn :mem/true? :key :did-onboard}]
+   [:condition {:id :init/did-install? :fn :mem/true? :key :did-install}]
+   [:action {:id :init/achieved :fn :mem/set :set {:goal-achieved true}}]]
+  [:action {:id :init/not-achieved :fn :mem/set :set {:goal-achieved false}}]]
  [:action {:id :init/report :fn :mem/join
            :in {:a :wrote :b :beads-done :c :profiled :d :onboarded :e :installed :f :after :g :next} :out {:answer :joined}}]
  [:action {:id :init/stamp :fn :react/stamp-answer}]

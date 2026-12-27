@@ -325,6 +325,38 @@
     (is (not (.isFile (drive/claims-file dir))))
     (is (= "t-2" (:bead (drive/next-bead cfg {} {}))) "the next run finds it ready")))
 
+;; byj-zgjx.6: a run's :goal-achieved was false however it ended
+(deftest a-run-is-done-when-nothing-is-ready-and-nothing-it-took-up-is-left
+  (testing "only a run nothing was left for is finished"
+    (let [{:keys [bin cfg]} (setup "finished" {:preset :collaborator :issues [{:tracker :beads}]})]
+      (is (not (:finished (drive/next-bead cfg {} {}))) "work to do")
+      (is (not (:finished (drive/next-bead cfg {} {:failures 99 :usage {:cost 1e9}}))))
+      (doseq [id ["t-2" "t-3"]] (bead! bin id "closed" "task" "x" "t-1"))
+      (is (true? (:finished (drive/next-bead cfg {} {}))))
+      (spit (io/file bin "bd") "#!/bin/bash\necho 'database is locked' >&2; exit 1\n")
+      (let [r (drive/next-bead cfg {} {})]
+        (is (str/includes? (:stopped r) "database is locked"))
+        (is (false? (:finished r)) "a tracker that could not be read may have work")))
+    (is (not (:finished (drive/next-bead (:cfg (setup "finished-none" nil)) {} {}))) "no profile"))
+  (testing "a bead judged done is finished once closed as the profile says"
+    (let [settle (fn [preset autonomy ctx args]
+                   (let [{:keys [cfg]} (setup "unfinished" (cond-> {:preset preset :issues [{:tracker :beads}]} autonomy (assoc :autonomy autonomy)))]
+                     (:unfinished (drive/settle cfg ctx (merge {:bead "t-2" :title "x" :status "done" :summary "s"} args)))))
+          no {:permission-fn (fn [_] {:denied true :reason "not yet"})}]
+      (is (false? (settle :collaborator nil {} {})))
+      (is (true? (settle :collaborator nil {} {:unfinished true})) "one left earlier stays left")
+      (is (true? (settle :conservative nil no {})) "the person said no to closing it")
+      (is (false? (settle :conservative nil no {:bead-status "closed"})) "closed in its turn")
+      (is (false? (settle :collaborator {:issue/close :never} {} {})) "the profile leaves closing to the person")
+      (is (false? (settle :collaborator nil {} {:status "retry"})) "worked again next")
+      (is (true? (settle :collaborator nil {} {:status "retry" :attempts 2})) "set aside")))
+  (testing "the report puts the two together"
+    (let [{:keys [cfg]} (setup "done" {:preset :collaborator})
+          done #(:done (drive/report cfg %))]
+      (is (true? (done {:finished true :unfinished false})))
+      (is (false? (done {:finished true :unfinished true})))
+      (is (false? (done {:finished false :unfinished false})) "a limit, a question or the step cap ended it"))))
+
 (deftest a-profile-that-keeps-its-issues-in-github-is-driven-through-gh
   ;; byj-m6f: the open issues no one is assigned, oldest first, claimed by
   ;; assigning them to gh's user, checked, closed and set aside through gh
@@ -415,6 +447,7 @@
     (is (some #(str/starts-with? % "close t-3") (calls bin)))
     (is (str/includes? (:answer r) "/drive:\n✓ t-2 server shell — done and checked (closed)\n✓ t-3 terminal — done and checked (closed)"))
     (is (str/includes? (:answer r) "Stopped: Nothing is ready: every bead of the project"))
+    (is (true? (:goal-achieved r)) "nothing ready is left, and each bead was closed (byj-zgjx.6)")
     (is (not (str/includes? (:answer r) "Still open under")) "the goal has no epic to say what is open under (byj-yq9)")
     (is (not (.isFile (drive/claims-file dir))) "every claim settled")))
 
@@ -471,4 +504,5 @@
     (is (str/includes? (:answer r) "⏸ t-2 server shell — ran out of steps; set aside after 3 turns"))
     (is (str/includes? (:answer r) "✓ t-3 terminal — done and checked (closed)"))
     (is (str/includes? (:answer r) "Stopped: Nothing is ready: every bead of the project"))
+    (is (false? (:goal-achieved r)) "a bead set aside is not done, whatever came after it (byj-zgjx.6)")
     (is (not (.isFile (drive/claims-file dir))) "the bead set aside is no longer recorded")))

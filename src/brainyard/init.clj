@@ -736,13 +736,15 @@
   repository's there, and `.brainyard/` taken out of .gitignore — each created when
   absent; when present, only brainyard's marked blocks, the import line or the
   missing lines are written, after a snapshot. A second run writes nothing.
-  `dry-run` plans and writes nothing. `{:writes :snapshot? :text}`."
+  `dry-run` plans and writes nothing. `{:writes :snapshot? :done :text}`,
+  `:done` unless it was a dry run."
   [config & [{:keys [dir dry-run notes]}]]
   (let [dir (or (not-empty (str dir)) (:project-dir config) (:working-dir config) ".")
         plan (plan-writes dir {:notes notes :agents-md? (:agents-md-profile? config)})
         dry? (contains? #{true "true"} dry-run)
         r (if dry? {:writes (mapv #(select-keys % [:path :action :link-to :kept]) plan)} (apply-writes! dir plan))]
-    (assoc r :text (str (if dry? "Would write, in " "Wrote, in ") (.getCanonicalPath (io/file dir)) ":\n"
+    (assoc r :done (not dry?)
+           :text (str (if dry? "Would write, in " "Wrote, in ") (.getCanonicalPath (io/file dir)) ":\n"
                         (writes-text (:writes r) dry?)
                         (when (:snapshot r) (str "\nWhat was there before is in " (:snapshot r) "."))))))
 
@@ -795,7 +797,8 @@
   hooks, its AGENTS.md blocks, the beads skill, `.claude` and `.codex` hooks);
   nothing of bd's is copied here. A CLAUDE.md that imports AGENTS.md is kept
   to the import: any block bd put in it is removed (RFC-040). bd commits its
-  own files; the commits it made are listed. `{:ran :commits :text}`, or
+  own files; the commits it made are listed. `{:ran :commits :done :text}`,
+  `:done` when all bd was asked went through or nothing was to do, or
   `{:skipped}` when there is no bd, or when the profile keeps the issues
   elsewhere (`beads-elsewhere`, byj-7k4n): then bd is not run at all."
   [config & [{:keys [dir prefix codex? path]}]]
@@ -806,9 +809,9 @@
         elsewhere (beads-elsewhere dir)]
     (cond
       elsewhere
-      {:skipped elsewhere :text (str "Beads not set up: " elsewhere " (.brainyard/profile.edn).")}
+      {:skipped elsewhere :done true :text (str "Beads not set up: " elsewhere " (.brainyard/profile.edn).")}
       (not bd)
-      {:skipped "bd is not installed" :text "Beads not set up: bd is not installed (init$check says how to install it)."}
+      {:skipped "bd is not installed" :done false :text "Beads not set up: bd is not installed (init$check says how to install it)."}
       :else
       (let [from (head dir)
             init (when-not (.isDirectory (io/file dir ".beads"))
@@ -830,6 +833,7 @@
             _ (doseq [l links] (link! dir l))]
         {:ran (mapv #(select-keys % [:argv :ok?]) ran)
          :commits commits
+         :done (every? :ok? ran)
          :links (mapv :path links)
          :text (str "Beads, set up by bd:\n"
                     (if (seq ran)
@@ -910,7 +914,7 @@
   this platform, and only one a package manager runs unattended
   (`runnable?`); any other is given for the person to run. A tool already
   installed is left. Headless, nothing is run: the commands are listed.
-  `{:text :installed}`."
+  `{:text :installed :done}`, `:done` when each one named is there now."
   [config ctx & [{:keys [tools path]}]]
   (let [names (->> (if (sequential? tools) tools (str/split (str tools) #"[\s,]+"))
                    (map str/trim) (remove str/blank?) distinct)
@@ -922,7 +926,7 @@
                 (cond
                   (nil? req) [n nil (str n ": not one of the tools /init knows")]
                   ;; the version when it said one in time (byj-s4qc)
-                  (:available? st) [n nil (str n ": already installed" (some->> (:version st) (format " (%s)")))]
+                  (:available? st) [n :there (str n ": already installed" (some->> (:version st) (format " (%s)")))]
                   (nil? cmd) [n nil (str n ": no install command for this platform" (when (:url req) (str " — see " (:url req))))]
                   (not (runnable? cmd)) [n nil (str n ": run it yourself — " (str/join ", or " (:install st)))]
                   :else
@@ -941,7 +945,8 @@
                         [n true (str n ": installed with `" cmd "`")]
                         [n nil (str n ": `" cmd "` failed — "
                                     (clip (str/trim (str (:err ok) (:out ok) (when (:timeout r) "no answer in time"))) 600))])))))]
-    {:installed (vec (keep (fn [[n ok]] (when ok n)) lines))
+    {:installed (vec (keep (fn [[n ok]] (when (true? ok) n)) lines))
+     :done (every? second lines)
      :text (if (seq lines)
              (str "Installing:\n" (str/join "\n" (map #(str "  " (nth % 2)) lines)))
              "")}))
@@ -1104,7 +1109,8 @@
   in every mode, as installing is; headless nothing is written and the draft
   is shown. With `profile$edit` (`edit-profile`), the profile's only
   writer: the profile's tripwire keeps every other tool from it, and each
-  writes only what the person said yes to. `{:text :written?}`."
+  writes only what the person said yes to. `{:text :written? :done}`,
+  `:done` when it was written and each first issue it was to file was."
   [config ctx & [{:keys [dir issues path] :as args}]]
   (let [dir (or (not-empty (str dir)) (:project-dir config) (:working-dir config) ".")
         bd (on-path "bd" (or path (System/getenv "PATH")))
@@ -1132,7 +1138,7 @@
                                  :args (select-keys args [:goal :preset]) :effects #{:fs/write :process}
                                  ;; a yes to one profile is not a yes to the next (byj-8b3)
                                  :every-time? true})]
-      {:written? false
+      {:written? false :done false
        :text (str "The profile was not written (" no "). The draft:\n\n" block
                   "\n\nTo change it, run /init again saying what should differ.")}
       (let [create (fn [& xs]
@@ -1150,6 +1156,7 @@
             agents (io/file dir "AGENTS.md")
             {:keys [git block]} (put-profile! dir data {:agents-md? (:agents-md-profile? config)})]
         {:written? true
+         :done (or (not filing?) (= (count ids) (count issues)))
          :text (str (tool-words/says "init/write-profile") (name (:preset resolved)) ")"
                     (when block ", shown in AGENTS.md")
                     (staged-words git "to commit with /init's other files") "."
@@ -1447,13 +1454,14 @@
   names (`{:name :for :install}`, else init$check's missing optional and
   feature tools). Nothing is filed when the project has any issue with that
   label already, closed or not, nor without bd or `.beads/`.
-  `{:filed [ids] :text}`, or `{:skipped :text}`."
+  `{:filed [ids] :done :text}`, or `{:skipped :done :text}`: `:done` when
+  each was filed, now or before."
   [config & [{:keys [dir path missing data]}]]
   (let [dir (or (not-empty (str dir)) (:project-dir config) (:working-dir config) ".")
         path (or path (System/getenv "PATH"))
         bd (on-path "bd" path)
         {:keys [label epic issues tool]} (or data @onboarding)
-        skip (fn [why] {:skipped why :text (str "Starter issues not filed: " why ".")})]
+        skip (fn [why] {:skipped why :done false :text (str "Starter issues not filed: " why ".")})]
     (cond
       (not bd) (skip "bd is not installed")
       (not (.isDirectory (io/file dir ".beads"))) (skip "beads is not set up here")
@@ -1461,7 +1469,7 @@
       (let [there (labelled bd dir label nil)]
         (cond
           (nil? there) (skip "bd could not list this project's issues")
-          (seq there) {:skipped "already filed"
+          (seq there) {:skipped "already filed" :done true
                        :text (str "Starter issues: filed before (" (count there) ", label " label "); `bd ready` shows the open ones.")}
           :else
           (let [facts (next-facts (project-status dir))
@@ -1492,6 +1500,7 @@
                                      missing))
                     filed (into [epic-id] (concat (vals ids) tools))]
                 {:filed filed
+                 :done (= (count filed) (+ 1 (count shown) (count missing)))
                  :text (str "Starter issues, filed in beads (label " label "):\n  " epic-id " " (:title epic)
                             (str/join "" (for [i shown :when (ids (:id i))] (str "\n  " (ids (:id i)) " " (:title i))))
                             (str/join "" (for [[id t] (map vector tools missing)] (str "\n  " id " " (fill (:title tool) t))))
@@ -1531,7 +1540,7 @@
                    [:dir {:optional true} [:string {:desc (tool-words/description "init$scaffold :dir")}]]
                    [:dry-run {:optional true} [:any {:desc (tool-words/description "init$scaffold :dry-run")}]]
                    [:notes {:optional true} [:string {:desc (tool-words/description "init$scaffold :notes")}]]]
-    :output-schema [:map [:text :string] [:writes :any] [:snapshot {:optional true} :string]]
+    :output-schema [:map [:text :string] [:writes :any] [:snapshot {:optional true} :string] [:done :boolean]]
     :effects #{:fs/read :fs/write}
     :fn (fn [args _] (scaffold config args))}
    {:name "init$beads" :kind :command
@@ -1539,7 +1548,7 @@
     :input-schema [:map
                    [:dir {:optional true} [:string {:desc (tool-words/description "init$beads :dir")}]]
                    [:prefix {:optional true} [:string {:desc (tool-words/description "init$beads :prefix")}]]]
-    :output-schema [:map [:text :string] [:ran {:optional true} :any] [:commits {:optional true} :any] [:skipped {:optional true} :string]]
+    :output-schema [:map [:text :string] [:ran {:optional true} :any] [:commits {:optional true} :any] [:skipped {:optional true} :string] [:done :boolean]]
     :effects #{:fs/write :process}
     :fn (fn [args _] (beads config args))}
    {:name "init$survey" :kind :command
@@ -1559,7 +1568,7 @@
    {:name "init$onboard" :kind :command
     :description (tool-words/description "init$onboard")
     :input-schema [:map [:dir {:optional true} [:string {:desc (tool-words/description "init$onboard :dir")}]]]
-    :output-schema [:map [:text :string] [:filed {:optional true} :any] [:skipped {:optional true} :string]]
+    :output-schema [:map [:text :string] [:filed {:optional true} :any] [:skipped {:optional true} :string] [:done :boolean]]
     :effects #{:fs/write :process}
     :fn (fn [args _] (onboard config args))}
    {:name "init$profile" :kind :command
@@ -1573,12 +1582,12 @@
                    [:preset {:optional true} [:string {:desc (tool-words/description "init$profile :preset")}]]
                    [:autonomy {:optional true} [:string {:desc (tool-words/description "init$profile :autonomy")}]]
                    [:issues {:optional true} [:string {:desc (tool-words/description "init$profile :issues")}]]]
-    :output-schema [:map [:text :string] [:written? :any]]
+    :output-schema [:map [:text :string] [:written? :any] [:done :boolean]]
     :effects #{:fs/write :process}
     :fn (fn [args ctx] (write-profile config ctx args))}
    {:name "init$install" :kind :command
     :description (tool-words/description "init$install")
     :input-schema [:map [:tools [:any {:desc (tool-words/description "init$install :tools")}]]]
-    :output-schema [:map [:text :string] [:installed :any]]
+    :output-schema [:map [:text :string] [:installed :any] [:done :boolean]]
     :effects #{:process :network}
     :fn (fn [args ctx] (install config ctx args))}])
