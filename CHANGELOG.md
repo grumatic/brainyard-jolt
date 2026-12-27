@@ -32,6 +32,21 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   model names up to three things a later session would need, and
   `/proposals accept memory/KEY` stores one. Nothing is stored unasked.
 
+- **`/config` can set the permission keys**: the mode, the allowed directories,
+  the lists of what is asked about and refused, auto mode's settings, and
+  `project-homes-shared?`, which opens other projects' folders in
+  `~/.brainyard/projects` to this project's tools. Only a line you type sets
+  one, never the agent. A change that loosens the gate asks first and shows what
+  goes and what comes. They apply from the next session; `bypass` is still never
+  kept in a file.
+
+- **Changing a setting twice in `/config`'s editor keeps both changes** when it
+  waits for the next session. The second started from the old value.
+
+- **What is wrong with the settings is a dialog** in the full-screen terminal,
+  closed with Enter or Esc: a config file's problems, a refused `/config`
+  value, and why a setting may not be changed.
+
 ## v0.3.26 — 2026-12-26
 
 - **The binary is 62 MB, not 215 MB** (arm64 macOS), starts sooner and takes

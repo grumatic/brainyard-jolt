@@ -395,7 +395,9 @@
     (is (not (str/includes? commands-src ":person"))
         "no command body may mention :person")
     (is (not (str/includes? commands-src "grant!"))
-        "nor call grant! — the prompt is its only caller"))
+        "nor call grant! — the prompt is its only caller")
+    (is (not (str/includes? commands-src ":typed"))
+        "nor ask as a line the person typed (byj-e4my)"))
 
   (testing "and the only caller in src/ is the ask prompt"
     (let [callers (for [f (file-seq (io/file "src"))
@@ -403,6 +405,92 @@
                         :when (str/includes? (slurp f) "configbox/grant!")]
                     (.getName f))]
       (is (= ["permission.clj"] (vec callers))))))
+
+(def ^:private permission-keys
+  (set (filter #(= :permissions (get-in config/config-items [% :family])) config/config-keys)))
+
+(deftest a-typed-line-may-write-every-permission-key
+  ;; byj-e4my, byj-36u3: by /config, and by nothing a tool reaches
+  (let [c (project+home "configbox-typed")
+        f (config/config-file (:project-dir c))
+        typed #(cb/set-key! c :project %1 %2 {:reason "t" :by :typed})]
+    (is (= permission-keys cb/typed-keys))
+    (doseq [k permission-keys]
+      (is (some? (cb/unwritable k)) (str k ": config$set and byj config set ask as nobody"))
+      (is (nil? (cb/unwritable k :typed)) (str k)))
+    (is (= :writable (:stage (cb/set-key! c :project :project-homes-shared? true {:reason "t"}))))
+    (is (= :writable (:stage (cb/set-key! c :project :project-homes-shared? true {:reason "t" :by :person})))
+        "nor is it one the gate's prompt grants")
+    (is (true? (:ok? (typed :project-homes-shared? true))))
+    (is (true? (get-in (read-edn f) [:agent :config :project-homes-shared?])))
+    (testing "what no file may hold is refused a typed line too"
+      (is (= :schema (:stage (typed :permission-mode :bypass))))
+      (is (= :schema (:stage (typed :auto-mode-on-unsure :dney))) "a misspelt value is not kept")
+      (is (true? (:ok? (typed :auto-mode-on-unsure :deny))))
+      (is (some? (cb/unwritable :builtin-hooks? :typed)) "off, it takes the gate away"))
+    (testing "the rows say it may be written only to who may"
+      (let [row #(first (apply cb/rows c :project-homes-shared? nil %))]
+        (is (false? (:writable? (row []))))
+        (is (true? (:writable? (row [:typed]))))
+        (is (nil? (:why-not (row [:typed]))))))))
+
+(deftest which-way-a-permission-key-loosens-the-gate
+  ;; byj-36u3: what a typed line is asked about before it is written
+  (doseq [k permission-keys]
+    (is (contains? (get config/config-items k) :loosens) (str k " says which way loosens the gate")))
+  (doseq [[k now then loosens?]
+          [[:permission-mode :auto :auto-approve true]
+           [:permission-mode :auto :ask-each-time false]
+           [:permission-mode :deny-by-default :ask-each-time true]
+           [:project-homes-shared? false true true]
+           [:project-homes-shared? true false false]
+           [:path-permission? true false true]
+           [:path-permission? false true false]
+           [:auto-mode-on-unsure :deny :ask true]
+           [:auto-mode-on-unsure :ask :deny false]
+           [:auto-mode-classifier-timeout-ms 20000 5 false]
+           [:auto-mode-classifier-lm nil "a/b" false]
+           [:allowed-dirs ["/a"] ["/a" "/b"] true]
+           [:allowed-dirs ["/a" "/b"] ["/a"] false]
+           [:bash-ask-commands ["rm *"] ["rm *" "mv *"] false]
+           [:bash-ask-commands ["rm *" "mv *"] ["mv *"] true]
+           [:tool-ask-effects #{:a} #{} true]
+           [:tool-ask-effects #{:a} [:a] false]
+           [:bash-allow-commands [] ["git"] false]
+           [:bash-allow-commands ["git"] [] true]
+           [:bash-allow-commands ["git"] ["git" "ls"] true]
+           [:bash-allow-commands ["git" "ls"] ["git"] false]]]
+    (is (= loosens? (config/loosens? k now then)) (pr-str k now then))))
+
+(deftest what-a-permission-change-does-is-told-before-it-is-written
+  ;; byj-36u3: a list set by /config replaces the default, and a guard's files
+  ;; are combined
+  (let [stock (:denied-paths config/defaults)]
+    (testing "what goes out of the default is named, and nothing is written"
+      (let [c (project+home "configbox-change")
+            {:keys [loosens? removed added still]} (cb/change c :project :denied-paths ["~/x"] false)]
+        (is (true? loosens?))
+        (is (= stock removed))
+        (is (= ["~/x"] added))
+        (is (empty? still))
+        (is (false? (:loosens? (cb/change c :project :denied-paths (conj stock "~/x") false))))
+        (is (not (.exists (config/config-file (:project-dir c)))))))
+    (testing "an entry another file holds stays, and is said with its file"
+      (let [c (project+home "configbox-change-user")
+            user (config/config-file (:user-dir c))]
+        (io/make-parents user)
+        (spit user (pr-str {:agent {:config {:denied-paths ["~/x"] :permission-mode :ask-each-time}}}))
+        (let [{:keys [then loosens? still]} (cb/change c :project :denied-paths ["~/y"] false)]
+          (is (= ["~/x" "~/y"] then))
+          (is (false? loosens?))
+          (is (= [["~/x"]] (map :entries still)))
+          (is (= [(.getPath user)] (map :path still))))
+        (testing "and a value unset falls back to the other file's"
+          (is (true? (:ok? (cb/set-key! c :project :permission-mode :auto-approve {:reason "t" :by :typed}))))
+          (let [{:keys [now then from loosens?]} (cb/change c :project :permission-mode nil true)]
+            (is (= [:auto-approve :ask-each-time] [now then]))
+            (is (= (.getPath user) from))
+            (is (false? loosens?))))))))
 
 (deftest a-write-is-an-effect-the-gate-can-reach
   (let [ctx (agent/make-ctx {:config (project+home "configbox-effects")

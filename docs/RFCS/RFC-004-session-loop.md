@@ -451,12 +451,15 @@ is a picker (RFC-028).
 `/config KEY VALUE` and `/config unset KEY` write the project's config.edn
 through `configbox/set-key!`, as `config$set` and `config$unset` do: typed by
 the key's schema, snapshot first, read back, reverted if it did not land. It
-asks as nobody in particular, so a permission key is refused here as it is to
-the agent: RFC-012 lets a person grant one at the gate's prompt and nowhere
-else. It needs no `:config-write?`, which only keeps writing in a person's
-hands. A write is put in force at once, by the reload a turn's start does
-(RFC-013), which says what changed; when a flag or the environment still
-outranks the file, the command says so. An open editor is handed the new rows.
+refuses a permission key as they do, but for a line the person typed, which one
+from the session channel, a schedule, a finished task or a pipe is not; a typed
+line that loosens the gate is confirmed first (RFC-013, `byj-36u3`). A refusal
+is a dialog where the front end has one (`:present :problems`), else a line in
+the transcript. It needs no
+`:config-write?`, which only keeps writing in a person's hands. A write is put
+in force at once, by the reload a turn's start does (RFC-013), which says what
+changed; when a flag or the environment still outranks the file, the command
+says so. An open editor is handed the new rows.
 
 **`/status` is Claude Code's, from what the port knows.** One aligned block:
 the session's name (its recap's title), id and kind (full-screen or inline,
@@ -584,7 +587,7 @@ drift the moment one of them is edited.
 | `/compact` folds the turns before the last KEEP (`:full-depth` by default) into one summary turn, the kept ones unsent; a later one folds the earlier summary in; nothing to fold says so. | `session-test/compact-summarizes-the-earlier-turns` |
 | `:output-style` names a display level (`-v` outranks it), takes only its three styles, and an edit resets every viewer's level from the next command or turn; `/config` lists the families, one family, or one key in full, and masks a secret-shaped value. | `session-test/output-style-sets-how-much-is-shown`, `session-test/config-is-a-command` |
 | `/config` and `/model` hand a front end with `:present` their rows instead of the text; a `/config` write is in force at once and the open editor gets the new rows; `/model N` and a bare curated id switch. | `session-test/the-config-editor-and-the-model-picker-are-handed-their-rows` |
-| `/config KEY VALUE` writes the project file typed by the schema, refuses a value the key cannot take, and refuses a permission key. | `session-test/config-key-value-writes-the-project-file` |
+| `/config KEY VALUE` writes the project file typed by the schema, refuses a value the key cannot take, and writes a permission key only for a line the person typed, confirmed where it loosens the gate. | `session-test/config-key-value-writes-the-project-file`, `session-test/a-typed-config-line-opens-the-other-projects-homes`, `session-test/a-config-line-that-loosens-the-gate-is-confirmed-first` |
 | A session that runs out of `:max-turns` says so when it closes; one that was ended does not. | `session-test/a-session-at-its-turn-limit-says-so` |
 | `/model` switches the model for later calls and refuses a label naming no provider. | `session-test/model-switches-for-the-next-turn` |
 | `/effort` sets the level for this session alone, on the model in force; an edit of the files does not move it while it holds, a `/model` switch keeps it, `auto` is the model's default, `reset` the config's. | `session-test/effort-is-set-for-this-session-alone` |

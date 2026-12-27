@@ -13,7 +13,7 @@
   **What may not be written is the point of the namespace.** brainyard's
   allowlist of writable paths *includes* `[:permissions :mode]` and
   `[:permissions :allowed-dirs]`, and guards them with a rule that they never
-  self-confirm under `--auto`. Here they are not writable at all, by any route
+  self-confirm under `--auto`. Here no tool writes them, by any route
   (divergence `config-never-writes-permissions`): a config file outlives the
   session that wrote it, so an agent that can widen its own permission gate can
   widen it permanently, and the one thing a gate must not be is something the
@@ -43,8 +43,8 @@
   #{:working-dir :project-dir :session-id :resume})
 
 (def grantable
-  "The only permission keys a PERSON may write without opening the file, and
-  then only through `grant!` — the terminal prompt's \"remember\" answer
+  "The permission keys a PERSON may write by answering the gate's prompt, and
+  only through `grant!` — the terminal prompt's \"remember\" answer
   (RFC-012, `byj-gly.83`).
 
   Two allowlists and the mode. Not the denies, not `:tool-ask-effects`, not
@@ -52,6 +52,19 @@
   for the one thing that was just asked about, and removing a refusal is a
   different act that belongs in the file where it can be read in context."
   #{:tool-allow-tools :allowed-dirs :permission-mode})
+
+(def typed-keys
+  "The permission keys a person may write by typing `/config KEY VALUE` in
+  their session (byj-e4my), asked for with `by` = `:typed`: every one
+  (byj-36u3). They are refused to keep the agent from widening its own gate,
+  not to keep the person from it. The session passes `:typed` for a line the
+  person typed and for no other: one from the session channel, a schedule, a
+  finished task or a pipe is refused, as `config$set` and `byj config set`
+  are, which a tool can reach. A change that loosens the gate (`change`) the
+  person confirms first. Like every permission key, what is written waits for
+  the next session (`config/applies-next-session?`). Not `:builtin-hooks?`,
+  which takes the gate away."
+  (set (filter #(= :permissions (get-in config/config-items [% :family])) config/config-keys)))
 
 (defn- unwritable* [k]
   (cond
@@ -74,10 +87,15 @@
   `grantable` keys are allowed and everything else is refused exactly as
   before. **No command may pass it**: `configbox-test/no-command-can-ask-as-a-person`
   reads the command table and fails if one does, which is what keeps the
-  distinction between a person and the agent asking on a person's behalf."
+  distinction between a person and the agent asking on a person's behalf.
+
+  With `by` = `:typed` — a `/config` line the person typed — `typed-keys` are
+  allowed, every permission key, and nothing else more. No command may pass
+  that either."
   ([k] (unwritable k nil))
   ([k by]
-   (if (and (= :person by) (grantable k) (config/config-keys k))
+   (if (and (config/config-keys k)
+            (case by :person (grantable k) :typed (typed-keys k) nil))
      nil
      (unwritable* k))))
 
@@ -92,8 +110,9 @@
   "This run's settings as rows — `{:key :value :default :source :doc :writable?}`,
   with `:changed?` where the value is not stock and `:why-not` where it may not
   be written — for `want` (one key, or nil for all) in `family` (or all).
-  What `config$read` returns and `/config` shows."
-  [c want family]
+  What `config$read` returns and `/config` shows — the latter with `by`
+  `:typed`, since what the person may write there is more (`unwritable`)."
+  [c want family & [by]]
   (for [k (sort config/config-keys)
         :when (and (or (nil? want) (= want k))
                    (or (str/blank? (str family))
@@ -106,9 +125,9 @@
              :default (shown k (get config/defaults k))
              :source (get (:config-sources c {}) k :default)
              :doc (get-in config/config-items [k :doc])
-             :writable? (writable? k)}
+             :writable? (nil? (unwritable k by))}
       (not= (get c k) (get config/defaults k)) (assoc :changed? true)
-      (unwritable k) (assoc :why-not (unwritable k)))))
+      (unwritable k by) (assoc :why-not (unwritable k by)))))
 
 ;; --- secrets ---------------------------------------------------------------------------
 
@@ -342,18 +361,12 @@
       (io/copy (io/file (:path snap)) f))
     (catch Throwable _ nil)))
 
-(defn set-key!
-  "Write one key at a scope, or report why not.
-
-  `v` is the value already coerced — `config$set` coerces from a string by the
-  key's declared type, as brainyard's `agent-runtime$config` does.
-
-  Returns `{:ok? true :path :scope :was :now :snapshot}`, or `{:ok? false
-  :stage …}` where stage is one of `:writable`, `:schema`, `:secret`, `:mtime`,
-  `:snapshot`, `:write`, `:verify`."
-  [config scope k v {:keys [reason expected-mtime unset? by]}]
-  (let [f (scope-file config scope)
-        rscope (resolved-scope config scope)]
+(defn refusal
+  "Why `set-key!` would not write `v` to `k` at `scope`, as the map it answers
+  with, or nil when it would try: what can be told before anything is written,
+  so a person is not asked about a write that would be refused."
+  [config scope k v {:keys [expected-mtime unset? by]}]
+  (let [f (scope-file config scope)]
     (cond
       (nil? f)
       {:ok? false :stage :scope :error "no config directory resolvable for that scope"}
@@ -371,9 +384,22 @@
 
       (and expected-mtime (.isFile f) (not= expected-mtime (.lastModified f)))
       {:ok? false :stage :mtime :expected expected-mtime :actual (.lastModified f)
-       :error "config.edn changed since you read it — read it again before writing."}
+       :error "config.edn changed since you read it — read it again before writing."})))
 
-      :else
+(defn set-key!
+  "Write one key at a scope, or report why not.
+
+  `v` is the value already coerced — `config$set` coerces from a string by the
+  key's declared type, as brainyard's `agent-runtime$config` does.
+
+  Returns `{:ok? true :path :scope :was :now :snapshot}`, or `{:ok? false
+  :stage …}` where stage is one of `:writable`, `:schema`, `:secret`, `:mtime`,
+  `:snapshot`, `:write`, `:verify`."
+  [config scope k v {:keys [reason unset?] :as opts}]
+  (let [f (scope-file config scope)
+        rscope (resolved-scope config scope)]
+    (if-let [no (refusal config scope k v opts)]
+      no
       (let [current (read-scope config scope)
             was (get-in current [:agent :config] {})
             snap (take-snapshot! config scope (or reason (name k)))]
@@ -404,6 +430,50 @@
                 (restore! f snap)
                 {:ok? false :stage :write :reverted? true :error (ex-message e)}))))))))
 
+(defn- config-files
+  "The config files a run reads, in `config/load-config`'s order, each once."
+  [config]
+  (reduce (fn [acc scope]
+            (let [f (try (scope-file config scope) (catch Throwable _ nil))]
+              (if (or (nil? f) (some #(= (.getCanonicalPath %) (.getCanonicalPath f)) acc))
+                acc
+                (conj acc f))))
+          [] [:user :project :local]))
+
+(defn change
+  "What writing `v` to `k` at `scope` (or unsetting it) changes in what the
+  config files together give the next session (byj-36u3), nothing written:
+  `{:now :then :loosens?}`, `:loosens?` as `config/loosens?` has it — and for
+  a list `:removed` and `:added`, its entries that go and come. What the write
+  does not reach is said too: `:still`, `[{:path :entries}]`, the entries
+  another file keeps in a key whose files are combined; `:from`, the path of
+  another file whose value is the one in force."
+  [config scope k v unset?]
+  (let [path #(.getCanonicalPath %)
+        target (some-> (scope-file config scope) path)
+        before (mapv (fn [f] [f (:config (config/read-file f))]) (config-files config))
+        after (mapv (fn [[f m]] [f (cond (not= target (path f)) m
+                                         unset? (dissoc m k)
+                                         :else (assoc m k v))])
+                    before)
+        value #(config/value-in-files (map second %) k (:project-dir config))
+        now (value before)
+        then (value after)
+        setters (filter (fn [[_ m]] (contains? m k)) after)
+        other? (fn [[f _]] (not= target (path f)))]
+    (cond-> {:now now :then then :loosens? (config/loosens? k now then)}
+      (#{"vector" "set"} (get-in config/config-items [k :type]))
+      (assoc :removed (vec (remove (set then) now)) :added (vec (remove (set now) then)))
+
+      (contains? config/union-keys k)
+      (assoc :still (vec (for [[f m] (filter other? setters)
+                               :let [left (vec (remove (set (when-not unset? v)) (get m k)))]
+                               :when (seq left)]
+                           {:path (.getPath f) :entries left})))
+
+      (and (not (contains? config/union-keys k)) (some-> (last setters) other?))
+      (assoc :from (.getPath (first (last setters)))))))
+
 (defn grant!
   "Persist a permission a PERSON just granted at the terminal (RFC-012).
 
@@ -411,10 +481,10 @@
   permitted by the one thing that was asked about, and replacing the list would
   silently drop every earlier grant. `:permission-mode` is set, being one value.
 
-  This is the only route by which a permission key is ever written, and the
-  only caller is the ask prompt's `remember` answer. It is not reachable from a
-  tool: no command passes `:by :person`, and a test reads the command table to
-  keep that true."
+  Beside a typed `/config` line's `typed-keys`, this is the only route by
+  which a permission key is ever written, and the only caller is the ask
+  prompt's `remember` answer. It is not reachable from a tool: no command
+  passes `:by :person`, and a test reads the command table to keep that true."
   [config scope k v reason]
   (if-not (grantable k)
     {:ok? false :stage :writable :error (str k " is not a grantable permission key")}

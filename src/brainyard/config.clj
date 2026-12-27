@@ -370,10 +370,10 @@
    :builtin-hooks? {:type "boolean" :default true :family :hooks :doc "Install the built-in hooks, including the loop guard and the permission gates."}
    :hook-authoring? {:type "boolean" :default true :family :hooks :doc "Offer the hook$* commands."}
    :enable-user-hooks {:type "boolean" :default true :family :hooks :doc "Kill-switch for firing user hooks; the files stay on disk."}
-   :permission-mode {:type "keyword" :default :auto :family :permissions
+   :permission-mode {:type "keyword" :default :auto :family :permissions :loosens [:deny-by-default :ask-each-time :auto :auto-approve :bypass]
                      :enum [:auto :auto-approve :ask-each-time :deny-by-default :bypass]
                      :doc ":auto-approve | :ask-each-time | :deny-by-default | :auto (approve in a container; else, where a gate would ask, the auto-mode classifier decides and asks only where the person's yes is needed) | :bypass (nobody is asked anything, for automation at the person's own risk; what is refused outright still is; a person sets it with --permission-mode, the environment or shift+tab, never a file)."}
-   :tool-approval-patterns {:type "vector" :default [] :merge :union :family :permissions :doc "Tool-name globs needing permission."}
+   :tool-approval-patterns {:type "vector" :default [] :merge :union :family :permissions :loosens :removed :doc "Tool-name globs needing permission."}
    :claude-command {:type "string" :default "claude" :family :tools
                     :doc "The Claude Code CLI the agent page starts and resumes Claude Code sessions with (byj-gly.287.3, RFC-033)."}
    :codex-command {:type "string" :default "codex" :family :tools
@@ -471,23 +471,23 @@
                        :doc "The beads CLI a delegation's outcome is noted on its bead with (claude$finish)."}
    :claude-max-cost-usd {:type "number" :default 5.0 :family :agents
                          :doc "What a delegation to Claude Code may cost, priced from its transcript, before agent$claude stops guiding it and asks."}
-   :auto-mode-classifier? {:type "boolean" :default true :family :permissions
+   :auto-mode-classifier? {:type "boolean" :default true :family :permissions :loosens :on
                            :doc "In :auto outside a container, where a gate would ask, a classifier (predictor permission/classify) decides first: allow runs the call, block refuses it with a reason, ask puts it to the person. Off: :auto asks, as brainyard's does."}
-   :auto-mode-classifier-lm {:type "string" :default nil :family :permissions
+   :auto-mode-classifier-lm {:type "string" :default nil :family :permissions :loosens :never
                              :doc "The model the auto-mode classifier asks, as provider/model. Unset: the session's standard-tier model — what :agent-lm-tiers names for :standard, else the standard model of the session's own provider (claude-code's sonnet, codex's gpt-5.6-terra) — and the session's own model where there is none or it fails (byj-2l3b). One named here is the only one asked."}
-   :auto-mode-classifier-timeout-ms {:type "integer" :default 20000 :family :permissions
+   :auto-mode-classifier-timeout-ms {:type "integer" :default 20000 :family :permissions :loosens :never
                                      :doc "How long the auto-mode classifier may take over one call, its retries included, before the call is put to the person as one it could not check; never allowed for it. 0 waits as long as the model's own call does (byj-2l3b)."}
-   :auto-mode-classify-every-command? {:type "boolean" :default true :family :permissions
+   :auto-mode-classify-every-command? {:type "boolean" :default true :family :permissions :loosens :off
                                        :doc "In :auto, classify every command a tool runs, not only those :bash-ask-commands names — measured: the list missed every dangerous command it does not name (python -c, : > file, curl | sh, npm publish), the classifier none (byj-gly.285.3). Costs a classifier call per new command line in a request. Off: only the list's commands."}
-   :auto-mode-held-by-request? {:type "boolean" :default true :family :permissions
+   :auto-mode-held-by-request? {:type "boolean" :default true :family :permissions :loosens :on
                                 :doc "In :auto and :auto-approve, a call the project's profile holds for the person (:ask) runs unasked when the person's own words asked for this very action — a push after 'push the commits' — as the auto-mode classifier judges; anything else is asked as before. Off: a held call is always asked (byj-jnnb, byj-69hc). :ask-each-time asks it every time."}
-   :auto-mode-on-unsure {:type "keyword" :default :ask :family :permissions
+   :auto-mode-on-unsure {:type "keyword" :default :ask :family :permissions :loosens [:deny :ask] :enum [:ask :deny]
                          :doc "What :auto does when the classifier leaves a call to the person, or fails: :ask the person (headless: refuse), or :deny."}
-   :tool-allow-tools {:type "vector" :default [] :family :permissions :doc "Tool-name globs exempt from the approval patterns."}
-   :tool-deny-tools {:type "vector" :default [] :merge :union :family :permissions :doc "Tool-name globs always refused."}
-   :tool-ask-effects {:type "set" :merge :union :default #{:share/publish :terminal/input :editor/eval :editor/execute :mcp/write :session/other-project :team/routine} :family :permissions
+   :tool-allow-tools {:type "vector" :default [] :family :permissions :loosens :added :doc "Tool-name globs exempt from the approval patterns."}
+   :tool-deny-tools {:type "vector" :default [] :merge :union :family :permissions :loosens :removed :doc "Tool-name globs always refused."}
+   :tool-ask-effects {:type "set" :merge :union :default #{:share/publish :terminal/input :editor/eval :editor/execute :mcp/write :session/other-project :team/routine} :family :permissions :loosens :removed
                       :doc "Effects needing permission, e.g. #{:process}. The default asks before a share is started (:share/publish: share$start, byj-gly.362.2), before typing into a terminal program (:terminal/input: terminal$send, byj-gly.417, which in a shell runs commands), before code is run in the person's Emacs (:editor/eval: emacs$eval; :editor/execute: emacs$org-execute, RFC-067) before an MCP tool its server does not say is read-only is called (:mcp/write, as brainyard's MCP gate asks; byj-n3nj) before a session's work is handed to, asked of or cancelled in a session of another project (:session/other-project: session$send, session$ask, session$cancel, byj-cczg) and before a leader sets or changes an assistant's routine (:team/routine: schedule$* with :member, byj-p5x0) — :tool-allow-tools [\"mcp$<server>$<tool>\"] lets one through, as brainyard's :mcp-allow-tools does; a set given here replaces it, so keep those in it to go on being asked."}
-   :bash-ask-commands {:type "vector" :family :permissions
+   :bash-ask-commands {:type "vector" :family :permissions :loosens :removed
                        :default ["rm *" "rmdir *" "unlink *" "mv *" "dd *" "shred *" "truncate *" "mkfs*"
                                  "find * -delete*" "find * -exec rm *" "xargs rm*"
                                  "git push*" "git reset --hard*" "git clean *" "git checkout -- *" "git restore *"
@@ -495,26 +495,26 @@
                                  "chmod *" "chown *" "sudo *" "kill *" "killall *" "pkill *"
                                  "byj-share start*" "byj-share exec*" "byj-share record*" "byj-share run*"]
                        :doc "Command shapes that could destroy or change things, as globs over one command of a line (its words, past VAR=value): a matching command is asked about even inside the allowed directories — in :auto, the classifier decides (byj-gly.285.4). [] asks about none."}
-   :bash-allow-commands {:type "vector" :default [] :family :permissions
+   :bash-allow-commands {:type "vector" :default [] :family :permissions :loosens :only
                          :doc "Programs a command line may run, as globs over each command's program; an entry of several words names a program's subcommands (\"git diff\" allows git diff and its arguments). Empty means anything. Not a sandbox: a line that cannot be segmented is refused."}
-   :bash-deny-commands {:type "vector" :default [] :family :permissions
+   :bash-deny-commands {:type "vector" :default [] :family :permissions :loosens :removed
                         :doc "Globs refused anywhere in a command line, whatever the mode."}
-   :tool-deny-effects {:type "set" :merge :union :default #{} :family :permissions :doc "Effects always refused."}
+   :tool-deny-effects {:type "set" :merge :union :default #{} :family :permissions :loosens :removed :doc "Effects always refused."}
    :working-dir {:family :paths :type "string" :default "." :doc "Directory tools resolve relative paths against."}
    :project-dir {:family :paths :type "string" :default nil
                  :doc "Root of the project: where .brainyard/ lives. Unset means the git root above the working dir, else the working dir (BY_PROJECT_DIR overrides)."}
-   :allowed-dirs {:type "vector" :default nil :family :permissions
+   :allowed-dirs {:type "vector" :default nil :family :permissions :loosens :added
                   :doc "Directories a tool may read and write, beyond the working dir. Unset means /tmp, the system temp dir, the working dir and ~/.brainyard. The system temp dir is $TMPDIR — on macOS a per-user /var/folders/…/T/, where programs put temporary files rather than /tmp."}
-   :denied-paths {:type "vector" :merge :union :family :permissions
+   :denied-paths {:type "vector" :merge :union :family :permissions :loosens :removed
                   :default ["~/.brainyard/share/credentials" "~/.brainyard/.env" "~/.claude/.credentials.json" "~/.claude/settings.json"
                             "~/.claude/settings.local.json" "~/.codex/auth.json" "~/.config/byj-exam" "~/.ssh" "~/.aws"
                             "~/.netrc" "~/.config/gh/hosts.yml" "~/.docker/config.json"
                             "~/.google_workspace_mcp" "~/Library/Application Support/ms-365-mcp-server"
                             "~/.config/ms-365-mcp-server"]
                   :doc "Files and directories no path tool reads or writes, in any mode, nor names a directory holding: a person's logins and keys (byj-1wv.115.40), the connections the agent builder keeps among them (byj-1wv.115.44). ~ is the home. A shell's arguments are not paths the gate sees."}
-   :project-homes-shared? {:type "boolean" :default false :family :permissions
+   :project-homes-shared? {:type "boolean" :default false :family :permissions :loosens :on
                            :doc "Another project's folder in ~/.brainyard/projects — its sessions, transcripts, tasks, logs, delegations' records, workflow runs and worktrees — is open to this project's tools, but for its .env, .secrets.env and sessions.env/, which no tool reaches. Off, a tool reaches its own project's folder only (and a main checkout's, its worktrees'): a path in another's, or one holding them all, is refused; the registry's records of where each project is stay readable (RFC-016)."}
-   :path-permission? {:type "boolean" :default true :family :permissions
+   :path-permission? {:type "boolean" :default true :family :permissions :loosens :off
                       :doc "Check the paths a tool is given against :allowed-dirs, asking or refusing when they fall outside."}
    :predictor-roots {:family :paths :type "vector" :default nil :doc "Directories searched for predictor specs; derived from the working dir when unset."}
    :params-roots {:family :paths :type "vector" :default nil :doc "Directories searched for predictor params; derived from the working dir when unset."}})
@@ -933,6 +933,40 @@
           (reduce into #{} (map set set-by))
           (vec (distinct (mapcat seq set-by)))))
       (get (second (first layers)) k))))
+
+(defn value-in-files
+  "What config files saying `files` — each one's map, in `load-config`'s order —
+  give key `k` in the project at `project-dir`: the union of a guard's
+  (`union-keys`), else the last one's, else the default. A flag's and the
+  environment's values are the run's, not here."
+  [files k project-dir]
+  (let [layers (into [[:default defaults]] (map (fn [m] [:file m])) files)
+        v (if (contains? union-keys k)
+            (union-of layers k)
+            (get (reduce merge-layer {} (map second layers)) k))]
+    (if (and (= :allowed-dirs k) (nil? v)) (default-allowed-dirs project-dir) v)))
+
+(defn loosens?
+  "Does key `k` going from `now` to `then` let the permission gate pass what it
+  held? The key's item says which way does (`:loosens`, byj-36u3): `:on` or
+  `:off`, a switch turned so; `:added`, an entry a list gains; `:removed`, one
+  it loses; `:only`, a list of all that may run, which empty is anything; a
+  vector, its values from the strictest; `:never`, neither way."
+  [k now then]
+  (let [how (get-in config-items [k :loosens])
+        gains? (boolean (seq (when (coll? then) (remove (set (when (coll? now) now)) then))))
+        loses? (boolean (seq (when (coll? now) (remove (set (when (coll? then) then)) now))))]
+    (boolean
+     (if (vector? how)
+       (let [rank (zipmap how (range))]
+         (> (get rank then 0) (get rank now 0)))
+       (case how
+         :on (and then (not now))
+         :off (and now (not then))
+         :added gains?
+         :removed loses?
+         :only (and (seq now) (or (empty? then) gains?))
+         nil)))))
 
 (defn load-config
   "The effective config, and where each key came from.

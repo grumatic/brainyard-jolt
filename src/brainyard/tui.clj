@@ -1005,6 +1005,7 @@
    :draft     (r/atom "")       ; what the input line holds
    :prompt    (r/atom nil)      ; the prompt :read-input is waiting with
    :gate      (r/atom nil)      ; {:prompt :choices :label}, a permission ask, or an injected turn's approval
+   :notice    (r/atom nil)      ; {:label :lines :top}, what is wrong with the settings, until it is closed
    :share     (r/atom nil)      ; the share sidecar's last presence (RFC-043), while sharing
    :shares    (r/atom nil)      ; the shares this process started (`share/from-here`), read every share-every-ms
    :offset    (r/atom 0)        ; rows scrolled back from the bottom
@@ -2580,9 +2581,11 @@
   (`:choices`, byj-vnec) Enter opens a picker of its choices for
   (`choice-items`); anything else Enter puts in the input to edit. A key
   read only when the run starts, which the files now give another value
-  (`:pending`), shows both, the one in force first (byj-byjs)."
+  (`:pending`), shows both, the one in force first (byj-byjs), and is changed
+  from what the files say (`:raw`), not from the one in force (`:now`,
+  byj-36u3)."
   [rows]
-  (vec (for [{:keys [key value default source doc type family changed? writable? why-not shown edit enum choices pending]} rows
+  (vec (for [{:keys [key value default source doc type family changed? writable? why-not shown edit enum choices pending] :as row} rows
              :let [switch? (= "boolean" type)
                    set? (= "set" type)
                    now (if switch? (if value "on" "off") shown)]]
@@ -2591,9 +2594,9 @@
                   :value (if pending
                            (str now " → " (if switch? (if (= "true" pending) "on" "off") pending) " next session")
                            now)
-                  :raw value :default default
+                  :raw (if pending (get row :next value) value) :now value :default default
                   :edit edit
-                  :changed? changed?
+                  :changed? (or changed? (some? pending))
                   :writable? writable?
                   :doc doc
                   :warn? (not writable?)
@@ -2618,15 +2621,21 @@
   "What the picker a config item opens lists (byj-vnec): for named values
   (`:enum`), each one, the one in force `:current?`; for a set (`:choices`),
   each candidate `●` in the set or `○` out of it. The default is said beside
-  its value."
-  [{:keys [enum choices raw default]}]
-  (if (seq enum)
-    (vec (for [v enum]
-           {:id v :label (choice-name v) :current? (= v raw)
-            :value (str/join " · " (remove nil? [(when (= v raw) "in force") (when (= v default) "the default")]))}))
-    (vec (for [v choices]
-           {:id v :label (choice-name v) :on? (contains? (set raw) v)
-            :value (when (contains? (set default) v) "in the default")}))))
+  its value, and what the files say that waits for the next session."
+  [{:keys [enum choices raw default] :as it}]
+  (let [now (get it :now raw)
+        said (fn [& words] (not-empty (str/join " · " (remove nil? words))))
+        waits "from the next session"]
+    (if (seq enum)
+      (vec (for [v enum]
+             {:id v :label (choice-name v) :current? (= v raw)
+              :value (str (said (when (= v now) "in force") (when (and (= v raw) (not= raw now)) waits)
+                                (when (= v default) "the default")))}))
+      (vec (for [v choices
+                 :let [on? (contains? (set raw) v)]]
+             {:id v :label (choice-name v) :on? on?
+              :value (said (when (contains? (set default) v) "in the default")
+                           (when (not= on? (contains? (set now) v)) waits))})))))
 
 (defn set-line
   "The `/config` line that makes config item `it`'s set `members`: `a,b,c`,
@@ -3840,22 +3849,54 @@
   [{:keys [choices]} {:keys [w h]}]
   (- h (max 0 (dec (count (gate-button-rows choices w))))))
 
+(defn- scrolled-top
+  "The first line a window of `prompt` shows once moved: `how` is a key's name
+  or a number of lines (the wheel)."
+  [prompt w h top how]
+  (let [wrapped (gate-wrapped prompt w)
+        {:keys [room n]} (gate-window wrapped h top)
+        page (max 1 (dec room))
+        to (+ (or top 0) (case how "up" -1 "down" 1 "pgup" (- page) "pgdn" page "home" (- n) "end" n how))]
+    (:top (gate-window wrapped h to))))
+
 (defn- gate-scroll!
   "Move an ask's window: `how` is a key's name or a number of lines (the
   wheel). Reading it is answering it, so a scroll moves its deadline back to
   a whole timeout from now (byj-3thn). Truthy when an ask was up."
   [c how]
-  (when-let [{:keys [prompt top timeout-ms] :as gate} @(:gate c)]
+  (when-let [{:keys [timeout-ms] :as gate} @(:gate c)]
     (let [{w :w} @(:size c)
-          h (gate-height gate @(:size c))
-          {:keys [room n]} (gate-window (gate-wrapped prompt w) h top)
-          page (max 1 (dec room))
-          to (+ (or top 0) (case how "up" -1 "down" 1 "pgup" (- page) "pgdn" page "home" (- n) "end" n how))]
+          h (gate-height gate @(:size c))]
       (swap! (:gate c) (fn [g] (when g
-                                 (cond-> (assoc g :top (:top (gate-window (gate-wrapped (:prompt g) w) h to)))
+                                 (cond-> (assoc g :top (scrolled-top (:prompt g) w h (:top g) how))
                                    (and (:deadline g) (pos? (or timeout-ms 0)))
                                    (update :deadline max (+ (System/currentTimeMillis) timeout-ms))))))
       true)))
+
+(defn- notice-scroll!
+  "Move the notice's window, as `gate-scroll!` an ask's. Truthy when one was up."
+  [c how]
+  (when @(:notice c)
+    (let [{:keys [w h]} @(:size c)]
+      (swap! (:notice c) #(when % (assoc % :top (scrolled-top (:lines %) w h (:top %) how))))
+      true)))
+
+(defn- windowed-lines
+  "A modal's lines, wrapped to a screen `w` wide and windowed to one `h` high.
+  As wide as its widest line, shown or not: the frame would narrow and widen
+  as the window moved."
+  [prompt w h top]
+  (let [wrapped (gate-wrapped prompt w)
+        lines (gate-lines wrapped h top)
+        {:keys [fits?]} (gate-window wrapped h top)
+        wide (reduce max 0 (map text/width (concat wrapped lines)))
+        pad #(str % (apply str (repeat (max 0 (- wide (text/width %))) " ")))]
+    (into [:vbox {}]
+          (map-indexed (fn [i line]
+                         (if (and (not fits?) (= i (dec (count lines))))
+                           [:label {:label (pad line) :dim true}]
+                           [:label {:label (pad line)}]))
+                       lines))))
 
 (defn- gate-view
   "The permission ask (RFC-012) as the modal overlay RFC-028 chose glimmer-tui
@@ -3875,19 +3916,7 @@
               (concat
                ;; the question's lines together, a row between them and the buttons
                ;; a window of them, which the arrows, PgUp/PgDn and the wheel move (byj-3thn)
-               [(into [:vbox {}] (let [wrapped (gate-wrapped prompt (:w @size))
-                                       h (gate-height ask @size)
-                                       lines (gate-lines wrapped h top)
-                                       {:keys [fits?]} (gate-window wrapped h top)
-                                       ;; as wide as its widest line, shown or not: the
-                                       ;; frame would narrow and widen as the window moved
-                                       wide (reduce max 0 (map text/width (concat wrapped lines)))
-                                       pad #(str % (apply str (repeat (max 0 (- wide (text/width %))) " ")))]
-                                   (map-indexed (fn [i line]
-                                                  (if (and (not fits?) (= i (dec (count lines))))
-                                                    [:label {:label (pad line) :dim true}]
-                                                    [:label {:label (pad line)}]))
-                                                lines)))]
+               [(windowed-lines prompt (:w @size) (gate-height ask @size) top)]
                (let [rows (gate-button-rows choices (:w @size))
                      firsts (reductions + 0 (map count rows))]
                  [(into [:vbox {}]
@@ -3901,6 +3930,24 @@
                                             :on-click #(answer! letter)}]))))])
                (countdown-row deadline tick)))]]
       [:vbox {}])))
+
+(defn- notice-view
+  "What is wrong with the settings, as a dialog over the screen until the
+  person closes it (byj-e4my). Nothing waits on it: the session carries on
+  under it. A permission ask comes first, and the notice shows after it."
+  [{:keys [notice gate size]} close!]
+  (fn []
+    (let [{:keys [label lines top]} @notice
+          ask @gate]
+      (if (and (seq lines) (nil? ask))
+        [:overlay {:anchor :center :modal true :on-close #(close!)}
+         [:frame {:label (or label "notice") :border :double :padding 1}
+          [:vbox {:spacing 1}
+           (windowed-lines lines (:w @size) (:h @size) top)
+           [:hbox {:halign :center}
+            [:button {:label "close" :autofocus true :on-click #(close!)}]]]]]
+        ;; a box rather than nil, as `gate-view` has it
+        [:vbox {}]))))
 
 (defn- picker-view
   "An open picker, above the input: a title that says what it is and what the
@@ -4045,6 +4092,11 @@
       (set-rails! c #(update % side (fn [r] (-> (frame/move (assoc r :at 0 :top 0) at (count items) (rail-body-rows c))
                                                (assoc :follow-mark? (boolean (:mark v))))))))))
 
+(defn- something-in-front?
+  "Is an ask, a notice or a picker the thing in front of the person?"
+  [c]
+  (or @(:gate c) @(:notice c) @(:picker c)))
+
 (defn- overlaid?
   "Whether `side`'s rail is drawn over the centre, for want of room beside it."
   [c side]
@@ -4058,7 +4110,7 @@
   (let [w (:w @(:screen c))
         focus @(:rail-focus c)]
     (when-let [side (frame/separator-at w @(:rails c) focus x)]
-      (when-not (and (or @(:gate c) @(:picker c))
+      (when-not (and (something-in-front? c)
                      (= side (:overlay (frame/layout w @(:rails c) focus))))
         side))))
 
@@ -4084,7 +4136,7 @@
     (when-let [[side col] (frame/rail-at w rails focus x)]
       (let [box-h (if (= side overlay) (dec h) h)]
         (when (and (< y box-h)
-                   (not (and (= side overlay) (or @(:gate c) @(:picker c)))))
+                   (not (and (= side overlay) (something-in-front? c))))
           [side col box-h])))))
 
 (defn- rail-click!
@@ -4366,6 +4418,8 @@
         input-rule (input-rule-view c)
         footer-rule (footer-rule-view c)
         gate (gate-view c answer!)
+        close-notice! (fn [] (reset! (:notice c) nil) true)
+        notice (notice-view c close-notice!)
         page (fn [] (max 1 (- (:h @size) chrome-rows)))
         ;; never past the top of what there is to see: an offset beyond the
         ;; transcript's own rows showed an empty screen that kept scrolling
@@ -4399,6 +4453,7 @@
                    ;; an ask up: its window (byj-3thn); over a rail, the
                    ;; rail's window (byj-gly.449)
                    (or (when @(:gate c) (gate-scroll! c lines))
+                       (notice-scroll! c lines)
                        (rail-wheel! c x y lines) (scroll! (- lines)))
                    true)
         ;; while the menu is up the arrows steer it; otherwise they walk the
@@ -4426,6 +4481,15 @@
                             (reset! (:flash c) (str "moved " (str/join ", " (distinct (map :tool waiting)))
                                                     " to the background · /task lists it"))
                             true)
+                          ;; a notice up: Esc and Enter close it, the arrows
+                          ;; move its window, and no key reaches what is under
+                          ;; it (byj-e4my)
+                          (and @(:notice c) (nil? @(:gate c)))
+                          (cond
+                            (k/match? e ["esc" "enter"]) (close-notice!)
+                            (some #(k/match? e %) ["up" "down" "pgup" "pgdn" "home" "end"])
+                            (notice-scroll! c (first (filter #(k/match? e %) ["up" "down" "pgup" "pgdn" "home" "end"])))
+                            :else nil)
                           ;; a rail's keys and the keys in a rail (byj-gly.123),
                           ;; while nothing else is in front: an ask's letters and
                           ;; a picker's arrows come first
@@ -4552,7 +4616,7 @@
        ;; remount it — the input would lose its focus. An empty slot is zero
        ;; columns wide: with both rails closed this is the screen as it was
        (let [lay (frame/layout (:w @(:screen c)) @(:rails c) @(:rail-focus c))
-             in-front? (or @(:gate c) @(:picker c))]
+             in-front? (something-in-front? c)]
          [:hbox {:hexpand true :vexpand true}
           (if-let [w (:left lay)]
             [:hbox {} (rail-box c :left w (:h @(:screen c))) [:separator {:orientation :vertical}]]
@@ -4570,6 +4634,7 @@
            [input]
            [footer-rule]
            [footer]
+           [notice]
            [gate]]
           (if-let [w (:right lay)]
             [:hbox {} [:separator {:orientation :vertical}] (rail-box c :right w (:h @(:screen c)))]
@@ -4891,9 +4956,11 @@
                                         (swap! (:picker c) #(assoc % :of of
                                                                    :items (choice-items (assoc of :choices (mapv :id (:items %))))))
                                         (send! (set-line of now) true))
-                    (not (:writable? it)) (reset! (:flash c) (:note it))
+                    ;; why it may not be written, in the dialog (byj-e4my)
+                    (not (:writable? it)) (reset! (:notice c) {:label "config" :top 0
+                                                               :lines [(str (:label it) " — " (:note it))]})
                     ;; a switch flips where it is, and the editor stays open
-                    (some? (:on? it)) (send! (str "/config " (:label it) " " (not (:on? it))) true)
+                    (some? (:on? it)) (send! (str "/config " (:label it) " " (not (:raw it))) true)
                     ;; named values or a set: a picker of its choices, over
                     ;; the editor, which Esc goes back to
                     (or (:enum it) (:choices it))
@@ -5110,6 +5177,14 @@
                                                  p))))
                                     true))
                               (do (open-picker! {:kind :config :title "config" :items items}) true)))
+                  ;; what is wrong with the settings, in a dialog (byj-e4my):
+                  ;; more of it joins the one still up
+                  :problems (when (and (seq (:lines data)) (not @closed?))
+                              (swap! (:notice c) (fn [n]
+                                                   (if n
+                                                     (update n :lines #(vec (distinct (concat % (:lines data)))))
+                                                     {:label (:title data) :lines (vec (:lines data)) :top 0})))
+                              true)
                   :model (do (open-picker! {:kind :model :title "model" :items (model-items data)}) true)
                   ;; the project's memories (byj-gly.327): a refresh after an
                   ;; edit or a delete, to an open picker only
@@ -5468,7 +5543,10 @@
                   (reset! (:gate c)
                           {:prompt (vec (butlast lines))     ; the last line is the menu the buttons are
                            :choices (filterv #(str/includes? menu (str "[" (second %) "]")) gate-choices)
-                           :deadline deadline :timeout-ms ms})
+                           :deadline deadline :timeout-ms ms
+                           ;; over an open picker the keys going down are its
+                           ;; Enters: one more must not be a yes (byj-36u3)
+                           :focus (when @(:picker c) 1)})
                   (let [;; the deadline the ask holds now: scrolling it moves it back (byj-3thn)
                         held #(or (when (identical? p (get @pending :gate)) (:deadline @(:gate c))) deadline)
                         r (if deadline

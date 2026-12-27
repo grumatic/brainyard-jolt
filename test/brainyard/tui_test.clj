@@ -2155,7 +2155,10 @@
       (reset! (:queue c) [])
       (enter!)
       (is (= [] @(:queue c)))
-      (is (str/includes? (text) "not writable: a permission key")))
+      (is (gate-painted? r "permission-mode — not writable: a permission key") "in a dialog (byj-e4my)")
+      (g/press! {:type :escape}) (g/frame!)
+      (is (nil? @(:notice c)))
+      (is (some? @(:picker c)) "whose Esc is its own: the editor is still there"))
     (testing "Esc closes it and gives the draft back"
       (g/press! {:type :escape}) (g/frame!)
       (is (nil? @(:picker c)))
@@ -2225,6 +2228,29 @@
     ((:present r) :config {:rows rows}) (g/frame!)
     (is (re-find #"cache-ttl +\"5m\" → \"1h\" next session" (screen-text r)))
     (is (str/includes? (screen-text r) "the files say \"1h\", in force from the next session · the default"))))
+
+(deftest a-key-that-waits-is-changed-from-what-the-files-say
+  ;; byj-36u3: a permission key is written at once and in force later, and a
+  ;; second change made from the value in force undid the first
+  (let [r (mounted {:cols 100 :rows 24})
+        c (:cells r)
+        rows [{:key :project-homes-shared? :family :permissions :type "boolean" :value false :default false
+               :source :default :shown "false" :edit "true" :writable? true :pending "true" :next true :doc "Homes."}
+              {:key :tool-ask-effects :family :permissions :type "set" :value #{:a} :default #{:a}
+               :source :default :shown "#{:a}" :edit "#{:a :b}" :writable? true :pending "#{:a :b}" :next #{:a :b}
+               :choices [:a :b :c] :doc "Effects."}]]
+    ((:present r) :config {:rows rows}) (g/frame!)
+    (testing "a switch already turned on in the files is turned off"
+      (enter!)
+      (is (= ["/config project-homes-shared? false"] @(:queue c))))
+    (testing "a set starts from the files' members"
+      (reset! (:queue c) [])
+      (g/press! {:type :down}) (g/frame!)
+      (enter!)
+      (is (= [true true false] (mapv :on? (:items @(:picker c)))))
+      (is (str/includes? (str (:value (second (:items @(:picker c))))) "from the next session"))
+      (enter!)
+      (is (= ["/config tool-ask-effects b"] @(:queue c))))))
 
 (deftest a-set-key-opens-a-picker-of-its-members
   ;; byj-vnec: a set was raw EDN in the input line, hard to edit; each
@@ -4655,6 +4681,89 @@
         (Thread/sleep 3500)
         (is (:expired @(:answer k)))
         (.join (:thread k) 2000)))))
+
+(deftest what-is-wrong-with-the-settings-is-a-dialog
+  ;; byj-e4my: closed by the person, waited on by nothing
+  (let [r (mounted {:cols 80 :rows 20})
+        c (:cells r)
+        problems #((:present r) :problems {:title "config" :lines %})]
+    (type! "half-typed")
+    (is (true? (problems ["a.edn: first"])) "shown, so the session prints nothing")
+    (is (gate-painted? r "a.edn: first"))
+    (testing "another joins the one still up, each once"
+      (problems ["a.edn: first" "b.edn: second"])
+      (is (= ["a.edn: first" "b.edn: second"] (:lines @(:notice c)))))
+    (testing "Enter closes it, and the draft and the input are as they were"
+      (is (gate-painted? r "b.edn: second"))
+      (g/press! 10) (g/frame!)
+      (is (nil? @(:notice c)))
+      (is (not (str/includes? (screen-text r) "b.edn: second")))
+      (is (= [] @(:queue c)))
+      (type! "!") (g/frame!)
+      (is (= "half-typed!" @(:draft c))))
+    (testing "a long one is read to its end"
+      (problems (mapv #(str "line-" %) (range 40)))
+      (is (gate-painted? r "line-0"))
+      (is (not (str/includes? (screen-text r) "line-39")))
+      (g/press! {:type :end}) (g/frame!)
+      (is (str/includes? (screen-text r) "line-39"))
+      (g/press! {:type :escape}) (g/frame!)
+      (is (nil? @(:notice c))))
+    (testing "no lines is no dialog"
+      (is (not (problems [])))
+      (is (nil? @(:notice c)))))
+  (testing "a permission ask comes first, and its answer leaves the dialog"
+    (let [r (mounted {:cols 80 :rows 20})
+          k (ask-in-thread r {:display "rm -rf /" :pattern "bash"})]
+      (is (awaited #(some? @(:gate (:cells r)))))
+      ((:present r) :problems {:title "config" :lines ["a.edn: first"]})
+      (is (gate-painted? r))
+      (is (not (str/includes? (screen-text r) "a.edn: first")))
+      (g/press! (int \n))
+      (is (awaited #(some? @(:answer k))))
+      (.join (:thread k) 2000)
+      (is (:denied @(:answer k)))
+      (is (gate-painted? r "a.edn: first")))))
+
+(deftest a-config-line-that-loosens-the-gate-is-asked-in-the-dialog
+  ;; byj-36u3: yes or no, with what goes and what comes
+  (let [r (mounted {:cols 90 :rows 24})
+        k (ask-in-thread r (permission/loosening-request
+                            {:key :bash-ask-commands :file "/p/config.edn"
+                             :change {:now ["rm *" "mv *"] :then ["mv *" "zz *"] :removed ["rm *"] :added ["zz *"]}}))]
+    (is (awaited #(some? @(:gate (:cells r)))))
+    (is (gate-painted? r "/config bash-ask-commands"))
+    (is (gate-painted? r "removed: rm *"))
+    (is (gate-painted? r "added: zz *"))
+    (is (= ["y" "n"] (mapv second (:choices @(:gate (:cells r))))) "nothing is remembered")
+    (g/press! (int \n))
+    (is (awaited #(some? @(:answer k))))
+    (.join (:thread k) 2000)
+    (is (:denied @(:answer k)))))
+
+(deftest an-ask-over-an-open-editor-is-not-answered-yes-by-another-enter
+  ;; byj-36u3: Enter flips a switch in /config's editor, and the ask that
+  ;; follows opened with allow under the next Enter
+  (let [r (mounted {:cols 90 :rows 30})
+        c (:cells r)
+        rows [{:key :project-homes-shared? :family :permissions :type "boolean" :value false :default false
+               :source :default :shown "false" :edit "false" :writable? true :doc "Homes."}]
+        ask! #(ask-in-thread r (permission/loosening-request
+                                {:key :project-homes-shared? :file "/p/config.edn" :change {:now false :then true}}))
+        answered (fn [k] (is (awaited #(some? @(:answer k)))) (.join (:thread k) 2000) @(:answer k))]
+    ((:present r) :config {:rows rows}) (g/frame!)
+    (let [k (ask!)]
+      (is (awaited #(some? @(:gate c))))
+      (is (gate-painted? r "then: true"))
+      (g/press! 10) (g/frame!)
+      (is (:denied (answered k))))
+    (let [k (ask!)]
+      (is (awaited #(some? @(:gate c))))
+      (is (gate-painted? r "then: true"))
+      (g/press! (int \y)) (g/frame!)
+      (is (:allowed (answered k))))
+    (is (= :config (:kind @(:picker c))) "and the editor is still there")
+    (is (= [] @(:queue c)))))
 
 (deftest a-permission-ask-takes-left-and-right
   ;; byj-e4fx: left and right move the focused button as Shift+Tab and Tab do,

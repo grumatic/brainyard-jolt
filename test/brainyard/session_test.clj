@@ -498,6 +498,27 @@
     (is (= ["config: a.edn: first" "config: a.edn: second"]
            (vec (for [[k s] out :when (and (= :error k) (str/starts-with? (str s) "config: "))] s))))))
 
+(deftest a-config-problem-is-a-dialog-where-there-is-one
+  ;; byj-e4my: handed over as data, and not said in the transcript as well
+  (let [dir (str "target/session-test/config-dialog-" (System/currentTimeMillis))
+        _ (.mkdirs (java.io.File. dir))
+        base {:working-dir dir :project-dir dir :max-iterations 4 :persist-session? false}
+        shown (atom [])
+        run (fn [has-dialog?]
+              (:out (run-session ["/help" "/help" "/config max-iterations seven"] (answer "a")
+                                 :config base :config-loaded base
+                                 :reload-config (fn [] {:config base :problems ["a.edn: first" "a.edn: second"]})
+                                 :present (fn [kind data]
+                                            (when (and has-dialog? (= :problems kind))
+                                              (swap! shown conj (:lines data)) true)))))
+        said (fn [out] (filterv #(re-find #"^(config: |not written: )" %) (map (comp str second) out)))]
+    (is (= [] (said (run true))))
+    (is (= ["a.edn: first" "a.edn: second"] (first @shown)) "together, and once")
+    (is (= 2 (count @shown)))
+    (is (str/starts-with? (str (first (second @shown))) "not written: :max-iterations should be an integer"))
+    (testing "a front end without one is told in the transcript"
+      (is (= 3 (count (said (run false))))))))
+
 (deftest the-transcript-keeps-its-configured-window
   (let [{:keys [final]} (run-session ["one" "two" "three"] (answer "an answer")
                                      :config {:working-dir "." :max-iterations 4 :persist-session? false
@@ -595,7 +616,8 @@
     (is (some #(= "config changed, applies from the next session: max-turns 30 → 50" %) said))
     (testing "the open editor's row keeps the value in force and says what waits"
       (is (= 30 (:value (row (first @shown)))))
-      (is (= "50" (:pending (row (first @shown))))))
+      (is (= "50" (:pending (row (first @shown)))))
+      (is (= [50 "50"] ((juxt :next :edit) (row (first @shown)))) "what an editor changes (byj-36u3)"))
     (testing "and so does the editor opened again, and /config KEY"
       (is (= "50" (:pending (row (last @shown)))))
       (is (some #(str/includes? % "the files say 50: in force from the next session") said)))
@@ -671,8 +693,7 @@
       (is (some #(str/starts-with? % "not an effort level: huge") said)))))
 
 (deftest config-key-value-writes-the-project-file
-  ;; byj-gly.142: /config KEY VALUE writes as config$set does, and a permission
-  ;; key is refused here as it is to the agent (RFC-012)
+  ;; byj-gly.142: /config KEY VALUE writes as config$set does
   (let [dir (str "target/session-test/config-set-" (System/currentTimeMillis))
         _ (.mkdirs (java.io.File. dir))
         {:keys [out]} (run-session ["/config max-iterations 7" "/config max-iterations seven"
@@ -688,9 +709,87 @@
     (testing "a value the key cannot take is refused and nothing changes"
       (is (str/starts-with? (said 1) "not written: :max-iterations should be an integer"))
       (is (str/includes? (slurp file) ":max-iterations 7")))
-    (testing "a permission key is not written from here — the gate is where a person grants one"
-      (is (str/includes? (said 2) "not written: :permission-mode is a permission key"))
+    (testing "what loosens the gate is not written where there is no one to confirm it (byj-36u3)"
+      (is (str/includes? (said 2) "not written: it loosens the permission gate, and there is no one to confirm it"))
       (is (not (str/includes? (slurp file) "permission-mode"))))))
+
+(deftest a-typed-config-line-opens-the-other-projects-homes
+  ;; byj-e4my: a permission key /config writes, for the person's own line
+  (let [dir (str "target/session-test/config-homes-" (System/currentTimeMillis))
+        _ (.mkdirs (java.io.File. dir))
+        file (java.io.File. dir ".brainyard/config.edn")
+        config {:working-dir dir :project-dir dir :max-iterations 4 :persist-session? false}
+        from-channel (fn [said]
+                       {:config config :st-memory (atom {:input "/config project-homes-shared? true"})
+                        :emit (fn [_ t] (swap! said conj (str t)))
+                        :channel {:in-flight (atom {:text "/config project-homes-shared? true"})}})]
+    (testing "a line the session channel handed over is refused"
+      (let [said (atom [])]
+        (#'session/config-set (from-channel said) "project-homes-shared?" "true" false)
+        (is (str/includes? (str (first @said)) "not written: :project-homes-shared? is a permission key"))
+        (is (not (.exists file)))))
+    (testing "one the person typed is written, and the editor says it may be"
+      (let [rows (atom nil)
+            {:keys [out]} (run-session ["/config" "/config project-homes-shared? true"] (answer "unused")
+                                       :config config
+                                       :permission-fn (fn [_] {:allowed true})
+                                       :present (fn [kind data] (when (= :config kind) (reset! rows (:rows data)) true)))
+            row (fn [k] (first (filter #(= k (:key %)) @rows)))]
+        (is (some #(str/includes? (str (second %)) "project-homes-shared?: nil → true in ") out))
+        (is (str/includes? (slurp file) ":project-homes-shared? true"))
+        (is (true? (:writable? (row :project-homes-shared?))))
+        (is (true? (:writable? (row :permission-mode))))
+        (is (= [:auto :auto-approve :ask-each-time :deny-by-default] (:enum (row :permission-mode)))
+            "bypass, which no file holds, is not offered")
+        (is (false? (:writable? (row :builtin-hooks?))))))))
+
+(deftest a-config-line-that-loosens-the-gate-is-confirmed-first
+  ;; byj-36u3: shown what goes and what comes, asked every time
+  (let [n (atom 0)
+        run (fn [lines answer-with & more]
+              (let [dir (str "target/session-test/config-loosen-" (System/currentTimeMillis) "-" (swap! n inc))
+                    _ (.mkdirs (java.io.File. dir))
+                    asked (atom [])
+                    {:keys [out]} (apply run-session lines (answer "unused")
+                                         :config {:working-dir dir :project-dir dir :user-dir (str dir "/home")
+                                                  :max-iterations 4 :persist-session? false}
+                                         :permission-fn (fn [req] (swap! asked conj req) answer-with)
+                                         more)
+                    file (java.io.File. dir ".brainyard/config.edn")]
+                {:asked @asked :said (mapv (comp str second) out)
+                 :file (when (.isFile file) (get-in (read-string (slurp file)) [:agent :config]))}))]
+    (testing "a yes writes it, and the ask showed the list's change"
+      (let [{:keys [asked file]} (run ["/config bash-ask-commands mv *,zz *"] {:allowed true})
+            {:keys [display args every-time? why]} (first asked)]
+        (is (= ["mv *" "zz *"] (:bash-ask-commands file)))
+        (is (= 1 (count asked)))
+        (is (true? every-time?))
+        (is (= "/config bash-ask-commands" display))
+        (is (str/includes? (:removed args) "rm *"))
+        (is (not (str/includes? (:removed args) "mv *")))
+        (is (= "zz *" (:added args)))
+        (is (str/includes? (:file args) "config.edn"))
+        (is (str/includes? why "loosens the permission gate"))))
+    (testing "a no writes nothing, and says so"
+      (let [{:keys [said file]} (run ["/config permission-mode auto-approve"] {:denied true :reason "denied by user"})]
+        (is (nil? file))
+        (is (some #(= "not written: denied by user" %) said))))
+    (testing "what tightens it is written unasked, and undoing that is asked"
+      (let [{:keys [asked file]} (run ["/config permission-mode ask-each-time" "/config unset permission-mode"]
+                                      {:denied true :reason "denied by user"})]
+        (is (= ["/config unset permission-mode"] (map :display asked)))
+        (is (= {:now "ask-each-time" :then "auto"} (select-keys (:args (first asked)) [:now :then])))
+        (is (= :ask-each-time (:permission-mode file)))))
+    (testing "what would be refused anyway is not asked about"
+      (let [{:keys [asked said file]} (run ["/config permission-mode bypass"] {:allowed true})]
+        (is (empty? asked))
+        (is (nil? file))
+        (is (some #(str/includes? % "never in a file") said))))
+    (testing "a line from a pipe is not one a person typed"
+      (let [{:keys [asked said file]} (run ["/config permission-mode ask-each-time"] {:allowed true} :piped? true)]
+        (is (empty? asked))
+        (is (nil? file))
+        (is (some #(str/includes? % "not written: :permission-mode is a permission key") said))))))
 
 (deftest an-edited-config-applies-from-the-next-turn
   ;; brainyard swaps its cached config at once; the port read it once, at the
