@@ -738,23 +738,31 @@
   value, has `:pending`, that value as it may be shown: the row's value is
   still the one in force, and without it the editor said only that, as if a
   write had not landed (byj-byjs). `pending` is `waiting`'s map. `by` is who
-  would write one (`typed-by`), which decides what is `:writable?`."
+  would write one (`typed-by`), which decides what is `:writable?`.
+
+  What an editor changes is what the files say, so such a row also has
+  `:next`, that value itself, and its `:edit` is of it: a second change made
+  from the value in force undid the first (byj-36u3). `:enum` leaves out what
+  no file may hold (`:permission-mode :bypass`)."
   [config effects & [pending by]]
   (let [order (into {} (map-indexed (fn [i f] [f i]) config/families))]
     (->> (configbox/rows config nil nil by)
          (map (fn [{:keys [key value default] :as r}]
-                (let [type (get-in config/config-items [key :type])]
+                (let [type (get-in config/config-items [key :type])
+                      said (if (contains? pending key) (configbox/shown key (get pending key)) value)]
                   (cond-> (assoc r :family (get-in config/config-items [key :family])
                                  :type type
-                                 :enum (get-in config/config-items [key :enum])
+                                 :enum (some->> (get-in config/config-items [key :enum])
+                                                (remove #(config/file-problem key %)) vec)
                                  :shown (shown-value value)
-                                 :edit (cond (secret? value) "" (nil? value) "" (string? value) value
-                                             (keyword? value) (name value) :else (pr-str value)))
+                                 :edit (cond (secret? said) "" (nil? said) "" (string? said) said
+                                             (keyword? said) (name said) :else (pr-str said)))
                     (contains? pending key)
-                    (assoc :pending (shown-value (configbox/shown key (get pending key))))
+                    (assoc :pending (shown-value said) :next said)
 
                     (= "set" type)
                     (assoc :choices (vec (sort-by str (distinct (concat (when (coll? value) value)
+                                                                        (when (coll? said) said)
                                                                         (when (coll? default) default)
                                                                         effects)))))))))
          (sort-by (juxt #(order (:family %) 99) #(name (:key %))))
@@ -794,9 +802,10 @@
   "`:typed` when the line being handled is one the person typed, else nil: what
   a `/config` line asks `configbox/unwritable` as (byj-e4my). A line from the
   session channel, a schedule or a finished task is not theirs
-  (`turn-asked-by`)."
+  (`turn-asked-by`), nor one read from a pipe (`:piped?`), which a tool's
+  command can write (byj-36u3)."
   [ctx]
-  (when (nil? (turn-asked-by ctx)) :typed))
+  (when (and (not (:piped? ctx)) (nil? (turn-asked-by ctx))) :typed))
 
 (defn- present-problems
   "Hand a front end what is wrong with the settings, for a dialog the person
@@ -840,46 +849,86 @@
                                   " · /config unset " (name key) " resets it")))
         (str arg " is not a config key or family — /config lists the families")))))
 
+(defn- show-config-rows!
+  "Hand an editor that is open the rows as they are now."
+  [ctx]
+  (some-> (:present ctx)
+          (apply [:config {:rows (config-rows (config-now ctx) (tool-effects ctx) (waiting ctx) (typed-by ctx))
+                           :refresh? true}])))
+
+(defn- not-confirmed
+  "Why a write that loosens the gate may not go on, or nil: `change` loosens
+  nothing, or the person, shown what goes and what comes, said yes
+  (byj-36u3). Asked through the gate's own ask, whatever the mode — it
+  outlives the session — and refused where there is no one to ask."
+  [ctx config k unset? change]
+  (when (:loosens? change)
+    (if-let [ask (:permission-fn ctx)]
+      (let [r (try (ask (permission/loosening-request
+                         {:key k :unset? unset? :change change
+                          :file (configbox/scope-file config :project)
+                          :timeout-ms (:permission-ask-timeout-ms config 300000)}))
+                   (catch Throwable e {:reason (str "permission prompt error: " (ex-message e))}))]
+        (when-not (:allowed r) (or (:reason r) "denied by user")))
+      "it loosens the permission gate, and there is no one to confirm it in this run")))
+
 (defn- config-set
   "`/config KEY VALUE`, and `/config unset KEY`: write one key to the project's
   config.edn, as the agent's `config$set` and `config$unset` do and through the
   same `configbox/set-key!` — typed by the key's declared type, snapshot first,
   read back after, reverted if it did not land (byj-gly.142).
 
-  A permission key is refused here as it is to the agent, but for
-  `configbox/typed-keys`, which a line the person typed may write
-  (`typed-by`, byj-e4my). It never asks as `:person`: that is the gate
-  prompt's answer, about the one thing just asked (RFC-012,
-  `configbox-test/no-command-can-ask-as-a-person`). It needs no
+  A permission key is refused here as it is to the agent, but for a line the
+  person typed (`typed-by`, `configbox/typed-keys`), and one that loosens the
+  gate is confirmed first (`not-confirmed`, byj-36u3). It never asks as
+  `:person`: that is the gate prompt's answer, about the one thing just asked
+  (RFC-012, `configbox-test/no-command-can-ask-as-a-person`). It needs no
   `:config-write?`, which exists to keep writing in a person's hands — and the
   person is the one typing. A refusal is a dialog where there is one
-  (`present-problems`).
+  (`present-problems`); the person's own no is a line.
 
   What it writes is put in force at once, by the same reload a turn's start
   does (`refresh-config!`), which says what changed; this says what was
-  written, and when a flag or the environment still outranks the file."
+  written, when a flag or the environment still outranks the file, and what of
+  a permission key another config file still holds."
   [ctx k-str v-str unset?]
   (let [config (config-now ctx)
         k (keyword (str/replace (str k-str) #"^:" ""))
         v (when-not unset? (config/coerce (get-in config/config-items [k :type]) (str/trim (str v-str))))
+        opts {:reason (str "/config " (when unset? "unset ") (name k)) :unset? unset? :by (typed-by ctx)}
+        file (configbox/scope-file config :project)
+        mtime (when (and file (.isFile file)) (.lastModified file))
+        refused (configbox/refusal config :project k v opts)
+        change (when (and (not refused) (= :permissions (get-in config/config-items [k :family])))
+                 (configbox/change config :project k v unset?))
+        no (not-confirmed ctx config k unset? change)
         {:keys [ok? error path scope was now]}
-        (configbox/set-key! config :project k v
-                            {:reason (str "/config " (when unset? "unset ") (name k)) :unset? unset? :by (typed-by ctx)})]
+        (cond refused refused
+              no {:ok? false :error no}
+              ;; the file the person was asked about, not one edited meanwhile
+              :else (configbox/set-key! config :project k v
+                                        (cond-> opts (and mtime (:loosens? change)) (assoc :expected-mtime mtime))))]
     (if-not ok?
-      (when-not (present-problems ctx "config" [(str "not written: " error)])
-        (emit ctx :info (str "not written: " error)))
+      (do (when (or no (not (present-problems ctx "config" [(str "not written: " error)])))
+            (emit ctx :info (str "not written: " error)))
+          ;; an editor showed the change as made
+          (show-config-rows! ctx))
       (do (emit ctx :info (str (name k) ": " (pr-str was) " → " (if unset? "unset" (pr-str now))
                                " in " path " (" (name scope) ")"))
+          (doseq [{:keys [path entries]} (:still change)]
+            (emit ctx :info (str "  " (name k) " still has " (str/join ", " (map pr-str entries)) " from " path
+                                 ": the files that set it are combined")))
+          (when-let [from (:from change)]
+            (emit ctx :info (str "  " (name k) " is still " (shown-value (:then change)) ": " from " sets it too")))
           (refresh-config! ctx)
-  (refresh-mcp! ctx)
+          (refresh-mcp! ctx)
           (let [c (config-now ctx)
                 source (get-in c [:config-sources k] :default)]
             (when (#{:caller :env} source)
               (emit ctx :info (str "  but " (name k) " is still " (shown-value (get c k)) ": "
                                    (if (= :env source) "an environment variable" "a command-line flag")
                                    " outranks the file"))))
-          ;; an editor that is open shows what is now in force
-          (some-> (:present ctx) (apply [:config {:rows (config-rows (config-now ctx) (tool-effects ctx) (waiting ctx) (typed-by ctx)) :refresh? true}]))))))
+          (show-config-rows! ctx)))))
 
 (defn- tools-report
   "`/tools` (byj-gly.273.1): every tool the session can call. A front end with
@@ -4113,6 +4162,9 @@
                        ;; `(present kind data)`, true when it showed it (the
                        ;; config editor, the model picker); nil prints text
                        :present (:present opts)
+                       ;; its lines come from a pipe, which is not a person
+                       ;; typing (`typed-by`, byj-36u3)
+                       :piped? (boolean (:piped? opts))
                        ;; the terminal, handed to a command a person runs —
                        ;; /login's CLI (RFC-027); nil headless
                        :hand-terminal (:hand-terminal opts)

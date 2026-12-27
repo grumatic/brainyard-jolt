@@ -2229,6 +2229,29 @@
     (is (re-find #"cache-ttl +\"5m\" → \"1h\" next session" (screen-text r)))
     (is (str/includes? (screen-text r) "the files say \"1h\", in force from the next session · the default"))))
 
+(deftest a-key-that-waits-is-changed-from-what-the-files-say
+  ;; byj-36u3: a permission key is written at once and in force later, and a
+  ;; second change made from the value in force undid the first
+  (let [r (mounted {:cols 100 :rows 24})
+        c (:cells r)
+        rows [{:key :project-homes-shared? :family :permissions :type "boolean" :value false :default false
+               :source :default :shown "false" :edit "true" :writable? true :pending "true" :next true :doc "Homes."}
+              {:key :tool-ask-effects :family :permissions :type "set" :value #{:a} :default #{:a}
+               :source :default :shown "#{:a}" :edit "#{:a :b}" :writable? true :pending "#{:a :b}" :next #{:a :b}
+               :choices [:a :b :c] :doc "Effects."}]]
+    ((:present r) :config {:rows rows}) (g/frame!)
+    (testing "a switch already turned on in the files is turned off"
+      (enter!)
+      (is (= ["/config project-homes-shared? false"] @(:queue c))))
+    (testing "a set starts from the files' members"
+      (reset! (:queue c) [])
+      (g/press! {:type :down}) (g/frame!)
+      (enter!)
+      (is (= [true true false] (mapv :on? (:items @(:picker c)))))
+      (is (str/includes? (str (:value (second (:items @(:picker c))))) "from the next session"))
+      (enter!)
+      (is (= ["/config tool-ask-effects b"] @(:queue c))))))
+
 (deftest a-set-key-opens-a-picker-of-its-members
   ;; byj-vnec: a set was raw EDN in the input line, hard to edit; each
   ;; candidate is now a line, in the set or out of it
@@ -4701,6 +4724,46 @@
       (.join (:thread k) 2000)
       (is (:denied @(:answer k)))
       (is (gate-painted? r "a.edn: first")))))
+
+(deftest a-config-line-that-loosens-the-gate-is-asked-in-the-dialog
+  ;; byj-36u3: yes or no, with what goes and what comes
+  (let [r (mounted {:cols 90 :rows 24})
+        k (ask-in-thread r (permission/loosening-request
+                            {:key :bash-ask-commands :file "/p/config.edn"
+                             :change {:now ["rm *" "mv *"] :then ["mv *" "zz *"] :removed ["rm *"] :added ["zz *"]}}))]
+    (is (awaited #(some? @(:gate (:cells r)))))
+    (is (gate-painted? r "/config bash-ask-commands"))
+    (is (gate-painted? r "removed: rm *"))
+    (is (gate-painted? r "added: zz *"))
+    (is (= ["y" "n"] (mapv second (:choices @(:gate (:cells r))))) "nothing is remembered")
+    (g/press! (int \n))
+    (is (awaited #(some? @(:answer k))))
+    (.join (:thread k) 2000)
+    (is (:denied @(:answer k)))))
+
+(deftest an-ask-over-an-open-editor-is-not-answered-yes-by-another-enter
+  ;; byj-36u3: Enter flips a switch in /config's editor, and the ask that
+  ;; follows opened with allow under the next Enter
+  (let [r (mounted {:cols 90 :rows 30})
+        c (:cells r)
+        rows [{:key :project-homes-shared? :family :permissions :type "boolean" :value false :default false
+               :source :default :shown "false" :edit "false" :writable? true :doc "Homes."}]
+        ask! #(ask-in-thread r (permission/loosening-request
+                                {:key :project-homes-shared? :file "/p/config.edn" :change {:now false :then true}}))
+        answered (fn [k] (is (awaited #(some? @(:answer k)))) (.join (:thread k) 2000) @(:answer k))]
+    ((:present r) :config {:rows rows}) (g/frame!)
+    (let [k (ask!)]
+      (is (awaited #(some? @(:gate c))))
+      (is (gate-painted? r "then: true"))
+      (g/press! 10) (g/frame!)
+      (is (:denied (answered k))))
+    (let [k (ask!)]
+      (is (awaited #(some? @(:gate c))))
+      (is (gate-painted? r "then: true"))
+      (g/press! (int \y)) (g/frame!)
+      (is (:allowed (answered k))))
+    (is (= :config (:kind @(:picker c))) "and the editor is still there")
+    (is (= [] @(:queue c)))))
 
 (deftest a-permission-ask-takes-left-and-right
   ;; byj-e4fx: left and right move the focused button as Shift+Tab and Tab do,

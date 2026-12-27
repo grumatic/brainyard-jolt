@@ -104,6 +104,9 @@
  ;; a model writing an agent's :tools, :deny-tools, :config or :lm (byj-yba9)
  :why-agent-spec "it may change an agent's spec (agent.edn): what it may do, which model and loop it runs on, which the person decides each time"
  :why-cases "it may change a task set's cases: the questions a candidate loop is measured on and the checks that score them, which the person decides each time"
+ ;; a /config line the person typed that loosens the gate (byj-36u3); -any, the list of all that may run left empty
+ :why-loosens "it loosens the permission gate: what is asked about or refused now may run, in this project's sessions from the next one"
+ :why-loosens-any "it loosens the permission gate: with no entry left any program may run, in this project's sessions from the next one"
  :why-agent-grant "it writes what an agent may do, which model it runs on or the loop it runs (:tools, :deny-tools, :config, :lm, :loop), which the person decides each time"
  :why-command-glob "the command matches :bash-ask-commands {glob}"
  :ask-expired-note "no one answered the permission ask for {display} within {seconds} s, so it was refused"

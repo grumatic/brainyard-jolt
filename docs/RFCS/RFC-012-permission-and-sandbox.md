@@ -858,13 +858,14 @@ file is resolvable.
 **No tool persists a permission key.** `config$set` refuses every one of them
 (RFC-013), and this write is allowed by exactly one thing: a person pressed a
 key in a terminal. The one other route is a `/config` line the person typed,
-for `:project-homes-shared?` alone (`configbox/typed-keys`, `byj-e4my`,
-RFC-013). The seam here is
+which writes any permission key and is confirmed first where it loosens the
+gate (`configbox/typed-keys`, `byj-36u3`, RFC-013). The seam here is
 `configbox/grant!`, which takes `:by :person` and accepts only
 `#{:tool-allow-tools :allowed-dirs :permission-mode}` — not the denies, not
 `:tool-ask-effects`, not `:path-permission?`, not `:builtin-hooks?`. A grant
 widens what is permitted for the thing just asked about; removing a refusal is
-a different act and belongs in the file, where it can be read in context.
+a different act, for the file or a typed `/config` line, which shows what it
+removes before it does.
 
 What keeps `:by :person` meaningful is that nothing else may pass it:
 `configbox-test/no-command-can-ask-as-a-person` reads the command table and

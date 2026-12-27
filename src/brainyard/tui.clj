@@ -2581,9 +2581,11 @@
   (`:choices`, byj-vnec) Enter opens a picker of its choices for
   (`choice-items`); anything else Enter puts in the input to edit. A key
   read only when the run starts, which the files now give another value
-  (`:pending`), shows both, the one in force first (byj-byjs)."
+  (`:pending`), shows both, the one in force first (byj-byjs), and is changed
+  from what the files say (`:raw`), not from the one in force (`:now`,
+  byj-36u3)."
   [rows]
-  (vec (for [{:keys [key value default source doc type family changed? writable? why-not shown edit enum choices pending]} rows
+  (vec (for [{:keys [key value default source doc type family changed? writable? why-not shown edit enum choices pending] :as row} rows
              :let [switch? (= "boolean" type)
                    set? (= "set" type)
                    now (if switch? (if value "on" "off") shown)]]
@@ -2592,9 +2594,9 @@
                   :value (if pending
                            (str now " → " (if switch? (if (= "true" pending) "on" "off") pending) " next session")
                            now)
-                  :raw value :default default
+                  :raw (if pending (get row :next value) value) :now value :default default
                   :edit edit
-                  :changed? changed?
+                  :changed? (or changed? (some? pending))
                   :writable? writable?
                   :doc doc
                   :warn? (not writable?)
@@ -2619,15 +2621,21 @@
   "What the picker a config item opens lists (byj-vnec): for named values
   (`:enum`), each one, the one in force `:current?`; for a set (`:choices`),
   each candidate `●` in the set or `○` out of it. The default is said beside
-  its value."
-  [{:keys [enum choices raw default]}]
-  (if (seq enum)
-    (vec (for [v enum]
-           {:id v :label (choice-name v) :current? (= v raw)
-            :value (str/join " · " (remove nil? [(when (= v raw) "in force") (when (= v default) "the default")]))}))
-    (vec (for [v choices]
-           {:id v :label (choice-name v) :on? (contains? (set raw) v)
-            :value (when (contains? (set default) v) "in the default")}))))
+  its value, and what the files say that waits for the next session."
+  [{:keys [enum choices raw default] :as it}]
+  (let [now (get it :now raw)
+        said (fn [& words] (not-empty (str/join " · " (remove nil? words))))
+        waits "from the next session"]
+    (if (seq enum)
+      (vec (for [v enum]
+             {:id v :label (choice-name v) :current? (= v raw)
+              :value (str (said (when (= v now) "in force") (when (and (= v raw) (not= raw now)) waits)
+                                (when (= v default) "the default")))}))
+      (vec (for [v choices
+                 :let [on? (contains? (set raw) v)]]
+             {:id v :label (choice-name v) :on? on?
+              :value (said (when (contains? (set default) v) "in the default")
+                           (when (not= on? (contains? (set now) v)) waits))})))))
 
 (defn set-line
   "The `/config` line that makes config item `it`'s set `members`: `a,b,c`,
@@ -4952,7 +4960,7 @@
                     (not (:writable? it)) (reset! (:notice c) {:label "config" :top 0
                                                                :lines [(str (:label it) " — " (:note it))]})
                     ;; a switch flips where it is, and the editor stays open
-                    (some? (:on? it)) (send! (str "/config " (:label it) " " (not (:on? it))) true)
+                    (some? (:on? it)) (send! (str "/config " (:label it) " " (not (:raw it))) true)
                     ;; named values or a set: a picker of its choices, over
                     ;; the editor, which Esc goes back to
                     (or (:enum it) (:choices it))
@@ -5535,7 +5543,10 @@
                   (reset! (:gate c)
                           {:prompt (vec (butlast lines))     ; the last line is the menu the buttons are
                            :choices (filterv #(str/includes? menu (str "[" (second %) "]")) gate-choices)
-                           :deadline deadline :timeout-ms ms})
+                           :deadline deadline :timeout-ms ms
+                           ;; over an open picker the keys going down are its
+                           ;; Enters: one more must not be a yes (byj-36u3)
+                           :focus (when @(:picker c) 1)})
                   (let [;; the deadline the ask holds now: scrolling it moves it back (byj-3thn)
                         held #(or (when (identical? p (get @pending :gate)) (:deadline @(:gate c))) deadline)
                         r (if deadline

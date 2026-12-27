@@ -1061,7 +1061,13 @@ Four things follow brainyard's renderer rather than the line one:
   why and Enter sends nothing. A key that waits for the next session
   (RFC-013) shows both values, `:medium → :high next session`, and says so
   under the list (byj-byjs,
-  `tui-test/a-key-that-waits-for-the-next-session-shows-what-waits`).
+  `tui-test/a-key-that-waits-for-the-next-session-shows-what-waits`). It is
+  changed from what the files say, not from the value in force, or a second
+  change undid the first (byj-36u3,
+  `tui-test/a-key-that-waits-is-changed-from-what-the-files-say`). A permission
+  ask that comes over an open picker, as a change that loosens the gate brings,
+  has its deny focused: the next Enter may be the picker's
+  (`tui-test/an-ask-over-an-open-editor-is-not-answered-yes-by-another-enter`).
 - **What is wrong with the settings is a dialog** (`byj-e4my`): a config
   file's problems, a refused `/config` write, and why a setting may not be
   written when Enter is pressed on it. The `:notice` cell, drawn as the

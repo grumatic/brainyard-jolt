@@ -1966,6 +1966,29 @@
   [req]
   (str/join "\n" (ask-description-lines req)))
 
+(defn loosening-request
+  "The request a person's `/config` line that loosens the gate is confirmed
+  with before it is written (byj-36u3): `change` is `configbox/change`'s
+  answer, `file` the one it would write. Asked every time — a yes covers the
+  one write — and it shows what goes out of a list and what comes in, or the
+  value before and after."
+  [{:keys [key unset? file change timeout-ms]}]
+  (let [{:keys [now then removed added]} change
+        word #(if (keyword? %) (subs (str %) 1) (str %))
+        listed #(str/join ", " (sort (map word %)))
+        list? (some? removed)
+        any? (and (= :only (get-in config/config-items [key :loosens])) (empty? then))]
+    {:type :tool-use :action :call :tool "/config" :pattern "/config" :every-time? true
+     :display (str "/config " (when unset? "unset ") (name key))
+     :why (said (if any? :why-loosens-any :why-loosens))
+     :args (into (array-map)
+                 (cond-> []
+                   (and list? (seq removed)) (conj [:removed (listed removed)])
+                   (and list? (seq added)) (conj [:added (listed added)])
+                   (not list?) (conj [:now (word now)] [:then (word then)])
+                   file (conj [:file (str file)])))
+     :timeout-ms timeout-ms}))
+
 (defn ask-expired-refusal
   "The refusal an ask nobody answered becomes: `:expired`, with the words that
   tell the model no one answered in `seconds` s (byj-e4fx). Every channel that
@@ -2033,8 +2056,9 @@
 
   With `config`, a fifth answer — `r` — also writes the grant to
   `.brainyard/config.edn`, so the next run does not ask again (`byj-gly.83`).
-  That write is the ONLY route by which a permission key is ever persisted, and
-  a human pressing a key in a terminal is the whole of what makes it allowed:
+  Beside a `/config` line the person typed (`configbox/typed-keys`), that write
+  is the only route by which a permission key is ever persisted, and a human
+  pressing a key in a terminal is the whole of what makes it allowed:
   `config$set` refuses these keys, and no command may ask as a person.
 
   `say` reports what was written, because a config file changed quietly by

@@ -282,9 +282,8 @@ Text that is not one vector, `[ab]*, c` among it, is split on commas.
 `/config`'s rows give a set key `:choices`, what an editor offers to put in it:
 its value, its default and the effects the session's tools declare
 (`session-test/the-config-editor-and-the-model-picker-are-handed-their-rows`).
-Both are permission keys, which `/config` does not write (RFC-012): Enter on
-either in the editor says why, as on any unwritable key, and the set's picker
-is there for a set key `/config` may write.
+Both are permission keys, which a `/config` line the person typed writes ("What
+may not be written is the point").
 
 A key's `:type`, `:enum` and, for an integer, `:min` are compiled to a malli schema (`key-schema`,
 byj-gly.204). `valid?` checks against it, and `value-problem` says what is
@@ -330,12 +329,38 @@ self-confirming under `--auto` (divergence `config-never-writes-permissions`).
 change rather than make it.
 
 Two routes persist a permission key, and neither is a tool. A `/config` line
-the person typed writes `configbox/typed-keys` — `:project-homes-shared?`
-alone (`byj-e4my`): the session passes `:by :typed` for it, and not for a line
-from the session channel, a schedule or a finished task
-(`session/turn-asked-by`). `config$set` and `byj config set`, which a tool can
-reach, are refused it. It waits for the next session, as every permission key
-does. The other is `configbox/grant!`, called only by the terminal prompt's `r`
+the person typed writes `configbox/typed-keys`, every key of the family
+(`byj-e4my`, `byj-36u3`): the refusal keeps the agent from widening its own
+gate, not the person from it. The session passes `:by :typed` for such a line
+(`session/typed-by`), and not for one from the session channel, a schedule, a
+finished task (`session/turn-asked-by`) or a pipe (`:piped?`). `config$set` and
+`byj config set`, which a tool can reach, are refused. A line an application
+sends to a session it opened with `commands: true` (RFC-053) is its person's.
+What is written waits for the next session, as every permission key does.
+
+**A line that loosens the gate is confirmed first.** Each key's item says which
+way loosens it (`:loosens`): a switch turned on or off, an entry a list gains or
+loses, a value later in a list from the strictest. `configbox/change` works out
+what the config files together would give the next session, and where that
+loosens (`config/loosens?`) the person is asked through the gate's own ask
+(`permission/loosening-request`), every time and in every mode: what goes out
+of a list and what comes in, or the value before and after, and the file. A
+list set by `/config` replaces the default, so its entries going is what the
+ask is there to show. A no writes nothing, and with no one to ask it is
+refused. What tightens the gate is written unasked. A flag's or the
+environment's value is the run's and is not compared.
+
+What the write does not reach is said: the entries another file keeps in a
+guard, whose files are combined, and another file whose value is the one in
+force. `:permission-mode :bypass` is still refused, being kept in no file, and
+`:builtin-hooks?` is no permission key and stays closed.
+
+This tells a person from a tool by where the line came from. A program that
+types into the person's own terminal, or drives `byj acp` as a client and
+answers its asks, is not told apart, as one that edits the file is not; nothing
+enforces it beyond what a tool's own gate refuses.
+
+The other route is `configbox/grant!`, called only by the terminal prompt's `r`
 answer (RFC-012, `byj-gly.83`). It takes `:by :person`, accepts only
 `#{:tool-allow-tools :allowed-dirs :permission-mode}`, and appends to the
 allowlists rather than replacing them. `configbox-test/no-command-can-ask-as-a-person`
@@ -600,7 +625,8 @@ a config map by hand cannot store a relative path either.
 | Features are a view over the schema; an unknown feature is off; every key has a family, the families listed are the ones used, and every switch is a feature. | `config-test/features-are-a-view-over-the-schema` |
 | A project's config.edn reaches a turn: it can switch a command off and set the iteration ceiling. | `config-test/a-project-config-file-reaches-the-loop` |
 | A config file's problem is said once, and again when it changes, not at every turn and command; in a dialog where the front end has one, else in the transcript, and a refused `/config` write the same way. | `session-test/a-config-problem-is-said-once-until-it-changes`, `session-test/a-config-problem-is-a-dialog-where-there-is-one` |
-| A `/config` line the person typed writes `:project-homes-shared?` and no other permission key; no tool, and no line from the session channel, does. | `configbox-test/a-typed-line-may-write-one-permission-key`, `session-test/a-typed-config-line-opens-the-other-projects-homes` |
+| A `/config` line the person typed writes any permission key; no tool, and no line from the session channel or a pipe, does. | `configbox-test/a-typed-line-may-write-every-permission-key`, `session-test/a-typed-config-line-opens-the-other-projects-homes` |
+| A typed line that loosens the gate is written only on the person's yes, shown what goes and what comes; one that tightens it is not asked about, nor one that would be refused; every permission key says which way loosens it. | `session-test/a-config-line-that-loosens-the-gate-is-confirmed-first`, `configbox-test/which-way-a-permission-key-loosens-the-gate`, `configbox-test/what-a-permission-change-does-is-told-before-it-is-written` |
 | **No tool writes a permission key**, and neither is `:builtin-hooks?` or a per-run key written. | `configbox-test/a-permission-key-is-never-written-whoever-asks`, `configbox-test/the-hooks-that-install-the-gates-are-not-writable-either`, `configbox-test/a-key-that-describes-this-run-is-not-a-setting` |
 | `config$read` reports the default beside the effective value, and marks what differs. | `configbox-test/the-commands-say-where-a-setting-came-from` |
 | The prompt's `r` grants three keys and no more, and no command may ask as a person. | `configbox-test/a-person-at-the-prompt-may-grant-what-the-agent-may-not`, `configbox-test/no-command-can-ask-as-a-person` |

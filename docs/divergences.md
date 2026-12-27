@@ -1191,9 +1191,9 @@ run, and the one thing a gate must not be is something the gated party can edit.
 explain a change rather than make it.
 
 The two exceptions are not tools. A `/config` line the person typed writes
-`:project-homes-shared?` and no other permission key (`byj-e4my`); one from
-the session channel, a schedule or a finished task does not. And the terminal
-prompt's `r` answer calls `configbox/grant!` with `:by :person`, which accepts
+any permission key, confirmed first where it loosens the gate (`byj-36u3`); one
+from the session channel, a schedule, a finished task or a pipe does not. And the
+terminal prompt's `r` answer calls `configbox/grant!` with `:by :person`, which accepts
 `#{:tool-allow-tools :allowed-dirs :permission-mode}` and appends to the
 allowlists (RFC-012). What is allowed is allowed because a human pressed a key,
 and a test reads the command table to keep any command from claiming the same.

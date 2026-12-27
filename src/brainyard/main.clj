@@ -2266,7 +2266,7 @@
           ;; shares the terminal with the turn (RFC-012)
           ;; …and its `remember` answer writes the grant to config.edn, which is
           ;; the only route by which a permission key is ever persisted, but for
-          ;; the one a typed /config line may write (RFC-012, RFC-013)
+          ;; a /config line the person typed (RFC-012, RFC-013)
           base (assoc base
                       :permission-fn (permission/asking-permission-fn read-input (:config base) err-println
                                                                          (fn [question ms] (read-input question {:timeout-ms ms})))
@@ -2277,6 +2277,8 @@
                                  (err-println "")
                                  (System/exit 130)))
                   #(try (session/run (assoc base :read-input read-input :emit emit-to-terminal
+                                            ;; a pipe is not a person typing (byj-36u3)
+                                            :piped? (not (stdin-tty?))
                                             ;; inline, a command a person runs has
                                             ;; the terminal as it is (/login, RFC-027)
                                             :hand-terminal (fn [argv env]
