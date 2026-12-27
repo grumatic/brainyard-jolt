@@ -906,7 +906,7 @@
   built from, and what names the run itself. Every other key is read as a turn
   goes, and a change applies from the next turn (RFC-013)."
   #{:working-dir :project-dir :session-id :resume
-    :enable-mouse :enable-input-suggestions :keep-rails?
+    :enable-mouse :keep-rails?
     :event-log? :event-log-keep :event-log-max-bytes
     :prune-sessions? :keep-sessions :session-ttl-days :keep-ask-records
     :scrollback-max-entries

@@ -1839,7 +1839,7 @@
                                                    true (conj (:view improve-views)))
                                                  {:cell tui/cell :kept kept})]
                              :right (conj (:views project) (:view activity) (:view terminal-views))}
-                     :suggestions? (not (false? (:enable-input-suggestions (:config base))))
+                     :suggestions-box (:suggestions-box base)
                      ;; a project's own commands too (byj-gly.351), as they are at the start
                      :commands (session/commands-for (:config base))
                      :completions (tui-completions (:config base) (session/commands-for (:config base)))})
@@ -4057,6 +4057,7 @@
         base {:lm lm
               :display-box display-box
               :shown-box (atom (config/shown config))
+              :suggestions-box (atom (not (false? (:enable-input-suggestions config))))
               ;; the environment this run resolved, .env included, so anything
               ;; that has to find a key later resolves it the same way (RFC-013)
               :env-fn env

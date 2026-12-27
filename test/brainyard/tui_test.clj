@@ -1656,6 +1656,19 @@
       (g/frame!)
       (is (str/includes? (screen-text r) "❯ ↳ I want to build  (→ to use)"))))
   (testing "off, nothing is offered"
+    (let [box (atom true)
+          r (mounted {:cols 60 :rows 12 :suggestions-box box})
+          ends #(do ((:on-event r) :session.turn/end {:next-user-prompt %}) (g/frame!))]
+      (testing "turned off in the session, the one on offer goes, and on again offers the next (byj-fea6)"
+        (ends "run the tests too")
+        (is (str/includes? (screen-text r) "run the tests too"))
+        (reset! box false) (g/frame!)
+        (is (not (str/includes? (screen-text r) "run the tests too")))
+        (ends "commit it")
+        (is (not (str/includes? (screen-text r) "commit it")))
+        (reset! box true)
+        (ends "push it")
+        (is (str/includes? (screen-text r) "push it"))))
     (let [r (mounted {:cols 60 :rows 12 :suggestions? false})]
       ((:on-event r) :session.turn/end {:next-user-prompt "run the tests too"})
       (g/frame!)

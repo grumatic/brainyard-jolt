@@ -500,6 +500,22 @@
                                          l))))
     (is (= #{:usage :tips} @box))))
 
+(deftest input-suggestions-follow-an-edited-config
+  ;; byj-fea6: toggled in the left rail, in force at once and not next session
+  (let [base {:working-dir "." :max-iterations 4 :persist-session? false :enable-input-suggestions true}
+        file (atom base)
+        box (atom true)
+        in (atom ["/help" "EDIT" "/help"])]
+    (is (not (config/applies-next-session? :enable-input-suggestions)))
+    (run-session [] (answer "a")
+                 :config base :config-loaded base :suggestions-box box
+                 :reload-config (fn [] {:config @file})
+                 :read-input (fn [_] (let [[x] (swap-vals! in #(vec (rest %))) l (first x)]
+                                       (if (= "EDIT" l)
+                                         (do (swap! file assoc :enable-input-suggestions false) "/help")
+                                         l))))
+    (is (false? @box))))
+
 (deftest a-config-problem-is-said-once-until-it-changes
   (let [base {:working-dir "." :max-iterations 4 :persist-session? false}
         problems (atom ["a.edn: first"])

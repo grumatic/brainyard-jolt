@@ -2,12 +2,15 @@
 ;; SPDX-License-Identifier: MIT
 
 (ns brainyard.self-improve-rail
-  "The left rail's Self-improvement section (byj-gly.425): whether the session
-  distils tools and skills from what it did, as two toggles, and what that
-  proposed, waiting for a person (`brainyard.proposals`).
+  "The left rail's Self-improvement section (byj-gly.425): what the session
+  learns from its own work and offers of its own accord, as toggles, and what
+  that proposed, waiting for a person (`brainyard.proposals`).
 
-  - **The toggles** are `:enable-tool-distillation` (RFC-010) and
-    `:enable-skill-distillation` (RFC-017). Enter on one sends `/config KEY
+  - **The toggles** are `:enable-tool-distillation` (RFC-010),
+    `:enable-skill-distillation` (RFC-017), `:enable-config-suggestions` and
+    `:enable-memory-suggestions`, which stage proposals too, and
+    `:enable-input-suggestions`, the next question offered in the empty input
+    line (byj-fea6). Enter on one sends `/config KEY
     true|false` to the session as if it were typed (`send!`), so it is written
     to the project's config.edn and put in force exactly as `/config` writes
     anything — snapshot first, read back, its line in the transcript — and
@@ -31,7 +34,10 @@
 (def toggles
   "The keys the section toggles, in its order, with how a row names each."
   [[:enable-tool-distillation "tool distillation"]
-   [:enable-skill-distillation "skill distillation"]])
+   [:enable-skill-distillation "skill distillation"]
+   [:enable-config-suggestions "config suggestions"]
+   [:enable-memory-suggestions "memory suggestions"]
+   [:enable-input-suggestions "input suggestions"]])
 
 (defn- read-config-fn
   "The config in force now, from the files, as a turn's start reads it again:

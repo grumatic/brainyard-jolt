@@ -3040,6 +3040,9 @@
               ;; how much every viewer shows follows an edited :output-style
               (when-let [[_ _ style] (first (filter #(= :output-style (first %)) applied))]
                 (some-> (:display-box ctx) (reset! (get config/output-styles style :normal))))
+              ;; whether the next question is offered in the input line (byj-fea6)
+              (when-let [[_ _ on?] (first (filter #(= :enable-input-suggestions (first %)) applied))]
+                (some-> (:suggestions-box ctx) (reset! (not (false? on?)))))
               ;; and what the screen shows beside it: only the keys edited, so
               ;; what /show turned on in this window stays (byj-qzqf.1)
               (doseq [[k _ on?] applied
@@ -4272,6 +4275,9 @@
                        ;; what the screen shows beside the conversation: the
                        ;; :show-…? keys, and /show in the window (byj-qzqf.1)
                        :shown-box (:shown-box opts)
+                       ;; whether a renderer offers the model's next question:
+                       ;; :enable-input-suggestions as it is now (byj-fea6)
+                       :suggestions-box (:suggestions-box opts)
                        ;; a front end's own view of what a command reports —
                        ;; `(present kind data)`, true when it showed it (the
                        ;; config editor, the model picker); nil prints text

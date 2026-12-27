@@ -522,9 +522,12 @@ Four things follow brainyard's renderer rather than the line one:
     - **Left, last: self-improvement** (byj-gly.425,
       `brainyard.self-improve-rail`), always there, since it is where
       distillation is switched on.
-      - Two toggles, `[x]`/`[ ]` tool distillation and skill distillation:
-        `:enable-tool-distillation` (RFC-010) and
-        `:enable-skill-distillation` (RFC-017), on in green and off dim.
+      - Toggles, `[x]`/`[ ]`, on in green and off dim: tool distillation
+        (`:enable-tool-distillation`, RFC-010), skill distillation
+        (`:enable-skill-distillation`, RFC-017), and config, memory and input
+        suggestions (`:enable-config-suggestions`,
+        `:enable-memory-suggestions`, `:enable-input-suggestions`,
+        `byj-fea6`). All but the last stage proposals, listed below them.
         Enter on one sends `/config KEY true|false` to the session as if it
         were typed (the renderer's `send!`, queued while a turn runs), so it
         is written to the project's config.edn and put in force as `/config`
@@ -1241,7 +1244,8 @@ Four things follow brainyard's renderer rather than the line one:
   how to take it said beside it, the prompt cut to leave the suffix room
   (`suggestion-placeholder`). → in the empty line takes it. A new turn clears
   it, since the old suggestion is stale, and `:enable-input-suggestions false`
-  offers nothing. A call the person made between turns offers its own
+  offers nothing: the run's `:suggestions-box`, so an edit is in force at
+  once and takes away the question on offer (`byj-fea6`). A call the person made between turns offers its own
   (`:session/suggestion`, from `/init`'s agent$init, byj-gly.337.1). A resume offers the last one again, and draws each tool
   iteration's thought above its calls again, from the snapshot
   (`byj-gly.280.4`,
@@ -1830,6 +1834,7 @@ not repeat them (`byj-gly.252`).
 | The right rail reads files, changes and commits from git, a walk where there is no repository; a newer read cancels an older one, and a read cut short is not a failure. | `project-views-test/a-repository-is-read-and-a-directory-is-walked`, `project-views-test/the-views-read-when-shown-and-say-why-not`, `project-views-test/a-read-cut-short-by-the-next-is-not-a-failure` |
 | The Issues section reads the tracker the project directory itself holds — beads, else GitHub, else none, when it says beads are not available and /init sets them up, and reads them once they are made — never a parent's; epics fold with counts, and each one's issues are a graph in lanes, an issue above its blockers, a blocked one marked. | `issues-test/the-tracker-is-what-the-project-directory-holds`, `issues-test/an-epics-issues-are-a-graph-in-lanes`, `issues-test/epics-are-folded-headings`, `issues-test/the-view-reads-folds-and-mentions`, `issues-test/bd-finds-beads-as-bd-does` |
 | The Memory section lists each source's memories — byj's store, then Claude Code's for this project — last in the left rail, flat for one source and folded per source for several; Enter shows one whole, `@` mentions its key or file, a failing source says why on one line, a bd store with no beads to find says /init sets them up and runs no bd, and a test that names no home never reads the person's `~/.claude`. | `memory-rail-test/the-section-lists-shows-and-mentions`, `memory-rail-test/the-section-says-what-it-could-not-read`, `memory-rail-test/a-bd-store-with-no-beads-says-init-sets-them-up`, `memory-rail-test/no-memory-no-section`, `memory-rail-test/a-claude-code-memory-file-is-read-as-its-front-matter-says`, `memory-rail-test/each-source-is-a-folded-group`, `memory-rail-test/a-test-never-reads-the-developers-claude-memory` |
+| An edited `:enable-input-suggestions` is in force in the session, not the next one, and turned off takes the question on offer away. | `session-test/input-suggestions-follow-an-edited-config`, `tui-test/the-models-next-question-is-offered-in-the-input` |
 | The Self-improvement section's toggles send the `/config` a person would type, and flip their rows at once; its proposals are every pending one, Enter showing a draft with how to decide it and sending nothing, `@` its id. | `self-improve-rail-test/the-toggles-say-whats-on-and-the-proposals-what-waits`, `self-improve-rail-test/a-toggle-is-the-config-a-person-would-type` |
 | Source shows changes, commits and the graph of every branch as sections whose headings fold; a graph commit acts as a commit does; a section's name finds the view. | `project-views-test/source-holds-the-changes-the-commits-and-the-graph` |
 | The graph is a map of the branches — names, merges (with or without a name on each side), forks — drawn one row a commit in coloured lanes; a row in pieces is fitted to the rail's width, and a marked row is one style. | `project-views-test/the-map-keeps-what-shows-the-branches`, `project-views-test/the-graph-is-laid-out-in-lanes`, `tui-frame-test/a-row-may-come-in-pieces` |

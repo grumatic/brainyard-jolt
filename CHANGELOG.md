@@ -6,6 +6,10 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **The left rail's Self-improvement section turns config, memory and input
+  suggestions on and off**, beside tool and skill distillation. Turning input
+  suggestions on or off now takes effect at once, not from the next session.
+
 - **The full-screen session shows less by default.** The turn, token and cost
   counts, the rotating tips and the key hints in the footer are off: `/show
   usage` and `/show tips` turn them on or off in the window, and `/config

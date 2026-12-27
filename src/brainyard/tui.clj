@@ -1057,7 +1057,7 @@
   (when-let [out (attention-sequence (:attention c) (or @(:session-name c) @(:title c)) (boolean (System/getenv "TMUX")))]
     ((:signal! c) out)))
 
-(defn- new-cells [{:keys [max-lines commands editor display-box shown-box verbose copier image-reader suggestions? permission-mode-box
+(defn- new-cells [{:keys [max-lines commands editor display-box shown-box verbose copier image-reader suggestions? suggestions-box permission-mode-box
                           lm lm-box on-agents working-dir mouse? open-link attention signal! rails rails-saved backgrounders]
                    :or {max-lines 500}}]
   {:lines     (r/atom [])       ; [{:kind :text}], the transcript as it was said
@@ -1101,7 +1101,9 @@
    ;; the model the session is asking: the run's, until /model writes the box
    :lm-box    lm-box
    :model     (r/atom (some-> (or (some-> lm-box deref) lm) llm/lm-status))
-   :suggestions? (not (false? suggestions?))
+   ;; whether the model's next question is offered: the run's box, which an
+   ;; edited :enable-input-suggestions writes (byj-fea6)
+   :suggestions-box (or suggestions-box (atom (not (false? suggestions?))))
    :copier    (or copier clipboard/copy!)
    :menu      (r/atom nil)      ; {:items [[text doc]…] :from idx :at n} while completing
    :walk      (r/atom nil)      ; {:at index :draft saved} while walking history
@@ -4838,6 +4840,9 @@
         ;; the others went on saying auto under bypass (byj-qzqf.3)
         _ (when-let [b (:mode-box c)] (add-watch b [::mode (random-uuid)] (fn [_ _ _ m] (reset! (:mode c) m))))
         _ (add-watch (:shown-box c) [::shown (random-uuid)] (fn [_ _ _ s] (reset! (:shown c) (set s))))
+        ;; turned off, the question on offer goes too
+        _ (add-watch (:suggestions-box c) [::suggestions (random-uuid)]
+                     (fn [_ _ _ on?] (when-not on? (reset! (:suggestion c) nil))))
         ;; what is kept of the rails, told whenever it changes (byj-gly.457)
         _ (when-let [f (:on-rails opts)]
             (let [last-kept (atom (frame/kept-rails @(:rails c)))]
@@ -5531,7 +5536,7 @@
                        vec))
           (say-all! c (resumed-entries (:transcript data) (:max-lines c)))
           ;; and what the model thought would be asked next, offered again
-          (when (:suggestions? c)
+          (when @(:suggestions-box c)
             (reset! (:suggestion c) (not-empty (str/trim (str (:next-user-prompt data)))))))
 
          ;; renamed with /rename (byj-fq01)
@@ -5540,7 +5545,7 @@
 
          ;; a suggestion from a call the person made between turns (/init)
          :session/suggestion
-         (when (:suggestions? c)
+         (when @(:suggestions-box c)
            (reset! (:suggestion c) (not-empty (str/trim (str (:next-user-prompt data))))))
 
          :session.turn/recap
@@ -5590,7 +5595,7 @@
                                ;; in the empty input line — brainyard's
                                ;; :agent.suggestion/next-user-prompt, for the root
                                ;; turn only: a child's is its caller's business
-                               (when (:suggestions? c)
+                               (when @(:suggestions-box c)
                                  (reset! (:suggestion c)
                                          (not-empty (str/trim (str (:next-user-prompt data))))))
                                ;; said under the answer, which the session
