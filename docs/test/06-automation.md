@@ -18,7 +18,7 @@
 | FR-AUT-8 | `/workflow run` 은 단계를 차례로 돌려 넘기고, 멈추면 이유를 남기며, 실행 기록을 둔다. resume·review·again·prepare 와 worktree 실행을 지원한다 | RFC-076 | 통과 13/13 |
 | FR-AUT-9 | `programs` 는 기록된 호출로 데이터셋을 만들어 측정·컴파일하고, 제안은 확인해야 적용하며, 잘못된 입력은 거절한다 | RFC-021 | 통과 12/12 |
 | FR-AUT-10 | `loops tasks` 는 남긴 턴으로 과제를 만들고 빼며, `loops eval` / `propose` 는 후보 루프를 측정하고 이기지 못하면 올리지 않는다 | RFC-071 | 통과 9/9 |
-| FR-AUT-11 | `improve run` 은 사람이 시작하고 라이브 모델에는 상한(`--max-usd`)이 있어야 하며, 후보를 단계별로 측정하고 status·archive·resume 을 지원한다 | RFC-078 | 통과 10/10 |
+| FR-AUT-11 | `improve run` 은 사람이 시작하고 라이브 모델에는 상한(`--max-usd`)이 있어야 하며, 후보를 단계별로 측정하고 status·archive·resume 을 지원한다 | RFC-078 | 통과 11/11 |
 | FR-AUT-12 | `/claude` `/codex` 는 위임 세션을 띄워 판정하며 끝까지 보고, 사람이 필요하면 멈춰 알리고 답을 받아 같은 세션을 잇는다. 에이전트 페이지와 `session delegates` 에 보인다 | RFC-031 | 통과 10/10 |
 | FR-AUT-13 | `/drive` `/plan` `/review` `/edit` 는 맡은 일을 끝까지 하고, 읽기 전용 역할의 쓰기와 허용 밖 명령은 실행하지 않는다 | RFC-073, RFC-018 | 통과 4/4 |
 
@@ -125,9 +125,10 @@
 | AUT-97 | FR-AUT-10 | CLI+TUI (대역) | `loops propose 이기는 후보 (과제 7개), /proposals show·accept` | 올라가고, 수락하면 `.brainyard/loops/react.edn` 이 되어 다음 세션부터 쓰임 | 통과 |  |
 | AUT-98 | FR-AUT-10 | CLI (대역) | `모두 이기지만 과제가 3개인 loops propose` | 올리지 않고, 앞섰지만 과제가 모자라며 6개가 필요하다고 말함 | 통과 | byj-1v78.106 |
 | AUT-99 | FR-AUT-8 | TUI(tmux) (대역) | `/workflow prepare fix greeting 뒤 /workflow run fix <만든 이슈>, 실제 bd` | brief 이슈가 만들어지고, 단계에 brief 가 전달되며, 완료 조건이 안 맞으면 멈춤 | 통과 |  |
+| AUT-100 | FR-AUT-11 | CLI+TUI (대역) | `improve run --mechanical, 후보 하나가 이기는 경우, /proposals accept` | val 과 test 과제에서 이겨 올라가고, 수락하면 루프의 `:max-n` 이 바뀜 | 통과 |  |
 
 ## 검증하지 않은 것
 
 - `/workflow prepare` 의 GitHub 이슈 tracker (단위 테스트 `a-run-is-prepared-with-the-person-and-reviewed` 는 있다)
-- 실제 모델로의 `loops eval` / `propose` / `improve run` 측정 (대역만), 후보가 이겨서 올라가는 경로 (`loop_eval_test` 의 단위 테스트가 다루지만 끝에서 끝까지는 확인하지 않았다)
+- 실제 모델로의 `loops eval` / `propose` / `improve run` 측정 (대역만)
 - 실제 Claude Code·Codex 세션으로의 위임 (대역만)

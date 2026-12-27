@@ -244,7 +244,7 @@
                                 (when (and (:candidate primary) (:base primary))
                                   (format "checks passed %.3f against %.3f in force%s"
                                           (double (:candidate primary)) (double (:base primary))
-                                          (if-let [n (get-in primary [:compare :n])] (str ", over " n " task(s)") "")))])))
+                                          (if-let [n (when-not split (get-in primary [:compare :n]))] (str ", over " n " task(s)") "")))])))
 
 (defn summary
   "One line of what a proposal would do."
