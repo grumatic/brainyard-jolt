@@ -21,6 +21,7 @@
 - 같은 날 두 번째 회차: 채널(`--serve`, `--attach`), ACP 의 잘못된 요청, 파이프 입력, 함께 쓸 수 없는 플래그, 뒤로 보낸 작업을 보았다. `.85`, `.88`, `.89`, `.90`, `.92` 를 고쳤고, `.91` 은 byj 가 준 ID 를 다시 여는 클라이언트를 막게 되어 고치지 않았다.
 - 두 번째 회차에는 스크립트로 된 전의 시나리오 350개도 다시 실행했다. 337개가 통과했다. 나머지 13개 가운데 12개는 조건을 기다리는 스크립트로 따로 돌려 통과했다. 원인은 정해 둔 대기 시간, 권한 모드가 셋이라고 본 스크립트, 대역의 답을 팀원이 먼저 가져간 것이다. `CFG-13` 은 경고가 대화상자로 바뀌어(`byj-e4my`) 기대를 고쳤다.
 - 같은 날 세 번째 회차: 모든 하위 명령에 잘못된 입력을 넣고, 저장 파일을 하나씩 깨뜨려 보았다. 찾은 5개(`.93`–`.97`)를 고쳤다. 실제 창(cua-driver)은 보지 않았고 화면은 tmux 로 확인했다.
+- 2026-12-27 다섯 번째 회차: 실행 중인 Emacs 의 도구를 없는 줄·파일·잘못된 코드로 부르고 Emacs 를 강제로 끝내 보았다. 찾은 3개(`.101`–`.103`)를 고쳤다. 화면은 tmux 로 확인했다.
 - 같은 날 네 번째 회차: 팀·작업·할 일·세션 도구를 잘못된 순서와 인자로 부르고, 팀원과 워크플로를 도는 byj 를 강제로 끝내 보았다. 찾은 3개(`.98`–`.100`)를 고쳤다. 위임 세션(Claude Code·Codex)의 강제 종료는 사용자의 byj 와 이름이 같은 tmux 서버를 건드리는 검사라 하지 않았다. Agent SDK 를 잘못 부르고 턴 도중 byj 를 끝내 보기도 했다. 화면은 tmux 로 확인했다.
 - 첫 회차의 cua-driver 확인은 반쪽이다. macOS Terminal 창에 띄운 byj 의 글을 접근성 트리로 읽었으나, Stage Manager 가 창을 썸네일로 줄여 그림으로는 보지 못했다. 사용자의 화면을 가로채지 않으려고 앞으로 꺼내지 않았다.
 
@@ -34,14 +35,14 @@
 | [권한과 설정](04-permissions-config.md) | 16 | 59 | 59 |
 | [확장(MCP·스킬·도구·에이전트)](05-extensions.md) | 10 | 46 | 46 |
 | [자동화와 자기개선](06-automation.md) | 13 | 91 | 91 |
-| [외부 연동](07-integration.md) | 9 | 49 | 49 |
+| [외부 연동](07-integration.md) | 9 | 56 | 56 |
 
 ## 전체 검사
 
 | 명령 | exit | 요약 |
 |---|---|---|
-| `dev/cold-load.sh` | 0 | 2026-12-27: 321 namespaces, 12 at a time, in 47 s |
-| `jolt test:byj` | 0 | 2026-12-27: Ran 1980 tests. 19633 assertions passed, 0 failures, 0 errors. |
+| `dev/cold-load.sh` | 0 | 2026-12-27: 321 namespaces, 12 at a time, in 37 s |
+| `jolt test:byj` | 0 | 2026-12-27: Ran 1980 tests. 19646 assertions passed, 0 failures, 0 errors. |
 | `jolt test:sdk` | 0 | 2026-12-27: TypeScript 18 pass, Python 25 passed in 52.50s |
 | `dev/acp-interop.sh` | 0 | `638be9d` 의 결과: 14 checks passed, 5 checks passed |
 | `jolt test-serial:byj` | 1 | `fe49771` 의 결과, 이번 회차에는 돌리지 않음: 1917 tests, 0 failures, 0 errors; 688 s > 360 s budget (byj-mf8a), QA session turn ref; BY_TEST_TIMEOUT_MS=600000 |
@@ -157,6 +158,9 @@
 | byj-1v78.98 | P3 | closed | 읽을 수 없는 deps.edn 인데 /workflow run 이 워크플로가 없으니 추가하라고 한다 |
 | byj-1v78.99 | P3 | closed | byj 가 죽은 워크플로 실행이 목록에 계속 running 으로 보인다 |
 | byj-1v78.100 | P4 | closed | 죽은 팀원에게 맡길 때와 todo 도구의 오류가 다음에 할 일을 말하지 않는다 |
+| byj-1v78.101 | P3 | closed | 죽은 Emacs 를 emacs$status 가 up: true 라고 한다 |
+| byj-1v78.102 | P3 | closed | emacs$read 가 거꾸로 된 범위에 엉뚱한 줄을, 끝을 넘은 줄에 빈 글을 준다 |
+| byj-1v78.103 | P3 | closed | emacs$note 는 일부만 남기고 실패하고, emacs$eval 은 괄호가 안 맞는 코드의 앞부분만 실행한다 |
 
 ## 다시 검증할 때
 

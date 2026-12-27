@@ -68,6 +68,14 @@
   (or (and file (find-buffer-visiting (expand-file-name file)))
       (and buffer (get-buffer buffer))))
 
+(defun byj--line-in (line name)
+  "Signal an error, naming NAME, when the widened current buffer has no LINE.
+The empty line after a last newline counts: point can be there."
+  (let ((last (save-restriction (widen) (line-number-at-pos (point-max)))))
+    (when (or (< line 1) (> line last))
+      (error "%s has %d lines: there is no line %d"
+             name (save-restriction (widen) (count-lines (point-min) (point-max))) line))))
+
 (defun byj--window ()
   "The window the person is in: the one they left for the minibuffer, if so."
   (or (minibuffer-selected-window) (selected-window)))
@@ -145,6 +153,9 @@ to END of it; a file no buffer visits is read from the disk, and says so."
          (slice (lambda ()
                   (save-restriction
                     (widen)
+                    (when (and end (< end (max 1 (or start 1))))
+                      (error "Lines %d to %d is no range: the end is before the start" (or start 1) end))
+                    (when (and start (> start 1)) (byj--line-in start (or file buffer)))
                     (let* ((total (count-lines (point-min) (point-max)))
                            (from (max 1 (or start 1)))
                            (to (min total (or end total)))
@@ -176,6 +187,7 @@ until the next show, and put MESSAGE in the echo area."
     (with-selected-window (byj--window)
       (find-file (expand-file-name file))
       (widen)
+      (byj--line-in line file)
       (goto-char (point-min))
       (forward-line (1- line))
       (when (overlayp byj--show-overlay) (delete-overlay byj--show-overlay))
@@ -215,8 +227,13 @@ edits: what the agent's tools wrote, so a frame never shows the old text."
 (defun byj-op-eval (args)
   "Evaluate CODE, every form in it, lexically; the last value, printed."
   (let* ((code (or (alist-get 'code args) (error "No code")))
-         (form (car (read-from-string (concat "(progn\n" code "\n)"))))
-         (value (eval form t)))
+         (text (concat "(progn\n" code "\n)"))
+         (read (read-from-string text))
+         (value (if (= (cdr read) (length text))
+                    (eval (car read) t)
+                  ;; a ) too many closed the progn: what follows was dropped
+                  ;; unsaid, and the first part run
+                  (error "Unbalanced code, nothing was run: a ) closes more than was opened"))))
     `((value . ,(byj--clip (prin1-to-string value))))))
 
 ;;; --- literate org (RFC-067 phase 2, byj-gly.460) ---------------------------------
@@ -452,6 +469,10 @@ buffer `next-error' walks."
   "Leave each of NOTES — {file, line, text, kind} — at the end of its line,
 dimmed, and list them all in `byj-notes-buffer'."
   (let ((n 0))
+    ;; every place checked first: all of them are left, or none
+    (dolist (note (append (alist-get 'notes args) nil))
+      (with-current-buffer (byj--file-buffer (alist-get 'file note))
+        (byj--line-in (or (alist-get 'line note) 1) (alist-get 'file note))))
     (dolist (note (append (alist-get 'notes args) nil))
       (let ((file (alist-get 'file note))
             (line (or (alist-get 'line note) 1))

@@ -31,6 +31,10 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 - **`byj profile write` takes only a JSON object.** `null` or `[]` replaced the
   project's profile with an empty one.
 
+- **The `emacs$*` tools refuse what they used to get half right**: lines a
+  file does not have, notes of which one has no place, code with a `)` too
+  many; and `emacs$status` says that a killed Emacs is down.
+
 - **A workflow run whose byj ended is listed as cut off**, with how to go on
   with it, not as running; and a `deps.edn` that cannot be read is said to be
   so, where `/workflow` said to add the workflow.

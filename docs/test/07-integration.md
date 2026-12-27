@@ -2,7 +2,7 @@
 
 검증한 빌드: `byj v0.3.25-140-gfe49771 (fe49771, byj-self-test, 2026-12-24T17:40:23+09:00)`
 
-2026-12-27: 끝에서 2개는 두 번째 회차(`d4c10fb` 에 `byj-1v78.85`, `.88`–`.92` 를 더한 바이너리)에서 실행했다. INT-46, INT-47 은 네 번째 회차(`281d407` 의 바이너리)다.
+2026-12-27: 끝에서 2개는 두 번째 회차(`d4c10fb` 에 `byj-1v78.85`, `.88`–`.92` 를 더한 바이너리)에서 실행했다. INT-46, INT-47 은 네 번째 회차(`281d407` 의 바이너리)다. INT-48 부터는 다섯 번째 회차(`4c4a037` 과, 고친 뒤에는 `byj-1v78.101`–`.103` 을 더한 바이너리)다.
 
 ## 기능 요구사항
 
@@ -12,10 +12,10 @@
 | FR-INT-2 | TypeScript·Python Agent SDK 가 `byj acp` 와 동작한다 | RFC-053 | 통과 3/3 |
 | FR-INT-3 | Claude Code·Codex 의 PreToolUse hook 으로 설치되고 응답한다 | RFC-012 | 통과 4/4 |
 | FR-INT-4 | Emacs 연동 파일을 설치하고 턴의 변경을 보여 준다 | RFC-067 | 통과 3/3 |
-| FR-INT-5 | `emacs$*` 도구와 `@here` 로 실행 중인 Emacs 를 읽고(정의·참조·진단·키 포함), 저장하지 않고 고치거나 보여 주며, 코드 실행은 판정을 거친다 | RFC-067 | 통과 14/14 |
+| FR-INT-5 | `emacs$*` 도구와 `@here` 로 실행 중인 Emacs 를 읽고(정의·참조·진단·키 포함), 저장하지 않고 고치거나 보여 주며, 코드 실행은 판정을 거친다 | RFC-067 | 통과 19/19 |
 | FR-INT-6 | Emacs 에서 라이브 세션에 묻고 변경을 보며, 답할 수 없으면 이유를 보인다 | RFC-067 | 통과 4/4 |
-| FR-INT-7 | `emacs$org-*` 로 org 개요를 읽고 tangle·실행하며, tangle 된 파일과 허용 밖 경로·비밀 디렉터리를 지키고, 샌드박스에서는 거절한다 | RFC-067 | 통과 10/10 |
-| FR-INT-8 | `/emacs coach` 와 `emacs$lessons`·`habits`·`suggest` 로 Emacs 사용을 돕는다 | RFC-067 | 통과 7/7 |
+| FR-INT-7 | `emacs$org-*` 로 org 개요를 읽고 tangle·실행하며, tangle 된 파일과 허용 밖 경로·비밀 디렉터리를 지키고, 샌드박스에서는 거절한다 | RFC-067 | 통과 11/11 |
+| FR-INT-8 | `/emacs coach` 와 `emacs$lessons`·`habits`·`suggest` 로 Emacs 사용을 돕는다 | RFC-067 | 통과 8/8 |
 | FR-INT-9 | 공유하지 않는 세션의 `/share` 는 그렇다고 말하고 시작하는 법을 알린다 | help | 통과 1/1 |
 
 ## 테스트 시나리오
@@ -71,9 +71,16 @@
 | INT-9 | FR-INT-1 | ACP (대역) | `턴 중 두 번째 prompt, session/cancel` | 첫 턴은 cancelled, 두 번째는 이어서 돎, stdin 이 닫히면 exit 0 | 통과 |  |
 | INT-46 | FR-INT-2 | Python SDK (대역) | `없는 byj 경로, byj 가 아닌 실행 파일, 없는 cwd, 모르는 provider·모드·predictor, 없는 턴의 diff·rewind·undo, 겹친 prompt` | 저마다 예외와 이유. 멈추지 않음 | 통과 |  |
 | INT-47 | FR-INT-2 | Python SDK (대역) | `턴 도중 byj acp 를 kill -9, 그 뒤 새 세션, client.close() 두 번` | 턴은 오류 결과로 끝나고, 새 세션은 `byj exited`, close 는 멈추지 않음 | 통과 |  |
+| INT-48 | FR-INT-5 | Emacs+TUI | `emacs$read 를 4–2행, 5줄 파일의 99행으로, emacs$show 를 999행으로` | 거절하고 몇 줄인지 말함 | 통과 | byj-1v78.102 |
+| INT-49 | FR-INT-5 | Emacs+TUI | `둘째 파일이 없는 메모 두 개로 emacs$note` | 거절하고 메모를 하나도 남기지 않음 | 통과 | byj-1v78.103 |
+| INT-50 | FR-INT-5 | Emacs+TUI | `괄호가 하나 많은 코드로 emacs$eval` | 아무것도 실행하지 않고 이유를 말함 | 통과 | byj-1v78.103 |
+| INT-51 | FR-INT-5 | Emacs+TUI | `Emacs 를 kill -9 한 뒤 emacs$status` | `up: false` 와 다시 시작하는 법 | 통과 | byj-1v78.101 |
+| INT-52 | FR-INT-5 | Emacs+TUI | `읽기 전용·없는 파일·두 번 나오는 글로 emacs$edit, 입력을 기다리는 emacs$eval` | 이유를 말하고, 기다리는 것은 5초에 끊고 Emacs 가 바쁘다고 함 | 통과 |  |
+| INT-53 | FR-INT-7 | Emacs+TUI | `닫히지 않은 블록의 tangle, 오류를 내는 블록과 모르는 언어의 실행` | 이유를 말함 | 통과 |  |
+| INT-54 | FR-INT-8 | Emacs+TUI | `관찰 모드를 켜고 save-buffer 6번 뒤 emacs$habits, 끈 뒤 다시` | 6번과 그 키를 말하고, 끄면 `:on false` | 통과 |  |
 
 ## 검증하지 않은 것
 
 - `byj share` 의 실제 공유와 웹 화면
 - GUI Emacs 화면 (데몬과 emacsclient 로만 확인)
-- observe 모드를 켠 `emacs$habits`, 있는 lesson 의 내용
+- 있는 lesson 의 내용

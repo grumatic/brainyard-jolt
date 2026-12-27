@@ -388,14 +388,19 @@ that load it and bind its commands."
        :output-schema [:map-of :keyword :any]
        :effects #{}
        :fn (fn [_ _ctx]
-             (let [s (server config)]
-               (if-not (reachable? config opts)
-                 {:server s :up false
-                  :how (if (project-server? config)
-                         (tool-words/says "emacs/commands")
-                         (str "no Emacs server " s " is running: in that Emacs, M-x server-start"))}
-                 (let [r (call! config "status" {} opts)]
-                   (if (:error r) {:server s :up true :error (:error r)} (merge {:server s :up true} (:ok r)))))))}]
+             (let [s (server config)
+                   down {:server s :up false
+                         :how (if (project-server? config)
+                                (tool-words/says "emacs/commands")
+                                (str "no Emacs server " s " is running: in that Emacs, M-x server-start"))}
+                   r (when (reachable? config opts) (call! config "status" {} opts))]
+               (cond
+                 (nil? r) down
+                 ;; the socket file of an Emacs that was killed is still
+                 ;; there, and nothing listens on it (byj-1v78.101)
+                 (str/includes? (str (:error r)) "can't connect") (assoc down :error (:error r))
+                 (:error r) {:server s :up true :error (:error r)}
+                 :else (merge {:server s :up true} (:ok r)))))}]
       up?
       (into
        [{:name "emacs$context" :kind :command

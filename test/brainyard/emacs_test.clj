@@ -170,6 +170,14 @@
         (is (= #{"emacs$status" "emacs$context" "emacs$read" "emacs$show" "emacs$eval" "emacs$note" "emacs$edit"
                  "emacs$org-outline" "emacs$org-tangle" "emacs$org-execute" "emacs$xref" "emacs$diagnostics"
                  "emacs$describe" "emacs$habits" "emacs$suggest" "emacs$lessons" "emacs$features"} (names)))
+        (let [status (fn [err]
+                       (binding [emacs/*emacsclient* (stand-in dir {:exit 1 :err err})]
+                         ((:fn (tool "emacs$status")) {} {})))
+              dead (status "emacsclient: can't connect to /t/e: Connection refused")]
+          (is (false? (:up dead)) "a killed Emacs leaves its socket file, and is down (byj-1v78.101)")
+          (is (re-find #"Terminal view" (:how dead)))
+          (is (re-find #"refused" (:error dead)))
+          (is (true? (:up (status "emacsclient: something else"))) "one that answered with an error is up"))
         (is (= #{:editor/display} (:effects (tool "emacs$note"))) "a note changes only the screen")
         (is (= #{:editor/edit} (:effects (tool "emacs$edit"))) "an edit changes a buffer, unsaved, and is not asked about")
         (is (= {:error "give :notes, or :clear"} ((:fn (tool "emacs$note")) {} {})))
@@ -327,6 +335,20 @@
             (is (= {:visited false :text "disk\n"}
                    (select-keys (:ok (emacs/call! cfg "read" {:file (str g)} {:home home})) [:visited :text]))
                 "a file no buffer visits, from the disk")))
+        (testing "a range that is none, and a line the file has not, are refused (byj-1v78.102)"
+          (doseq [[op args re] [["read" {:start 3 :end 2} #"Lines 3 to 2 is no range"]
+                                ["read" {:start 99} #"has 4 lines: there is no line 99"]
+                                ["show" {:line 99} #"has 4 lines: there is no line 99"]]]
+            (is (re-find re (str (:error (emacs/call! cfg op (assoc args :file (str f)) {:home home}))))))
+          (is (= "four\n" (:text (:ok (emacs/call! cfg "read" {:file (str f) :start 4 :end 99} {:home home}))))
+              "an end past the last line is the last line"))
+        (testing "code that closes more than it opened is not run in part (byj-1v78.103)"
+          (is (re-find #"Unbalanced" (str (:error (emacs/call! cfg "eval" {:code "(setq byj-test-x 9)) (car nil"} {:home home})))))
+          (is (= {:ok {:value "1"}} (emacs/call! cfg "eval" {:code "byj-test-x"} {:home home}))))
+        (testing "notes are all left, or none (byj-1v78.103)"
+          (doseq [bad [{:file (str (io/file dir "none.txt")) :line 1 :text "x"} {:file (str f) :line 99 :text "x"}]]
+            (is (:error (emacs/call! cfg "note" {:notes [{:file (str f) :line 1 :text "ok"} bad]} {:home home}))))
+          (is (= {:ok {:value "0"}} (emacs/call! cfg "eval" {:code "(length byj--notes)"} {:home home}))))
         (testing "show and context: the place shown is the place the person is"
           (is (= 2 (:line (:ok (emacs/call! cfg "show" {:file (str f) :line 2 :end 3 :message "here"} {:home home})))))
           (let [c (emacs/context! cfg {:home home})]
