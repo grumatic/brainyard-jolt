@@ -38,7 +38,7 @@
     (session/run {:lm {:provider :mock :format :mock
                        :responses (fn [_] (let [r (first @replies)] (swap! replies #(vec (rest %))) r))}
                   :config {:working-dir dir :project-dir dir :session-id id :persist-session? true
-                           :max-iterations 4 :memory-hint? false :recap? false :codex-home (str dir "/no-codex")}
+                           :max-iterations 4 :memory-hint? false :show-recap? false :codex-home (str dir "/no-codex")}
                   :read-input (fn [_] (let [[l] @queue] (swap! queue #(vec (rest %))) l))
                   :emit (fn [_ _])
                   :on-event (fn [e d] (swap! events conj [e d]))})

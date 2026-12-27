@@ -616,7 +616,7 @@
     (testing "/show recap is the run's too, which the session reads (byj-cbxo)"
       (type! "/show recap") (enter!) (g/frame!)
       (is (= #{:recap} @box))
-      (is (str/includes? (screen-text r) "/config recap? true keeps it so"))
+      (is (str/includes? (screen-text r) "/config show-recap? true keeps it so"))
       (type! "/show recap") (enter!) (g/frame!)
       (is (= #{} @box)))
     (testing "what is in front of you is still said"
@@ -2191,7 +2191,7 @@
 (def ^:private some-rows
   [{:key :max-iterations :family :loop :type "integer" :value 20 :default 20 :source :default
     :shown "20" :edit "20" :writable? true :doc "Iteration ceiling for one turn."}
-   {:key :recap? :family :session :type "boolean" :value true :default true :source :default
+   {:key :show-recap? :family :session :type "boolean" :value true :default true :source :default
     :shown "true" :edit "true" :writable? true :doc "After a long turn, write a recap."}
    {:key :recap-after-ms :family :session :type "integer" :value 30000 :default 60000 :source :project
     :shown "30000" :edit "30000" :writable? true :changed? true :doc "How long a turn must run."}
@@ -2263,12 +2263,12 @@
     (testing "the families head their settings; a switch is a dot, anything else its value"
       (is (str/includes? (text) "config · 4 · type to filter"))
       (is (re-find #"\n loop\s*\n › +max-iterations +20" (text)))
-      (is (str/includes? (text) "● recap?"))
+      (is (str/includes? (text) "● show-recap?"))
       (is (str/includes? (text) "Iteration ceiling for one turn.") "the marked one's doc")
       (is (str/includes? (text) "enter flips, chooses or edits")))
     (testing "the arrows move the mark, and what is typed filters"
       (g/press! {:type :down}) (g/frame!)
-      (is (= :recap? (:id (tui/picker-selected @(:picker c)))))
+      (is (= :show-recap? (:id (tui/picker-selected @(:picker c)))))
       (type! "after") (g/frame!)
       (is (str/includes? (text) "\"after\" · 2 of 4") "a doc matches as well as a name")
       (type! "-ms") (g/frame!)
@@ -2283,13 +2283,13 @@
       ((:present r) :config {:rows some-rows}) (g/frame!)
       (g/press! {:type :down}) (g/frame!)
       (enter!)
-      (is (= ["/config recap? false"] @(:queue c)) "the line the session reads next")
-      (is (contains? @(:unsaid c) "/config recap? false") "and does not echo")
+      (is (= ["/config show-recap? false"] @(:queue c)) "the line the session reads next")
+      (is (contains? @(:unsaid c) "/config show-recap? false") "and does not echo")
       (is (some? @(:picker c))))
     (testing "new rows from the session land in the open editor, the mark kept"
       ((:present r) :config {:rows (assoc-in some-rows [1 :value] false) :refresh? true}) (g/frame!)
-      (is (str/includes? (text) "○ recap?"))
-      (is (= :recap? (:id (tui/picker-selected @(:picker c))))))
+      (is (str/includes? (text) "○ show-recap?"))
+      (is (= :show-recap? (:id (tui/picker-selected @(:picker c))))))
     (testing "a setting that may not be written says why, and Enter sends nothing"
       (g/press! {:type :down}) (g/press! {:type :down}) (g/frame!)
       (reset! (:queue c) [])
@@ -2315,7 +2315,7 @@
         rows [{:key :output-style :family :session :type "keyword" :value :concise :default :default
                :source :project :changed? true :shown ":concise" :edit "concise" :writable? true
                :enum [:default :concise :explanatory] :doc "How much of a turn is shown."}
-              {:key :recap? :family :session :type "boolean" :value true :default true :source :default
+              {:key :show-recap? :family :session :type "boolean" :value true :default true :source :default
                :shown "true" :edit "true" :writable? true :doc "After a long turn, write a recap."}]]
     ((:present r) :config {:rows rows}) (g/frame!)
     (is (str/includes? (screen-text r) "enter chooses"))
@@ -3836,7 +3836,7 @@
       ((:present r) :config {:rows some-rows}) (g/frame!)
       (g/press! {:type :paste :text "recap\n"}) (g/frame!)
       (is (= "recap" (:query @(:picker c))))
-      (is (str/includes? (screen-text r) "recap?") "and it filters")))
+      (is (str/includes? (screen-text r) "show-recap?") "and it filters")))
   (testing "into ctrl-f's query, not the draft waiting behind it"
     (let [r (mounted {:cols 60 :rows 12}) c (:cells r)]
       (type! "half a question")

@@ -166,7 +166,7 @@
                                      {:status s :reply r}))))
     (session/run {:lm {:provider :mock :format :mock
                        :responses (fn [_] (json/write-str (let [r (first @replies)] (swap! replies #(vec (rest %))) (or r {:answer "done"}))))}
-                  :config {:working-dir dir :project-dir dir :max-iterations 4 :recap? false :session-id sid}
+                  :config {:working-dir dir :project-dir dir :max-iterations 4 :show-recap? false :session-id sid}
                   :read-input read-input :emit (fn [_ _]) :channel ch})
     (let [{:keys [status reply]} (deref out 30000 nil)
           deadline (+ (System/currentTimeMillis) 10000)]

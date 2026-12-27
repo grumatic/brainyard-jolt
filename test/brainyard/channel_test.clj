@@ -330,7 +330,7 @@
         final (session/run {:lm {:provider :mock :format :mock
                                  :responses (fn [_] (json/write-str {:reasoning "r" :tool-calls [] :answer "forty-two"}))}
                             :config {:working-dir dir :project-dir dir :max-iterations 3
-                                     :persist-session? false :recap? false}
+                                     :persist-session? false :show-recap? false}
                             :read-input read-input
                             :emit (fn [kind text] (swap! said conj [kind text]))
                             :channel ch})
@@ -360,7 +360,7 @@
   (let [dir (fresh-dir "saved-first")
         id "1790000000900-saved01"
         config {:working-dir dir :project-dir dir :max-iterations 3 :persist-session? true
-                :session-id id :recap? false}
+                :session-id id :show-recap? false}
         ch (open dir)
         done? (atom false)
         read-input (fn [_] (loop []
@@ -1069,7 +1069,7 @@
                                   (reset! done? true)))]
     (session/run {:lm {:provider :mock :format :mock
                        :responses (fn [_] (json/write-str {:reasoning "r" :tool-calls [] :answer "hi"}))}
-                  :config {:working-dir dir :project-dir dir :max-iterations 3 :persist-session? false :recap? false}
+                  :config {:working-dir dir :project-dir dir :max-iterations 3 :persist-session? false :show-recap? false}
                   :read-input read-input :emit (fn [_ _]) :channel ch})
     (deref asked 20000 nil)
     (stop!)

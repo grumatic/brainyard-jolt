@@ -104,7 +104,7 @@
                    (reset! done? true)
                    [n a])))
         final (session/run {:lm (mock-lm seen "hi")
-                            :config {:working-dir dir :project-dir dir :max-iterations 3 :recap? false
+                            :config {:working-dir dir :project-dir dir :max-iterations 3 :show-recap? false
                                      :session-id (:session-id ch)}
                             :read-input (channel-reader ch done? said)
                             :emit (fn [_ _])
@@ -206,7 +206,7 @@
                    (reset! done? true)
                    r)))
         _ (session/run {:lm (mock-lm seen "done")
-                        :config {:working-dir dir :project-dir dir :max-iterations 3 :recap? false
+                        :config {:working-dir dir :project-dir dir :max-iterations 3 :show-recap? false
                                  :session-id (:session-id ch)}
                         :read-input (channel-reader ch done? said)
                         :emit (fn [_ _])
@@ -278,7 +278,7 @@
                          (turns p))))
         infos (atom [])]
     (session/run {:lm (mock-lm (atom []) "done")
-                  :config {:working-dir dir :project-dir dir :max-iterations 3 :recap? false
+                  :config {:working-dir dir :project-dir dir :max-iterations 3 :show-recap? false
                            :session-id (:session-id ch)}
                   :read-input read-input
                   :emit (fn [kind text] (when (= :info kind) (swap! infos conj text)))
@@ -512,7 +512,7 @@
             reg (tasks/registry)
             n (atom 0)]
         (session/run {:lm (mock-lm (atom []) "x")
-                      :config {:working-dir dir :project-dir dir :persist-session? false :recap? false
+                      :config {:working-dir dir :project-dir dir :persist-session? false :show-recap? false
                                :session-id (:session-id ch) :share-sidecar (.getPath fake)}
                       :read-input (fn [_] (when (< (swap! n inc) 2)
                                             (loop [i 0] (when (and (not (.isFile out)) (< i 300)) (Thread/sleep 10) (recur (inc i))))
@@ -582,7 +582,7 @@
             said (atom [])
             n (atom 0)]
         (session/run {:lm (mock-lm (atom []) "x")
-                      :config {:working-dir dir :project-dir dir :persist-session? false :recap? false
+                      :config {:working-dir dir :project-dir dir :persist-session? false :show-recap? false
                                :session-id (:session-id ch) :share-sidecar (.getPath failing)}
                       :read-input (fn [_] (when (< (swap! n inc) 2)
                                             (loop [i 0] (when (and (not-any? #(str/starts-with? (str (second %)) "sharing ended") @said) (< i 300))
@@ -770,7 +770,7 @@
                            (channel/handle ch {:op :emit :event :session.share/presence :payload p1}))
                          (let [l (first @lines)] (swap! lines rest) l))]
         (session/run {:lm (mock-lm (atom []) "x")
-                      :config {:working-dir dir :project-dir dir :max-iterations 3 :recap? false :persist-session? false}
+                      :config {:working-dir dir :project-dir dir :max-iterations 3 :show-recap? false :persist-session? false}
                       :read-input read-input
                       :emit (fn [k t] (when (= :info k) (swap! infos conj t)))
                       :on-event (fn [e d] (swap! events conj [e d]))

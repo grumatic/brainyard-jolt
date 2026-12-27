@@ -202,7 +202,7 @@
         events (atom [])
         final (session/run {:lm {:provider :mock :format :mock :responses llm}
                             :task-registry task-registry
-                            :config (merge (config-for dir :max-iterations 4 :persist-session? false :recap? false)
+                            :config (merge (config-for dir :max-iterations 4 :persist-session? false :show-recap? false)
                                            config)
                             :read-input (fn [_] (let [[l] @queue]
                                                   (swap! queue #(vec (rest %)))

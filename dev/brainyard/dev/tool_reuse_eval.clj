@@ -129,7 +129,7 @@
               (spit f (pr-str {:field-descs {:reasoning desc}}))))
         fixed? (= "fixed" (System/getenv "STAGE"))
         config (merge {:working-dir dir :project-dir dir :enable-tool-distillation (not fixed?)
-                       :max-iterations 10 :persist-session? false :recap? false}
+                       :max-iterations 10 :persist-session? false :show-recap? false}
                       (some-> (System/getenv "CONFIG") edn/read-string))
         phase (atom :a)
         accepted (atom nil)

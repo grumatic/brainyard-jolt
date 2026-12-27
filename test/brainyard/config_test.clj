@@ -161,17 +161,17 @@
       (is (some #(str/includes? % "unknown keys ignored: :nonsense") problems))
       (is (some #(str/includes? % "wrong value, ignored: :max-tool-calls should be an integer") problems))))
   (testing "a key kept in a section that is not its own is told, with the section (byj-1v78.79)"
-    (doseq [[m at] [[{:agent {:recap? false}} "[:agent]"]
-                    [{:agent {:memory {:recap? false}}} "[:agent :memory]"]
-                    [{:agnt {:config {:recap? false}}} "[:agnt :config]"]]]
+    (doseq [[m at] [[{:agent {:show-recap? false}} "[:agent]"]
+                    [{:agent {:memory {:show-recap? false}}} "[:agent :memory]"]
+                    [{:agnt {:config {:show-recap? false}}} "[:agnt :config]"]]]
       (let [{:keys [config problems]} (load :working-dir (write-config! (fresh-dir "misplaced-below") m))]
-        (is (true? (:recap? config)))
+        (is (true? (:show-recap? config)))
         (is (= 1 (count problems)))
-        (is (str/includes? (str (first problems)) (str ":recap? belongs under [:agent :config], not " at)))))
+        (is (str/includes? (str (first problems)) (str ":show-recap? belongs under [:agent :config], not " at)))))
     (testing "a section byj does not know is another program's, and is not named"
       (is (empty? (:problems (load :working-dir (write-config! (fresh-dir "other-section")
-                                                               {:mcp {:servers {}} :other {:recap? 1 :config {:theirs 1}}
-                                                                :agent {:default-agent :x :config {:recap? true}}})))))))
+                                                               {:mcp {:servers {}} :other {:show-recap? 1 :config {:theirs 1}}
+                                                                :agent {:default-agent :x :config {:show-recap? true}}})))))))
   (testing "a key that names its values says which (byj-gly.204)"
     (is (= ":output-style should be either :default, :concise or :explanatory"
            (config/value-problem :output-style :loud)))
@@ -336,11 +336,13 @@
   (is (some #{"~/.brainyard/share/credentials"} (:denied-paths (:config (config/load-config {:working-dir "."}))))
       "byj-share's login is denied by default"))
 
-(deftest the-next-questions-old-key-is-still-read
+(deftest the-old-keys-of-what-show-shows-are-still-read
   ;; byj-cjoy: brainyard's name, and byj's until it became one of /show's
-  (let [f (write-config! (fresh-dir "renamed-next") {:agent {:config {:enable-input-suggestions false}}})
+  ;; byj-y9wn: and :recap?
+  (let [f (write-config! (fresh-dir "renamed-next") {:agent {:config {:enable-input-suggestions false :recap? false}}})
         {:keys [config]} (load :working-dir f)]
-    (is (= {:show-next-user-prompt? false} (select-keys config [:show-next-user-prompt? :enable-input-suggestions])))))
+    (is (= {:show-next-user-prompt? false :show-recap? false}
+           (select-keys config [:show-next-user-prompt? :enable-input-suggestions :show-recap? :recap?])))))
 
 (deftest a-renamed-key-is-read-under-its-new-name
   ;; byj-6b9o: flow$* became loop$*, and :flows? :loops?; a file that still

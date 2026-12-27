@@ -113,7 +113,7 @@ unless asked for, each a config key and a word of `/show`:
 |---|---|---|
 | `usage` | `:show-usage?` | the usage row; the predictor and tokens on a running turn's line; every call's time and size |
 | `tips` | `:show-tips?` | the footer's help tips; `(shift+tab to cycle)` and `· ← for agents` beside the mode |
-| `recap` | `:recap?` (on by default) | the recap after a long turn; off, the model is not asked for one (RFC-004, `byj-cbxo`) |
+| `recap` | `:show-recap?` (on by default) | the recap after a long turn; off, the model is not asked for one (RFC-004, `byj-cbxo`) |
 | `next-user-prompt` | `:show-next-user-prompt?` (on by default) | the model's next question, offered in the empty input line (`byj-cjoy`) |
 
 `/show` with one of the words turns it on or off at once, in every session of
@@ -1079,7 +1079,7 @@ Four things follow brainyard's renderer rather than the line one:
   input line, as ctrl-f is: what is typed filters (every word, in the name or
   the doc), ↑↓ and pgup/pgdn move, Esc closes and gives the draft back. Enter
   answers with the line a person would have typed, so a pick means what the
-  command means: a switch flips in place (`/config recap? false`, sent without
+  command means: a switch flips in place (`/config show-recap? false`, sent without
   an echo, the editor kept open and handed the new rows), a key with named
   values or a set opens a picker of its choices over the editor (byj-vnec),
   any other setting is put in the input to edit (`/config max-iterations 20`),

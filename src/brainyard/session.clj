@@ -3459,13 +3459,13 @@
   `:recap-every-nth-turns`th turn of the session, so a run of short turns is
   still summed up now and then. A single short turn is its own recap: the answer is
   still on the screen. A cancelled one is not recapped either — the person is
-  there, they pressed the key. Whether there are recaps is `:recap?`, or where
+  there, they pressed the key. Whether there are recaps is `:show-recap?`, or where
   the run has a `:shown-box` what it says now, which `/show recap` changes in
   the window (byj-cbxo): off, the model is not asked for one nobody sees."
   [{:keys [st-memory config shown-box]}]
   (let [{:keys [turn turn-elapsed-ms turn-count]} @st-memory
         every (:recap-every-nth-turns config 3)]
-    (boolean (and (if shown-box (contains? @shown-box :recap) (:recap? config))
+    (boolean (and (if shown-box (contains? @shown-box :recap) (:show-recap? config))
                   (not= :cancelled (:terminated-by turn))
                   (or (and turn-elapsed-ms
                            (>= turn-elapsed-ms (:recap-after-ms config 60000)))

@@ -115,7 +115,7 @@
                       ":grep :max-results many" ":nosuch x" ":) hi" "and now?"]
                      (answer "ok")
                      :config {:working-dir "." :project-dir "." :max-iterations 3 :persist-session? false
-                              :recap? false :console-activity-max-entries 5}
+                              :show-recap? false :console-activity-max-entries 5}
                      :present (fn [kind data] (when (= :tool-call kind) (swap! shown conj data) true)))
         said (mapv second out)
         system (fn [msgs] (:content (first msgs)))]
@@ -337,17 +337,17 @@
     ;; the default threshold is a minute, and a mock turn is milliseconds
     (let [{:keys [final]} (run-session ["q"] (recap-or (answer "a")))]
       (is (= 1 (get-in final [:usage :llm-calls])))))
-  (testing ":recap? false turns it off whatever the length"
+  (testing ":show-recap? false turns it off whatever the length"
     (let [{:keys [final]} (run-session ["q"] (recap-or (answer "a"))
                                        :config {:working-dir "." :max-iterations 4 :persist-session? false
-                                                :recap? false :recap-after-ms 0})]
+                                                :show-recap? false :recap-after-ms 0})]
       (is (= 1 (get-in final [:usage :llm-calls])))))
   (testing "/show recap decides in its window, whatever the config, and off spends no call (byj-cbxo)"
     (doseq [[shown config? calls] [[#{} true 1] [#{:recap} false 2]]]
       (let [{:keys [final]} (run-session ["q"] (recap-or (answer "a"))
                                          :shown-box (atom shown)
                                          :config {:working-dir "." :max-iterations 4 :persist-session? false
-                                                  :recap? config? :recap-after-ms 0})]
+                                                  :show-recap? config? :recap-after-ms 0})]
         (is (= calls (get-in final [:usage :llm-calls])) (pr-str shown)))))
   (testing "a recap that fails is no recap — the session carries on"
     (let [{:keys [final out]} (run-session ["q" "r"]
@@ -592,7 +592,7 @@
                 {:config (assoc config :config-sources sources :persist-session? false)})
         shown (atom [])
         box (atom nil)
-        {:keys [out]} (run-session ["/config" "/config recap? false" "/config unset recap?"
+        {:keys [out]} (run-session ["/config" "/config show-recap? false" "/config unset show-recap?"
                                     "/model" "/model 2" "/model gemma4:12b" "/model list"]
                                    (answer "unused")
                                    :config (:config (load))
@@ -616,13 +616,13 @@
         (is (some #{:fs/read} (:choices (row :tool-deny-effects))) "an empty default still has the tools'")
         (is (nil? (:choices (row :max-iterations))) "only a set has choices")))
     (testing "a write through it is in force at once, and the open editor is handed the new rows"
-      (is (some #(str/starts-with? % "recap?: not set → false in ") said))
-      (is (some #(= "config changed, in force from this turn: recap? true → false" %) said))
+      (is (some #(str/starts-with? % "show-recap?: not set → false in ") said))
+      (is (some #(= "config changed, in force from this turn: show-recap? true → false" %) said))
       (is (= [:config true] [k1 (:refresh? d1)]))
-      (is (false? (:value (some #(when (= :recap? (:key %)) %) (:rows d1))))))
+      (is (false? (:value (some #(when (= :show-recap? (:key %)) %) (:rows d1))))))
     (testing "unset puts the default back"
-      (is (some #(str/starts-with? % "recap?: false → unset in ") said))
-      (is (true? (:value (some #(when (= :recap? (:key %)) %) (:rows d2))))))
+      (is (some #(str/starts-with? % "show-recap?: false → unset in ") said))
+      (is (true? (:value (some #(when (= :show-recap? (:key %)) %) (:rows d2))))))
     (testing "/model opens the picker on the curated models, with the one in use"
       (is (= :model k3))
       (is (= "mock" (:current d3)))
@@ -884,7 +884,7 @@
   (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "turn-n-" (random-uuid))) .mkdirs))
         {:keys [final]} (run-session ["first" "/help" "second" "third"] (answer "ok")
                                      :config {:working-dir dir :project-dir dir :session-id "turn-n" :max-iterations 4
-                                              :persist-session? true :recap? false})
+                                              :persist-session? true :show-recap? false})
         recs (brainyard.trajectory/read-trajectories {:project-dir dir} "turn-n")]
     (is (= 3 (:turn-count final)) "/help is no turn")
     (is (= [1 2 3] (mapv :turn recs)))))
@@ -1326,7 +1326,7 @@
         _ (spit f "before\n")
         _ (fx/sh {:dir dir :out :string :err :string} "git" "init" "-q")
         cfg {:working-dir dir :project-dir dir :session-id "s-changes" :persist-session? false :max-iterations 4
-             :memory-hint? false :recap? false}
+             :memory-hint? false :show-recap? false}
         replies (atom [(json/write-str {:reasoning "r" :answer ""
                                         :tool-calls [{:tool-name "write-file" :tool-args {:path (str f) :content "after\n"}}]})
                        (json/write-str {:reasoning "r" :tool-calls [] :answer "written"})
@@ -1358,7 +1358,7 @@
                       :out {:ext/notices :ext/notices}}]]
            {:contract (get (project-loops/slots (agent/load-tree "react")) :react/ext-after-tools)})
         cfg {:working-dir dir :project-dir dir :session-id "s-start" :persist-session? false :max-iterations 4
-             :memory-hint? false :recap? false}
+             :memory-hint? false :show-recap? false}
         replies (atom [(json/write-str {:reasoning "r" :answer ""
                                         :tool-calls [{:tool-name "write-file" :tool-args {:path (str f) :content "after\n"}}]})
                        (json/write-str {:reasoning "r" :tool-calls [] :answer "written"})])
@@ -1379,7 +1379,7 @@
         _ (spit f "before\n")
         _ (fx/sh {:dir dir :out :string :err :string} "git" "init" "-q")
         cfg {:working-dir dir :project-dir dir :session-id "s-rewind" :persist-session? false :max-iterations 4
-             :memory-hint? false :recap? false}
+             :memory-hint? false :show-recap? false}
         replies (atom [(json/write-str {:reasoning "r" :answer ""
                                         :tool-calls [{:tool-name "write-file" :tool-args {:path (str f) :content "after\n"}}]})
                        (json/write-str {:reasoning "r" :tool-calls [] :answer "written"})
@@ -1412,7 +1412,7 @@
   ;; again, the session resumed
   (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "restart-" (System/nanoTime))) .mkdirs))
         cfg {:working-dir dir :project-dir dir :session-id "s-restart" :persist-session? true :max-iterations 4
-             :memory-hint? false :recap? false}
+             :memory-hint? false :show-recap? false}
         errors (fn [out] (map second (filter #(= :error (first %)) out)))]
     (testing "a front end with no run to start again says so, and the session goes on"
       (let [{:keys [out unread]} (run-session ["/restart" "/restart" "/quit"] (answer "ok") :config cfg)]
@@ -1462,7 +1462,7 @@
         _ (spit f "zero\n")
         _ (fx/sh {:dir dir :out :string :err :string} "git" "init" "-q")
         cfg {:working-dir dir :project-dir dir :session-id "s-fork" :persist-session? true :max-iterations 4
-             :memory-hint? false :recap? false}
+             :memory-hint? false :show-recap? false}
         write (fn [c] (json/write-str {:reasoning "r" :answer "" :tool-calls [{:tool-name "write-file" :tool-args {:path (str f) :content c}}]}))
         done (json/write-str {:reasoning "r" :tool-calls [] :answer "done"})
         replies (atom [(write "one\n") done (write "two\n") done done])

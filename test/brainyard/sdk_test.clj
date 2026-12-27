@@ -82,7 +82,7 @@
                                         (json/write-str {:recap "where it stands" :next-step ""}))
                                     (reply {:answer "forty-two" :goal-achieved true})))}
                 :config {:builtin-agents? false :mcp-servers {}
-                         :recap? true :recap-after-ms 0})]
+                         :show-recap? true :recap-after-ms 0})]
     (try
       (let [p (sdk/submit! s "what is six times seven?")]
         (testing "the turn is recapped, and the prompt answered while the recap still runs"

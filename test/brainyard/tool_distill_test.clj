@@ -181,7 +181,7 @@
     (let [queue (atom ["count docs" "count src"])]
       (session/run {:lm {:provider :mock :format :mock :responses llm}
                     :config (merge {:working-dir dir :project-dir dir :max-iterations 4
-                                    :persist-session? false :recap? false}
+                                    :persist-session? false :show-recap? false}
                                    config)
                     :read-input (fn [_] (let [[l] @queue] (swap! queue #(vec (rest %))) l))
                     :emit (fn [kind text] (swap! out conj [kind text]))

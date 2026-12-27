@@ -13,7 +13,7 @@
 (def ^:private file
   (str ";; 우리 팀 설정 {\n"
        "{:agent {:config {;; the summary is off\n"
-       "                  :recap? false ; it says } too much\n"
+       "                  :show-recap? false ; it says } too much\n"
        "                  :max-iterations 7}}\n"
        " ;; another program's\n"
        " :other {:x \"a ; } b\" #_:gone :c \\}}}\n"))
@@ -21,7 +21,7 @@
 (deftest a-value-changes-and-the-rest-stays
   (testing "a value there already"
     (is (= (str/replace file "7" "9") (et/put file (conj at :max-iterations) 9)))
-    (is (= (str/replace file "false" "true") (et/put file (conj at :recap?) true))))
+    (is (= (str/replace file "false" "true") (et/put file (conj at :show-recap?) true))))
   (testing "a new key goes under the last, in its column"
     (is (= (str/replace file "7}}" "7\n                  :stream? true}}") (et/put file (conj at :stream?) true))))
   (testing "and not between the last value and the comment beside it"
@@ -34,13 +34,13 @@
         (is (= (str/includes? s ";") (str/includes? out ";")))))))
 
 (deftest a-key-goes-with-the-comment-beside-it
-  (is (= (str/replace file "\n                  :recap? false ; it says } too much" "") (et/cut file (conj at :recap?))))
-  (doseq [s [file "{:agent {:config {:a 1, :recap? false, :b 2}}}" "{:agent {:config {:recap? false}}}"
-             "{:agent {:config {:recap? false :b 2}}}" "{:agent {:config {:a 1\n ; why\n :recap? false}}}"
-             "{:agent {:config {:recap? false ; why\n :b 2}}}" "{:agent {:config {:a 1 :recap? false ; why\n}}}"
+  (is (= (str/replace file "\n                  :show-recap? false ; it says } too much" "") (et/cut file (conj at :show-recap?))))
+  (doseq [s [file "{:agent {:config {:a 1, :show-recap? false, :b 2}}}" "{:agent {:config {:show-recap? false}}}"
+             "{:agent {:config {:show-recap? false :b 2}}}" "{:agent {:config {:a 1\n ; why\n :show-recap? false}}}"
+             "{:agent {:config {:show-recap? false ; why\n :b 2}}}" "{:agent {:config {:a 1 :show-recap? false ; why\n}}}"
              "{:agent {:config {:a 1}}}"]]
-    (is (= (update-in (edn/read-string s) at dissoc :recap?) (edn/read-string (et/cut s (conj at :recap?)))) s))
-  (is (= "{:agent {:config {:a 1}}}" (et/cut "{:agent {:config {:a 1\n                  :recap? false}}}" (conj at :recap?)))))
+    (is (= (update-in (edn/read-string s) at dissoc :show-recap?) (edn/read-string (et/cut s (conj at :show-recap?)))) s))
+  (is (= "{:agent {:config {:a 1}}}" (et/cut "{:agent {:config {:a 1\n                  :show-recap? false}}}" (conj at :show-recap?)))))
 
 (deftest what-cannot-be-followed-is-nil
   (doseq [s ["" "[1]" "{:agent" "{:agent {:config [1]}}" "#:agent{:config {}}" "{:agent \"x}"]]

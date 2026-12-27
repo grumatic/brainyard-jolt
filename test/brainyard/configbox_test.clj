@@ -155,7 +155,7 @@
   (let [c (project+home "configbox-unreadable")
         f (config/config-file (:project-dir c))
         put! (fn [text] (io/make-parents f) (spit f text))]
-    (doseq [text ["{:agent {:config {:recap? false}" "[1 2]"]]
+    (doseq [text ["{:agent {:config {:show-recap? false}" "[1 2]"]]
       (testing (pr-str text)
         (put! text)
         (doseq [r [(cb/set-key! c :project :max-iterations 9 {:reason "t"})
@@ -178,8 +178,8 @@
     (spit f text)
     (is (:ok? (cb/set-key! c :project :max-iterations 9 {:reason "t"})))
     (is (= (str/replace text "7" "9") (slurp f)))
-    (is (:ok? (cb/set-key! c :project :recap? false {:reason "t"})))
-    (is (:ok? (cb/set-key! c :project :recap? nil {:reason "t" :unset? true})))
+    (is (:ok? (cb/set-key! c :project :show-recap? false {:reason "t"})))
+    (is (:ok? (cb/set-key! c :project :show-recap? nil {:reason "t" :unset? true})))
     (is (= (str/replace text "7" "9") (slurp f)))
     (testing "a text it cannot follow is written whole, with the value"
       (spit f "{:agent #:x{} :other 1}")

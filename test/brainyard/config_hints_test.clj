@@ -153,7 +153,7 @@
                     ;; signals are counted from is kept under it
                     :config (merge {:working-dir dir :project-dir dir :max-iterations 4
                                     :session-id sid
-                                    :recap? false :max-output-chars 1000}
+                                    :show-recap? false :max-output-chars 1000}
                                    config)
                     :read-input (fn [_] (let [[l] @queue] (swap! queue #(vec (rest %))) l))
                     :emit (fn [kind text] (swap! out conj [kind text]))

@@ -105,7 +105,7 @@
                              (do (swap! asked conj all) (json/write-str {:candidates cands}))
                              (json/write-str {:reasoning "r" :tool-calls [] :answer "ok"}))))}]
     (session/run {:lm lm
-                  :config (merge {:max-iterations 2 :session-id (context/session-id) :recap? false :memory-hint? false} config)
+                  :config (merge {:max-iterations 2 :session-id (context/session-id) :show-recap? false :memory-hint? false} config)
                   :read-input (fn [_] (let [[l] @queue] (swap! queue #(vec (rest %))) l))
                   :emit (fn [k t] (swap! out conj [k t]))
                   :on-event (fn [e d] (swap! events conj [e d]))})

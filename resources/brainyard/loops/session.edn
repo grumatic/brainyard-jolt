@@ -16,7 +16,7 @@
 ;;
 ;; After the turn, :session/recap runs the session/recap predictor when the
 ;; turn was long enough, or is every Nth turn
-;; (:recap?, :recap-after-ms, :recap-every-nth-turns).
+;; (:show-recap?, :recap-after-ms, :recap-every-nth-turns).
 ;;
 ;; Every leaf is in brainyard.session/registry (outer) or
 ;; brainyard.agent/registry (inner). Edit or swap with `run --loop file.edn`.

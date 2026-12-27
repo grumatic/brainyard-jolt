@@ -143,8 +143,8 @@
                   :doc "How long after its last turn or rewind a session keeps its own newest :changes-turns turn refs (RFC-069, byj-ayk); past it, only what the repository's newest :changes-turns hold."}
    :share-tools? {:type "boolean" :default true :family :session
                   :doc "The session's agent can share: share$status, share$ls, share$start and share$control, the operations /share runs (RFC-043, byj-gly.362.2). share$start publishes what it shares, so :tool-ask-effects asks before it by default. Never a subagent's."}
-   :recap? {:type "boolean" :default true :family :session
-            :doc "After a long turn, write a two-line recap of where the work stands and what is next (the session/recap predictor)."}
+   :show-recap? {:type "boolean" :default true :family :session
+                 :doc "After a long turn, write a two-line recap of where the work stands and what is next (the session/recap predictor). /show recap turns it on and off in the window."}
    :recap-after-ms {:family :session :type "integer" :default 60000
                     :doc "How long a turn must run before it earns a recap. A short turn is its own recap; 0 recaps every turn."}
    :recap-every-nth-turns {:family :session :type "integer" :default 3
@@ -632,9 +632,9 @@
 
 (def shown-keys
   "The config keys that put more on the full-screen renderer's screen, each
-  with what it shows (`:shown-box`, RFC-028). `:recap?` is also whether a
+  with what it shows (`:shown-box`, RFC-028). `:show-recap?` is also whether a
   recap is asked for at all (`:session/recap?`, byj-cbxo)."
-  {:show-usage? :usage :show-tips? :tips :recap? :recap
+  {:show-usage? :usage :show-tips? :tips :show-recap? :recap
    :show-next-user-prompt? :next-user-prompt})
 
 (defn shown
@@ -792,10 +792,11 @@
   "Keys byj renamed, old to new: a config file that still says the old one
   is read as the new one, which wins when both are there, and told so
   (`:renamed`). `:flows?` became `:loops?` when flow$* became loop$*
-  (byj-6b9o); `:enable-input-suggestions` is one of what /show shows
-  (byj-cjoy)."
+  (byj-6b9o); `:enable-input-suggestions` and `:recap?` are named as the
+  rest of what /show shows (byj-cjoy, byj-y9wn)."
   {:flows? :loops?
-   :enable-input-suggestions :show-next-user-prompt?})
+   :enable-input-suggestions :show-next-user-prompt?
+   :recap? :show-recap?})
 
 (defn- rename-old-keys [m]
   (reduce-kv (fn [m old new]

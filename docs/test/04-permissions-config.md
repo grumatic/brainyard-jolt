@@ -81,7 +81,7 @@
 | PERM-37 | FR-CFG-6 | CLI | `byj -p mock --permission-mode zzz` | exit 2, 고를 수 있는 모드를 말함 | 통과 | byj-1v78.60 |
 | PERM-38 | FR-CFG-6 | CLI | `BY_PERMISSION_MODE=zzz byj ask` | 경고하고 기본 모드로 돎 | 통과 | byj-1v78.60 |
 | PERM-39 | FR-CFG-7 | CLI, TUI(tmux) | `괄호가 빠진 config.edn 에 config set / /config KEY VALUE` | 쓰지 않고 이유를 말함. 파일이 그대로임 | 통과 | byj-1v78.75 |
-| PERM-40 | FR-CFG-5 | TUI(tmux) | `{:agnt {:config {:recap? false}}}` | 맞지 않는 절에 있다고 대화상자로 말함 | 통과 | byj-1v78.79 |
+| PERM-40 | FR-CFG-5 | TUI(tmux) | `{:agnt {:config {:show-recap? false}}}` | 맞지 않는 절에 있다고 대화상자로 말함 | 통과 | byj-1v78.79 |
 | PERM-41 | FR-CFG-7 | CLI, TUI(tmux) | `정해지지 않은 키의 set, unset` | `not set → 11`, `was not set` | 통과 | byj-1v78.81 |
 | PERM-42 | FR-CFG-8 | TUI(tmux), --inline | `/config permission-mode auto-approve` 에서 거절 | 무엇이 느슨해지는지 묻고, 거절하면 쓰지 않음 | 통과 | byj-36u3 |
 | PERM-43 | FR-CFG-8 | TUI(tmux), --inline | `/config permission-mode bypass` | 파일에는 둘 수 없다며 거절 | 통과 | byj-36u3 |

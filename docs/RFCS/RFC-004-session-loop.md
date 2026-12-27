@@ -151,7 +151,7 @@ from `date`, because jolt's `java.time` knows only UTC, provenance P-10) on
 it took, and when it finished by the person's clock.
 
 After a long turn, the tree runs a **recap**: `:session/recap?` holds when
-`:recap?` is on (the default), the turn was not cancelled, and either it ran at
+`:show-recap?` is on (the default), the turn was not cancelled, and either it ran at
 least `:recap-after-ms` (60 s by default; 0 recaps every turn) or
 it is every `:recap-every-nth-turns`th turn of the session — turns 3, 6, 9 … by
 default; 0 turns this trigger off. The two are independent: a long turn is
@@ -168,9 +168,9 @@ turn ran, which is why a short turn gets none: its answer is still on the
 screen.
 
 `/show recap` turns recaps on or off in the window, for a running turn too:
-where the run has a `:shown-box` (RFC-028), it decides in `:recap?`'s place,
-and an edited `:recap?` writes it (`byj-cbxo`). Off, no call is made, so the
-conversation gets no new title either, as with `:recap? false`.
+where the run has a `:shown-box` (RFC-028), it decides in `:show-recap?`'s place,
+and an edited `:show-recap?` writes it (`byj-cbxo`). Off, no call is made, so the
+conversation gets no new title either, as with `:show-recap? false`.
 
 The recap is optional by construction, a `:fallback` whose second child is an
 empty `:sequence`, and best effort: a recap that fails is no recap, never a
@@ -600,7 +600,7 @@ drift the moment one of them is edited.
 | The transcript and the per-call records are windows, not ledgers. | the transcript, `:transcript-max-lines` (10000): `session-test/the-transcript-keeps-its-configured-window`; the call records, `agent/max-usage-calls`: nothing asserts that bound |
 | Every command is in `session/commands`, and the help text is that list rendered. | `session/help-text` is built from `commands`, so it cannot omit one |
 | A long turn ends with a recap that reads the history and the turn just ended; the recap is counted as a call and leaves the answers alone. | `session-test/a-long-turn-ends-with-a-recap` |
-| A short turn, `:recap? false` or `/show recap` off, gets no recap and spends no call, and a recap that fails costs nothing but itself. | `session-test/a-recap-is-earned-and-never-costs-a-turn` |
+| A short turn, `:show-recap? false` or `/show recap` off, gets no recap and spends no call, and a recap that fails costs nothing but itself. | `session-test/a-recap-is-earned-and-never-costs-a-turn` |
 | Every `:recap-every-nth-turns`th turn is recapped however short, and a long turn whatever its number. | `session-test/short-turns-are-recapped-every-nth-turn` |
 | `:session.turn/end` carries how long the turn took and the local time it ended. | `session-test/a-long-turn-ends-with-a-recap` |
 | A turn that fails — by LLM errors or by the inner tree failing — ends that turn, never the session. | `session-test/a-failed-turn-does-not-end-the-session` |

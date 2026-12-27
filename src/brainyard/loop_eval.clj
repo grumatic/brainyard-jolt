@@ -84,7 +84,7 @@
   [config dir & [{:keys [trace?]}]]
   (-> config
       (assoc :project-dir dir :working-dir dir :allowed-dirs [dir]
-             :persist-session? false :recap? false :register-project? false)
+             :persist-session? false :show-recap? false :register-project? false)
       (cond-> trace? (assoc :trace-home (trace-home dir)))
       (update :permission-mode #(if (#{:auto-approve :bypass} %) :ask-each-time %))
       (update :tool-deny-tools #(into (vec %) reach-out-tools))

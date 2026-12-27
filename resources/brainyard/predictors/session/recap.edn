@@ -4,7 +4,7 @@
 ;;
 ;; The session tree runs it (loops/session.edn, :session/recap) after a turn
 ;; that took at least :recap-after-ms, and after every :recap-every-nth-turns-th
-;; turn, when :recap? is on. :predict, not :cot:
+;; turn, when :show-recap? is on. :predict, not :cot:
 ;; it summarises what is already written down, and a reasoning field would
 ;; cost more than the recap it precedes.
 ;;

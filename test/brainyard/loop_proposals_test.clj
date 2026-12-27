@@ -203,7 +203,7 @@
         out (atom [])
         queue (atom ["/proposals loop" (str "/proposals accept loop/" id)])]
     (session/run {:lm {:provider :mock :format :mock :responses []}
-                  :config (merge c {:persist-session? false :recap? false})
+                  :config (merge c {:persist-session? false :show-recap? false})
                   :read-input (fn [_] (let [[l] @queue] (swap! queue #(vec (rest %))) l))
                   :emit (fn [kind text] (swap! out conj [kind text]))})
     (let [infos (map second (filter #(= :info (first %)) @out))]

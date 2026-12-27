@@ -982,7 +982,7 @@
   key that keeps it on is `config/shown-keys`'."
   [[:usage "turns, calls, tokens and cost" "show-usage?"]
    [:tips "tips and key hints in the footer" "show-tips?"]
-   [:recap "a recap after a long turn" "recap?"]
+   [:recap "a recap after a long turn" "show-recap?"]
    [:next-user-prompt "the model's next question, offered in the empty input line" "show-next-user-prompt?"]])
 
 (def ^:private default-shown
@@ -2513,7 +2513,7 @@
 ;; ctrl-f: what is typed filters it, the arrows move its mark, Enter picks and
 ;; Esc puts the draft back. It takes its rows from the transcript, above the
 ;; input, as the menu does. The session hands it the rows (`:present`) and it
-;; answers with the line a person would have typed — `/config recap? false`,
+;; answers with the line a person would have typed — `/config show-recap? false`,
 ;; `/model anthropic/claude-sonnet-5` — so what a pick MEANS stays the command's.
 
 (defn picker-window-rows

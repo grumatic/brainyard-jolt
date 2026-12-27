@@ -1517,7 +1517,7 @@ its answer and the status bar. Here, when a turn has run at least
 in two sentences where the work stands and what is next, and a front end shows
 it under the answer. It is for whoever looked away while a long turn ran,
 which a short turn does not need. It costs one call and is counted as one, and
-`:recap? false` turns it off. brainyard's own "recap" is something else:
+`:show-recap? false` turns it off. brainyard's own "recap" is something else:
 `coact-agent`'s deterministic summary of old iterations, for the model rather
 than the person.
 

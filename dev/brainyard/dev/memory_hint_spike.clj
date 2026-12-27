@@ -201,7 +201,7 @@
                {:lm lm
                 :tree (tree-with (or names-max 0))
                 :config (merge config {:working-dir dir :project-dir dir :persist-session? false
-                                       :max-iterations 6 :memory-hint? hint? :recap? false})
+                                       :max-iterations 6 :memory-hint? hint? :show-recap? false})
                 :read-input (fn [_] (let [[l] @queue] (swap! queue #(vec (rest %))) l))
                 :emit (fn [_ _])
                 :on-event (fn [e d] (when (#{:session.memory/hinted :session.memory/listed} e) (reset! told [e d]))

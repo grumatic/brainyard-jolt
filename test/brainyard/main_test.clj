@@ -962,7 +962,7 @@
   (let [dir (.getCanonicalPath (doto (io/file (System/getProperty "java.io.tmpdir") (str "byj-config-" (System/nanoTime))) .mkdirs))
         f (io/file dir ".brainyard" "config.edn")
         _ (io/make-parents f)
-        _ (spit f "{:agent {:config {:max-iterations 30 :bogus 1 :recap? \"no\"}}}")
+        _ (spit f "{:agent {:config {:max-iterations 30 :bogus 1 :show-recap? \"no\"}}}")
         cfg #(apply run-main "-C" dir "config" %&)
         item (fn [j k] (some #(when (= k (:key %)) %) (:items j)))]
     (testing "every key, its type, default, value, source and whether it may be written"
@@ -978,7 +978,7 @@
         (is (= ["default" "concise" "explanatory"] (:enum (item j "output-style"))))
         (is (= [false "permissions"] ((juxt :writable :family) (item j "permission-mode"))))
         (is (str/includes? (:whyNot (item j "permission-mode")) "permission key"))
-        (is (= #{["unknown" "bogus"] ["wrong-value" "recap?"]}
+        (is (= #{["unknown" "bogus"] ["wrong-value" "show-recap?"]}
                (set (map (juxt :kind :key) (filter #(= (.getPath f) (:file %)) (:problems j)))))
             "what a file held that was dropped, a key at a time")
         (is (some #(= {:id "claude-code" :defaultModel "opus" :efforts ["low" "medium" "high" "xhigh" "max"]} %) (get-in j [:choices :providers]))

@@ -7,7 +7,9 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 ## Unreleased
 
 - **`/show recap` turns the recap after a long turn on or off** in the window.
-  Off, the model is not asked for one. `/config recap? false` keeps it off.
+  Off, the model is not asked for one. `/config show-recap? false` keeps it off.
+  The setting was `:recap?`: a config file with the old name is still read, and
+  the environment variable is now `BY_SHOW_RECAP`.
 
 - **`:enable-input-suggestions` is now `:show-next-user-prompt?`**, and `/show
   next-user-prompt` turns the model's next question in the empty input line on
