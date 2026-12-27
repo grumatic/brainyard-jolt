@@ -2,7 +2,7 @@
 
 검증한 빌드: `byj v0.3.25-140-gfe49771 (fe49771, byj-self-test, 2026-12-24T17:40:23+09:00)`
 
-2026-12-27: 끝에서 2개는 세 번째 회차(`3ddc27f` 에 `byj-1v78.93`–`.97` 을 더한 바이너리)다. 그 앞 1개는 두 번째 회차(`d4c10fb` 에 `byj-1v78.85`, `.88`–`.92` 를 더한 바이너리)에서 실행했다.
+2026-12-27: 끝에서 2개는 네 번째 회차(`c715c8f` 와, 고친 뒤에는 `byj-1v78.98`–`.100` 을 더한 바이너리)다. 그 앞 2개는 세 번째 회차(`3ddc27f` 에 `byj-1v78.93`–`.97` 을 더한 바이너리)다. 그 앞 1개는 두 번째 회차(`d4c10fb` 에 `byj-1v78.85`, `.88`–`.92` 를 더한 바이너리)에서 실행했다.
 
 ## 기능 요구사항
 
@@ -15,7 +15,7 @@
 | FR-AUT-5 | `/loop` 는 바로 턴을 돌고, 간격을 주면 예약해 그 시각에 다시 돈다. `/schedule` 로 보고 지운다 | RFC-004, RFC-019 | 통과 7/7 |
 | FR-AUT-6 | 작업 슬래시 명령은 지시문이나 도구 호출로 바뀌고, 말이 필요한 명령은 인자가 없으면 사용법을 보인다 | RFC-004 | 통과 10/10 |
 | FR-AUT-7 | 감시 예약은 파일이 바뀌거나 명령 출력이 맞을 때 턴을 돌린다 | RFC-019 | 통과 4/4 |
-| FR-AUT-8 | `/workflow run` 은 단계를 차례로 돌려 넘기고, 멈추면 이유를 남기며, 실행 기록을 둔다. resume·review·again·prepare 와 worktree 실행을 지원한다 | RFC-076 | 통과 10/10 |
+| FR-AUT-8 | `/workflow run` 은 단계를 차례로 돌려 넘기고, 멈추면 이유를 남기며, 실행 기록을 둔다. resume·review·again·prepare 와 worktree 실행을 지원한다 | RFC-076 | 통과 12/12 |
 | FR-AUT-9 | `programs` 는 기록된 호출로 데이터셋을 만들어 측정·컴파일하고, 제안은 확인해야 적용하며, 잘못된 입력은 거절한다 | RFC-021 | 통과 10/10 |
 | FR-AUT-10 | `loops tasks` 는 남긴 턴으로 과제를 만들고 빼며, `loops eval` / `propose` 는 후보 루프를 측정하고 이기지 못하면 올리지 않는다 | RFC-071 | 통과 7/7 |
 | FR-AUT-11 | `improve run` 은 사람이 시작하고 라이브 모델에는 상한(`--max-usd`)이 있어야 하며, 후보를 단계별로 측정하고 status·archive·resume 을 지원한다 | RFC-078 | 통과 10/10 |
@@ -115,6 +115,8 @@
 | AUT-87 | FR-AUT-5 | TUI(tmux) | `40초 명령을 ctrl-g 로 뒤로 보내기, /task, /task cancel nope` | 턴이 이어지고, 끝나면 맡긴 요청과 함께 턴이 깨어남. 없는 ID 는 없다고 말함 | 통과 |  |
 | AUT-88 | FR-AUT-7 | CLI | `schedule watch 에 re "(", when "zzz", cmd 와 path 함께` | 울릴 수 없는 이유를 말하고 등록하지 않음 | 통과 | byj-1v78.93 |
 | AUT-89 | FR-AUT-1 | CLI | `schedule add 에 at "2020-01-01T00:00", in "-5m", cron "99 * * * *"` | 받는 형식을 말로 알림 | 통과 | byj-1v78.95 |
+| AUT-90 | FR-AUT-8 | TUI(tmux) | `/workflow run 을 도는 deps.edn, 끊긴 링크, 읽을 수 없는 파일로` | 실행을 열지 않고 무엇이 잘못인지 말함 | 통과 | byj-1v78.98 |
+| AUT-91 | FR-AUT-8 | TUI(tmux) | `실행 도중 byj 를 kill -9 하고 runs, /workflow resume 1` | 목록이 끊긴 실행이라고 말하고, 재개하면 done | 통과 | byj-1v78.99 |
 
 ## 검증하지 않은 것
 
@@ -122,3 +124,4 @@
 - 실제 모델로의 `loops eval` / `propose` / `improve run` 측정 (대역만), 후보가 이겨서 올라가는 경로 (`loop_eval_test` 의 단위 테스트가 다루지만 끝에서 끝까지는 확인하지 않았다)
 - `programs compile` 이 demo 를 실제로 바꾸는 경우 (대역에서는 모두 no-op. `programs_test` 의 단위 테스트가 다루지만 끝에서 끝까지는 확인하지 않았다)
 - 실제 Claude Code·Codex 세션으로의 위임 (대역만)
+- 위임 세션이 도는 중에 byj 나 위임된 세션이 강제로 끝나는 경우

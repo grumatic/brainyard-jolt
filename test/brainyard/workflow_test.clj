@@ -308,6 +308,24 @@
                on-event (assoc :on-event on-event)
                person-requests (assoc :person-requests person-requests))))
 
+(deftest a-workflow-that-did-not-read-is-not-called-missing
+  ;; byj-1v78.98: a deps.edn with a bracket missing said "/workflow adds one"
+  (let [{:keys [dir cfg]} (run-setup "unread" {:preset :collaborator})
+        _ (spit (io/file dir ".brainyard" "deps.edn") "{:schema-version 1 :workflows {:fix {")
+        stopped (:stopped (workflow/start-run cfg {} {:workflow "fix" :work "x"}))]
+    (doseq [t [stopped (:text (workflow/show-workflow cfg {:id "fix"})) (:text (workflow/remove-workflow cfg {} {:id "fix"}))]]
+      (is (str/includes? t "No workflow fix in .brainyard/deps.edn — the file has problems") t)
+      (is (str/includes? t "unreadable EDN") t)
+      (is (not (str/includes? t "adds one")) t))))
+
+(deftest a-run-whose-process-is-gone-is-not-shown-running
+  ;; byj-1v78.99
+  (let [{:keys [dir cfg]} (run-setup "cut-off" {:preset :collaborator})
+        line (fn [pid] (#'workflow/write-run! dir {:n 1 :workflow :fix :status :running :work "w" :pid pid :stages [] :log []})
+               (:text (workflow/list-runs cfg {})))]
+    (is (= "#1 fix — cut off (its session is over; /workflow resume 1 goes on with it) — w" (line 999999)))
+    (is (= "#1 fix — running — w" (line (parse-long (str (persist/own-pid))))))))
+
 (deftest a-run-works-each-stage-and-hands-on
   (let [{:keys [bin dir cfg]} (run-setup "loop" {:preset :collaborator :issues [{:tracker :beads}]})
         briefs (atom [])

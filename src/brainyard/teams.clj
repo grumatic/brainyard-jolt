@@ -322,7 +322,10 @@
       :else
       (let [r (channel/assign-task! config ctx (:session-id m) task)]
         (if (:error r)
-          r
+          (cond-> r
+            (not-any? #(and (:live? %) (= (:session-id m) (:session-id %)))
+                      (concat (channel/sessions config) (channel/checkout-sessions config)))
+            (assoc :error (str "member " (pr-str member) " is not live — team$resume brings it back, then assign again")))
           (do (update-team! config (:id team) update :assignments (fnil conj [])
                             {:member (:name m) :task-id (:task-id r) :task task
                              :at (System/currentTimeMillis)})

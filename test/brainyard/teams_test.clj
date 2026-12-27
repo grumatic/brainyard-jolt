@@ -146,7 +146,10 @@
             (let [{:keys [members assignments note]} (call after "team$status" {})]
               (is (= [false] (map :live? members)))
               (is (= ["lost"] (map :status assignments)))
-              (is (str/includes? note "team$resume"))))
+              (is (str/includes? note "team$resume")))
+            (is (= {:error "member \"keeper\" is not live — team$resume brings it back, then assign again"}
+                   (call after "team$assign" {:member "keeper" :task "t"}))
+                "and work for it is refused with what to do (byj-1v78.100)"))
           (testing "team$resume brings the member back as the same session, with its history"
             (is (= {:resumed ["keeper"] :already-live [] :failed []} (call after "team$resume" {})))
             (is (= [session-id] (map :session-id (filter :live? (channel/sessions leader)))))

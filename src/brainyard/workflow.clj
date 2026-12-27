@@ -188,6 +188,18 @@
              (when (seq errs) (cons "\nErrors:" (map #(str "- " (:message %)) errs)))
              (when (seq probs) (cons "\nProblems reading it:" (map #(str "- " (:key %) " " (:message %)) probs)))))}))
 
+(defn- known-words
+  "What follows \"No workflow X in .brainyard/deps.edn\": the ones it has, what
+  stands in the way of reading it, or how one is added. A file that did not
+  read once said to add one (byj-1v78.98)."
+  [spec probs]
+  (let [ws (seq (:workflows spec))]
+    (cond
+      (seq probs) (str (when ws (str "; it has " (str/join ", " (sort (map (comp id-name key) ws)))))
+                       (fill (:known-unread (words)) {:problems (str/join "; " (map #(str/trim (str (:key %) " " (:message %))) probs))}))
+      ws (str "; it has " (str/join ", " (sort (map (comp id-name key) ws))))
+      :else ": /workflow adds one")))
+
 (defn show-workflow
   "`workflow$show`: one workflow whole — its stages, the role each plays
   and what that role does, each link's gives, its master — and the errors
@@ -195,14 +207,16 @@
   [config args]
   (let [dir (dir-of config args)
         w (words)
-        {spec :value} (deps/read-spec dir)
+        {spec :value probs :problems} (deps/read-spec dir)
         id (keyword (str/replace (str/trim (str (:id args))) #"^:" ""))
         wf (get-in spec [:workflows id])]
     (if-not wf
       {:found? false
-       :text (str "No workflow " (id-name id) " in .brainyard/deps.edn."
-                  (when-let [ws (seq (keys (:workflows spec)))]
-                    (str " It has: " (str/join ", " (sort (map id-name ws))) ".")))}
+       :text (if (seq probs)
+               (str "No workflow " (id-name id) " in .brainyard/deps.edn" (known-words spec probs) ".")
+               (str "No workflow " (id-name id) " in .brainyard/deps.edn."
+                    (when-let [ws (seq (keys (:workflows spec)))]
+                      (str " It has: " (str/join ", " (sort (map id-name ws))) "."))))}
       {:found? true
        :text (str/join "\n" (concat (describe w spec id wf)
                                     (for [e (workflow-errors dir spec)
@@ -331,7 +345,8 @@
         {spec :value probs :problems} (deps/read-spec dir)
         wf (get-in spec [:workflows id])]
     (cond
-      (nil? wf) {:written? false :text (str "No workflow " id-s " in .brainyard/deps.edn; nothing was removed.")}
+      (nil? wf) {:written? false :text (str "No workflow " id-s " in .brainyard/deps.edn"
+                                                   (when (seq probs) (known-words spec probs)) "; nothing was removed.")}
       (seq probs) {:written? false :text (str "Nothing was removed: " (fill (:unreadable w) {:problems (problems-text probs)}))}
       :else
       (let [shown (str/join "\n" (describe w spec id wf))
@@ -753,7 +768,7 @@
         p (profile/read-profile dir)
         tl (drive/tools config args dir p)
         wid (keyword (str/replace (str/trim (str (:workflow args))) #"^:" ""))
-        {spec :value} (deps/read-spec dir)
+        {spec :value probs :problems} (deps/read-spec dir)
         wf (get-in spec [:workflows wid])
         work (str/trim (str (:work args)))
         errs (filter #(= wid (get-in % [:target :workflow])) (workflow-errors dir spec))
@@ -777,9 +792,7 @@
       (nil? p) (stop (get-in w [:stops :no-profile]))
       (nil? wf) (stop (fill (get-in w [:stops :no-workflow])
                             {:workflow (id-name wid)
-                             :known (if-let [ws (seq (:workflows spec))]
-                                      (str "; it has " (str/join ", " (sort (map (comp id-name key) ws))))
-                                      ": /workflow adds one")}))
+                             :known (known-words spec probs)}))
       (seq errs) (stop (fill (get-in w [:stops :errors]) {:workflow (id-name wid) :errors (str/join "; " (map :message errs))}))
       (str/blank? work) (stop (get-in w [:stops :no-work]))
       (and from (nil? (git-out dir "rev-parse" "--verify" "--quiet" (str from "^{commit}"))))
@@ -1318,7 +1331,7 @@
         wid (some-> (or (given (str/trim (str (:workflow args))))
                         (some->> (:description existing) (re-find #"(?m)^\s*Workflow:\s*:?([A-Za-z0-9_-]+)") second))
                     (str/replace #"^:" "") keyword)
-        {spec :value} (deps/read-spec dir)
+        {spec :value probs :problems} (deps/read-spec dir)
         ws (:workflows spec)
         wid (or wid (when (= 1 (count ws)) (key (first ws))))
         tracker (:tracker (first (:issues p)))
@@ -1330,7 +1343,7 @@
       (not (get ws wid))
       (stop (fill (get-in w [:stops :no-workflow])
                   {:workflow (if wid (id-name wid) "")
-                   :known (if-let [ks (seq ws)] (str "; it has " (str/join ", " (sort (map (comp id-name key) ks)))) ": /workflow adds one")}))
+                   :known (known-words spec probs)}))
       :else
       (let [shown (:text (show-workflow config (assoc args :id (id-name wid))))
             template (fill (:brief-template w) {:workflow (id-name wid)})
@@ -1722,8 +1735,15 @@
   [dir & [n]]
   {:runs (mapv deps/json-value (if n (keep identity [(read-run dir n)]) (runs dir)))})
 
-(defn- run-line [run]
-  (str "#" (:n run) " " (id-name (:workflow run)) " — " (name (:status run))
+(defn- run-line
+  "A run on a line. One still marked running whose process is gone is said to
+  be cut off (byj-1v78.99): it is settled only when the next run starts, or
+  when it is resumed."
+  [run]
+  (str "#" (:n run) " " (id-name (:workflow run)) " — "
+       (if (and (= :running (:status run)) (not (persist/alive? (:pid run))))
+         (fill (:run-cut-off (words)) {:n (:n run)})
+         (name (:status run)))
        (when-let [v (:verdict run)] (str ", " (name v)))
        " — " (clip (:work run) 80)))
 

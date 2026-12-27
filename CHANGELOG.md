@@ -31,6 +31,10 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 - **`byj profile write` takes only a JSON object.** `null` or `[]` replaced the
   project's profile with an empty one.
 
+- **A workflow run whose byj ended is listed as cut off**, with how to go on
+  with it, not as running; and a `deps.edn` that cannot be read is said to be
+  so, where `/workflow` said to add the workflow.
+
 - **A tool says which arguments it does not have.** A model that asked `grep` to
   ignore case, or `bash` for a `timeout-ms`, had them dropped unsaid; `bash`
   takes `timeout-ms` now.

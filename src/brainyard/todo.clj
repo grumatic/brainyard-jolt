@@ -37,7 +37,7 @@
 
 (defn- check-slug! [slug]
   (when-not (and (string? slug) (re-matches slug-re (str slug)))
-    (throw (ex-info (str "invalid todo slug: " (pr-str slug)) {:slug slug})))
+    (throw (ex-info (str "invalid todo slug: " (pr-str slug) " — letters a-z, digits, - _ and ., not first a dot") {:slug slug})))
   slug)
 
 (defn todos-dir [config]
@@ -158,6 +158,7 @@
                                          (str/lower-case (str/trim (str text)))) items)
                  :else [])]
       (cond
+        (and (nil? index) (str/blank? (str text))) {:error "say which item: its :text, or its :index (todo$read gives them)"}
         (empty? hits) {:error (str "no item matching " (pr-str (or index text)) " in " slug)}
         (> (count hits) 1) {:error (str (count hits) " items match " (pr-str text)
                                         " — say more of the text, or pass an index")

@@ -7,6 +7,11 @@
  :roles-none "No roles yet: a workflow's stages each play one, and adding a workflow adds the roles it names."
  :unreadable "deps.edn has problems a write would drop: {problems}. They are fixed first, by hand or through byj deps write."
 
+ ;; after "No workflow X in .brainyard/deps.edn", when it did not read whole
+ :known-unread " — the file has problems, mended first by hand or through byj deps write: {problems}"
+ ;; the status of a run whose byj ended in the middle of it
+ :run-cut-off "cut off (its session is over; /workflow resume {n} goes on with it)"
+
  ;; what a give is, in words
  :gives {:file "files {paths}"
          :issue "issue {id}"

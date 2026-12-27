@@ -77,6 +77,9 @@
     (testing "and an index works when the text will not"
       (is (= "unrelated" (:done (todo/mark! c "x" {:index 2})))))
     (is (:error (todo/mark! c "x" {:text "no such item"})))
+    (testing "a call that names no item, and a name no list can have, say what is wanted (byj-1v78.100)"
+      (is (= "say which item: its :text, or its :index (todo$read gives them)" (:error (todo/mark! c "x" {}))))
+      (is (str/includes? (try (todo/create! c "../x" "T" ["a"]) (catch Throwable e (ex-message e))) "letters a-z")))
     (is (:error (todo/mark! c "nope" {:index 0})))))
 
 (deftest the-commands

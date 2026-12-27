@@ -134,6 +134,11 @@ person's word on one — `pass`, `changes` or `fail`, and a note.
    - Before opening, a run still marked running whose session is over is
      marked stopped and its claim released. Its session is over when it was
      this session's, or its process is gone.
+     Until then the lists of runs call one whose process is gone cut off, and
+     name `/workflow resume N` (`byj-1v78.99`); the record, and `runs --json`,
+     keep `running`.
+   - A `deps.edn` that did not read whole is said to have problems, each
+     named, where its workflow is not found (`byj-1v78.98`).
 2. **A stage** is a ReAct turn in a scope of its own, asked its brief — or,
    where it works in a session of its own (§"Where a stage works"),
    `workflow$delegate` asks that session the brief and waits for its answer.
@@ -699,6 +704,7 @@ Config:
 | What a stage's own session spent is the run's, toward the profile's `:usd`, and counted once | `workflow-test/a-stage-worked-elsewhere-spends-the-runs-budget` |
 | `byj workflow runs --json` gives the runs as data, one or all, and `byj workflow verdict` keeps the person's word; a run not there, or a verdict refused, exits 1 | `main-test/byj-workflow-gives-the-runs-as-data-and-keeps-a-verdict` |
 | `byj workflow stop` stops a running run from outside its session, its claim released; its session ends the run at its next step, writing nothing over the record | `workflow-test/a-run-stopped-from-outside-ends-at-its-next-step`, `main-test/byj-workflow-gives-the-runs-as-data-and-keeps-a-verdict` |
+| A run whose process is gone is listed as cut off, not running; a workflow not found in a `deps.edn` with problems says the problems, never to add one | `workflow-test/a-run-whose-process-is-gone-is-not-shown-running`, `workflow-test/a-workflow-that-did-not-read-is-not-called-missing` |
 | `byj workflow stop` closes the run's live headless stage sessions at once, not one an ACP server holds | `workflow-test/a-run-stopped-from-outside-closes-its-headless-stage-sessions` |
 | A stage session the run left running when it was stopped (headless, under the stage's label) is closed and continued, not worked beside; a session started under a label is the new one, never one live under it before | `workflow-test/a-stage-session-a-stopped-run-left-running-is-closed-and-continued`, `teams-test/a-session-started-under-a-label-is-the-new-one-not-one-already-live` |
 | `byj workflow remove` removes an ended run's record, refused while it runs, leaving its sessions, branch and worktree; the next run's number stays above it (`.last-n`) | `workflow-test/an-ended-run-is-removed-and-its-number-never-given-again` |
