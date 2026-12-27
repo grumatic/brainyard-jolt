@@ -25,6 +25,7 @@
             [brainyard.config-test]
             [brainyard.deps-test]
             [brainyard.configbox-test]
+            [brainyard.edn-text-test]
             [brainyard.context-test]
             [brainyard.cost-test]
             [brainyard.divergences-test]
@@ -148,6 +149,7 @@
     brainyard.config-test
     brainyard.deps-test
     brainyard.configbox-test
+    brainyard.edn-text-test
     brainyard.context-test
     brainyard.cost-test
     brainyard.divergences-test

@@ -17,27 +17,29 @@
 - 2026-12-25 회차: 시나리오 묶음을 폴더, HOME, 소켓이 따로인 9개로 나눠 병렬로 실행했다. `PERM-03`, `PERM-04`, `SES-17` 은 묶음 실행에서 실패했다. 앞의 둘은 스크립트가 Shift+Tab 을 세 번 눌러 처음 모드로 돌아온다고 보았는데, 모드가 넷이 되어 `bypass` 에 머문 탓이다. `SES-17` 은 정해 둔 시간 안에 화면이 나오지 않은 것으로 보인다. 셋 다 화면을 기다리는 스크립트로 따로 돌려 통과했다.
 - 같은 회차에 cua-driver 로 macOS Terminal 창에서 이모지·표·탭이 있는 답과 입력줄을 확인했다(`TUI-66`).
 
-- 2026-12-27 회차: `638be9d` 뒤에 바뀐 것과 새 각도(읽을 수 없는 설정, 쓸 수 없는 HOME, 인라인 모드, 좁은 창)를 보았다. 전의 시나리오는 다시 실행하지 않았다. 찾은 15개 가운데 12개를 고쳤고 `byj-1v78.85`, `.88`, `.89` 가 남았다.
-- 같은 회차의 cua-driver 확인은 반쪽이다. macOS Terminal 창에 띄운 byj 의 글을 접근성 트리로 읽었으나, Stage Manager 가 창을 썸네일로 줄여 그림으로는 보지 못했다. 사용자의 화면을 가로채지 않으려고 앞으로 꺼내지 않았다.
+- 2026-12-27 회차: `638be9d` 뒤에 바뀐 것과 새 각도(읽을 수 없는 설정, 쓸 수 없는 HOME, 인라인 모드, 좁은 창)를 보았다. 전의 시나리오는 다시 실행하지 않았다. 찾은 13개 가운데 12개를 고쳤다.
+- 같은 날 두 번째 회차: 채널(`--serve`, `--attach`), ACP 의 잘못된 요청, 파이프 입력, 함께 쓸 수 없는 플래그, 뒤로 보낸 작업을 보았다. `.85`, `.88`, `.89`, `.90`, `.92` 를 고쳤고, `.91` 은 byj 가 준 ID 를 다시 여는 클라이언트를 막게 되어 고치지 않았다.
+- 두 번째 회차에는 스크립트로 된 전의 시나리오 350개도 다시 실행했다. 337개가 통과했다. 나머지 13개 가운데 12개는 조건을 기다리는 스크립트로 따로 돌려 통과했다. 원인은 정해 둔 대기 시간, 권한 모드가 셋이라고 본 스크립트, 대역의 답을 팀원이 먼저 가져간 것이다. `CFG-13` 은 경고가 대화상자로 바뀌어(`byj-e4my`) 기대를 고쳤다.
+- 첫 회차의 cua-driver 확인은 반쪽이다. macOS Terminal 창에 띄운 byj 의 글을 접근성 트리로 읽었으나, Stage Manager 가 창을 썸네일로 줄여 그림으로는 보지 못했다. 사용자의 화면을 가로채지 않으려고 앞으로 꺼내지 않았다.
 
 ## 영역별 결과
 
 | 영역 | 요구사항 | 시나리오 | 통과 |
 |---|---|---|---|
-| [명령줄](01-cli.md) | 6 | 56 | 56 |
+| [명령줄](01-cli.md) | 6 | 58 | 58 |
 | [전체 화면 TUI](02-tui.md) | 14 | 80 | 80 |
-| [세션과 턴](03-sessions-turns.md) | 8 | 51 | 51 |
-| [권한과 설정](04-permissions-config.md) | 16 | 57 | 57 |
-| [확장(MCP·스킬·도구·에이전트)](05-extensions.md) | 10 | 43 | 43 |
-| [자동화와 자기개선](06-automation.md) | 13 | 86 | 86 |
-| [외부 연동](07-integration.md) | 9 | 45 | 45 |
+| [세션과 턴](03-sessions-turns.md) | 8 | 53 | 53 |
+| [권한과 설정](04-permissions-config.md) | 16 | 58 | 58 |
+| [확장(MCP·스킬·도구·에이전트)](05-extensions.md) | 10 | 44 | 44 |
+| [자동화와 자기개선](06-automation.md) | 13 | 87 | 87 |
+| [외부 연동](07-integration.md) | 9 | 47 | 47 |
 
 ## 전체 검사
 
 | 명령 | exit | 요약 |
 |---|---|---|
-| `dev/cold-load.sh` | 0 | 2026-12-27: 319 namespaces, 12 at a time, in 45 s |
-| `jolt test:byj` | 0 | 2026-12-27: Ran 1970 tests. 19532 assertions passed, 0 failures, 0 errors. |
+| `dev/cold-load.sh` | 0 | 2026-12-27: 321 namespaces, 12 at a time, in 61 s |
+| `jolt test:byj` | 0 | 2026-12-27: Ran 1976 tests. 19595 assertions passed, 0 failures, 0 errors. |
 | `jolt test:sdk` | 0 | `638be9d` 의 결과: 25 passed in 46.01s |
 | `dev/acp-interop.sh` | 0 | `638be9d` 의 결과: 14 checks passed, 5 checks passed |
 | `jolt test-serial:byj` | 1 | `fe49771` 의 결과, 이번 회차에는 돌리지 않음: 1917 tests, 0 failures, 0 errors; 688 s > 360 s budget (byj-mf8a), QA session turn ref; BY_TEST_TIMEOUT_MS=600000 |
@@ -137,11 +139,14 @@
 | byj-1v78.82 | P4 | closed | /effort LEVEL: 받지 않는 모델에서 같은 말을 두 번 한다 |
 | byj-1v78.83 | P4 | closed | /proposals 가 비었을 때 스킬 자기개선이 꺼졌다고만 하고, 켜진 다른 제안 설정은 보지 않는다 |
 | byj-1v78.84 | P4 | closed | 모르는 옵션의 이유가 긴 도움말 위에 찍혀 화면 밖으로 밀려난다 |
-| byj-1v78.85 | P3 | open | config.edn 을 쓸 때 주석과 줄 모양을 지킨다 |
+| byj-1v78.85 | P3 | closed | config.edn 을 쓸 때 주석과 줄 모양을 지킨다 |
 | byj-1v78.86 | P1 | closed | Ctrl-C 가 인라인 세션, byj ask, --serve 에서 턴을 취소하지 않고 byj 를 끝낸다 |
 | byj-1v78.87 | P2 | closed | 인라인 세션의 프롬프트에서 Ctrl-C 나 TERM 으로 끝내면 셸 터미널에 에코가 꺼진 채 남는다 |
-| byj-1v78.88 | P3 | open | byj run --serve 가 -q 로 준 질문을 말없이 무시한다 |
-| byj-1v78.89 | P4 | open | byj run --serve 의 안내가 설치된 byj 에 없는 명령(jolt ask:byj --attach)을 보인다 |
+| byj-1v78.88 | P3 | closed | byj run --serve 가 -q 로 준 질문을 말없이 무시한다 |
+| byj-1v78.89 | P4 | closed | byj run --serve 의 안내가 설치된 byj 에 없는 명령(jolt ask:byj --attach)을 보인다 |
+| byj-1v78.90 | P3 | closed | byj ask / --prompt 가 --resume, --resume-latest, --serve 를 말없이 버리고 이력 없이 답한다 |
+| byj-1v78.91 | P3 | closed (고치지 않음) | ACP session/load 가 없는 세션 ID 에 성공이라 답하고 그 이름의 새 세션을 연다 |
+| byj-1v78.92 | P3 | closed | 도구가 모르는 인자를 말없이 버린다 (bash 의 background=true 가 그냥 앞에서 돈다) |
 
 ## 다시 검증할 때
 

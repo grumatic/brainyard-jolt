@@ -169,6 +169,23 @@
         (put! text)
         (is (:ok? (cb/set-key! c :project :max-iterations 9 {:reason "t"})) (pr-str text))))))
 
+(deftest a-write-keeps-the-files-comments
+  ;; byj-1v78.85, divergence `a-config-write-keeps-the-files-text`
+  (let [c (project+home "configbox-comments")
+        f (config/config-file (:project-dir c))
+        text ";; ours\n{:agent {:config {;; why\n                  :max-iterations 7}}\n :other 1}\n"]
+    (io/make-parents f)
+    (spit f text)
+    (is (:ok? (cb/set-key! c :project :max-iterations 9 {:reason "t"})))
+    (is (= (str/replace text "7" "9") (slurp f)))
+    (is (:ok? (cb/set-key! c :project :recap? false {:reason "t"})))
+    (is (:ok? (cb/set-key! c :project :recap? nil {:reason "t" :unset? true})))
+    (is (= (str/replace text "7" "9") (slurp f)))
+    (testing "a text it cannot follow is written whole, with the value"
+      (spit f "{:agent #:x{} :other 1}")
+      (is (:ok? (cb/set-key! c :project :max-iterations 5 {:reason "t"})))
+      (is (= 5 (get-in (read-edn f) [:agent :config :max-iterations]))))))
+
 (deftest a-write-is-told-without-nil
   ;; byj-1v78.81
   (let [c (project+home "configbox-line")

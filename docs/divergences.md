@@ -1218,8 +1218,15 @@ write affects everything.
 over `config.edn`. A crash or a full disk mid-write leaves a truncated file,
 which every later run reads as unparseable EDN and silently falls back to
 defaults on — including the defaults for whatever the file had been carefully
-set to. Here the map is written to a temp file beside it and renamed. Comments
-are lost either way: the file is re-rendered from parsed EDN, in both.
+set to. Here the text is written to a temp file beside it and renamed.
+
+<!-- divergence: a-config-write-keeps-the-files-text -->
+**A config write changes the one value and keeps the rest of the file's text.**
+brainyard re-renders the file from parsed EDN, which drops every comment and
+the layout, in a file a team shares and explains its settings in. Here
+`brainyard.edn-text` replaces, adds or cuts the key in the text, and the result
+is used only when it reads back as the map meant; else the file is rendered
+whole, as brainyard does (`byj-1v78.85`).
 
 <!-- divergence: snapshot-names-carry-milliseconds -->
 **A config snapshot is named to the millisecond, and never by a name already
@@ -1981,6 +1988,12 @@ silently wins when both come. The port declares aliases per tool spec
 `old`/`new`, which every update-file call the logs refused had sent, and
 `replace_all`. A canonical name and an alias with different values are
 refused naming both, since which one the model meant is not knowable.
+
+<!-- divergence: a-tool-says-what-it-ignored -->
+**A primitive tool says which arguments it does not have** (`byj-1v78.92`), in
+its result's `:ignored-args`, and bash takes `timeout-ms` for `timeout`.
+brainyard drops an unknown argument unsaid, so a model that asked grep to ignore
+case reads a plain "nothing matched".
 
 <!-- divergence: a-wakeup-carries-its-request -->
 **A parked turn is woken with the request it parked from, in full**

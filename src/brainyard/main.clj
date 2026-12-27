@@ -2198,16 +2198,21 @@
         _ (when (or (nil? ch) (:problem ch))
             (err-println "error: a headless session needs its channel, and it could not listen")
             (System/exit 1))
+        ;; -q's, its first turns, as a session on a terminal runs them (byj-1v78.88)
+        queued (atom (vec (:questions opts)))
         read-input (fn [prompt]
                      (loop []
-                       (if @closing?
-                         nil
+                       (cond
+                         @closing? nil
+                         (seq @queued)
+                         (let [q (first @queued)] (swap! queued #(vec (rest %))) (println (str prompt q)) q)
+                         :else
                          (if-let [turn (ready-turn wakeups task-registry ch println (:config base))]
                            (do (println (str prompt turn)) turn)
                            (do (Thread/sleep 50) (recur))))))]
     (println (str "serving session " (:session-id (:config base))
                   (when (or label agent) (str " (" (or label agent) ")"))
-                  " at " (:path ch) " — jolt ask:byj --attach " (:session-id (:config base)) " \"…\""))
+                  " at " (:path ch) " — byj ask --attach " (:session-id (:config base)) " \"…\""))
     (let [stop-watch (watch-parent (System/getenv "BYJ_PARENT_PID")
                                    (fn []
                                      (session/cancel-turn! cancellers)
@@ -3671,6 +3676,16 @@
           (err-println (str/join "\n" errors))
           (*exit* 2))
 
+      ;; one question answered and done takes up no session and serves none: said,
+      ;; since the answer would come without the history asked for (byj-1v78.90)
+      (and (= :ask command) (some opts [:resume :resume-latest :resume-run :serve]))
+      (let [flag (some (fn [[k f]] (when (k opts) f)) [[:resume "--resume"] [:resume-latest "--resume-latest"]
+                                                       [:resume-run "--resume-run"] [:serve "--serve"]])
+            why (str "byj ask, or --prompt, does not take " flag ": it answers and is done, with no session. "
+                     "byj run " flag (when (= "--resume" flag) " ID") " -q \"question\" asks it in one")]
+        (if (:json opts) (println (json/write-str {:error why})) (err-println why))
+        (*exit* 2))
+
       ;; a -C that is not there, before any command makes it (byj-1v78.2,
       ;; byj-1v78.26); init is the one that makes its directory
       (and working-dir (not= :init command) (not (.isDirectory (java.io.File. (str working-dir)))))
@@ -3705,7 +3720,7 @@
 
       ;; --share shares a session, and only to a target it knows (RFC-043)
       (and (contains? opts :share) (not= :run command))
-      (do (err-println "--share shares a session: byj run --share link (jolt run:byj --share link)") (System/exit 2))
+      (do (err-println "--share shares a session: byj run --share link") (System/exit 2))
       (and (contains? opts :share) (share/target-problem (:share opts)))
       (do (err-println (share/target-problem (:share opts))) (System/exit 2))
 

@@ -374,7 +374,9 @@ Beyond the refusals: the value is coerced by its declared type and validated;
 a secret-shaped value is refused with the match **masked to 8 characters**,
 because echoing it would put it in the transcript and the event log; an
 `:expected-mtime` that no longer matches refuses rather than clobbering another
-process's write; a snapshot is taken first (retention 20) and the file is
+process's write; the one value is changed in the file's own text, so its
+comments and layout stay (`brainyard.edn-text`; divergence
+`a-config-write-keeps-the-files-text`); a snapshot is taken first (retention 20) and the file is
 re-read after, and a write that does not read back as written is put straight
 back. A snapshot of the person's own file is kept beside it,
 `~/.brainyard/config-snapshots/`, as brainyard keeps it; a project's in its
@@ -636,6 +638,7 @@ a config map by hand cannot store a relative path either.
 | A wrong type, an unknown key and a secret-shaped value are refused, the secret masked. | `configbox-test/a-value-of-the-wrong-type-is-refused`, `configbox-test/an-unknown-key-is-refused-rather-than-written`, `configbox-test/a-secret-shaped-value-is-refused-and-not-echoed` |
 | A write preserves the rest of the file, leaves no temp file, and can be undone. | `configbox-test/the-rest-of-the-file-survives-a-write`, `configbox-test/a-write-leaves-no-half-written-file`, `configbox-test/a-write-can-be-undone` |
 | Writes in quick succession each keep their own snapshot, listed newest first whatever their reasons. | `configbox-test/writes-in-quick-succession-each-keep-their-own-snapshot` |
+| A write keeps the file's comments and layout, a new key under the last in its column, one cut with the comment beside it; a text that cannot be followed is written whole. | `configbox-test/a-write-keeps-the-files-comments`, `edn-text-test/a-value-changes-and-the-rest-stays`, `edn-text-test/a-key-goes-with-the-comment-beside-it`, `edn-text-test/what-cannot-be-followed-is-nil` |
 | A file that cannot be read, or holds no map, is refused and left as it is, by a tool, a typed line and a grant alike; an empty one is written (`byj-1v78.75`). | `configbox-test/a-file-that-cannot-be-read-is-not-written-over` |
 | A file changed underneath is not clobbered. | `configbox-test/a-file-that-changed-underneath-is-not-overwritten` |
 | `byj config --json` gives every key with its type, enum, default, value, source, doc and whether it may be written and why not, what a file held that was dropped a key at a time, and the providers, models (each with the effort levels it takes) and permission modes to choose from; `byj config set` writes a JSON value as the key's type through every check `config$set` makes, a permission key, a wrong type and an unknown key refused with the stage, and `unset` puts the default back. Its shape is `contract/config/config.json`. | `main-test/byj-config-gives-the-settings-as-data-and-writes-as-config-set-does`, `contract-test/the-settings-are-byjs-contract` |

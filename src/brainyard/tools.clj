@@ -571,6 +571,23 @@
   (boolean (or (failed? raw)
                (and (map? raw) (contains? #{"failed" "timeout" :failed :timeout} (:status raw))))))
 
+(defn- with-ignored-args
+  "`result` of a primitive tool, with an `:ignored-args` line when `args` named
+  arguments the tool does not have (byj-1v78.92). They were dropped unsaid: a
+  grep asked to ignore case answered that nothing matched, and a bash asked to
+  run in the background ran in front. Primitives only: an MCP server judges its
+  own arguments, and a command may read one its schema does not list."
+  [tool args result]
+  (let [takes (map :name (schema/inputs tool))
+        ignored (when (and (= :primitive (:kind tool)) (map? result))
+                  (seq (sort (remove (set (concat takes (keys (:arg-aliases tool)))) (keys args)))))]
+    (cond-> result
+      ignored (assoc :ignored-args
+                     (tool-words/says "tools/ignored-args"
+                                      {:tool (:name tool)
+                                       :args (str/join ", " (map #(str "`" (name %) "`") ignored))
+                                       :takes (str/join ", " (map #(str "`" (name %) "`") takes))})))))
+
 (declare call-tool*)
 
 (defn call-tool
@@ -624,7 +641,7 @@
               :modify-args (let [{modified :args :keys [problems]} (check-args tool (normalize-args (:args decision)))]
                              [(if (seq problems) (invalid-args tool problems) (run modified))
                               {:hook-modified-args true :modified-by (:by decision) :effective-args (or modified (:args decision))}])
-              [(run checked) nil])]
+              [(with-ignored-args tool args (run checked)) nil])]
         (hooks/fire! ctx :agent.tool-use/post (merge (dissoc pre :depth) {:result result} flags))
         result))))
 

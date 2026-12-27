@@ -334,6 +334,9 @@
  {:id "config-writes-are-atomic"
   :brainyard "agent/core/config.clj write-edn-config! (spit of pprint output, no temp file, no rename)"
   :test "brainyard.configbox-test/a-write-leaves-no-half-written-file"}
+ {:id "a-config-write-keeps-the-files-text"
+  :brainyard "agent/core/config.clj write-edn-config! (the parsed map pprinted over the file)"
+  :test "brainyard.configbox-test/a-write-keeps-the-files-comments"}
  {:id "snapshot-names-carry-milliseconds"
   :brainyard "agent/common/config.clj snapshot-filename (now-ts, to the second, then the slug of the reason; a file of that name is copied over)"
   :test "brainyard.configbox-test/writes-in-quick-succession-each-keep-their-own-snapshot"}
@@ -525,6 +528,9 @@
  {:id "update-file-takes-old-new"
   :brainyard "components/agent/src/ai/brainyard/agent/core/tool.clj arg-alias->canonical (old_string/new_string and spellings, every tool, canonical wins)"
   :test "brainyard.agent-test/update-file-takes-the-names-models-send"}
+ {:id "a-tool-says-what-it-ignored"
+  :brainyard "components/agent/src/ai/brainyard/agent/core/tool.clj (an argument the schema does not list reaches the tool, which reads its own)"
+  :test "brainyard.agent-test/a-primitive-tool-says-which-arguments-it-does-not-have"}
  {:id "a-wakeup-carries-its-request"
   :brainyard "agent/common/task/commands.clj task$wakeup and auto_notify.clj (the resume turn names the task, its status and the note)"
   :test "brainyard.tasks-test/a-woken-turn-is-given-the-request-it-parked-from"}

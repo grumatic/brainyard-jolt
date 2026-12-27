@@ -252,6 +252,18 @@
         (is (nil? (:error (tools/write-file {:path "e.txt" :content "new"} ctx)))))
       (finally (doseq [x (reverse (file-seq (io/file dir)))] (io/delete-file x true))))))
 
+(deftest a-primitive-tool-says-which-arguments-it-does-not-have
+  ;; byj-1v78.92: dropped unsaid, `ignore-case` made grep answer that nothing matched
+  (let [bash (get (tools/tools-by-name tools/builtin-tools) "bash")
+        call (fn [args] (tools/call-tool bash args {}))]
+    (is (= "ignored: bash has no argument `background`, `cwd`, so the call ran without it. It takes `command`, `timeout`."
+           (:ignored-args (call {"command" "echo hi" "cwd" "/" "background" true}))))
+    (testing "an argument it has, by either name, is not one"
+      (is (not (contains? (call {:command "echo hi" :timeout 5000}) :ignored-args)))
+      (let [r (call {:command "sleep 5" :timeout-ms 200})]
+        (is (= "timeout" (:status r)) "timeout-ms is taken as timeout")
+        (is (not (contains? r :ignored-args)))))))
+
 (deftest update-file-takes-the-names-models-send
   ;; byj-gly.394: 130 update-file calls in the logs were refused for sending
   ;; old/new (or Claude Code's old_string/new_string), not pattern/replacement

@@ -76,8 +76,8 @@
   they say so rather than `unknown op`."
   {:fsm-status "not ported: this port has no finite-state machines, a session is a behaviour tree (RFC-002)"
    :a2a "not ported: A2A peers are not part of this port (RFC-018)"
-   :new-session "not ported: a session here is its own process — start one with `jolt run:byj --serve` or team$spawn"
-   :resume-session "not ported: a session here is its own process — resume one with `jolt run:byj --serve --resume ID`"
+   :new-session "not ported: a session here is its own process — start one with `byj run --serve` or team$spawn"
+   :resume-session "not ported: a session here is its own process — resume one with `byj run --serve --resume ID`"
    :switch-session "not ported: switching sessions is the full-screen renderer's session list, not a request"})
 
 (def frame-version

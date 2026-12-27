@@ -15,6 +15,16 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   full-screen session was not affected. Ending an inline session with it no longer leaves the shell with
   echo off.
 
+- **Writing a setting keeps the comments in `config.edn`**, and its layout:
+  `/config KEY VALUE` and `byj config set` change the one value.
+
+- **`byj run --serve -q "…"` runs the question** as its first turn, and
+  `byj ask` refuses `--resume` and `--serve`, which it had dropped unsaid.
+
+- **A tool says which arguments it does not have.** A model that asked `grep` to
+  ignore case, or `bash` for a `timeout-ms`, had them dropped unsaid; `bash`
+  takes `timeout-ms` now.
+
 - **A setting in the wrong section of `config.edn` is told**, where it was
   ignored without a word.
 

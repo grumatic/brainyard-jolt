@@ -84,6 +84,12 @@ are its spec's, and a project overlays them alone in
  :output-schema [:map [:lines :int]]}
 ```
 
+A primitive tool given an argument it does not have runs without it and says
+so: its result carries `:ignored-args`, naming the argument and what the tool
+takes (`byj-1v78.92`). Of 23,763 recorded calls of the primitives, bash had been
+sent `timeout-ms` 94 times and grep `ignore-case`, `-i`, `include` or `-n` over
+80, each dropped with nothing said.
+
 A spec may also declare `:arg-aliases {alias canonical}`: other names a call
 may use for an argument (byj-gly.394).
 - **Where it applies:** `tools/apply-aliases` renames them in `call-tool`,
@@ -927,6 +933,7 @@ language anyway — and then the pipeline is `let` with extra syntax.
 | A tool proposal is accepted only with the `proposal.edn` it was staged with, and refused, to be staged again, when it hashed none; a body a person edited is what is written, one that does not compile against the session's tools is refused, and with no tools to compile against none is accepted (byj-60wn.5) | `proposals-test/a-tool-proposal-is-accepted-with-its-evidence-and-a-draft-that-compiles` |
 | A user tool names its records with `stamp$new-id` and writes them `:create-only`: two calls with one summary keep two records, the second never replaces the first; its effects declare `:random` and `:clock`; `stamp$now` gives the time. | `toolbox-test/a-user-tool-names-its-records-uniquely-and-never-replaces-one` |
 | Every built-in tool's description, and its arguments' and result's, is a resource: no tool map in `src/` holds its own, no `:desc` in `src/` is a string, every one a tool asks for is in `tools/descriptions/`, and every one there is asked for; the index names every file. | `tool-words-test/every-tool-description-is-a-resource`, `tool-words-test/no-desc-in-src-is-a-string`, `tool-words-test/every-description-is-asked-for-and-every-one-asked-for-is-there`, `tool-words-test/every-descriptions-file-is-in-the-index` |
+| A primitive tool names the arguments it was given and does not have in its result; an alias is not one. | `agent-test/a-primitive-tool-says-which-arguments-it-does-not-have` |
 | A spec's `:arg-aliases` are renamed before its schema is checked; an alias and its canonical name with different values are refused, naming both; a missing argument's problem names its aliases; a turn records the call as sent. | `agent-test/update-file-takes-the-names-models-send`, `agents-test/ask-takes-the-name-the-dispatch-result-gives` |
 | A `tool$run` body has a shape its literals do not change, nor the reader's numbering of a `#(…)` literal's parameters; only a run that worked, in a turn that answered, is a candidate; a judge is called when a shape repeats or a body composes tools. | `tool-distill-test/a-body-has-a-shape`, `tool-distill-test/only-a-run-that-worked-in-a-turn-that-answered-is-a-candidate`, `tool-distill-test/a-judge-is-called-when-a-body-repeats-or-composes` |
 | A draft is staged only when it compiles and, if it only reads, reproduces its runs; one that could do more is staged unproved and never run for the judge. | `tool-distill-test/a-draft-is-proved-before-it-is-staged` |

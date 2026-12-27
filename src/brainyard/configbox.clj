@@ -25,6 +25,7 @@
             [clojure.string :as str]
             [clojure.walk :as walk]
             [brainyard.config :as config]
+            [brainyard.edn-text :as edn-text]
             [brainyard.json :as json]
             [brainyard.projects :as projects]
             [brainyard.secrets :as secrets]))
@@ -358,19 +359,30 @@
       (when why
         (str (.getPath f) " cannot be read (" why "): writing one key would lose the rest. Mend the file first.")))))
 
-(defn- write-edn!
-  "Write `m` to `f` atomically — temp file beside it, then rename.
+(defn- changed-text
+  "The file `f`'s own text with `path` set to `v`, or without it when `unset?`,
+  its comments and layout kept — when that reads back as `m`, else `m` printed:
+  a file not there yet, or one whose text `edn-text` could not follow."
+  [^java.io.File f m path v unset?]
+  (let [text (when (.isFile f) (slurp f))
+        edited (when text (if unset? (edn-text/cut text path) (edn-text/put text path v)))]
+    (if (and edited (= m (try (edn/read-string edited) (catch Throwable _ ::unread))))
+      edited
+      (with-out-str (pprint/pprint m)))))
+
+(defn- write-text!
+  "Write `text` to `f` atomically — temp file beside it, then rename.
 
   brainyard `spit`s the pprinted map straight over the file. A crash mid-write
   then leaves a half-written config.edn, which every later run reads as
   unparseable and falls back to defaults on (divergence
   `config-writes-are-atomic`)."
-  [f m]
+  [f text]
   (let [tmp (io/file (.getParentFile f) (str "." (.getName f) ".tmp"))]
     (.mkdirs (.getParentFile f))
     (when-not (.isDirectory (.getParentFile f))
       (throw (ex-info (str "cannot make the folder " (.getPath (.getParentFile f))) {})))
-    (spit tmp (with-out-str (pprint/pprint m)))
+    (spit tmp text)
     (when-not (.renameTo tmp f)
       (io/copy tmp f)
       (.delete tmp))
@@ -437,7 +449,7 @@
                            (update-in current [:agent :config] dissoc k)
                            (assoc-in current [:agent :config k] v))]
             (try
-              (write-edn! f next-map)
+              (write-text! f (changed-text f next-map [:agent :config k] v unset?))
               ;; re-read what was actually written, and put the old file back if
               ;; it does not say what it was meant to (brainyard's smoke test)
               (let [{:keys [config problems]} (config/read-file f)

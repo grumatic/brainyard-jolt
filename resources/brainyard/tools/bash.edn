@@ -7,6 +7,9 @@
  :input-schema [:map [:command [:string {:desc "The bash command to run"}]]
                      [:timeout {:optional true} [:int {:desc "Default 780000 ms (subagent: 600000)"}]]]
  :output-schema [:map [:status [:enum "completed" "failed" "timeout"]] [:exit-code [:maybe :int]] [:output :string] [:left-running {:optional true} [:vector :any]]]
+ ;; what models send: 94 of 18350 recorded calls, each run with the default
+ ;; timeout and nothing said (byj-1v78.92)
+ :arg-aliases {:timeout-ms :timeout :timeout_ms :timeout}
  ;; read as a shell command line by the command gate (RFC-012)
  :command-params [:command]
  :effects #{:process}

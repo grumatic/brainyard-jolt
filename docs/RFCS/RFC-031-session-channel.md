@@ -335,7 +335,7 @@ Port-only, each with its own divergence entry when built:
   (`by sessions list`; `sessions` still accepted — divergence
   `session-and-agent-are-singular`, byj-gly.435), which lists after the
   sessions that listened the saved ones that never did — an SDK's, an editor's over ACP — marked `saved` (divergence
-  `session-list-shows-saved-sessions`), and `jolt ask:byj --attach SESSION [-t SECS] [--json] Q…`
+  `session-list-shows-saved-sessions`), and `byj ask --attach SESSION [-t SECS] [--json] Q…`
   (`by ask --attach`). Each question goes in turn, stopping at the first that
   fails, and the exit code is 0 only when all were answered. The JSON is
   `{success session-id provider model answer turns error?}`. `-p`/`-m` are

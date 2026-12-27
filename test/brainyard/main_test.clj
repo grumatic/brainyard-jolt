@@ -771,6 +771,15 @@
         (is (= {:error "cancelled" :terminated-by :cancelled}
                (deref (future (#'main/ask-cancellably "hi" {})) 5000 :hung)))))))
 
+(deftest one-question-takes-up-no-session
+  ;; byj-1v78.90: `byj --prompt q --resume ID` answered without the history
+  (doseq [args [["--prompt" "q" "--resume" "x"] ["ask" "--resume-latest" "q"] ["ask" "--serve" "q"]]]
+    (let [{:keys [exit out err]} (apply run-main "-p" "mock" args)]
+      (is (= 2 exit) (pr-str args))
+      (is (str/includes? err "does not take --") (pr-str args))
+      (is (str/blank? out))))
+  (is (str/includes? (:out (run-main "-p" "mock" "ask" "--json" "--resume" "x" "q")) "\"error\"")))
+
 (deftest an-unknown-option-stops-every-command
   ;; byj-gly.437: the check stood after the commands that need no session,
   ;; so `byj --bogus agent` listed the agents and said nothing of --bogus; a
