@@ -92,6 +92,11 @@
                            :tree (agent/load-tree "brainyard/loops/codex.edn")
                            :config (assoc config :codex-max-rounds 4 :session-id "loop-1")})
              rec (first (cxa/records config))
+             f (io/file (cxa/records-dir config) (str (:session-id rec) ".edn"))
+             kept (slurp f)
+             _ (spit f (pr-str (assoc rec :state "working" :pid 999999)))
+             _ (is (= "unfollowed" (:state (first (cxa/records config)))) "left working by a byj that is gone (byj-1v78.105)")
+             _ (spit f kept)
              wt (.getCanonicalPath (projects/runtime-path project "worktrees" "bd-byj-9"))]
          (testing "planned against the sessions there were, then judged each turn on what it answered"
            (is (= [[:plan true] [:progress "Fix the parser for bead byj-9."] [:progress "Now run the parser test."] [:pr]]

@@ -6004,6 +6004,8 @@
   (case state
     "working" "working" "done" "done" "needs-person" "needs you"
     "waiting" "needs you" "timeout" "still working" "gone" "ended"
+    ;; the byj that followed it is gone; asking in the session goes on with it
+    "unfollowed" "not followed: its byj ended"
     state))
 
 (defn delegation-label

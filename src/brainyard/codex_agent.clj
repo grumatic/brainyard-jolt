@@ -25,7 +25,9 @@
   the task.
 
   The record of each delegation is `~/.brainyard/projects/<slug>/codex-agents/<thread>.edn`."
-  (:require [brainyard.tool-words :as tool-words]
+  (:require [brainyard.agent-host :as ah]
+            [brainyard.persist :as persist]
+            [brainyard.tool-words :as tool-words]
             [brainyard.projects :as projects]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
@@ -55,11 +57,12 @@
     (and (.isFile f) (.delete f))))
 
 (defn records
-  "Every delegation's record, newest first."
+  "Every delegation's record as it stands (`ah/standing`), newest first."
   [config]
   (->> (or (.listFiles (records-dir config)) [])
        (filter #(str/ends-with? (.getName ^java.io.File %) ".edn"))
        (keep #(try (edn/read-string (slurp %)) (catch Throwable _ nil)))
+       (map ah/standing)
        (sort-by :updated-at >)
        vec))
 
@@ -67,7 +70,9 @@
   (let [file (record-file config sid)]
     (io/make-parents file)
     (let [r (assoc (apply f (or (read-record config sid) {:session-id sid}) args)
-                   :updated-at (System/currentTimeMillis))]
+                   :updated-at (System/currentTimeMillis)
+                   ;; who follows it (`ah/standing`)
+                   :pid (parse-long (str (persist/own-pid))))]
       (spit file (pr-str r))
       r)))
 

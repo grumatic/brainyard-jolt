@@ -18,7 +18,9 @@
   instance find its session again when it is asked to continue. Guidance too
   long for one typed line is a file in the session's own directory
   (`guidance-file`), where it may read without asking."
-  (:require [brainyard.tool-words :as tool-words]
+  (:require [brainyard.agent-host :as ah]
+            [brainyard.persist :as persist]
+            [brainyard.tool-words :as tool-words]
             [brainyard.profile :as profile]
             [brainyard.projects :as projects]
             [clojure.edn :as edn]
@@ -51,11 +53,12 @@
     (and (.isFile f) (.delete f))))
 
 (defn records
-  "Every delegation's record, newest first."
+  "Every delegation's record as it stands (`ah/standing`), newest first."
   [config]
   (->> (or (.listFiles (records-dir config)) [])
        (filter #(str/ends-with? (.getName ^java.io.File %) ".edn"))
        (keep #(try (edn/read-string (slurp %)) (catch Throwable _ nil)))
+       (map ah/standing)
        (sort-by :updated-at >)
        vec))
 
@@ -63,7 +66,9 @@
   (let [file (record-file config sid)]
     (io/make-parents file)
     (let [r (assoc (apply f (or (read-record config sid) {:session-id sid}) args)
-                   :updated-at (System/currentTimeMillis))]
+                   :updated-at (System/currentTimeMillis)
+                   ;; who follows it (`ah/standing`)
+                   :pid (parse-long (str (persist/own-pid))))]
       (spit file (pr-str r))
       r)))
 

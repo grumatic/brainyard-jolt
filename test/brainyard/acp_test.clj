@@ -1543,6 +1543,31 @@
                               [:error :code]))))
       (finally (acp/end! (:conn c))))))
 
+(deftest a-saved-sessions-id-is-one-folders-name
+  ;; byj-1v78.104: `../up-one` was opened, and its files written beside the
+  ;; sessions' folder; an empty id wrote into the folder itself
+  (let [dir (fresh-dir "saved-id")
+        c (client)
+        folder (persist/session-dir {:project-dir dir} "x")
+        sessions (.getParentFile folder)]
+    (try
+      (call c "initialize" {:protocolVersion 1})
+      (doseq [id ["../up-one" ".." "" " " "a/b" "/tmp/x" ".hidden" nil 7]]
+        (testing (pr-str id)
+          (doseq [method ["session/load" "session/resume"]]
+            (is (= -32602 (get-in (call c method {:sessionId id :cwd dir :mcpServers []
+                                                  :_meta {:brainyard {:provider "mock"}}})
+                                  [:error :code])) method))
+          (when (some? id)
+            (is (re-find #"not a session id"
+                         (str (get-in (call c "session/new" {:cwd dir :mcpServers []
+                                                             :_meta {:brainyard {:provider "mock" :forkFrom id}}})
+                                      [:error :message])))
+                "nor is one forked from"))))
+      (is (not (.exists (io/file (.getParentFile sessions) "up-one"))))
+      (is (empty? (.list sessions)) "and nothing was written")
+      (finally (acp/end! (:conn c))))))
+
 (deftest a-client-tool-is-called-over-the-wire
   (let [dir (fresh-dir "client-tool")
         asked (atom [])

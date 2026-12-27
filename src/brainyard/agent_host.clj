@@ -15,7 +15,8 @@
   confirming the session took it, and polling until a turn is over. What a
   CLI's screen and files say — ready, busy, a dialog, a turn's end — is the
   adapter's, handed in as functions."
-  (:require [brainyard.projects :as projects]
+  (:require [brainyard.persist :as persist]
+            [brainyard.projects :as projects]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [ebb.core :as m]
@@ -254,3 +255,14 @@
                          (nil? @since) (do (reset! since now) ::pending)
                          (>= (- now @since) settle-ms) (assoc o :settled :done)
                          :else ::pending))))))
+
+(defn standing
+  "Delegation record `r` with its `:state` as it is now: `\"unfollowed\"` for
+  one left `\"working\"` by a byj whose process is gone (`:pid`, who wrote the
+  record last). Its CLI goes on by itself, and may have finished; nobody has
+  read what it said (byj-1v78.105). A record from before `:pid` was kept
+  stands as written."
+  [r]
+  (if (and (= "working" (:state r)) (:pid r) (not (persist/alive? (:pid r))))
+    (assoc r :state "unfollowed")
+    r))

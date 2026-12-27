@@ -31,6 +31,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 - **`byj profile write` takes only a JSON object.** `null` or `[]` replaced the
   project's profile with an empty one.
 
+- **Work handed to Claude Code or Codex by a byj that ended is shown as not
+  followed**, not as working for good. The session itself goes on; ask in it
+  again to read what it did.
+
+- **`byj acp` refuses a session id that names no single folder**: loading
+  `../x` or an empty id opened a session and wrote it outside its own folder.
+
 - **The `emacs$*` tools refuse what they used to get half right**: lines a
   file does not have, notes of which one has no place, code with a `)` too
   many; and `emacs$status` says that a killed Emacs is down.

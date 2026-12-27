@@ -2668,6 +2668,7 @@
            (tui/session-counts [{:state :needs-input} {:state :working}
                                 {:state :claude-live :delegation {:state "needs-person"}}
                                 {:state :claude-live :delegation {:state "working"}}]))))
+  (is (= "agent$claude byj-1 · not followed: its byj ended" (tui/delegation-label {:bead "byj-1" :state "unfollowed"})))
   (is (= "agent$claude byj-1 · still working" (tui/delegation-label {:bead "byj-1" :state "timeout"}))))
 
 (def ^:private kids-tree

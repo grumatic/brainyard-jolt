@@ -967,6 +967,15 @@
     (seq events) (let [want (set (map #(keyword (str/replace (str %) #"^:" "")) events))] #(contains? want %))
     :else (constantly false)))
 
+(defn- saved-id!
+  "`id`, a saved session's, when it can name one folder; refused when it
+  cannot: `..`, a `/` or nothing at all named a place outside the session's
+  own folder, and a session was opened and written there (byj-1v78.104)."
+  [id]
+  (if (and (string? id) (re-matches #"[A-Za-z0-9_-][A-Za-z0-9_.-]*" id))
+    id
+    (throw (rpc-error -32602 (str "not a session id: " (pr-str id))))))
+
 (defn- open!
   "Open a session for `session/new`, or a saved one (`resume`) for
   `session/load` and `session/resume` — the last without its history
@@ -977,6 +986,7 @@
   (when-not (or resume (.isDirectory (java.io.File. (str cwd))))
     (throw (rpc-error -32602 (str "no such directory: " cwd))))
   (let [o (get-in params [:_meta :brainyard])
+        _ (when (some? (:forkFrom o)) (saved-id! (:forkFrom o)))
         _ (when-let [k (:forkBeforeTurn o)]
             (when-not (and (:forkFrom o) (pos-int? k))
               (throw (rpc-error -32602 "forkBeforeTurn is a turn of the session forkFrom names")))
@@ -1501,6 +1511,7 @@
   `session/resume` (not): a saved session opened; one already open here is
   refused."
   [conn {:keys [sessionId] :as params} replay?]
+  (saved-id! sessionId)
   (when (get-in @(:state conn) [:sessions sessionId])
     (throw (rpc-error -32602 (str "session " sessionId " is already open"))))
   (open! conn params {:resume sessionId :replay? replay?}))

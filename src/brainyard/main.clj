@@ -773,7 +773,7 @@
                       (if (empty? rows)
                         (println "no delegated Claude Code or Codex sessions here")
                         (doseq [{:keys [agent id live? dir-exists? state parent-session task]} rows]
-                          (println (format "%-6s %-36s %-7s %-8s %-24s %s" agent id
+                          (println (format "%-6s %-36s %-7s %-12s %-24s %s" agent id
                                            (cond live? "live" (not dir-exists?) "gone" :else "saved")
                                            (or state "") (or parent-session "")
                                            (let [t (one-row task)] (subs t 0 (min 60 (count t)))))))))

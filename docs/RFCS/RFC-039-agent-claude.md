@@ -441,6 +441,9 @@ as a process (RFC-070). `brainyard.delegates` gives it:
   `attach` (the argv that attaches a terminal to it) and the rest of its record:
   `instance-id task state verdict round bead branch how permission-mode sandbox
   publish published report cost-usd started-at updated-at stopped-why`.
+  A `state` left `working` by a byj whose process is gone is read as
+  `unfollowed` (`agent-host/standing`, `byj-1v78.105`): the CLI goes on by
+  itself and may have finished; the next task sent to it reads what it did.
 - **`byj session attach ID --json`**: the session running on byj's server and
   its `attach` argv, `started?` when it was saved and has just been started
   again — resumed as `open` resumes one (`claude-agent/reopen`,
@@ -692,6 +695,7 @@ attach`, `byj-oer`), `forget!`, `forget-session!` (`byj-wb6`); `delete-record!` 
 | The guard refuses a push or pull request anywhere in a command line — past git's options, after `&&`, in `sh -c`, behind a path, on a later line — and lets through what only resembles one; a line that merely mentions a push is refused; only Bash is read. | `claude-agent-test/the-guard-refuses-a-push-wherever-it-is-in-the-line` |
 | The loop adds the hand-off to its report. | `claude-agent-test/the-loop-briefs-guides-and-reports` |
 | A session a delegation drove carries what the page shows of it; after a restart it is not the new instance's, but says whose work it was and how far it got. | `claude-agent-test/a-delegation-is-shown-with-its-session-and-found-again-after-a-restart` |
+| A delegation left working by a byj whose process is gone is read as `unfollowed`, Claude Code's and Codex's; one with no `:pid` stands as written. | `claude-agent-test/a-delegation-is-shown-with-its-session-and-found-again-after-a-restart`, `codex-agent-test/the-loop-briefs-guides-and-hands-back` |
 | A delegated session's row names its bead (else branch), where it stands and its pull request; a session no delegation drives says nothing of one; one that stopped to ask is counted as awaiting input. | `tui-test/a-session-agent-claude-drives-says-so-on-its-row` |
 
 ## Known gaps

@@ -6,7 +6,8 @@
   that drives a Claude Code session with them — on a stand-in for Claude Code
   (test/fixtures/fake-claude) and a tmux server of the test's own, with the
   two predictors answered by a mock model."
-  (:require [brainyard.projects :as projects]
+  (:require [brainyard.persist :as persist]
+            [brainyard.projects :as projects]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -491,6 +492,16 @@
                      {:id "other"}]
               :saved [{:id "old"}]}
              (ca/with-delegations {:live [{:id "s-9"} {:id "other"}] :saved [{:id "old"}]} [rec]))))
+    (testing "one left working by a byj that is gone is not followed (byj-1v78.105)"
+      (let [state (fn [m]
+                    (.mkdirs (ca/records-dir config))
+                    (spit (io/file (ca/records-dir config) "s-9.edn") (pr-str (merge rec m)))
+                    (:state (first (ca/records config))))
+            own (parse-long (str (persist/own-pid)))]
+        (is (= "unfollowed" (state {:state "working" :pid 999999})))
+        (is (= "working" (state {:state "working" :pid own})))
+        (is (= "working" (state {:state "working"})) "a record of an older byj stands as written")
+        (is (= "done" (state {:state "done" :pid 999999})))))
     (testing "after a restart the instance is new: the session is not YOURS, but says whose work it was"
       (.mkdirs (ca/records-dir config))
       (spit (io/file (ca/records-dir config) "s-9.edn") (pr-str rec))
