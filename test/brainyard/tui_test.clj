@@ -624,14 +624,38 @@
       (is (str/ends-with? (from-bottom 1) "copied"))))
   (testing "/help says this screen's commands and keys, which the footer no longer does"
     (let [r (mounted {:cols 100 :rows 60})]
-      (is (true? ((:present r) :help {:text "/quit  end the session"})))
+      (is (true? ((:present r) :help {:rows [["/quit" "end the session"]]})))
       (g/frame!)
-      (doseq [s ["/quit  end the session" "/show " "/queue " "shift+tab " "ctrl-c " "ctrl-g "]]
+      (doseq [s ["/quit          end the session" "/show " "/queue " "shift+tab " "ctrl-c " "ctrl-g "]]
         (is (str/includes? (screen-text r) s)))))
   (testing "/show alone lists them, and a word it does not know says so"
     (is (= "/show usage — turns, calls, tokens and cost: on\n/show tips — tips and key hints in the footer: off\n/show recap — a recap after a long turn: off\n/show next-user-prompt — the model's next question, offered in the empty input line: off"
            (first (tui/show-command #{:usage} ""))))
     (is (= ["/show takes usage, tips, recap or next-user-prompt, not cost" #{:tips}] (tui/show-command #{:tips} "cost")))))
+
+;; byj-9s08: at 80 columns the rest of a description started under the names
+(deftest a-help-description-that-wraps-stays-in-its-column
+  (let [doc "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen"
+        long-name "/a-command-with-a-very-long-name"
+        data {:rows [["/quit" "end the session"] ["/plan" doc] [long-name doc]]
+              :notes ["✗ a/very/long/path/to/some/command-file.edn is not a command: it has no :prompt in it"]}]
+    (doseq [cols [40 60 90]]
+      (let [r (mounted {:cols cols :rows 90})
+            _ (is (true? ((:present r) :help data)))
+            _ (g/frame!)
+            ls (mapv str/trimr (scr/lines (:screen r)))
+            at (fn [s] (first (keep-indexed (fn [i l] (when (str/starts-with? l s) i)) ls)))
+            said (subvec ls (at "/quit") (at "On this screen:"))
+            col (str/index-of (ls (at "/quit")) "end the session")]
+        (is (= 15 col (str/index-of (ls (at "/show ")) "what the screen") (str/index-of (ls (at "ctrl-q")) "quit"))
+            "one column for the commands, this screen's and the keys")
+        (is (every? #(<= (count %) cols) ls))
+        (doseq [l said :when (not (or (str/blank? l) (re-find #"^[/✗]" l)))]
+          (is (re-find #"^( {15}| {2})\S" l) (str cols ": " l)))
+        (let [rows (subvec ls (at "/plan") (at long-name))]
+          (is (< 1 (count rows)))
+          (is (every? #(re-find #"^ {15}\S" %) (rest rows)) "the rest is under the description's start")
+          (is (= doc (str/join " " (map #(subs % 15) rows))) "and nothing is lost"))))))
 
 (deftest a-calls-line-says-its-time-when-it-was-long
   (let [line (fn [shown ms]

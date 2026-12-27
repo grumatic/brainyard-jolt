@@ -6,6 +6,9 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **`/help` in the full-screen session keeps its descriptions in one column**:
+  the rest of a long one no longer starts under the command names.
+
 - **`/show recap` turns the recap after a long turn on or off** in the window.
   Off, the model is not asked for one. `/config show-recap? false` keeps it off.
   The setting was `:recap?`: a config file with the old name is still read, and

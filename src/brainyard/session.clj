@@ -2335,19 +2335,24 @@
                       (when-let [t (seq (command-tool-globs e))] (str " — " (str/join ", " t)))
                       (when-not (:default-request e) "; WORDS"))]))))
 
+(defn- help-notes
+  "The command files `/help` leaves out, a line each, and why."
+  [config]
+  (let [{:keys [problems shadowed]} (agent-commands config)]
+    (vec (concat (for [{:keys [file problems]} problems]
+                   (str "✗ " file " is not a command: " (str/join "; " problems)))
+                 (for [{:keys [command dropped kept]} shadowed]
+                   (str "· " command " in " dropped " is hidden by " kept))))))
+
 (defn help-text-for
   "`/help`: `commands-for`'s commands, rendered as `help-text` is, and the
   command files that were left out and why."
   [config]
-  (let [{:keys [problems shadowed]} (agent-commands config)]
-    (str/join "\n" (concat (let [cmds (commands-for config)
-                                  wide (inc (reduce max 0 (map (comp count first) cmds)))]
-                              (for [[cmd doc] cmds]
-                                (str cmd (apply str (repeat (- wide (count cmd)) " ")) doc)))
-                            (for [{:keys [file problems]} problems]
-                              (str "✗ " file " is not a command: " (str/join "; " problems)))
-                            (for [{:keys [command dropped kept]} shadowed]
-                              (str "· " command " in " dropped " is hidden by " kept))))))
+  (str/join "\n" (concat (let [cmds (commands-for config)
+                                wide (inc (reduce max 0 (map (comp count first) cmds)))]
+                            (for [[cmd doc] cmds]
+                              (str cmd (apply str (repeat (- wide (count cmd)) " ")) doc)))
+                          (help-notes config))))
 
 (defn command-tools
   "The registered tools a command stands for — those its names or globs match
@@ -2730,9 +2735,9 @@
                  (command-file-error ctx cmd e)
                  (emit ctx :info (share-command ctx (rest (str/split (str/trim (:input @st-memory)) #"\s+")))))
       ;; a front end with keys and commands of its own says them too (byj-qzqf.1)
-      "/help" (let [text (help-text-for config)]
-                (when-not (some-> (:present ctx) (apply [:help {:text text}]))
-                  (emit ctx :info text)))
+      ;; — as rows, which it lays out to its own width (byj-9s08)
+      "/help" (when-not (some-> (:present ctx) (apply [:help {:rows (commands-for config) :notes (help-notes config)}]))
+                (emit ctx :info (help-text-for config)))
       "/login" (emit ctx :info (login-command ctx :login (subs (str/trim (:input @st-memory)) (count "/login"))))
       "/logout" (emit ctx :info (login-command ctx :logout (subs (str/trim (:input @st-memory)) (count "/logout"))))
       "/config" (let [[_ k v] (str/split (str/trim (:input @st-memory)) #"\s+" 3)]

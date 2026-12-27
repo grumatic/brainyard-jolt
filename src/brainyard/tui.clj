@@ -3512,14 +3512,27 @@
    ["ctrl-v" "paste a copied image"]
    ["ctrl-l ctrl-r" "the left and the right rail"]])
 
-(defn help-lines
-  "`text`, the session's own `/help`, and under it what this renderer adds:
-  its commands and its keys, last, where a long list leaves off."
-  [text]
-  (let [table (fn [rows]
-                (let [wide (+ 2 (reduce max 0 (map (comp text/width first) rows)))]
-                  (for [[k doc] rows] (str k (apply str (repeat (- wide (text/width k)) " ")) doc))))]
-    (str/join "\n" (concat [text "" "On this screen:"] (table ui-commands) ["" "Keys:"] (table key-help)))))
+(def ^:private help-name-cells
+  "The widest a name makes `/help`'s first column; a longer one runs into its
+  own description's row."
+  22)
+
+(defn help-entries
+  "`/help` as transcript entries: the session's commands (`rows`, `[name
+  what]`) and its `notes`, and under them what this renderer adds, its
+  commands and its keys, last, where a long list leaves off. The descriptions
+  share one column, and one that wraps stays in it (byj-9s08)."
+  [{:keys [rows notes]}]
+  (let [col (+ 2 (reduce max 0 (filter #(<= % help-name-cells)
+                                       (map (comp text/width first) (concat rows ui-commands key-help)))))
+        pad (fn [k] (str k (apply str (repeat (max 2 (- col (text/width k))) " "))))
+        hang {:text (apply str (repeat col " "))}
+        table (fn [rows] (for [[k doc] rows] {:kind :info :text (str doc) :lead {:text (pad k)} :hang hang}))
+        line (fn [t] {:kind :info :text t})]
+    (vec (concat (table rows)
+                 (for [n notes] {:kind :info :text n :lead {:text ""} :hang {:text "  "}})
+                 [(line "") (line "On this screen:")] (table ui-commands)
+                 [(line "") (line "Keys:")] (table key-help)))))
 
 (def tip-every-ms
   "How long a help tip stays before the next one."
@@ -5332,7 +5345,7 @@
                                                  p))))
                                     true))
                               (do (open-picker! {:kind :config :title "config" :items items}) true)))
-                  :help (do (say! c :info (help-lines (:text data))) true)
+                  :help (do (say-all! c (help-entries data)) true)
                   ;; what is wrong with the settings, in a dialog (byj-e4my):
                   ;; more of it joins the one still up
                   :problems (when (and (seq (:lines data)) (not @closed?))

@@ -125,8 +125,10 @@ what `/show` turned on stays. Off, the usage row's line is the transcript's,
 and the tip timer repaints nothing. What needs the person is shown either
 way: a subscription window at 90%, the tasks and the queue, a share, a flash,
 and the keys of whatever has them (a picker, a menu, a rail, a find).
-`/help` ends with this renderer's own commands and keys (`help-lines`, handed
-the session's text by `:present :help`), which it did not list before.
+`/help` ends with this renderer's own commands and keys (`help-entries`,
+handed the session's commands as rows by `:present :help`), which it did not
+list before. Its descriptions share one column, and one that wraps stays in it
+at any width (`byj-9s08`).
 
 Four things follow brainyard's renderer rather than the line one:
 
@@ -1828,6 +1830,7 @@ not repeat them (`byj-gly.252`).
 | A key in ncurses' code range that glimmer does not name types nothing into a field; a character typed in that range still does. | `tui-test/a-key-ncurses-has-a-code-for-types-nothing` |
 | A rail drawn over the centre has the keys, however it was opened, and closes as it gives them back. | `tui-test/a-rail-with-no-room-draws-over-the-centre`, `tui-test/the-left-rail-is-the-windows-sessions` |
 | The usage row, a turn's tokens, the tips and the footer's key hints are shown only when asked for, by `/show` or a config key; with none the row is the transcript's and the tip timer changes nothing; `/show` reaches every session of the window and never the session loop; an edited key changes only itself. | `tui-test/the-screen-shows-counts-and-tips-only-when-asked`, `session-test/what-the-screen-shows-follows-an-edited-config` |
+| A `/help` description that wraps stays in the descriptions' column, the same for the session's commands, the renderer's and the keys. | `tui-test/a-help-description-that-wraps-stays-in-its-column` |
 | A call says its time from a second up, and its size only with the usage shown. | `tui-test/a-calls-line-says-its-time-when-it-was-long` |
 | Every open session shows the permission mode in force, whichever changed it. | `tui-test/every-open-session-shows-the-runs-permission-mode` |
 | The footer is never wider than the centre: a tip is cut first, then the left's hints and mode give way to what is in front of you. | `tui-test/a-long-footer-never-pushes-a-rail-off-the-screen` |
