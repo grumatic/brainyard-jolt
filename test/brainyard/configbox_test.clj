@@ -395,7 +395,9 @@
     (is (not (str/includes? commands-src ":person"))
         "no command body may mention :person")
     (is (not (str/includes? commands-src "grant!"))
-        "nor call grant! — the prompt is its only caller"))
+        "nor call grant! — the prompt is its only caller")
+    (is (not (str/includes? commands-src ":typed"))
+        "nor ask as a line the person typed (byj-e4my)"))
 
   (testing "and the only caller in src/ is the ask prompt"
     (let [callers (for [f (file-seq (io/file "src"))
@@ -403,6 +405,28 @@
                         :when (str/includes? (slurp f) "configbox/grant!")]
                     (.getName f))]
       (is (= ["permission.clj"] (vec callers))))))
+
+(deftest a-typed-line-may-write-one-permission-key
+  ;; byj-e4my: :project-homes-shared? by /config, and by nothing a tool reaches
+  (let [c (project+home "configbox-typed")
+        f (config/config-file (:project-dir c))]
+    (is (= #{:project-homes-shared?} cb/typed-keys))
+    (is (= :writable (:stage (cb/set-key! c :project :project-homes-shared? true {:reason "t"})))
+        "config$set and byj config set ask as nobody")
+    (is (= :writable (:stage (cb/set-key! c :project :project-homes-shared? true {:reason "t" :by :person})))
+        "nor is it one the gate's prompt grants")
+    (is (true? (:ok? (cb/set-key! c :project :project-homes-shared? true {:reason "t" :by :typed}))))
+    (is (true? (get-in (read-edn f) [:agent :config :project-homes-shared?])))
+    (testing "every other permission key is refused a typed line too"
+      (is (= [:project-homes-shared?]
+             (vec (filter #(nil? (cb/unwritable % :typed))
+                          (filter #(= :permissions (get-in config/config-items [% :family])) config/config-keys)))))
+      (is (some? (cb/unwritable :builtin-hooks? :typed))))
+    (testing "the rows say it may be written only to who may"
+      (let [row #(first (apply cb/rows c :project-homes-shared? nil %))]
+        (is (false? (:writable? (row []))))
+        (is (true? (:writable? (row [:typed]))))
+        (is (nil? (:why-not (row [:typed]))))))))
 
 (deftest a-write-is-an-effect-the-gate-can-reach
   (let [ctx (agent/make-ctx {:config (project+home "configbox-effects")

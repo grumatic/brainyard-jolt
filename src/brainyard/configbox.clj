@@ -13,7 +13,7 @@
   **What may not be written is the point of the namespace.** brainyard's
   allowlist of writable paths *includes* `[:permissions :mode]` and
   `[:permissions :allowed-dirs]`, and guards them with a rule that they never
-  self-confirm under `--auto`. Here they are not writable at all, by any route
+  self-confirm under `--auto`. Here no tool writes them, by any route
   (divergence `config-never-writes-permissions`): a config file outlives the
   session that wrote it, so an agent that can widen its own permission gate can
   widen it permanently, and the one thing a gate must not be is something the
@@ -43,8 +43,8 @@
   #{:working-dir :project-dir :session-id :resume})
 
 (def grantable
-  "The only permission keys a PERSON may write without opening the file, and
-  then only through `grant!` — the terminal prompt's \"remember\" answer
+  "The permission keys a PERSON may write by answering the gate's prompt, and
+  only through `grant!` — the terminal prompt's \"remember\" answer
   (RFC-012, `byj-gly.83`).
 
   Two allowlists and the mode. Not the denies, not `:tool-ask-effects`, not
@@ -52,6 +52,15 @@
   for the one thing that was just asked about, and removing a refusal is a
   different act that belongs in the file where it can be read in context."
   #{:tool-allow-tools :allowed-dirs :permission-mode})
+
+(def typed-keys
+  "The permission keys a person may write by typing `/config KEY VALUE` in
+  their session (byj-e4my), asked for with `by` = `:typed`. The session passes
+  it for a line the person typed and for no other: one from the session
+  channel, a schedule or a finished task is refused, as `config$set` and
+  `byj config set` are, which a tool can reach. Like every permission key,
+  what is written waits for the next session (`config/applies-next-session?`)."
+  #{:project-homes-shared?})
 
 (defn- unwritable* [k]
   (cond
@@ -74,10 +83,14 @@
   `grantable` keys are allowed and everything else is refused exactly as
   before. **No command may pass it**: `configbox-test/no-command-can-ask-as-a-person`
   reads the command table and fails if one does, which is what keeps the
-  distinction between a person and the agent asking on a person's behalf."
+  distinction between a person and the agent asking on a person's behalf.
+
+  With `by` = `:typed` — a `/config` line the person typed — `typed-keys` are
+  allowed, and nothing else more. No command may pass that either."
   ([k] (unwritable k nil))
   ([k by]
-   (if (and (= :person by) (grantable k) (config/config-keys k))
+   (if (and (config/config-keys k)
+            (case by :person (grantable k) :typed (typed-keys k) nil))
      nil
      (unwritable* k))))
 
@@ -92,8 +105,9 @@
   "This run's settings as rows — `{:key :value :default :source :doc :writable?}`,
   with `:changed?` where the value is not stock and `:why-not` where it may not
   be written — for `want` (one key, or nil for all) in `family` (or all).
-  What `config$read` returns and `/config` shows."
-  [c want family]
+  What `config$read` returns and `/config` shows — the latter with `by`
+  `:typed`, since what the person may write there is more (`unwritable`)."
+  [c want family & [by]]
   (for [k (sort config/config-keys)
         :when (and (or (nil? want) (= want k))
                    (or (str/blank? (str family))
@@ -106,9 +120,9 @@
              :default (shown k (get config/defaults k))
              :source (get (:config-sources c {}) k :default)
              :doc (get-in config/config-items [k :doc])
-             :writable? (writable? k)}
+             :writable? (nil? (unwritable k by))}
       (not= (get c k) (get config/defaults k)) (assoc :changed? true)
-      (unwritable k) (assoc :why-not (unwritable k)))))
+      (unwritable k by) (assoc :why-not (unwritable k by)))))
 
 ;; --- secrets ---------------------------------------------------------------------------
 
@@ -411,10 +425,10 @@
   permitted by the one thing that was asked about, and replacing the list would
   silently drop every earlier grant. `:permission-mode` is set, being one value.
 
-  This is the only route by which a permission key is ever written, and the
-  only caller is the ask prompt's `remember` answer. It is not reachable from a
-  tool: no command passes `:by :person`, and a test reads the command table to
-  keep that true."
+  Beside a typed `/config` line's `typed-keys`, this is the only route by
+  which a permission key is ever written, and the only caller is the ask
+  prompt's `remember` answer. It is not reachable from a tool: no command
+  passes `:by :person`, and a test reads the command table to keep that true."
   [config scope k v reason]
   (if-not (grantable k)
     {:ok? false :stage :writable :error (str k " is not a grantable permission key")}

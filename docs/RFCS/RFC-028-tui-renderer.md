@@ -1062,6 +1062,13 @@ Four things follow brainyard's renderer rather than the line one:
   (RFC-013) shows both values, `:medium → :high next session`, and says so
   under the list (byj-byjs,
   `tui-test/a-key-that-waits-for-the-next-session-shows-what-waits`).
+- **What is wrong with the settings is a dialog** (`byj-e4my`): a config
+  file's problems, a refused `/config` write, and why a setting may not be
+  written when Enter is pressed on it. The `:notice` cell, drawn as the
+  permission ask's modal is, with one button: Enter or Esc closes it, the
+  arrows, PgUp/PgDn and the wheel move a long one, and more problems join the
+  one still up. Nothing waits on it: the session carries on under it, and a
+  permission ask is shown first. Closed, the draft or the editor is as it was.
 - **`/mcp` is a picker too** (RFC-024): a group per server — its state, and
   its tool count while it runs — with its tools folded under it: `▸`/`▾` on
   the server row, → opens and ← closes (← on a tool closes its server and
@@ -1826,6 +1833,7 @@ not repeat them (`byj-gly.252`).
 | A turn's cost accumulates in the usage row above the input. | `tui-test/the-status-bar-carries-what-a-turn-cost` |
 | A plain multi-line field takes a bracketed paste and ctrl+v at the caret, CJK and all, and its row stays as wide as the box; a field with `:pass-paste?` leaves them to its container. | nothing: the session's prompt, the one field drawn now, passes its pastes on (`:pass-paste?`); the plain path's one user, a report modal, left byj (`byj-ahf.26`) |
 | The footer shows the permission mode in force, from shift+tab or from an edited config, and shift+tab steps the gates' box; the loop's own back-tab does not. | `tui-test/the-footer-shows-the-permission-mode-and-shift-tab-cycles-it` |
+| What is wrong with the settings is a dialog Enter or Esc closes, the draft and the editor under it kept; a permission ask comes before it. | `tui-test/what-is-wrong-with-the-settings-is-a-dialog`, `tui-test/config-opens-an-editor-grouped-by-family` |
 | With a permission ask up, ← and → move the focused button as Tab and Shift+Tab do (wrapping, agreeing with them), Enter presses it, and neither reaches the input or opens the session list. | `tui-test/a-permission-ask-takes-left-and-right` |
 | The ask's buttons take as many rows as the screen's width needs, so each is on it. | `tui-test/an-asks-buttons-are-all-on-a-narrow-screen` |
 | The ask's modal shows the question's lines wrapped to its width and, when `:permission-ask-timeout-ms` is above 0, a countdown to the deadline; at zero the gate clears, the ask is answered `:permission/expired`, and the transcript says no one answered; an answer as the deadline passes stands. | `tui-test/an-unanswered-ask-expires-and-says-so`, `tui-test/the-ask-counts-down` |

@@ -37,7 +37,7 @@ values passed to them:
 | `:read-input` | UI → kernel | `(fn [prompt] -> line-or-nil)` | RFC-004 |
 | `:cancellers` | UI → kernel | an atom; `session/cancel-turn!` | RFC-009 |
 | `:permission-fn` | kernel → UI → kernel | `(fn [req] -> {:allowed true} \| {:denied true :reason …})` | RFC-012 |
-| `:present` | kernel → UI | `(fn [kind data] -> shown?)` — a command's report as data, for a UI with a view of its own (`/config`'s editor, `/model`'s picker, `/tools`, a direct call's `:tool-call`) — and data a UI keeps rather than shows, the tool rows it completes from (`:tool-rows`); a UI without one returns nil and the text is emitted | RFC-004, RFC-028 |
+| `:present` | kernel → UI | `(fn [kind data] -> shown?)` — a command's report as data, for a UI with a view of its own (`/config`'s editor, `/model`'s picker, `/tools`, a direct call's `:tool-call`, what is wrong with the settings as `:problems {:title :lines}`, which nothing waits on) — and data a UI keeps rather than shows, the tool rows it completes from (`:tool-rows`); a UI without one returns nil and the text is emitted | RFC-004, RFC-028 |
 | `:hand-terminal` | kernel → UI | `(fn [argv env])` — run a command a person asked for with the terminal, and take the screen back after: `/login`'s CLI (`claude auth login`). The full-screen renderer passes `tui/hand-over!`, an inline session runs the command on the terminal as it is, and a headless one passes none, so the command is said instead (byj-gly.311) | RFC-006, RFC-028 |
 
 **The `:permission-fn` row is the one that decides everything.** It is not a feed, it is a

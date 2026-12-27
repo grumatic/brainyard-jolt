@@ -691,7 +691,7 @@
 
 (def ^:private lm-label llm/lm-label)
 
-(declare refresh-config! refresh-mcp! refresh-definitions! snapshot!)
+(declare refresh-config! refresh-mcp! refresh-definitions! snapshot! turn-asked-by)
 
 (defn- config-now
   "The config in force now: the ctx's, under whatever the ctx-box has been
@@ -737,10 +737,11 @@
   A key read only when the run starts, which the files now give another
   value, has `:pending`, that value as it may be shown: the row's value is
   still the one in force, and without it the editor said only that, as if a
-  write had not landed (byj-byjs). `pending` is `waiting`'s map."
-  [config effects & [pending]]
+  write had not landed (byj-byjs). `pending` is `waiting`'s map. `by` is who
+  would write one (`typed-by`), which decides what is `:writable?`."
+  [config effects & [pending by]]
   (let [order (into {} (map-indexed (fn [i f] [f i]) config/families))]
-    (->> (configbox/rows config nil nil)
+    (->> (configbox/rows config nil nil by)
          (map (fn [{:keys [key value default] :as r}]
                 (let [type (get-in config/config-items [key :type])]
                   (cond-> (assoc r :family (get-in config/config-items [key :family])
@@ -789,6 +790,21 @@
                          (if (= "boolean" type) (if value "on" "off") (shown-value value))
                          (when changed? (str "  (" (name source) ")")))))))
 
+(defn- typed-by
+  "`:typed` when the line being handled is one the person typed, else nil: what
+  a `/config` line asks `configbox/unwritable` as (byj-e4my). A line from the
+  session channel, a schedule or a finished task is not theirs
+  (`turn-asked-by`)."
+  [ctx]
+  (when (nil? (turn-asked-by ctx)) :typed))
+
+(defn- present-problems
+  "Hand a front end what is wrong with the settings, for a dialog the person
+  closes (`:present :problems`, RFC-027). Truthy when it was shown; one
+  without a dialog is told in the transcript, by the caller."
+  [ctx title lines]
+  (some-> (:present ctx) (apply [:problems {:title title :lines (vec lines)}])))
+
 (defn- config-report
   "brainyard's `/config` and `/feature` as one: with no argument, the families
   and what is on in each (`/feature`); with a family, its settings; with a key,
@@ -797,7 +813,7 @@
   so by returning true."
   [ctx arg]
   (let [config (config-now ctx)
-        rows (config-rows config (tool-effects ctx) (waiting ctx))
+        rows (config-rows config (tool-effects ctx) (waiting ctx) (typed-by ctx))
         arg (str/replace (str/trim (str arg)) #"^:" "")
         fam (some #(when (= arg (name %)) %) config/families)
         want (when-not (or (str/blank? arg) fam) (keyword arg))]
@@ -830,13 +846,14 @@
   same `configbox/set-key!` — typed by the key's declared type, snapshot first,
   read back after, reverted if it did not land (byj-gly.142).
 
-  It asks as nobody in particular, not as `:person`, so a permission key is
-  refused here exactly as it is to the agent. RFC-012 lets a person grant a
-  permission key at the gate's prompt, about the one thing just asked, and
-  nowhere else; a command typed at the prompt is not that answer, and
-  `configbox-test/no-command-can-ask-as-a-person` keeps it so. It needs no
+  A permission key is refused here as it is to the agent, but for
+  `configbox/typed-keys`, which a line the person typed may write
+  (`typed-by`, byj-e4my). It never asks as `:person`: that is the gate
+  prompt's answer, about the one thing just asked (RFC-012,
+  `configbox-test/no-command-can-ask-as-a-person`). It needs no
   `:config-write?`, which exists to keep writing in a person's hands — and the
-  person is the one typing.
+  person is the one typing. A refusal is a dialog where there is one
+  (`present-problems`).
 
   What it writes is put in force at once, by the same reload a turn's start
   does (`refresh-config!`), which says what changed; this says what was
@@ -847,9 +864,10 @@
         v (when-not unset? (config/coerce (get-in config/config-items [k :type]) (str/trim (str v-str))))
         {:keys [ok? error path scope was now]}
         (configbox/set-key! config :project k v
-                            {:reason (str "/config " (when unset? "unset ") (name k)) :unset? unset?})]
+                            {:reason (str "/config " (when unset? "unset ") (name k)) :unset? unset? :by (typed-by ctx)})]
     (if-not ok?
-      (emit ctx :info (str "not written: " error))
+      (when-not (present-problems ctx "config" [(str "not written: " error)])
+        (emit ctx :info (str "not written: " error)))
       (do (emit ctx :info (str (name k) ": " (pr-str was) " → " (if unset? "unset" (pr-str now))
                                " in " path " (" (name scope) ")"))
           (refresh-config! ctx)
@@ -861,7 +879,7 @@
                                    (if (= :env source) "an environment variable" "a command-line flag")
                                    " outranks the file"))))
           ;; an editor that is open shows what is now in force
-          (some-> (:present ctx) (apply [:config {:rows (config-rows (config-now ctx) (tool-effects ctx) (waiting ctx)) :refresh? true}]))))))
+          (some-> (:present ctx) (apply [:config {:rows (config-rows (config-now ctx) (tool-effects ctx) (waiting ctx) (typed-by ctx)) :refresh? true}]))))))
 
 (defn- tools-report
   "`/tools` (byj-gly.273.1): every tool the session can call. A front end with
@@ -2734,7 +2752,7 @@
   - a line the session channel handed over (another session, a team leader —
     RFC-031) is refused: the gate's point is that the person answers it;
   - it is never written to config.edn. The prompt's `r` is the one route by
-    which a permission key persists, and a command does not ask as a person
+    which a directory persists, and a command does not ask as a person
     (`configbox-test/no-command-can-ask-as-a-person`).
   brainyard checks neither (divergence `allow-path-is-the-persons`)."
   [{:keys [allowed-dirs-box] :as ctx} arg]
@@ -2902,14 +2920,17 @@
   value it started with, and the person is told once that it waits for the next
   session. What changed is said either way — a setting that silently took
   effect, or silently did not, is the thing this exists to stop. A file's
-  problems are said once, and again when they change (byj-1v78)."
+  problems are said once, and again when they change (byj-1v78) — in a dialog
+  where the front end has one (byj-e4my)."
   [{:keys [st-memory ctx-box reload-config config config-loaded] :as ctx}]
   ;; the environment first: a BY_* key a .env sets is read by the load below
   (refresh-env! ctx)
   (when (and ctx-box reload-config)
    (let [{fresh :config problems :problems} (try (reload-config) (catch Throwable e {:problems [(ex-message e)]}))]
       (when (not= (vec problems) (:config-problems-said @st-memory []))
-        (doseq [p problems] (emit ctx :error (str "config: " p)))
+        ;; none left is nothing to say (byj-e4my)
+        (when-not (and (seq problems) (present-problems ctx "config" problems))
+          (doseq [p problems] (emit ctx :error (str "config: " p))))
         (swap! st-memory assoc :config-problems-said (vec problems)))
       (when fresh
         ;; compared LOAD against LOAD: the ctx's config also holds what the run

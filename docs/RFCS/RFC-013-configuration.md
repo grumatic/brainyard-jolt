@@ -329,8 +329,13 @@ self-confirming under `--auto` (divergence `config-never-writes-permissions`).
 `config$read` says which keys those are and why, so the agent can explain a
 change rather than make it.
 
-There is exactly one route by which a permission key is persisted, and it is
-not a tool: `configbox/grant!`, called only by the terminal prompt's `r`
+Two routes persist a permission key, and neither is a tool. A `/config` line
+the person typed writes `configbox/typed-keys` — `:project-homes-shared?`
+alone (`byj-e4my`): the session passes `:by :typed` for it, and not for a line
+from the session channel, a schedule or a finished task
+(`session/turn-asked-by`). `config$set` and `byj config set`, which a tool can
+reach, are refused it. It waits for the next session, as every permission key
+does. The other is `configbox/grant!`, called only by the terminal prompt's `r`
 answer (RFC-012, `byj-gly.83`). It takes `:by :person`, accepts only
 `#{:tool-allow-tools :allowed-dirs :permission-mode}`, and appends to the
 allowlists rather than replacing them. `configbox-test/no-command-can-ask-as-a-person`
@@ -594,7 +599,8 @@ a config map by hand cannot store a relative path either.
 | The project root is the git root above the working dir (a worktree file counts), else outside git the nearest directory whose `.brainyard/` the project shares (never one only a run left, nor byj's home), an explicit dir wins, and the config file, `.brainyard` roots and allowed dirs follow it. | `config-test/the-project-root-is-the-git-root` |
 | Features are a view over the schema; an unknown feature is off; every key has a family, the families listed are the ones used, and every switch is a feature. | `config-test/features-are-a-view-over-the-schema` |
 | A project's config.edn reaches a turn: it can switch a command off and set the iteration ceiling. | `config-test/a-project-config-file-reaches-the-loop` |
-| A config file's problem is said once, and again when it changes, not at every turn and command. | `session-test/a-config-problem-is-said-once-until-it-changes` |
+| A config file's problem is said once, and again when it changes, not at every turn and command; in a dialog where the front end has one, else in the transcript, and a refused `/config` write the same way. | `session-test/a-config-problem-is-said-once-until-it-changes`, `session-test/a-config-problem-is-a-dialog-where-there-is-one` |
+| A `/config` line the person typed writes `:project-homes-shared?` and no other permission key; no tool, and no line from the session channel, does. | `configbox-test/a-typed-line-may-write-one-permission-key`, `session-test/a-typed-config-line-opens-the-other-projects-homes` |
 | **No tool writes a permission key**, and neither is `:builtin-hooks?` or a per-run key written. | `configbox-test/a-permission-key-is-never-written-whoever-asks`, `configbox-test/the-hooks-that-install-the-gates-are-not-writable-either`, `configbox-test/a-key-that-describes-this-run-is-not-a-setting` |
 | `config$read` reports the default beside the effective value, and marks what differs. | `configbox-test/the-commands-say-where-a-setting-came-from` |
 | The prompt's `r` grants three keys and no more, and no command may ask as a person. | `configbox-test/a-person-at-the-prompt-may-grant-what-the-agent-may-not`, `configbox-test/no-command-can-ask-as-a-person` |

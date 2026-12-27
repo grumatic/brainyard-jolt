@@ -2155,7 +2155,10 @@
       (reset! (:queue c) [])
       (enter!)
       (is (= [] @(:queue c)))
-      (is (str/includes? (text) "not writable: a permission key")))
+      (is (gate-painted? r "permission-mode — not writable: a permission key") "in a dialog (byj-e4my)")
+      (g/press! {:type :escape}) (g/frame!)
+      (is (nil? @(:notice c)))
+      (is (some? @(:picker c)) "whose Esc is its own: the editor is still there"))
     (testing "Esc closes it and gives the draft back"
       (g/press! {:type :escape}) (g/frame!)
       (is (nil? @(:picker c)))
@@ -4655,6 +4658,49 @@
         (Thread/sleep 3500)
         (is (:expired @(:answer k)))
         (.join (:thread k) 2000)))))
+
+(deftest what-is-wrong-with-the-settings-is-a-dialog
+  ;; byj-e4my: closed by the person, waited on by nothing
+  (let [r (mounted {:cols 80 :rows 20})
+        c (:cells r)
+        problems #((:present r) :problems {:title "config" :lines %})]
+    (type! "half-typed")
+    (is (true? (problems ["a.edn: first"])) "shown, so the session prints nothing")
+    (is (gate-painted? r "a.edn: first"))
+    (testing "another joins the one still up, each once"
+      (problems ["a.edn: first" "b.edn: second"])
+      (is (= ["a.edn: first" "b.edn: second"] (:lines @(:notice c)))))
+    (testing "Enter closes it, and the draft and the input are as they were"
+      (is (gate-painted? r "b.edn: second"))
+      (g/press! 10) (g/frame!)
+      (is (nil? @(:notice c)))
+      (is (not (str/includes? (screen-text r) "b.edn: second")))
+      (is (= [] @(:queue c)))
+      (type! "!") (g/frame!)
+      (is (= "half-typed!" @(:draft c))))
+    (testing "a long one is read to its end"
+      (problems (mapv #(str "line-" %) (range 40)))
+      (is (gate-painted? r "line-0"))
+      (is (not (str/includes? (screen-text r) "line-39")))
+      (g/press! {:type :end}) (g/frame!)
+      (is (str/includes? (screen-text r) "line-39"))
+      (g/press! {:type :escape}) (g/frame!)
+      (is (nil? @(:notice c))))
+    (testing "no lines is no dialog"
+      (is (not (problems [])))
+      (is (nil? @(:notice c)))))
+  (testing "a permission ask comes first, and its answer leaves the dialog"
+    (let [r (mounted {:cols 80 :rows 20})
+          k (ask-in-thread r {:display "rm -rf /" :pattern "bash"})]
+      (is (awaited #(some? @(:gate (:cells r)))))
+      ((:present r) :problems {:title "config" :lines ["a.edn: first"]})
+      (is (gate-painted? r))
+      (is (not (str/includes? (screen-text r) "a.edn: first")))
+      (g/press! (int \n))
+      (is (awaited #(some? @(:answer k))))
+      (.join (:thread k) 2000)
+      (is (:denied @(:answer k)))
+      (is (gate-painted? r "a.edn: first")))))
 
 (deftest a-permission-ask-takes-left-and-right
   ;; byj-e4fx: left and right move the focused button as Shift+Tab and Tab do,

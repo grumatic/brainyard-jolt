@@ -2265,7 +2265,8 @@
     (let [;; the gate's ask channel: the session's own reader, so a prompt
           ;; shares the terminal with the turn (RFC-012)
           ;; …and its `remember` answer writes the grant to config.edn, which is
-          ;; the only route by which a permission key is ever persisted (RFC-012)
+          ;; the only route by which a permission key is ever persisted, but for
+          ;; the one a typed /config line may write (RFC-012, RFC-013)
           base (assoc base
                       :permission-fn (permission/asking-permission-fn read-input (:config base) err-println
                                                                          (fn [question ms] (read-input question {:timeout-ms ms})))

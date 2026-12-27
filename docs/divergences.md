@@ -511,7 +511,7 @@ the person's.
 directory to the agent's `allowed-dirs` whoever sent the line. Here a line the
 session channel handed over (another session, a team leader) is refused, and
 the directory is never written to `config.edn` — the gate's prompt, answered
-`r`, stays the one route by which a permission key persists (RFC-012,
+`r`, stays the one route by which a directory persists (RFC-012,
 byj-gly.145).
 
 <!-- divergence: no-sandbox-eval-command -->
@@ -1190,8 +1190,10 @@ run, and the one thing a gate must not be is something the gated party can edit.
 `config$read` says plainly which keys those are and why, so the agent can
 explain a change rather than make it.
 
-The single exception is not a tool: the terminal prompt's `r` answer calls
-`configbox/grant!` with `:by :person`, which accepts
+The two exceptions are not tools. A `/config` line the person typed writes
+`:project-homes-shared?` and no other permission key (`byj-e4my`); one from
+the session channel, a schedule or a finished task does not. And the terminal
+prompt's `r` answer calls `configbox/grant!` with `:by :person`, which accepts
 `#{:tool-allow-tools :allowed-dirs :permission-mode}` and appends to the
 allowlists (RFC-012). What is allowed is allowed because a human pressed a key,
 and a test reads the command table to keep any command from claiming the same.
