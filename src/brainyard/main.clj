@@ -2511,6 +2511,9 @@
         (cond
           (not dir) (no (str "usage: byj programs " sub " ID PROPOSAL"))
           (not (.isFile (io/file dir "status.edn"))) (no (str "no proposal " b " for " a))
+          ;; said before it is asked, not after a yes (byj-1v78.107)
+          (when-let [s (programs/settled config a b)] (not= "pending" s))
+          (no (str "proposal " b " is " (programs/settled config a b) " already"))
           :else
           (try
             (if (= "reject" sub)

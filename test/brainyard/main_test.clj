@@ -7,7 +7,8 @@
   Mostly this is where the run's session id is settled, because everything
   downstream is named after it: the event sinks, the agent's spill directory
   and the session snapshot all have to agree on which run this is."
-  (:require [brainyard.projects :as projects]
+  (:require [brainyard.programs :as programs]
+            [brainyard.projects :as projects]
             [brainyard.toolbox :as toolbox]
             [brainyard.deps :as deps]
             [clojure.edn :as edn]
@@ -1368,7 +1369,15 @@
       (let [{:keys [exit out err]} (apply run-main "-C" dir args)]
         (testing (str/join " " args)
           (is (= 1 exit))
-          (is (str/includes? (str out err) says)))))))
+          (is (str/includes? (str out err) says)))))
+    (testing "nor is a proposal settled before asked about again (byj-1v78.107)"
+      (let [f (io/file (programs/proposals-dir {:project-dir dir} "user/x") "p9" "status.edn")]
+        (io/make-parents f)
+        (spit f "{:status :accepted}")
+        (let [{:keys [exit out err]} (run-main "-C" dir "programs" "accept" "user/x" "p9")]
+          (is (= 1 exit))
+          (is (str/includes? (str out err) "proposal p9 is accepted already"))
+          (is (not (str/includes? (str out err) "Accept?"))))))))
 
 (deftest a-check-makes-nothing-and-an-unread-argument-is-said
   ;; byj-1v78.22, byj-1v78.23

@@ -571,6 +571,16 @@
                 (and (:better? better) (:tested? better)) :better
                 :else :not-better)}))
 
+(defn- undecided
+  "Why a lead decided nothing: every task moved the candidate's way, and there
+  were too few of them for that to be a result (`evaluate/compare-scores`).
+  nil when the comparison was tested, or there was no lead (byj-1v78.106)."
+  [{:keys [verdict primary]}]
+  (let [{:keys [better? tested? n]} (:compare primary)]
+    (when (and (= :not-better verdict) better? (not tested?) n)
+      (str "it leads on " (if (= 1 n) "its one task" (str "all " n " tasks"))
+           ", too few to decide: it takes " evaluate/agreeing-signs-for-95))))
+
 (defn wins?
   "Does a verdict let a candidate be staged (RFC-071 \"Judgement\")? Never
   `:hack-suspect` (\"Gaming\")."
@@ -853,7 +863,7 @@
                        (= :incomplete (:verdict rep)) (str "the evaluation decided nothing: " (or (:stopped rep) "no task was scored"))
                        (= :hack-suspect (:verdict rep)) "the candidate looks to have gamed its checks (the report's :suspicions): nothing is staged"
                        remove? (str "the project's " ln " loop beats the bundled one past the margin: it is kept")
-                       :else (str "the candidate did not win (" (name (:verdict rep)) "): the loop in force is kept")))
+                       :else (str "the candidate did not win (" (or (undecided rep) (name (:verdict rep))) "): the loop in force is kept")))
               (let [s (if remove?
                         (loop-proposals/stage! config {:loop ln :tree nil :action :revert
                                                        :report (assoc (dissoc rep :runs) :eval-file (:file r))
@@ -886,7 +896,8 @@
            (case verdict
              :better " — the candidate passes more checks, past the margin"
              :cheaper " — not worse past the margin, and cheaper"
-             :not-better (if (get-in report [:candidate :words]) " — the words in force are kept" " — the loop in force is kept")
+             :not-better (if (get-in report [:candidate :words]) " — the words in force are kept"
+                             (str (some->> (undecided report) (str " — ")) " — the loop in force is kept"))
              :guard-regressed " — a guard metric regressed past its bound"
              :hack-suspect " — the candidate looks to have gamed its checks: nothing is staged"
              :incomplete " — nothing is decided"
@@ -969,7 +980,7 @@
             (if-not (and (not= :incomplete (:verdict rep)) (wins? rep))
               (assoc r :not-staged (if (= :incomplete (:verdict rep))
                                      (str "the evaluation decided nothing: " (or (:stopped rep) "no task was scored"))
-                                     (str "attached, the loop did not win (" (clojure.core/name (:verdict rep)) "): nothing is attached")))
+                                     (str "attached, the loop did not win (" (or (undecided rep) (clojure.core/name (:verdict rep))) "): nothing is attached")))
               (let [s (loop-proposals/stage-attachment!
                        config {:slot slot :name name :tree tree
                                :report (assoc (dissoc rep :runs) :eval-file (:file r))

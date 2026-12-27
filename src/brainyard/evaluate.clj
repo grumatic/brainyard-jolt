@@ -212,7 +212,7 @@
           (<= d 30) (nth t-crit-95 (dec d))
           :else 1.96)))
 
-(def ^:private agreeing-signs-for-95
+(def agreeing-signs-for-95
   "How many examples must all move the same way before that alone is a result.
 
   When the per-example differences have NO spread, every example moved by the

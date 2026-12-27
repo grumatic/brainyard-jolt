@@ -31,6 +31,10 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 - **`byj profile write` takes only a JSON object.** `null` or `[]` replaced the
   project's profile with an empty one.
 
+- **`byj loops eval` says when a candidate led on too few tasks to decide**,
+  and how many it takes, where it said only that it did not win; `/proposals`
+  says the comparison in words.
+
 - **Work handed to Claude Code or Codex by a byj that ended is shown as not
   followed**, not as working for good. The session itself goes on; ask in it
   again to read what it did.

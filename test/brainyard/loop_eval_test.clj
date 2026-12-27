@@ -361,6 +361,9 @@
       (let [{:keys [staged file]} (le/propose! config {:lm mock :candidate writes-done})
             p ((requiring-resolve 'brainyard.loop-proposals/read-proposal) config (:id staged))]
         (is (= [(str "loop/" (:id staged))] (ls)))
+        (is (str/ends-with? ((requiring-resolve 'brainyard.loop-proposals/summary) p)
+                            "better · checks passed 1.000 against 0.000 in force, over 6 task(s)")
+            "the list says it in words, not as data")
         (is (= :better (get-in p [:report :verdict])))
         (is (= file (get-in p [:report :eval-file])) "the eval's own file, with every run")
         (is (nil? (get-in p [:report :runs])))
@@ -369,6 +372,13 @@
             "staged only: the loop in force is unchanged")
         (is (nil? (:error ((requiring-resolve 'brainyard.loop-proposals/accept!) config (:id staged)))))
         (is (same-steps? (edn/read-string (slurp (project-loops/project-loop-file dir "react"))) writes-done))))
+    (testing "a clean lead on too few tasks is not called a loss: how many it takes (byj-1v78.106)"
+      (let [{:keys [dir config]} (fixture "propose-few" 2)
+            _ (project-loops/write-loop! dir "react" does-nothing {:action :accept})
+            r (le/propose! config {:lm mock :candidate writes-done})]
+        (is (nil? (:staged r)))
+        (is (str/includes? (:not-staged r) "it leads on all 2 tasks, too few to decide: it takes 6"))
+        (is (str/includes? (first (le/summary-lines r)) "it takes 6"))))
     (testing "a stopped evaluation stages nothing"
       (let [r (le/propose! config {:lm mock :candidate does-nothing :max-cost 0.1
                                    :run-turn (fn [_] {:usage {:cost 1.0}})})]

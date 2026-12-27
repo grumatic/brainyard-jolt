@@ -770,6 +770,13 @@
            (sort-by :proposal-id)
            reverse vec))))
 
+(defn settled
+  "Proposal `proposal-id`'s status as a word — `pending`, `accepted`,
+  `rejected` — or nil when it cannot be read."
+  [config id proposal-id]
+  (some-> (try (read-edn (io/file (proposals-dir config id) (str proposal-id) "status.edn")) (catch Throwable _ nil))
+          :status name))
+
 (defn accept-proposal!
   "Install a proposal's params as `<id>.edn`, keeping the replaced file as
   `previous.edn`. **Not reachable from any tool** — only `by programs accept`.

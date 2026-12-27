@@ -2,7 +2,7 @@
 
 검증한 빌드: `byj v0.3.25-140-gfe49771 (fe49771, byj-self-test, 2026-12-24T17:40:23+09:00)`
 
-2026-12-27: AUT-92 부터는 여섯 번째 회차(`aa6d7d8` 과, 고친 뒤에는 `byj-1v78.104`, `.105` 를 더한 바이너리)다. 그 앞 2개는 네 번째 회차(`c715c8f` 와, 고친 뒤에는 `byj-1v78.98`–`.100` 을 더한 바이너리)다. 그 앞 2개는 세 번째 회차(`3ddc27f` 에 `byj-1v78.93`–`.97` 을 더한 바이너리)다. 그 앞 1개는 두 번째 회차(`d4c10fb` 에 `byj-1v78.85`, `.88`–`.92` 를 더한 바이너리)에서 실행했다.
+2026-12-27: AUT-95 부터는 일곱 번째 회차(`d6deac5` 와, 고친 뒤에는 `byj-1v78.106`, `.107` 을 더한 바이너리)다. AUT-92–94 은 여섯 번째 회차(`aa6d7d8` 과, 고친 뒤에는 `byj-1v78.104`, `.105` 를 더한 바이너리)다. 그 앞 2개는 네 번째 회차(`c715c8f` 와, 고친 뒤에는 `byj-1v78.98`–`.100` 을 더한 바이너리)다. 그 앞 2개는 세 번째 회차(`3ddc27f` 에 `byj-1v78.93`–`.97` 을 더한 바이너리)다. 그 앞 1개는 두 번째 회차(`d4c10fb` 에 `byj-1v78.85`, `.88`–`.92` 를 더한 바이너리)에서 실행했다.
 
 ## 기능 요구사항
 
@@ -15,9 +15,9 @@
 | FR-AUT-5 | `/loop` 는 바로 턴을 돌고, 간격을 주면 예약해 그 시각에 다시 돈다. `/schedule` 로 보고 지운다 | RFC-004, RFC-019 | 통과 7/7 |
 | FR-AUT-6 | 작업 슬래시 명령은 지시문이나 도구 호출로 바뀌고, 말이 필요한 명령은 인자가 없으면 사용법을 보인다 | RFC-004 | 통과 10/10 |
 | FR-AUT-7 | 감시 예약은 파일이 바뀌거나 명령 출력이 맞을 때 턴을 돌린다 | RFC-019 | 통과 4/4 |
-| FR-AUT-8 | `/workflow run` 은 단계를 차례로 돌려 넘기고, 멈추면 이유를 남기며, 실행 기록을 둔다. resume·review·again·prepare 와 worktree 실행을 지원한다 | RFC-076 | 통과 12/12 |
-| FR-AUT-9 | `programs` 는 기록된 호출로 데이터셋을 만들어 측정·컴파일하고, 제안은 확인해야 적용하며, 잘못된 입력은 거절한다 | RFC-021 | 통과 10/10 |
-| FR-AUT-10 | `loops tasks` 는 남긴 턴으로 과제를 만들고 빼며, `loops eval` / `propose` 는 후보 루프를 측정하고 이기지 못하면 올리지 않는다 | RFC-071 | 통과 7/7 |
+| FR-AUT-8 | `/workflow run` 은 단계를 차례로 돌려 넘기고, 멈추면 이유를 남기며, 실행 기록을 둔다. resume·review·again·prepare 와 worktree 실행을 지원한다 | RFC-076 | 통과 13/13 |
+| FR-AUT-9 | `programs` 는 기록된 호출로 데이터셋을 만들어 측정·컴파일하고, 제안은 확인해야 적용하며, 잘못된 입력은 거절한다 | RFC-021 | 통과 12/12 |
+| FR-AUT-10 | `loops tasks` 는 남긴 턴으로 과제를 만들고 빼며, `loops eval` / `propose` 는 후보 루프를 측정하고 이기지 못하면 올리지 않는다 | RFC-071 | 통과 9/9 |
 | FR-AUT-11 | `improve run` 은 사람이 시작하고 라이브 모델에는 상한(`--max-usd`)이 있어야 하며, 후보를 단계별로 측정하고 status·archive·resume 을 지원한다 | RFC-078 | 통과 10/10 |
 | FR-AUT-12 | `/claude` `/codex` 는 위임 세션을 띄워 판정하며 끝까지 보고, 사람이 필요하면 멈춰 알리고 답을 받아 같은 세션을 잇는다. 에이전트 페이지와 `session delegates` 에 보인다 | RFC-031 | 통과 10/10 |
 | FR-AUT-13 | `/drive` `/plan` `/review` `/edit` 는 맡은 일을 끝까지 하고, 읽기 전용 역할의 쓰기와 허용 밖 명령은 실행하지 않는다 | RFC-073, RFC-018 | 통과 4/4 |
@@ -120,10 +120,14 @@
 | AUT-92 | FR-AUT-12 | TUI(tmux) (대역) | `사람의 답을 기다리는 위임 세션을 끝낸 뒤 목록, 그 세션에 답하기` | `live? false` 로 보이고, 답하면 다시 시작해 끝까지 감 | 통과 |  |
 | AUT-93 | FR-AUT-12 | TUI(tmux) (대역) | `위임한 일이 도는 중에 byj 를 kill -9, 일이 끝난 뒤 session delegates 와 에이전트 화면` | Claude Code 는 계속 돌고, 지켜보는 byj 가 없다고 말함 | 통과 | byj-1v78.105 |
 | AUT-94 | FR-AUT-12 | TUI(tmux) (대역) | `byj 가 죽은 뒤 새 byj 에서 그 세션에 /claude 로 묻기` | 같은 세션에서 이어 가고 상태가 done | 통과 |  |
+| AUT-95 | FR-AUT-9 | CLI (대역) | `programs compile user/double d --optimizer labeled-few-shot, programs accept, 다시 eval` | 예시가 이겨 제안되고, 수락하면 점수가 0.0 에서 1.0 으로 | 통과 |  |
+| AUT-96 | FR-AUT-9 | CLI | `이미 수락한 제안을 programs accept` | 묻지 않고 이미 수락했다고 말함 | 통과 | byj-1v78.107 |
+| AUT-97 | FR-AUT-10 | CLI+TUI (대역) | `loops propose 이기는 후보 (과제 7개), /proposals show·accept` | 올라가고, 수락하면 `.brainyard/loops/react.edn` 이 되어 다음 세션부터 쓰임 | 통과 |  |
+| AUT-98 | FR-AUT-10 | CLI (대역) | `모두 이기지만 과제가 3개인 loops propose` | 올리지 않고, 앞섰지만 과제가 모자라며 6개가 필요하다고 말함 | 통과 | byj-1v78.106 |
+| AUT-99 | FR-AUT-8 | TUI(tmux) (대역) | `/workflow prepare fix greeting 뒤 /workflow run fix <만든 이슈>, 실제 bd` | brief 이슈가 만들어지고, 단계에 brief 가 전달되며, 완료 조건이 안 맞으면 멈춤 | 통과 |  |
 
 ## 검증하지 않은 것
 
-- `/workflow prepare` 가 brief 이슈를 실제로 파일하는 것 (준비 지시가 모델에 가는 것까지만 확인), GitHub 이슈 tracker (단위 테스트 `a-run-is-prepared-with-the-person-and-reviewed` 는 있다)
+- `/workflow prepare` 의 GitHub 이슈 tracker (단위 테스트 `a-run-is-prepared-with-the-person-and-reviewed` 는 있다)
 - 실제 모델로의 `loops eval` / `propose` / `improve run` 측정 (대역만), 후보가 이겨서 올라가는 경로 (`loop_eval_test` 의 단위 테스트가 다루지만 끝에서 끝까지는 확인하지 않았다)
-- `programs compile` 이 demo 를 실제로 바꾸는 경우 (대역에서는 모두 no-op. `programs_test` 의 단위 테스트가 다루지만 끝에서 끝까지는 확인하지 않았다)
 - 실제 Claude Code·Codex 세션으로의 위임 (대역만)

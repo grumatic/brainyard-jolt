@@ -299,7 +299,8 @@ Both arms run the same tasks `N` times. Then:
   `select-best` keeps the earlier row — and so does a lead the test could
   not weigh (`:tested?` false: one task, or fewer than six all moving the
   same way), which the first live check of the clone run, on one task,
-  would otherwise have called better.
+  would otherwise have called better. Such a lead is said to be one, with
+  how many tasks it takes, not only `not-better` (`byj-1v78.106`).
 - **A candidate meant to cost less** is tested for non-inferiority instead:
   checks passed not worse past the margin, and cost lower.
 - **Guard metrics** — tokens and cost, iterations, wall time, tool errors,
@@ -947,6 +948,7 @@ wording.
 | No run starts once the spend cap is reached, or once the caller's `:stop?` says why, and an evaluation so stopped decides nothing | `loop-eval-test/the-spend-cap-stops-the-evaluation-and-decides-nothing` |
 | A candidate that does not check is not run; the report names the set, base, candidate, byj, model and repeats | `loop-eval-test/a-candidate-that-does-not-check-is-not-run`, `loop-eval-test/the-report-says-what-was-measured` |
 | A candidate is staged only past the margin on the primary metric, or non-inferior and cheaper, with no guard regressed; a stopped evaluation stages nothing | `loop-eval-test/a-candidate-is-proposed-only-when-it-wins` |
+| A lead on too few tasks to test is said to be that, with how many it takes; `/proposals` says a proposal's comparison in words | `loop-eval-test/a-candidate-is-proposed-only-when-it-wins` |
 | The bundled loop is proposed back when a project's own does not beat it past the margin, a tie included, and not when it does | `loop-eval-test/the-bundled-loop-is-proposed-back-when-a-projects-own-no-longer-beats-it` |
 | The turns of sessions begun since a change are held against those before it; a regression stages a revert, never an accept and never a second; too few turns, or holding, stage nothing | `loop-watch-test/a-regression-since-a-change-is-offered-back-as-a-revert`, `loop-watch-test/turns-that-hold-stage-nothing` |
 | A task is a kept turn's question, the parent of its checkpoint commit (pinned) and a check — the machine's, or the person's: rewound a failure, its change held by HEAD a success; a turn with neither is dropped, and every drop is counted with why | `loop-tasks-test/a-task-is-a-question-a-start-and-a-check`, `loop-tasks-test/a-commit-is-a-success-only-while-head-holds-the-change` |

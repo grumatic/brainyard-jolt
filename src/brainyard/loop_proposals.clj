@@ -241,7 +241,10 @@
   [{:keys [verdict primary split tasks]}]
   (str/join " · " (remove nil? [(some-> verdict name)
                                 (when split (str "on the " (name (:name split)) " split alone, " tasks " task(s)"))
-                                (some-> primary pr-str)])))
+                                (when (and (:candidate primary) (:base primary))
+                                  (format "checks passed %.3f against %.3f in force%s"
+                                          (double (:candidate primary)) (double (:base primary))
+                                          (if-let [n (get-in primary [:compare :n])] (str ", over " n " task(s)") "")))])))
 
 (defn summary
   "One line of what a proposal would do."
