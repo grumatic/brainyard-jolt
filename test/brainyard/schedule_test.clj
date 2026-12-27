@@ -163,7 +163,32 @@
       (is (= {:type :file :path "out/done"} (:probe (s/add-watch! p {:path "out/done"}))))
       (is (= {:value nil :exit 1} (s/probe! p {:type :file :path "out/done"})))
       (is (str/includes? (:error (s/add-watch! p {})) "give :cmd"))
-      (is (str/includes? (:error (s/add-watch! p {:cmd "x" :when {:op :matches}})) ":matches needs :re")))))
+      (is (str/includes? (:error (s/add-watch! p {:cmd "x" :when {:op :matches}})) ":matches needs :re"))))
+  (testing "one that could never fire is refused, and says why (byj-1v78.93)"
+    (let [p (fresh-dir "watch-never")
+          err (fn [w] (str (:error (s/add-watch! p w))))]
+      (is (str/includes? (err {:cmd "x" :when {:op :matches :re "("}}) "not a regular expression"))
+      (is (str/includes? (err {:cmd "x" :when {:op :zzz}}) "one of changed, increased, matches"))
+      (is (str/includes? (err {:cmd "x" :when {:op :threshold :value "many"}}) "a number in :value"))
+      (is (str/includes? (err {:cmd "x" :when {:op :threshold :value "3" :cmp :over}}) "gt, ge, lt, le, eq"))
+      (is (str/includes? (err {:cmd "x" :every "soon"}) "invalid :every 'soon'"))
+      (is (str/includes? (err {:cmd "x" :for "soon"}) "invalid :for 'soon'"))
+      (is (= "give :cmd or :path, not both" (err {:cmd "x" :path "y"})))
+      (is (empty? (s/specs p)))
+      (is (= {:op :threshold :cmp :ge :value "90"} (:when (s/add-watch! p {:cmd "x" :when {:op :threshold :cmp :ge :value "90"}}))))))
+  (testing "one kept before this was checked is an error at its look, not a probe that never ends"
+    (let [p (fresh-dir "watch-kept")
+          w (s/add-watch! p {:cmd "echo hi" :when {:op :matches :re "hi"}})
+          f (io/file (s/root p) (:id w) "spec.edn")]
+      (spit f (pr-str (assoc-in (s/read-spec p (:id w)) [:when :re] "(")))
+      (is (= [:error nil nil] ((juxt :last-status :probing :pending) (s/run-watch! p (:id w)))))
+      (spit f "[]")
+      (is (= [] (s/specs p)) "a spec that is not a map is no job"))))
+
+(deftest a-jobs-time-is-epoch-ms-or-it-is-refused-in-words
+  ;; byj-1v78.95: it was a class-cast message
+  (is (= "invalid :at '2020-01-01T00:00' — epoch ms, or give :in a delay like 20m"
+         (:error (s/add! (fresh-dir "at") {:prompt "p" :at "2020-01-01T00:00"})))))
 
 ;; byj-6psj.15: run-now on a watch answered queued and waited for its next look
 (deftest a-watch-run-now-looks-at-once-and-tells-what-it-sees

@@ -679,6 +679,15 @@
       (filter :live? listened)
       (concat listened (saved-rows config (map :session-id listened))))))
 
+(defn- unread-lines
+  "A line for each session folder `session list` could not read, none of whose
+  ids is in `rows`: left out unsaid, a person's session was simply gone
+  (byj-1v78.96)."
+  [config rows]
+  (let [seen (set (map :session-id rows))]
+    (for [{:keys [id problem]} (persist/summaries config) :when (and problem (not (seen id)))]
+      (str "not read: " id " — " problem))))
+
 (defn- session-path
   "`byj session path [ID] [--json]` (byj-7sp.1): where session ID of this
   project is kept — its directory, or `--json` `{session-id dir project-dir
@@ -840,6 +849,8 @@
                           (assoc row :project {:slug (:slug r) :name (:name r) :kind (name (projects/kind-of r)) :path (:path r)})))
                    (session-rows config live))
             pw (reduce max 7 (map #(count (str (get-in % [:project :name]))) rows))]
+        (when-not (or live across)
+          (doseq [l (unread-lines config rows)] (err-println l)))
         (cond
           (and kind (not (projects/kinds kind)))
           (do (err-println (str "--kind is one of " (str/join ", " (sort (map name projects/kinds))))) (System/exit 2))
@@ -3036,6 +3047,9 @@
                                        configured "  (added)"
                                        (seq missing) (str "  (needs " (str/join ", " missing) ")")
                                        :else ""))))
+              (when (and (empty? local) (empty? (:entries reg)))
+                (println (str "no server matches " (str/join " " words)
+                              (when-not registry " in the catalog — --registry looks in the MCP registry too"))))
               (when (:error reg) (err-println (str "mcp: the MCP registry: " (:error reg))))))
         0)
 

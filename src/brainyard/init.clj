@@ -1083,8 +1083,10 @@
   (`put-profile!`). `{:ok true :file}` or `{:error :problems :stage}`, nothing
   written."
   [dir m & [opts]]
-  (let [data (profile-from-json m)
-        problems (:problems (profile/resolve-profile data))]
+  (let [data (when (map? m) (profile-from-json m))
+        problems (if (map? m)
+                   (:problems (profile/resolve-profile data))
+                   ["it should be a JSON object"])]
     (if (seq problems)
       {:error (str "the profile is not one byj takes: " (str/join "; " problems)) :problems (vec problems) :stage :schema}
       {:ok true :file (:file (put-profile! dir data opts))})))

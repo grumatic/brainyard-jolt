@@ -252,7 +252,9 @@
   (when-let [id (:resume config)]
     (let [snap (persist/read-session config id)]
       (if-let [problem (:problem snap)]
-        (emit ctx :error (str "could not resume " id ": " problem " — starting fresh"))
+        (let [kept (persist/set-aside! config id)]
+          (emit ctx :error (str "could not resume " id ": " problem " — starting fresh"
+                                (when kept (str "; that file is kept as " kept)))))
         (do (swap! st-memory
                    (fn [m] (let [restored (persist/restore snap)]
                              (-> (merge m restored)

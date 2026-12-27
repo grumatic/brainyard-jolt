@@ -360,6 +360,16 @@
                   {:problem (str (.getPath f) ": not a session snapshot — " (str/join "; " ps))}
                   m))))))
 
+(defn set-aside!
+  "Session `id`'s snapshot, one `read-session` found a problem in, renamed
+  beside itself, so that the session starting fresh under its id does not write
+  over the only copy (byj-1v78.96): the new file's path, or nil when there was
+  none or it could not be moved."
+  [config id]
+  (let [f (session-file config id)
+        to (io/file (.getParentFile f) (str "session.edn.unread-" (System/currentTimeMillis)))]
+    (when (and (.isFile f) (.renameTo f to)) (.getPath to))))
+
 (def transcript-entries
   "How much of the session's own transcript a snapshot keeps, newest last: what
   a resumed front end puts back on the screen. A screenful and then some — the

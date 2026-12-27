@@ -420,6 +420,10 @@ agent; brainyard instead fired `:emit` on its hooks bus.
   (`:re`), `:zero-exit`, `:nonzero-exit`, `:increased`, `:threshold` (`:cmp`
   `:value`). The first look is the baseline for `:changed` and `:increased`.
   brainyard fired on it, so a watch for a change fired at once.
+- **One that could never fire is refused** when it is set (`byj-1v78.93`): an
+  unknown `:when` or `:cmp`, a `:re` that does not compile, a `:threshold` with
+  no number, an `:every` or `:for` that is no length of time, a `:cmd` and a
+  `:path` together. One kept from before that is an error at each look.
 - **When it fires,** `prompts/watch.edn` gives the turn its words: what was
   probed, why it fired, what it saw, the agent's own note. That turn waits in
   `:pending` and is delivered before any due job.
@@ -561,7 +565,7 @@ Config (RFC-013): `:tasks?` (true), `:max-wakeups-per-session` (20),
 |---|---|
 | A cron names its next local minute; an interval becomes a clean cron, rounded and said; a due job is its session's next turn — the one due longest first, a cron advanced, a one-shot removed, another session's not fired, a disabled one not, an expired one removed; the tools refuse where no turn would run. | `schedule-test/a-cron-names-the-next-minute-it-fires`, `schedule-test/an-interval-is-a-clean-cron-as-claude-codes-loop-makes-it`, `schedule-test/a-due-job-is-its-sessions-next-turn`, `schedule-test/the-commands-refuse-where-no-turn-would-run` |
 | A turn that set a `schedule$watch` arms no wakeup for the tasks it leaves running, and says so; a watch from an earlier turn or another session does not count. | `tasks-test/a-turn-that-set-a-watch-is-woken-by-it-not-by-its-tasks` |
-| A watch fires on brainyard's predicates, its first look the baseline; an unchanged look fires nothing, a change waits for the session's next idle moment and is its turn, said in the watch's words, a one-shot then gone; the idle poll starts a due probe in the background and does not wait on it or start it twice. | `schedule-test/a-watch-is-told-what-changed-as-claude-codes-monitor` |
+| A watch fires on brainyard's predicates, its first look the baseline; an unchanged look fires nothing, a change waits for the session's next idle moment and is its turn, said in the watch's words, a one-shot then gone; the idle poll starts a due probe in the background and does not wait on it or start it twice. A watch that could never fire is refused, saying why. | `schedule-test/a-watch-is-told-what-changed-as-claude-codes-monitor` |
 | A watch run now is looked at once, at the next idle poll, its next look unchanged, and fires though nothing changed, saying it was run now. | `schedule-test/a-watch-run-now-looks-at-once-and-tells-what-it-sees` |
 | The model is shown the schedule tools; a subagent has none. | `schedule-test/the-model-is-shown-the-schedule-tools` |
 | A program adds a job and a watch for one of the project's sessions as JSON on stdin, neither expiring unless it says so; lists the session's; disables, enables, runs now and removes one; is refused a job for no session, one not the project's, no JSON, no time, an id that is no job's. | `schedule-test/a-program-sets-a-sessions-routines-and-they-do-not-expire` |

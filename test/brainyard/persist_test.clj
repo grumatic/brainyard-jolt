@@ -314,7 +314,18 @@
         (.mkdirs (.getParentFile f))
         (spit f "{:oops")
         (let [r (run-session dir ["q" "/quit"] :resume "torn" :session-id "torn2")]
-          (is (= 1 (:turn-count r)) "fresh, not refused"))))))
+          (is (= 1 (:turn-count r)) "fresh, not refused"))))
+    (testing "under its own id, the file it could not read is kept beside the new one (byj-1v78.96)"
+      (let [c (config dir)
+            old (pr-str {:schema-version 99 :previous-turns ["from a newer byj"]})
+            kept (fn [id] (for [f (.listFiles (persist/session-dir c id))
+                                :when (str/starts-with? (.getName f) "session.edn.unread-")]
+                            (slurp f)))]
+        (doseq [[id inputs] [["newer" ["q" "/quit"]] ["newer-quit" ["/quit"]]]]
+          (spit (doto (persist/session-file c id) io/make-parents) old)
+          (run-session dir inputs :resume id :session-id id)
+          (is (= [old] (kept id)) id))
+        (is (= 1 (:turn-count (persist/read-session c "newer"))))))))
 
 (deftest a-session-is-saved-when-it-starts-and-leaves-nothing-when-it-ends-with-no-turn
   ;; byj-y6a: a client lists a session before its first turn, and a run

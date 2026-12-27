@@ -842,7 +842,9 @@
     (testing "refused whole, nothing written, when anything is wrong with it"
       (let [before (slurp f)]
         (doseq [bad ["{\"preset\":\"maximal\"}" "{\"goal\":\"g\",\"wings\":1}" "{\"autonomy\":{\"git/push\":\"act\"}}"
-                     "{\"issues\":[{\"tracker\":\"trello\"}]}"]]
+                     "{\"issues\":[{\"tracker\":\"trello\"}]}"
+                     ;; byj-1v78.94: these were written as an empty profile
+                     "null" "[]" "5" "\"g\""]]
           (let [r (init/profile-write project (in bad) {:agents-md? true})]
             (is (= :schema (:stage r)) bad)
             (is (seq (:problems r)) bad)))

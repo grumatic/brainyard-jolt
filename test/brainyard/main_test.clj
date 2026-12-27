@@ -1403,6 +1403,13 @@
     (is (not (.exists gone)))))
 
 ;; byj-1v78.55: a row is one line, whatever the session's first question was
+(deftest session-list-names-a-session-it-cannot-read
+  ;; byj-1v78.96: it was left out unsaid
+  (with-redefs [brainyard.main/session-rows (fn [_ _] [{:session-id "good"}])
+                persist/summaries (fn [& _] [{:id "good" :problem "p"} {:id "torn" :problem "/x/session.edn: unreadable EDN"} {:id "fine"}])]
+    (is (= ["not read: torn — /x/session.edn: unreadable EDN"]
+           (vec (#'main/unread-lines {} [{:session-id "good"}]))))))
+
 (deftest session-list-keeps-a-row-to-one-line
   (with-redefs [brainyard.main/session-rows (fn [_ _] [{:session-id "1790000000001" :label "Work through it.\n\n[/drive] more"}])]
     (let [out (with-out-str (#'main/session-command {:questions ["list"]} {:project-dir "/tmp" :working-dir "/tmp"}))]

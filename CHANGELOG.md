@@ -21,6 +21,16 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 - **`byj run --serve -q "…"` runs the question** as its first turn, and
   `byj ask` refuses `--resume` and `--serve`, which it had dropped unsaid.
 
+- **A session that cannot be read is no longer lost.** Resumed by its id, one
+  written by a newer byj, or torn, was replaced by the fresh session; its file
+  is now kept beside the new one, and `byj session list` names it.
+
+- **A watch that could never fire is refused**, saying why: a bad regular
+  expression, an unknown condition, a threshold that is no number.
+
+- **`byj profile write` takes only a JSON object.** `null` or `[]` replaced the
+  project's profile with an empty one.
+
 - **A tool says which arguments it does not have.** A model that asked `grep` to
   ignore case, or `bash` for a `timeout-ms`, had them dropped unsaid; `bash`
   takes `timeout-ms` now.

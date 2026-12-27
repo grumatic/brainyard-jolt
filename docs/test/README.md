@@ -20,26 +20,27 @@
 - 2026-12-27 회차: `638be9d` 뒤에 바뀐 것과 새 각도(읽을 수 없는 설정, 쓸 수 없는 HOME, 인라인 모드, 좁은 창)를 보았다. 전의 시나리오는 다시 실행하지 않았다. 찾은 13개 가운데 12개를 고쳤다.
 - 같은 날 두 번째 회차: 채널(`--serve`, `--attach`), ACP 의 잘못된 요청, 파이프 입력, 함께 쓸 수 없는 플래그, 뒤로 보낸 작업을 보았다. `.85`, `.88`, `.89`, `.90`, `.92` 를 고쳤고, `.91` 은 byj 가 준 ID 를 다시 여는 클라이언트를 막게 되어 고치지 않았다.
 - 두 번째 회차에는 스크립트로 된 전의 시나리오 350개도 다시 실행했다. 337개가 통과했다. 나머지 13개 가운데 12개는 조건을 기다리는 스크립트로 따로 돌려 통과했다. 원인은 정해 둔 대기 시간, 권한 모드가 셋이라고 본 스크립트, 대역의 답을 팀원이 먼저 가져간 것이다. `CFG-13` 은 경고가 대화상자로 바뀌어(`byj-e4my`) 기대를 고쳤다.
+- 같은 날 세 번째 회차: 모든 하위 명령에 잘못된 입력을 넣고, 저장 파일을 하나씩 깨뜨려 보았다. 찾은 5개(`.93`–`.97`)를 고쳤다. 실제 창(cua-driver)은 보지 않았고 화면은 tmux 로 확인했다.
 - 첫 회차의 cua-driver 확인은 반쪽이다. macOS Terminal 창에 띄운 byj 의 글을 접근성 트리로 읽었으나, Stage Manager 가 창을 썸네일로 줄여 그림으로는 보지 못했다. 사용자의 화면을 가로채지 않으려고 앞으로 꺼내지 않았다.
 
 ## 영역별 결과
 
 | 영역 | 요구사항 | 시나리오 | 통과 |
 |---|---|---|---|
-| [명령줄](01-cli.md) | 6 | 58 | 58 |
+| [명령줄](01-cli.md) | 6 | 59 | 59 |
 | [전체 화면 TUI](02-tui.md) | 14 | 80 | 80 |
-| [세션과 턴](03-sessions-turns.md) | 8 | 53 | 53 |
-| [권한과 설정](04-permissions-config.md) | 16 | 58 | 58 |
-| [확장(MCP·스킬·도구·에이전트)](05-extensions.md) | 10 | 44 | 44 |
-| [자동화와 자기개선](06-automation.md) | 13 | 87 | 87 |
+| [세션과 턴](03-sessions-turns.md) | 8 | 54 | 54 |
+| [권한과 설정](04-permissions-config.md) | 16 | 59 | 59 |
+| [확장(MCP·스킬·도구·에이전트)](05-extensions.md) | 10 | 45 | 45 |
+| [자동화와 자기개선](06-automation.md) | 13 | 89 | 89 |
 | [외부 연동](07-integration.md) | 9 | 47 | 47 |
 
 ## 전체 검사
 
 | 명령 | exit | 요약 |
 |---|---|---|
-| `dev/cold-load.sh` | 0 | 2026-12-27: 321 namespaces, 12 at a time, in 61 s |
-| `jolt test:byj` | 0 | 2026-12-27: Ran 1976 tests. 19595 assertions passed, 0 failures, 0 errors. |
+| `dev/cold-load.sh` | 0 | 2026-12-27: 321 namespaces, 12 at a time, in 47 s |
+| `jolt test:byj` | 0 | 2026-12-27: Ran 1978 tests. 19619 assertions passed, 0 failures, 0 errors. |
 | `jolt test:sdk` | 0 | `638be9d` 의 결과: 25 passed in 46.01s |
 | `dev/acp-interop.sh` | 0 | `638be9d` 의 결과: 14 checks passed, 5 checks passed |
 | `jolt test-serial:byj` | 1 | `fe49771` 의 결과, 이번 회차에는 돌리지 않음: 1917 tests, 0 failures, 0 errors; 688 s > 360 s budget (byj-mf8a), QA session turn ref; BY_TEST_TIMEOUT_MS=600000 |
@@ -147,6 +148,11 @@
 | byj-1v78.90 | P3 | closed | byj ask / --prompt 가 --resume, --resume-latest, --serve 를 말없이 버리고 이력 없이 답한다 |
 | byj-1v78.91 | P3 | closed (고치지 않음) | ACP session/load 가 없는 세션 ID 에 성공이라 답하고 그 이름의 새 세션을 연다 |
 | byj-1v78.92 | P3 | closed | 도구가 모르는 인자를 말없이 버린다 (bash 의 background=true 가 그냥 앞에서 돈다) |
+| byj-1v78.93 | P2 | closed | 울릴 수 없는 감시(schedule$watch, byj schedule watch)가 등록된다 |
+| byj-1v78.94 | P2 | closed | byj profile write 가 JSON 객체가 아닌 것(null, [], 5)으로 확인된 프로필을 덮어쓴다 |
+| byj-1v78.95 | P3 | closed | schedule add 의 :at 이 글이면 자바 캐스트 오류를 보인다 |
+| byj-1v78.96 | P3 | closed | 읽을 수 없는 session.edn 의 세션이 byj session list 에서 말없이 사라진다 |
+| byj-1v78.97 | P4 | closed | byj mcp catalog 가 맞는 서버가 없으면 빈 줄만 낸다 |
 
 ## 다시 검증할 때
 

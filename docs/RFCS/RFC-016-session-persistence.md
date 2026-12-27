@@ -238,7 +238,10 @@ seen had the session never stopped. The user gets one line:
 ```
 
 **A snapshot that cannot be read starts a fresh session** with an error line,
-and the file is left on disk: it is the only copy of whatever went wrong. That
+and the file is kept on disk: it is the only copy of whatever went wrong. The
+fresh session has the same id, so the file is first renamed beside its new one
+(`persist/set-aside!`, `session.edn.unread-<ms>`) and the line says where;
+`byj session list` names each one it could not read on stderr (`byj-1v78.96`). That
 covers unreadable EDN, a non-map, a `:schema-version` this build does not
 write, and a readable file that is not a snapshot's shape. That is checked
 against `persist/snapshot-schema` (byj-gly.204), with the problems named, e.g.
@@ -404,6 +407,7 @@ someone with three and then shows them one (`byj-gly.75`).
 | A note is left only for a session there is, handed out oldest first and once, and is not a session (RFC-069). | `persist-test/a-note-is-left-for-a-session-s-next-turn` |
 | A delete removes the session's directory and its transcript tree; one another live process holds is refused and kept. | `acp-test/a-saved-session-is-deleted` |
 | A missing, unreadable, or wrong-version snapshot is a reported problem, never an exception, and the file is left alone. | `persist-test/a-bad-snapshot-is-reported-not-thrown` |
+| A session resumed from a snapshot that cannot be read keeps that file beside its new one, and `session list` names it. | `persist-test/a-session-survives-a-restart`, `main-test/session-list-names-a-session-it-cannot-read` |
 | A snapshot of the wrong shape is a problem naming what is wrong; what `save!` writes always has the shape. | `persist-test/a-bad-snapshot-is-reported-not-thrown`, `persist-test/what-save-writes-is-a-snapshot` |
 | Sessions list newest first; a broken one is listed with its problem and is never "latest". | `persist-test/listing-and-latest` |
 | A run's set comes back in order with the one in front, only what is still saved; a front that is gone falls back to the first; the record is not a session; a snapshot's last question is its last turn's. | `persist-test/a-run-remembers-the-set-it-had-open` |

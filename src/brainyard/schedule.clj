@@ -198,7 +198,9 @@
 
 (defn read-spec [project id]
   (let [f (spec-file project id)]
-    (when (.isFile f) (try (edn/read-string (slurp f)) (catch Throwable _ nil)))))
+    (when (.isFile f)
+      (let [s (try (edn/read-string (slurp f)) (catch Throwable _ nil))]
+        (when (map? s) s)))))
 
 (defn specs
   "Every job of `project`, oldest first."
@@ -283,6 +285,7 @@
       (and (not (str/blank? (str cron))) (nil? parsed))
       {:error (str "invalid :cron '" cron "' — five fields: minute hour day-of-month month day-of-week")}
       (and (some? in) (not (and wait (pos? wait)))) {:error (str "invalid :in '" in "' — a delay like 90s, 20m, 2h, or ms")}
+      (and (some? at) (not (number? at))) {:error (str "invalid :at '" at "' — epoch ms, or give :in a delay like 20m")}
       :else
       (let [nxt (cond parsed (next-fire-after parsed now) at (long at) :else (+ now wait))
             spec (cond-> {:id (gen-id (or title prompt) now)
@@ -571,6 +574,28 @@
                       :note (if (str/blank? (str note)) "" (str "\nYour note: " note))
                       :after (fill (if (false? once) (:again t) (:once t)) {:id id})})))
 
+(def ^:private watch-ops #{:changed :matches :zero-exit :nonzero-exit :increased :threshold})
+
+(defn- when-error
+  "Why a watch's `:when` could never hold, or nil (byj-1v78.93). One that read
+  as a watch and never fired looked like a thing still waited for."
+  [{:keys [op re cmp value]}]
+  (let [op (keyword (or op :changed))]
+    (cond
+      (not (watch-ops op)) (str "unknown :when '" (name op) "' — one of " (str/join ", " (sort (map name watch-ops))))
+      (and (= :matches op) (str/blank? (str re))) ":matches needs :re"
+      (= :matches op) (try (re-pattern (str re)) nil
+                           (catch Throwable _ (str "invalid :re '" re "' — not a regular expression")))
+      (and (= :threshold op) (nil? (as-num value))) (str ":threshold needs a number in :value, not " (pr-str value))
+      (and (= :threshold op) (some? cmp) (not (#{:gt :ge :lt :le :eq} (keyword cmp))))
+      (str "unknown :cmp '" (name cmp) "' — one of gt, ge, lt, le, eq"))))
+
+(defn- delay-error
+  "Why `v`, given for `k`, is no length of time, or nil."
+  [k v]
+  (when (and (some? v) (not (str/blank? (str v))) (not (pos? (or (delay-ms v) 0))))
+    (str "invalid " k " '" v "' — 30s, 5m, 1h")))
+
 (defn add-watch!
   "A watch of session `session`: a `:cmd` run, or a `:path` looked at, every
   `:every` (\"30s\", default 30 s, at least 5 s) or on `:cron`, firing when
@@ -587,7 +612,9 @@
     (cond
       (and (str/blank? (str cmd)) (str/blank? (str path))) {:error (tool-words/says "schedule/add-watch!")}
       (and cron (nil? parsed)) {:error (str "invalid :cron '" cron "'")}
-      (and (= :matches (keyword (:op w))) (str/blank? (str (:re w)))) {:error ":matches needs :re"}
+      (not (or (str/blank? (str cmd)) (str/blank? (str path)))) {:error "give :cmd or :path, not both"}
+      (when-error w) {:error (when-error w)}
+      (or (delay-error :every every) (delay-error :for for)) {:error (or (delay-error :every every) (delay-error :for for))}
       (limits-error opts) {:error (limits-error opts)}
       :else
       (write-spec! project
@@ -619,6 +646,9 @@
   (when-let [s (read-spec project id)]
     (let [obs (probe! project (:probe s))
           now ((or now-fn #(System/currentTimeMillis)))
+          ;; one kept before its :when was checked is an error each look, not a
+          ;; probe that never ends (byj-1v78.93)
+          obs (if-let [e (and (nil? (:error obs)) (when-error (:when s)))] {:error e} obs)
           held? (and (nil? (:error obs)) (predicate-met? (:when s) (:last-observation s) obs))
           fire? (and (nil? (:error obs)) (or held? (boolean asked?)))
           text (when fire? (fired-text s obs (and asked? (not held?))))]
