@@ -973,7 +973,7 @@
   session next asks for input (byj-gly.143)."
   [["/queue" "lines waiting for the turn to end; [cancel all|N]"]
    ;; the frame's rails (byj-gly.123): what you see, never the model's
-   ["/show" "what the screen shows beside the conversation: [usage|tips] turns it on or off"]
+   ["/show" "what the screen shows beside the conversation: [usage|tips|recap] turns it on or off"]
    ["/left" "the left rail: open or close it (ctrl+l); [VIEW]"]
    ["/right" "the right rail: open or close it (ctrl+r); [VIEW]"]])
 
@@ -981,7 +981,8 @@
   "What /show turns on or off, each with what it is (byj-qzqf.1); the config
   key that keeps it on is `config/shown-keys`'."
   [[:usage "turns, calls, tokens and cost" "show-usage?"]
-   [:tips "tips and key hints in the footer" "show-tips?"]])
+   [:tips "tips and key hints in the footer" "show-tips?"]
+   [:recap "a recap after a long turn" "recap?"]])
 
 (defn show-command
   "What `/show ARGS` says about `shown`, the set of what is on the screen, and
@@ -998,7 +999,8 @@
       (str/blank? arg)
       [(str/join "\n" (for [[w d _] showable] (str "/show " (name w) " — " d ": " (if (on? w) "on" "off")))) shown]
       :else
-      [(str "/show takes " (str/join " or " (map (comp name first) showable)) ", not " arg) shown])))
+      [(str "/show takes " (let [ws (map (comp name first) showable)]
+                           (str (str/join ", " (butlast ws)) " or " (last ws))) ", not " arg) shown])))
 
 (defn queue-command
   "What `/queue ARGS` says about `queue`, and the queue it leaves: `[text
@@ -1130,7 +1132,7 @@
    ;; how much of a turn is shown — the run's, which :output-style sets
    ;; (byj-gly.112); a renderer made without one gets its own from :verbose
    :display   (or display-box (atom (if verbose :verbose :normal)))
-   ;; what is shown beside the conversation, a set of :usage and :tips: the
+   ;; what is shown beside the conversation, a set of :usage, :tips and :recap: the
    ;; run's box, which /show and the :show-…? keys write, and a cell of it to
    ;; draw from. Nothing more unless asked (byj-qzqf.1)
    :shown-box (or shown-box (atom #{}))

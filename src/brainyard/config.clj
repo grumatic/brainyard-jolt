@@ -632,8 +632,9 @@
 
 (def shown-keys
   "The config keys that put more on the full-screen renderer's screen, each
-  with what it shows (`:shown-box`, RFC-028)."
-  {:show-usage? :usage :show-tips? :tips})
+  with what it shows (`:shown-box`, RFC-028). `:recap?` is also whether a
+  recap is asked for at all (`:session/recap?`, byj-cbxo)."
+  {:show-usage? :usage :show-tips? :tips :recap? :recap})
 
 (defn shown
   "What `config` puts on the screen beside the conversation: a set of

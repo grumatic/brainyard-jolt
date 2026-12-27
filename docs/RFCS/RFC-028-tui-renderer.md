@@ -113,8 +113,9 @@ unless asked for, each a config key and a word of `/show`:
 |---|---|---|
 | `usage` | `:show-usage?` | the usage row; the predictor and tokens on a running turn's line; every call's time and size |
 | `tips` | `:show-tips?` | the footer's help tips; `(shift+tab to cycle)` and `· ← for agents` beside the mode |
+| `recap` | `:recap?` (on by default) | the recap after a long turn; off, the model is not asked for one (RFC-004, `byj-cbxo`) |
 
-`/show usage` and `/show tips` turn one on or off at once, in every session of
+`/show usage`, `/show tips` and `/show recap` turn one on or off at once, in every session of
 the window, and the session never hears of it (`ui-commands`); `/show` alone
 says which are on. The config key keeps it: `/config show-usage? true` is in
 force at once too. Both write the run's `:shown-box`, a set, which every

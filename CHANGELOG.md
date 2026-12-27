@@ -6,6 +6,9 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **`/show recap` turns the recap after a long turn on or off** in the window.
+  Off, the model is not asked for one. `/config recap? false` keeps it off.
+
 - **The left rail's Self-improvement section turns config, memory and input
   suggestions on and off**, beside tool and skill distillation. Turning input
   suggestions on or off now takes effect at once, not from the next session.

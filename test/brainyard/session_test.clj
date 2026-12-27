@@ -342,6 +342,13 @@
                                        :config {:working-dir "." :max-iterations 4 :persist-session? false
                                                 :recap? false :recap-after-ms 0})]
       (is (= 1 (get-in final [:usage :llm-calls])))))
+  (testing "/show recap decides in its window, whatever the config, and off spends no call (byj-cbxo)"
+    (doseq [[shown config? calls] [[#{} true 1] [#{:recap} false 2]]]
+      (let [{:keys [final]} (run-session ["q"] (recap-or (answer "a"))
+                                         :shown-box (atom shown)
+                                         :config {:working-dir "." :max-iterations 4 :persist-session? false
+                                                  :recap? config? :recap-after-ms 0})]
+        (is (= calls (get-in final [:usage :llm-calls])) (pr-str shown)))))
   (testing "a recap that fails is no recap — the session carries on"
     (let [{:keys [final out]} (run-session ["q" "r"]
                                            (fn [messages]
@@ -487,6 +494,8 @@
   ;; byj-qzqf.1: the edited key alone, so what /show turned on stays
   (is (= #{} (config/shown {})) "nothing beside the conversation unless asked")
   (is (= #{:usage :tips} (config/shown {:show-usage? true :show-tips? true})))
+  (is (= #{:recap} (config/shown (:config (config/load-config {:working-dir "/nonexistent" :project-dir "/nonexistent" :home "/nonexistent"}))))
+      "by default, the recap alone")
   (let [base {:working-dir "." :max-iterations 4 :persist-session? false :show-usage? false}
         file (atom base)
         box (atom #{:tips})

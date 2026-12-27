@@ -167,6 +167,11 @@ wrote, and it is kept in `:conversation-title` and in the snapshot. The recap is
 turn ran, which is why a short turn gets none: its answer is still on the
 screen.
 
+`/show recap` turns recaps on or off in the window, for a running turn too:
+where the run has a `:shown-box` (RFC-028), it decides in `:recap?`'s place,
+and an edited `:recap?` writes it (`byj-cbxo`). Off, no call is made, so the
+conversation gets no new title either, as with `:recap? false`.
+
 The recap is optional by construction, a `:fallback` whose second child is an
 empty `:sequence`, and best effort: a recap that fails is no recap, never a
 failed turn. Its call is counted in the session's `:usage` like any other.
@@ -595,7 +600,7 @@ drift the moment one of them is edited.
 | The transcript and the per-call records are windows, not ledgers. | the transcript, `:transcript-max-lines` (10000): `session-test/the-transcript-keeps-its-configured-window`; the call records, `agent/max-usage-calls`: nothing asserts that bound |
 | Every command is in `session/commands`, and the help text is that list rendered. | `session/help-text` is built from `commands`, so it cannot omit one |
 | A long turn ends with a recap that reads the history and the turn just ended; the recap is counted as a call and leaves the answers alone. | `session-test/a-long-turn-ends-with-a-recap` |
-| A short turn, or `:recap? false`, gets no recap, and a recap that fails costs nothing but itself. | `session-test/a-recap-is-earned-and-never-costs-a-turn` |
+| A short turn, `:recap? false` or `/show recap` off, gets no recap and spends no call, and a recap that fails costs nothing but itself. | `session-test/a-recap-is-earned-and-never-costs-a-turn` |
 | Every `:recap-every-nth-turns`th turn is recapped however short, and a long turn whatever its number. | `session-test/short-turns-are-recapped-every-nth-turn` |
 | `:session.turn/end` carries how long the turn took and the local time it ended. | `session-test/a-long-turn-ends-with-a-recap` |
 | A turn that fails — by LLM errors or by the inner tree failing — ends that turn, never the session. | `session-test/a-failed-turn-does-not-end-the-session` |

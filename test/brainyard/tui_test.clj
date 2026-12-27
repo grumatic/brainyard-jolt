@@ -613,6 +613,12 @@
       (is (= #{} @box))
       (is (= "  ▸▸ auto mode on" (from-bottom 1)))
       (is (str/blank? (from-bottom 5))))
+    (testing "/show recap is the run's too, which the session reads (byj-cbxo)"
+      (type! "/show recap") (enter!) (g/frame!)
+      (is (= #{:recap} @box))
+      (is (str/includes? (screen-text r) "/config recap? true keeps it so"))
+      (type! "/show recap") (enter!) (g/frame!)
+      (is (= #{} @box)))
     (testing "what is in front of you is still said"
       (reset! (:flash c) "copied") (g/frame!)
       (is (str/ends-with? (from-bottom 1) "copied"))))
@@ -623,9 +629,9 @@
       (doseq [s ["/quit  end the session" "/show " "/queue " "shift+tab " "ctrl-c " "ctrl-g "]]
         (is (str/includes? (screen-text r) s)))))
   (testing "/show alone lists them, and a word it does not know says so"
-    (is (= "/show usage — turns, calls, tokens and cost: on\n/show tips — tips and key hints in the footer: off"
+    (is (= "/show usage — turns, calls, tokens and cost: on\n/show tips — tips and key hints in the footer: off\n/show recap — a recap after a long turn: off"
            (first (tui/show-command #{:usage} ""))))
-    (is (= ["/show takes usage or tips, not cost" #{:tips}] (tui/show-command #{:tips} "cost")))))
+    (is (= ["/show takes usage, tips or recap, not cost" #{:tips}] (tui/show-command #{:tips} "cost")))))
 
 (deftest a-calls-line-says-its-time-when-it-was-long
   (let [line (fn [shown ms]
