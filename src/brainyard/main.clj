@@ -1814,7 +1814,7 @@
         ;; the calls a turn waits on, for ctrl+g (byj-gly.391): the
         ;; renderer's and the session's, as cancellers are
         backgrounders (atom {})
-        r (tui/make {:verbose verbose :cancellers cancellers :backgrounders backgrounders :display-box (:display-box base)
+        r (tui/make {:verbose verbose :cancellers cancellers :backgrounders backgrounders :display-box (:display-box base) :shown-box (:shown-box base)
                      ;; a clicked relative path resolves here; marks only with the mouse on
                      :working-dir (:working-dir (:config base))
                      :open-link open-link
@@ -4056,6 +4056,7 @@
         opts (assoc opts :display-box display-box)
         base {:lm lm
               :display-box display-box
+              :shown-box (atom (config/shown config))
               ;; the environment this run resolved, .env included, so anything
               ;; that has to find a key later resolves it the same way (RFC-013)
               :env-fn env

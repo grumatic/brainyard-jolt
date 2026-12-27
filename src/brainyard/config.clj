@@ -171,6 +171,10 @@
    :output-style {:family :session :type "keyword" :default :default
                   :enum [:default :concise :explanatory]
                   :doc "How much of a turn is shown: default (the answer and the tools it called), concise (the answer, no tool block), explanatory (everything, each event's payload included). -v still shows the turn narrating itself."}
+   :show-usage? {:type "boolean" :default false :family :session
+                 :doc "The full-screen renderer shows what the session has done and spent: turns, calls, tokens and cost above the input, the predictor and tokens of a running turn, the size of each result. Off, a subscription window near its limit is still said, and /usage tells the rest. /show usage turns it on or off in this window alone."}
+   :show-tips? {:type "boolean" :default false :family :session
+                :doc "The full-screen renderer's footer turns through tips, the keys and commands there are, and says the keys beside the permission mode. /help lists them all; /show tips turns this on or off in this window alone."}
    :transcript-max-lines {:family :session :type "integer" :default 10000
                           :doc "Lines of the session's own transcript kept — what /capture writes and a resumed session draws again. The oldest go first; the turns themselves are in the snapshot and the trajectory."}
    :scrollback-max-entries {:family :session :type "integer" :default 2500
@@ -625,6 +629,17 @@
   (`:display-box`, RFC-004): default the answer and its tool calls, concise the
   answer alone, explanatory every event's payload too."
   {:default :normal :concise :quiet :explanatory :debug})
+
+(def shown-keys
+  "The config keys that put more on the full-screen renderer's screen, each
+  with what it shows (`:shown-box`, RFC-028)."
+  {:show-usage? :usage :show-tips? :tips})
+
+(defn shown
+  "What `config` puts on the screen beside the conversation: a set of
+  `shown-keys`' values."
+  [config]
+  (set (for [[k what] shown-keys :when (true? (get config k))] what)))
 
 (defn stream-where-watched
   "`config` with `:stream?` on when no layer set it and someone watches the

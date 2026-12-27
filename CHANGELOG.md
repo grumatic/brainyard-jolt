@@ -6,6 +6,17 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **The full-screen session shows less by default.** The turn, token and cost
+  counts, the rotating tips and the key hints in the footer are off: `/show
+  usage` and `/show tips` turn them on or off in the window, and `/config
+  show-usage? true` or `show-tips? true` keeps them. A subscription window near
+  its limit is still shown, and `/help` now lists the keys. A call says its time only from a second up, and a
+  command that went well shows its output without `status: completed`.
+
+- **Every open session shows the permission mode in force.** With several
+  open, only the last one opened followed a change: another could say `auto`
+  while `bypass` was on.
+
 - **A `config.edn` that cannot be read is no longer written over.** With a
   bracket missing, `/config KEY VALUE` replaced the whole file with that one
   key; it now says the file cannot be read and leaves it as it is.

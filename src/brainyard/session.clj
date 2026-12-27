@@ -2729,7 +2729,10 @@
                  ;; when its tools are not registered (byj-gly.362.1)
                  (command-file-error ctx cmd e)
                  (emit ctx :info (share-command ctx (rest (str/split (str/trim (:input @st-memory)) #"\s+")))))
-      "/help" (emit ctx :info (help-text-for config))
+      ;; a front end with keys and commands of its own says them too (byj-qzqf.1)
+      "/help" (let [text (help-text-for config)]
+                (when-not (some-> (:present ctx) (apply [:help {:text text}]))
+                  (emit ctx :info text)))
       "/login" (emit ctx :info (login-command ctx :login (subs (str/trim (:input @st-memory)) (count "/login"))))
       "/logout" (emit ctx :info (login-command ctx :logout (subs (str/trim (:input @st-memory)) (count "/logout"))))
       "/config" (let [[_ k v] (str/split (str/trim (:input @st-memory)) #"\s+" 3)]
@@ -3037,6 +3040,12 @@
               ;; how much every viewer shows follows an edited :output-style
               (when-let [[_ _ style] (first (filter #(= :output-style (first %)) applied))]
                 (some-> (:display-box ctx) (reset! (get config/output-styles style :normal))))
+              ;; and what the screen shows beside it: only the keys edited, so
+              ;; what /show turned on in this window stays (byj-qzqf.1)
+              (doseq [[k _ on?] applied
+                      :let [what (get config/shown-keys k)]
+                      :when what]
+                (some-> (:shown-box ctx) (swap! (if on? conj disj) what)))
               (events/emit! ctx :config/applied {:keys (mapv first applied)})
               (emit ctx :info (str "config changed, in force from this turn: "
                                    (str/join ", " (for [[k a b] applied] (configbox/change-line k a b)))))))
@@ -4260,6 +4269,9 @@
                        :lm-flagged? (boolean (:lm-flagged? opts))
                        ;; how much a viewer shows, which :output-style sets
                        :display-box (:display-box opts)
+                       ;; what the screen shows beside the conversation: the
+                       ;; :show-…? keys, and /show in the window (byj-qzqf.1)
+                       :shown-box (:shown-box opts)
                        ;; a front end's own view of what a command reports —
                        ;; `(present kind data)`, true when it showed it (the
                        ;; config editor, the model picker); nil prints text

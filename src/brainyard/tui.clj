@@ -958,8 +958,9 @@
   100)
 
 (def ^:private chrome-rows
-  "Rows the transcript does not get: the blank row and the usage row under it,
-  the rule above the input, the input line, the rule under it, and the footer."
+  "Rows the transcript does not get: the blank row and the usage row under it
+  — given back while that has nothing to say (`usage-rows`) — the rule above
+  the input, the input line, the rule under it, and the footer."
   6)
 
 (declare external-editor! open-link! hand-terminal!)
@@ -972,8 +973,32 @@
   session next asks for input (byj-gly.143)."
   [["/queue" "lines waiting for the turn to end; [cancel all|N]"]
    ;; the frame's rails (byj-gly.123): what you see, never the model's
+   ["/show" "what the screen shows beside the conversation: [usage|tips] turns it on or off"]
    ["/left" "the left rail: open or close it (ctrl+l); [VIEW]"]
    ["/right" "the right rail: open or close it (ctrl+r); [VIEW]"]])
+
+(def showable
+  "What /show turns on or off, each with what it is (byj-qzqf.1); the config
+  key that keeps it on is `config/shown-keys`'."
+  [[:usage "turns, calls, tokens and cost" "show-usage?"]
+   [:tips "tips and key hints in the footer" "show-tips?"]])
+
+(defn show-command
+  "What `/show ARGS` says about `shown`, the set of what is on the screen, and
+  the set it leaves: `[text shown]`. It lasts as long as the window; the
+  config key keeps it."
+  [shown args]
+  (let [arg (str/lower-case (str/trim (str args)))
+        [what doc k] (first (filter #(= arg (name (first %))) showable))
+        on? #(contains? shown %)]
+    (cond
+      what
+      [(str doc ": " (if (on? what) "off" "on") " in this window · /config " k " " (not (on? what)) " keeps it so")
+       (if (on? what) (disj shown what) (conj shown what))]
+      (str/blank? arg)
+      [(str/join "\n" (for [[w d _] showable] (str "/show " (name w) " — " d ": " (if (on? w) "on" "off")))) shown]
+      :else
+      [(str "/show takes " (str/join " or " (map (comp name first) showable)) ", not " arg) shown])))
 
 (defn queue-command
   "What `/queue ARGS` says about `queue`, and the queue it leaves: `[text
@@ -1032,7 +1057,7 @@
   (when-let [out (attention-sequence (:attention c) (or @(:session-name c) @(:title c)) (boolean (System/getenv "TMUX")))]
     ((:signal! c) out)))
 
-(defn- new-cells [{:keys [max-lines commands editor display-box verbose copier image-reader suggestions? permission-mode-box
+(defn- new-cells [{:keys [max-lines commands editor display-box shown-box verbose copier image-reader suggestions? permission-mode-box
                           lm lm-box on-agents working-dir mouse? open-link attention signal! rails rails-saved backgrounders]
                    :or {max-lines 500}}]
   {:lines     (r/atom [])       ; [{:kind :text}], the transcript as it was said
@@ -1103,6 +1128,11 @@
    ;; how much of a turn is shown — the run's, which :output-style sets
    ;; (byj-gly.112); a renderer made without one gets its own from :verbose
    :display   (or display-box (atom (if verbose :verbose :normal)))
+   ;; what is shown beside the conversation, a set of :usage and :tips: the
+   ;; run's box, which /show and the :show-…? keys write, and a cell of it to
+   ;; draw from. Nothing more unless asked (byj-qzqf.1)
+   :shown-box (or shown-box (atom #{}))
+   :shown     (r/atom (set (some-> shown-box deref)))
    ;; how a fold's whole text is shown outside the transcript; a test passes
    ;; its own, since the real one needs a terminal to hand over
    :editor    (or editor external-editor!)
@@ -1320,7 +1350,7 @@
                     (if (> (count ls) max-lines) (subvec ls (- (count ls) max-lines)) ls)))))
 
 (defn- sub-freeze! [{:keys [subs] :as c} id]
-  (doseq [entry (block-lines (get-in @subs [id :iter]))] (sub-say! c id entry))
+  (doseq [entry (block-lines (get-in @subs [id :iter]) (contains? @(:shown c) :usage))] (sub-say! c id entry))
   (swap! subs update id #(when % (assoc % :iter nil)))
   nil)
 
@@ -1480,6 +1510,17 @@
   longer one is laid out under it."
   80)
 
+(defn- without-success
+  "A command's result map without `status: completed · exit-code: 0` when it
+  printed something: the call's green bullet says it went well, and what it
+  printed is what a person reads. One that printed nothing, failed or was
+  cut off keeps both (byj-qzqf.2)."
+  [v]
+  (if (and (map? v) (= "completed" (:status v)) (= 0 (:exit-code v))
+           (string? (:output v)) (not (str/blank? (:output v))))
+    (dissoc v :status :exit-code)
+    v))
+
 (defn- lay-out
   "A value read back from a result, as rows. A map is brainyard's
   `render-kv-body`: `name: value`, a string bare, text — a file's `:content`,
@@ -1488,13 +1529,19 @@
   last, and the short values share rows — `status: completed · exit-code: 0`
   — so the few rows a result shows in passing say what happened AND how the
   output starts: one per key, they were all three rows, and the text was
-  never seen without a click (byj-gly.240). Anything else is `pprint`'s
-  layout, or JSON's for a JSON result."
+  never seen without a click (byj-gly.240). A command that went well and
+  printed something is its output alone (`without-success`). Anything else is
+  `pprint`'s layout, or JSON's for a JSON result."
   [v json?]
-  (let [show (fn [x] (if json? (json/write-str x) (pr-str x)))
+  (let [bare (without-success v)
+        only-output (when (and (not= bare v) (= [:output] (keys bare))) (str/trimr (:output bare)))
+        v bare
+        show (fn [x] (if json? (json/write-str x) (pr-str x)))
         laid (fn [x] (if json? (json/pretty-str x) (str/trimr (with-out-str (pprint/pprint x)))))
         under (fn [t] (str/join "\n" (map #(str "  " %) (str/split-lines t))))]
-    (if (and (map? v) (seq v))
+    (cond
+      only-output only-output
+      (and (map? v) (seq v))
       (let [parts (for [[k x] (sort-by (fn [[_ x]] (cond (text-block? x) 2 (coll? x) 1 :else 0)) v)
                         :let [label (str (if (keyword? k) (name k) k) ":")]]
                     (cond
@@ -1512,7 +1559,7 @@
                                  (conj rows p))))
                            [] shorts)]
         (str/join "\n" (concat packed others)))
-      (laid v))))
+      :else (laid v))))
 
 (defn reflow
   "A collection's printed text broken into lines WITHOUT reading it, for text
@@ -1728,15 +1775,20 @@
   [n]
   (if (< n 1000) (str n " chars") (format "%.1fk chars" (/ n 1000.0))))
 
+(def slow-call-ms
+  "How long a call takes before its line says so."
+  1000)
+
 (defn- call-note
-  "What a finished call's line says after it: how long it took and how much
-  it returned — brainyard's `done, 0.3s, 1.2k chars`, the outcome being the
-  bullet's colour here (byj-gly.240). nil while it runs, and for a call read
-  back from a transcript, which kept neither."
-  [r]
+  "What a finished call's line says after it: how long it took, from
+  `slow-call-ms` up. With the usage shown (`usage?`), every call's time and how
+  much it returned — brainyard's `done, 0.3s, 1.2k chars`, the outcome being
+  the bullet's colour here (byj-gly.240, byj-qzqf.2). nil while it runs, and
+  for a call read back from a transcript, which kept neither."
+  [r usage?]
   (let [parts (cond-> []
-                (:elapsed-ms r) (conj (call-time-str (:elapsed-ms r)))
-                (:chars r) (conj (chars-str (:chars r))))]
+                (and (:elapsed-ms r) (or usage? (<= slow-call-ms (:elapsed-ms r)))) (conj (call-time-str (:elapsed-ms r)))
+                (and usage? (:chars r)) (conj (chars-str (:chars r))))]
     (when (seq parts)
       {:text (str " · " (str/join " · " parts)) :style {:dim true :bold false}})))
 
@@ -1756,8 +1808,8 @@
   (RFC-003 'The thought'). Streamed, it used to vanish once the reply landed.
   An iteration that called nothing shows none: that thought comes before an
   answer, and it says the result is in whatever it is asked to say
-  (byj-gly.280.3)."
-  [{:keys [calls results thought verdicts progress progress-call]}]
+  (byj-gly.280.3). `usage?` puts each call's time and size on its line."
+  [{:keys [calls results thought verdicts progress progress-call]} & [usage?]]
   (vec
    (concat
     (when (and (seq calls) (not (str/blank? (str thought))))
@@ -1768,7 +1820,7 @@
                (concat
                 [{:kind :answer :text ""}
                  {:kind :call :text (call-summary call) :margin margin
-                  :after (call-note r)
+                  :after (call-note r usage?)
                   :opens (child-of call r)
                   :bullet {:text (if (= :predictor (:step-kind call)) predictor-bullet bullet)
                            :style (cond error? {:color red}
@@ -2832,9 +2884,10 @@
   few rows that vanish when nothing is running.
 
   The turn's line is a turning glyph and a word, with how long the turn has
-  been going and what it has written so far: the word says whether it is
-  waiting on a model (and which predictor, when one is named) or working
-  through what the model asked for.
+  been going: the word says whether it is
+  waiting on a model or working through what the model asked for. With the
+  usage shown (`:usage?` in `status`), which predictor, and what the turn has
+  written so far.
 
   `tick` is not read, only passed: it is what makes a frame happen while these
   numbers change, since nothing else about them does."
@@ -2855,9 +2908,9 @@
                       (str/join " · "
                                 (remove nil?
                                         [(when since (elapsed-str since now))
-                                         (:predictor think)
+                                         (when (:usage? status) (:predictor think))
                                          (let [out (- (or output-tokens 0) (or turn-output-from 0))]
-                                           (when (pos? out) (str "↓ " (tokens-str out) " tokens")))
+                                           (when (and (:usage? status) (pos? out)) (str "↓ " (tokens-str out) " tokens")))
                                          ;; a call it waits on, long enough to be worth moving
                                          (when (:movable status) "ctrl+g runs it in the background")]))
                       ")")}])
@@ -2879,12 +2932,12 @@
   long enough that a quick call does not flash it (byj-gly.391)."
   2000)
 
-(defn- busy-view [{:keys [busy status tick backgrounders]} open!]
+(defn- busy-view [{:keys [busy status tick backgrounders shown]} open!]
   (fn []
     (let [now (System/currentTimeMillis)
           ;; a plain atom, read as the spinner's tick repaints this
           movable (count (filter #(>= (- now (:since %)) background-hint-ms) (vals (some-> backgrounders deref))))
-          lines (busy-lines @busy (cond-> @status (pos? movable) (assoc :movable movable)) now @tick)]
+          lines (busy-lines @busy (cond-> (assoc @status :usage? (contains? @shown :usage)) (pos? movable) (assoc :movable movable)) now @tick)]
       (into [:vbox {}]
             (concat
              (when (seq lines) [[:label {:label ""}]])
@@ -3097,7 +3150,7 @@
   being looked at, with its live block and its streaming reply. The children
   are read only while one is on screen, so a subagent's work never lays the
   root's transcript out again. Called while rendering and by search alike."
-  [{:keys [lines live iter subs viewing unfolded display]}]
+  [{:keys [lines live iter subs viewing unfolded display shown]}]
   (let [sub (when-let [id @viewing] (get @subs id))
         [lines live iter] (if sub
                             [(:lines sub) (:live sub) (:iter sub)]
@@ -3107,20 +3160,35 @@
         ;; arrive and changes shape at the end. Behind the blank row a thought
         ;; and an answer have once they are said (`block-lines`, `:emit`):
         ;; without it, all above moved down a row as each one settled (byj-gdkg)
-        entries (cond-> (into lines (when-not (= :quiet @display) (block-lines iter)))
+        entries (cond-> (into lines (when-not (= :quiet @display) (block-lines iter (contains? @shown :usage))))
                   live (into (cons {:kind :answer :text ""}
                                    (if (= :reasoning (:field live))
                                      [(thought-entry (:text live))]
                                      (answer-entries (:text live))))))]
     (mapv #(as-shown @unfolded %) entries)))
 
+(declare usage-line)
+
+(defn- usage-parts
+  "What the usage row says, `[text style]` each, or nil for no row at all: a
+  subscription window at 90% or more always — from the last snapshot only,
+  never a network call from a frame (byj-gly.324; Codex's as its rollouts last
+  reported it, byj-gly.430.7) — and what the session has done and spent when
+  it is shown (byj-qzqf.1)."
+  [{:keys [status shown]}]
+  (let [counts @status
+        warned (for [w [(claude-usage/warning) (codex-usage/warning)] :when w]
+                 [(str "⚠ " w) {:color :yellow}])]
+    (seq (cond-> (vec warned)
+           (contains? @shown :usage) (conj [(usage-line counts) {:dim true}])))))
+
 (defn- transcript-height
   "Rows the transcript has: the screen less the chrome, the menu and what is
   in flight — which take their rows from it, or the input line would be pushed
   off the screen. NOT the tick: it only turns the spinner, and reading it
   re-laid the whole transcript eight times a second (provenance P-19)."
-  [{:keys [size menu busy status draft search picker]}]
-  (max 1 (- (:h @size) chrome-rows (menu-height @menu) (picker-height @picker (:h @size) (:w @size))
+  [{:keys [size menu busy status draft search picker shown] :as c}]
+  (max 1 (- (:h @size) (if (usage-parts c) chrome-rows (dec chrome-rows)) (menu-height @menu) (picker-height @picker (:h @size) (:w @size))
             ;; the input's own rows past the first, while it holds several
             (if @search 0 (dec (input-rows @draft (- (:w @size) 2))))
             (busy-height (busy-lines @busy @status 0 0)))))
@@ -3366,23 +3434,17 @@
        (when (pos? (or cost 0)) (str " · $" (format "%.4f" (double cost))))))
 
 (defn- usage-view
-  "What the session has done and spent, right-aligned above the input, with a
-  blank row over it so it stands apart from the last line of the transcript
-  (byj-gly.284)."
-  [{:keys [status]}]
+  "What `usage-parts` says, right-aligned above the input, with a blank row
+  over it so it stands apart from the last line of the transcript
+  (byj-gly.284); the blank row alone when it says nothing."
+  [c]
   (fn []
-    [:vbox {}
-     [:label {:label ""}]
-     [:hbox {}
-      [:label {:hexpand true :label ""}]
-      ;; a subscription window at 90% or more, from the last snapshot only:
-      ;; never a network call from a frame (byj-gly.324)
-      (when-let [w (claude-usage/warning)]
-        [:label {:label (str "⚠ " w " · ") :color :yellow}])
-      ;; and a Codex window, as its rollouts last reported it (byj-gly.430.7)
-      (when-let [w (codex-usage/warning)]
-        [:label {:label (str "⚠ " w " · ") :color :yellow}])
-      [:label {:label (usage-line @status) :dim true}]]]))
+    (let [parts (usage-parts c)]
+      (into [:vbox {} [:label {:label ""}]]
+            (when parts
+              [(into [:hbox {} [:label {:hexpand true :label ""}]]
+                     (for [[i [text style]] (map-indexed vector parts)]
+                       [:label (assoc style :label (str (when (pos? i) " · ") text))]))])))))
 
 (defn mode-label
   "The permission mode as the footer shows it: `[glyph text color hint?]`, or nil
@@ -3399,7 +3461,8 @@
     ["?" (str (name mode) " mode on") nil true]))
 
 (def help-tips
-  "What the footer's right side says when nothing more pressing is on — one at
+  "What the footer's right side says when nothing more pressing is on and tips
+  are shown (`:show-tips?`, /show tips; off unless asked, byj-qzqf.1) — one at
   a time, a new one every `tip-every-ms`, so the keys and commands are found
   without reading /help. brainyard's `help_tips.clj` `static-tips`, with the
   port's own keys and commands: every tip names something that exists here.
@@ -3413,6 +3476,7 @@
    "/model switches the model · /config edits settings"
    "tab completes a command · → takes the suggestion"
    "/usage for tokens and cost · /capture saves the conversation"
+   "/show usage keeps the counts on the screen · /show tips hides these"
    "/status shows the session, the model and the settings in force"
    "/task lists background work · /todo shows the checklist"
    "ctrl-g sends a long tool call to the background · the turn carries on"
@@ -3422,6 +3486,33 @@
    "click an underlined path:line or URL to open it"
    "/queue lists what you typed while a turn ran"
    "/config output-style: default, concise or explanatory · /mcp lists servers"])
+
+(def key-help
+  "The keys this renderer answers to, `[keys what]`, under `/help`'s commands:
+  the footer says them only when tips are shown (byj-qzqf.1)."
+  [["ctrl-c" "cancel the turn"]
+   ["ctrl-q" "quit"]
+   ["ctrl-g" "send the tool call a turn waits on to the background"]
+   ["shift+tab" "the next permission mode"]
+   ["←" "on an empty line: this window's sessions"]
+   ["→" "on an empty line: take the suggested question"]
+   ["alt+enter" "a new line"]
+   ["tab" "complete a command"]
+   ["↑ ↓" "your earlier lines"]
+   ["pgup pgdn" "scroll, as the wheel does"]
+   ["ctrl-f" "find in the conversation"]
+   ["ctrl-o" "open a folded result in $EDITOR; a click unfolds it"]
+   ["ctrl-v" "paste a copied image"]
+   ["ctrl-l ctrl-r" "the left and the right rail"]])
+
+(defn help-lines
+  "`text`, the session's own `/help`, and under it what this renderer adds:
+  its commands and its keys, last, where a long list leaves off."
+  [text]
+  (let [table (fn [rows]
+                (let [wide (+ 2 (reduce max 0 (map (comp text/width first) rows)))]
+                  (for [[k doc] rows] (str k (apply str (repeat (- wide (text/width k)) " ")) doc))))]
+    (str/join "\n" (concat [text "" "On this screen:"] (table ui-commands) ["" "Keys:"] (table key-help)))))
 
 (def tip-every-ms
   "How long a help tip stays before the next one."
@@ -3445,9 +3536,10 @@
    (< (- now (or (some-> (:typed-at cells) deref) 0)) typing-quiet-ms)))
 
 (defn next-tip!
-  "The loop's tip timer: the footer's next tip, unless a key is being typed."
+  "The loop's tip timer: the footer's next tip, unless a key is being typed.
+  With no tips shown it does nothing, so an idle screen is not repainted."
   [cells]
-  (when-not (typing-now? cells) (swap! (:tip-at cells) inc)))
+  (when-not (or (typing-now? cells) (not (contains? @(:shown cells) :tips))) (swap! (:tip-at cells) inc)))
 
 (defn next-spinner-frame!
   "The loop's spinner timer: its next frame, unless a key is being typed."
@@ -3493,10 +3585,14 @@
   (byj-gly.380). A tip is the least of it, and is cut to what the left
   leaves; anything else on the right is what is in front of you, so it stays
   and the left gives way — its hints first, then the mode."
-  [{:keys [status queue viewing subs search menu flash mode picker tip-at on-agents rail-focus rails rail-views size shares] share-cell :share}]
+  [{:keys [status queue viewing subs search menu flash mode picker tip-at shown on-agents rail-focus rails rail-views size shares] share-cell :share}]
   (fn []
     (let [{:keys [tasks]} @status
+          ;; the keys beside the mode are tips too: /help lists them
+          tips? (contains? @shown :tips)
           [glyph text color hint?] (mode-label @mode)
+          hint? (and hint? tips?)
+          on-agents (when tips? on-agents)
           queued (count @queue)
           ;; this session's share and the others this process started (RFC-043)
           sharing (share/footer (some-> share-cell deref) (some-> shares deref))
@@ -3536,6 +3632,7 @@
             ;; nothing more pressing: a tip, which the loop turns every
             ;; tip-every-ms. How to take a suggestion is said beside the
             ;; suggestion, in the input, as brainyard's placeholder says it
+            (not tips?) ["" {:dim true}]
             :else [(nth help-tips (mod @tip-at (count help-tips))) {:dim true ::tip true}])
           tip? (::tip right-style)
           right-style (dissoc right-style ::tip)
@@ -4736,7 +4833,11 @@
         c (assoc c :rows-of (target-rows (rows-cache (:lines c) (:max-lines c))))
         ;; whoever changes the mode — shift+tab here, or an edited config the
         ;; session applied — the footer shows the one in force
-        _ (when-let [b (:mode-box c)] (add-watch b ::mode (fn [_ _ _ m] (reset! (:mode c) m))))
+        ;; — in every renderer of the run: the box is shared, so each watch has
+        ;; a key of its own, or the last one made was the only one told, and
+        ;; the others went on saying auto under bypass (byj-qzqf.3)
+        _ (when-let [b (:mode-box c)] (add-watch b [::mode (random-uuid)] (fn [_ _ _ m] (reset! (:mode c) m))))
+        _ (add-watch (:shown-box c) [::shown (random-uuid)] (fn [_ _ _ s] (reset! (:shown c) (set s))))
         ;; what is kept of the rails, told whenever it changes (byj-gly.457)
         _ (when-let [f (:on-rails opts)]
             (let [last-kept (atom (frame/kept-rails @(:rails c)))]
@@ -4828,6 +4929,14 @@
                               [said q] (queue-command @(:queue c) args)]
                           (say! c :you line)
                           (reset! (:queue c) q)
+                          (say! c :info said)
+                          true)
+                        ;; what the screen shows beside the conversation (byj-qzqf.1)
+                        (re-matches #"/show(?:\s+(.*))?" line)
+                        (let [[_ args] (re-matches #"/show(?:\s+(.*))?" line)
+                              [said shown] (show-command @(:shown c) args)]
+                          (say! c :you line)
+                          (reset! (:shown-box c) shown)
                           (say! c :info said)
                           true)
                         ;; a rail's: it changes only what is on the screen, so
@@ -5146,7 +5255,7 @@
                      (and (= "" text) (not (or @(:search c) @(:picker c)))) (paste-clipboard!)
                      :else (paste-text! text))))
         freeze-block! (fn []
-                        (when-let [block (when-not (= :quiet @(:display c)) (block-lines @(:iter c)))]
+                        (when-let [block (when-not (= :quiet @(:display c)) (block-lines @(:iter c) (contains? @(:shown c) :usage)))]
                           (doseq [entry block] (say! c entry)))
                         (reset! (:iter c) nil))
         cancel! (fn []
@@ -5212,6 +5321,7 @@
                                                  p))))
                                     true))
                               (do (open-picker! {:kind :config :title "config" :items items}) true)))
+                  :help (do (say! c :info (help-lines (:text data))) true)
                   ;; what is wrong with the settings, in a dialog (byj-e4my):
                   ;; more of it joins the one still up
                   :problems (when (and (seq (:lines data)) (not @closed?))
@@ -5238,7 +5348,8 @@
                   ;; its whole result under it, folded past its first rows
                   ;; (byj-gly.273.3)
                   :tool-call (do (say-all! c (block-lines {:calls [(select-keys data [:tool-name :tool-args])]
-                                                           :results (pretty-results (sized [data]))}))
+                                                           :results (pretty-results (sized [data]))}
+                                                          (contains? @(:shown c) :usage)))
                                  ;; a person's ask that could not reach its
                                  ;; subagent says why where they are watching
                                  ;; (byj-gly.344): never sent to the root instead

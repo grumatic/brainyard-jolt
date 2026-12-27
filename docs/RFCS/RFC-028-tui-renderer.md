@@ -88,13 +88,13 @@ given and two seams block the thread the kernel runs on.
 │   ⎿  four deps                         │   what the turn is DOING
 │ ⏺ Heading                              │   :answer, read as markdown
 │   │ (+ 1 2)                            │   a fenced block, styled as code
-│ ✶ thinking… (7.1s · ↓ 1.4k tokens)     │   in flight: the turn, tasks, subagents
-│ turn 1 · 2 calls · tokens 10.62K/1.37K │   the session so far, right-aligned
+│ ✶ thinking… (7.1s)                     │   in flight: the turn, tasks, subagents
+│                                        │   the session so far, when it is shown
 │ › /history  past lines                 │   only while a command is half-typed
 ├────────────────────────────────────────┤
 │ ❯ ▊                                    │   the entry, always focusable
 ├───────────────────── claude-code/opus ─┤   the rule: the model in use
-│   ▸▸ auto mode on (shift+tab …)  ctrl… │   footer: the permission mode, the keys
+│   ▸▸ auto mode on                      │   footer: the permission mode
 └────────────────────────────────────────┘
 ```
 
@@ -102,6 +102,29 @@ A permission ask floats over all of it as a modal overlay, and its buttons
 answer in the ask channel's own letters — `brainyard.permission` still decides
 what an answer MEANS, and a config is still only ever written by a person
 pressing a key (RFC-012).
+
+**The screen shows the conversation, and the rest when asked**
+(`byj-qzqf.1`, `.2`). Driven under tmux at 60 to 160 columns, an idle screen
+carried a usage row, a tip that changed every 10 s and was cut short in a
+narrow window, and two key hints beside the mode. Two things are now off
+unless asked for, each a config key and a word of `/show`:
+
+| `/show` | Config key | What it puts on |
+|---|---|---|
+| `usage` | `:show-usage?` | the usage row; the predictor and tokens on a running turn's line; every call's time and size |
+| `tips` | `:show-tips?` | the footer's help tips; `(shift+tab to cycle)` and `· ← for agents` beside the mode |
+
+`/show usage` and `/show tips` turn one on or off at once, in every session of
+the window, and the session never hears of it (`ui-commands`); `/show` alone
+says which are on. The config key keeps it: `/config show-usage? true` is in
+force at once too. Both write the run's `:shown-box`, a set, which every
+renderer watches; an edited config changes only the key that was edited, so
+what `/show` turned on stays. Off, the usage row's line is the transcript's,
+and the tip timer repaints nothing. What needs the person is shown either
+way: a subscription window at 90%, the tasks and the queue, a share, a flash,
+and the keys of whatever has them (a picker, a menu, a rail, a find).
+`/help` ends with this renderer's own commands and keys (`help-lines`, handed
+the session's text by `:present :help`), which it did not list before.
 
 Four things follow brainyard's renderer rather than the line one:
 
@@ -131,8 +154,9 @@ Four things follow brainyard's renderer rather than the line one:
   true` beside it), a value cut past 200 characters —
   its bullet
   dim while it runs, green when it returns and red when it fails, and once it
-  has returned, a dim ` · 1.2s · 3.4k chars` after it: how long it took and how
-  much came back, brainyard's `done, 1.2s, 3.4k chars` (`call-note`; the time
+  has returned, a dim ` · 1.2s` after it when it took a second or more
+  (`slow-call-ms`), and with the usage shown every call's time and how much
+  came back, brainyard's `done, 1.2s, 3.4k chars` (`call-note`; the time
   rides on `:agent.tools/results` as `:elapsed-ms` and is kept out of the
   results a model reads again, where it would differ on every run). An
   argument of several lines — a bash script, a file's content — is `key=↓`,
@@ -154,8 +178,9 @@ Four things follow brainyard's renderer rather than the line one:
   than one `\n`-escaped string, and a collection too long for its key's line
   laid out under it. Scalars come first, collections next and text last, and
   the short ones share a row, so the first rows shown say what happened AND how
-  the output starts — `status: completed · exit-code: 0`, `output:`, its first
-  line. One key a row, those rows were all spent on the keys, and the output
+  the output starts — `status: failed · exit-code: 2`, `output:`, its first
+  line. A command that went well and printed something is its output alone
+  (`without-success`): its bullet is green. One key a row, those rows were all spent on the keys, and the output
   was never seen without a click; the tmux run found it (byj-gly.240, .241).
   One that starts like a collection but was cut short — past its cap, or the
   400 characters a resumed transcript keeps of each result — no longer reads
@@ -1135,14 +1160,17 @@ Four things follow brainyard's renderer rather than the line one:
   footer's left is the mode in force — `▸▸ auto mode on` (yellow),
   `▸▸ auto-approve mode on` (magenta), `‖ ask-each-time mode on` (dim),
   `✕ deny-by-default mode on` (red), `▸▸ bypass mode on` (red) — with `(shift+tab to cycle)` after all
-  but ask-each-time. Shift+tab steps `permission/cycle-modes`
+  but ask-each-time while tips are shown. The box is the run's, and every
+  session of the window watches it under a key of its own: under one key, the
+  last session opened was the only one told, and the others went on saying
+  auto under bypass (`byj-qzqf.3`). Shift+tab steps `permission/cycle-modes`
   (auto → auto-approve → ask-each-time → bypass, the last stepped over in a byj
   an agent's shell started) by writing the run's
   `:permission-mode-box`, which every gate reads at every call (RFC-012), so
   the change reaches the next tool call, mid-turn included. Since
   glimmer-tui#15 the view's `:on-key` is offered `:back-tab` before the loop
   would move the focus with it, and always claims it (byj-gly.272). The turn and call
-  counts moved to the usage row above the input, before the tokens and cost:
+  counts moved to the usage row above the input (shown with `/show usage`), before the tokens and cost:
   `turn 2 · 5 calls · tokens 1.12M/3.14K (last call: 250.00K/512) · $0.0123`.
   Counts carry their unit (`tui/token-count`: K and M, two decimals). The
   session's total is the bill; the last call's input is what says how full the
@@ -1153,7 +1181,7 @@ Four things follow brainyard's renderer rather than the line one:
   a renderer (`make`) and a thread of its own, so a background turn keeps
   running and keeps writing to its own transcript; the screen mounts whichever
   renderer is in front, or the session list. ← on an empty input line opens
-  the list (the footer says `· ← for agents`): a header with how many sessions
+  the list (the footer says `· ← for agents` while tips are shown): a header with how many sessions
   await input, work, wait and have ended, then the sessions grouped by
   `session-state` — `:needs-input` (a permission ask is up), `:working` (a turn
   runs), `:idle`, `:ended` — each row its name (the one it was given, RFC-016
@@ -1218,7 +1246,8 @@ Four things follow brainyard's renderer rather than the line one:
   iteration's thought above its calls again, from the snapshot
   (`byj-gly.280.4`,
   `tui-test/a-resumed-session-shows-its-thoughts-and-its-suggestion`).
-- **The footer turns through help tips.** When nothing more pressing is on —
+- **The footer turns through help tips, when they are shown** (`/show tips`).
+  When nothing more pressing is on —
   a flash, the picker, the menu, a find, a child's transcript, scrolling back —
   the footer's right says one of `help-tips`, the keys and commands this
   renderer has, and the loop moves on to the next every `tip-every-ms` (10 s).
@@ -1790,6 +1819,9 @@ not repeat them (`byj-gly.252`).
 | A modified key glimmer decodes — shift+→, ctrl+←, a run it has no name for — types nothing into the input or the find field, nor moves the caret; the same characters typed are text. | `tui-test/an-escape-run-glimmer-did-not-know-types-nothing` |
 | A key in ncurses' code range that glimmer does not name types nothing into a field; a character typed in that range still does. | `tui-test/a-key-ncurses-has-a-code-for-types-nothing` |
 | A rail drawn over the centre has the keys, however it was opened, and closes as it gives them back. | `tui-test/a-rail-with-no-room-draws-over-the-centre`, `tui-test/the-left-rail-is-the-windows-sessions` |
+| The usage row, a turn's tokens, the tips and the footer's key hints are shown only when asked for, by `/show` or a config key; with none the row is the transcript's and the tip timer changes nothing; `/show` reaches every session of the window and never the session loop; an edited key changes only itself. | `tui-test/the-screen-shows-counts-and-tips-only-when-asked`, `session-test/what-the-screen-shows-follows-an-edited-config` |
+| A call says its time from a second up, and its size only with the usage shown. | `tui-test/a-calls-line-says-its-time-when-it-was-long` |
+| Every open session shows the permission mode in force, whichever changed it. | `tui-test/every-open-session-shows-the-runs-permission-mode` |
 | The footer is never wider than the centre: a tip is cut first, then the left's hints and mode give way to what is in front of you. | `tui-test/a-long-footer-never-pushes-a-rail-off-the-screen` |
 | The left rail is the window's sessions in the list's groups, marked on its own; Enter on another switches to it and opens its rail there. | `tui-test/the-left-rail-is-the-windows-sessions` |
 | The rails come back as a restart left them — each one's open?, view and width, and every view's folds but Activity's — put back once the screen's size is known; a rail that would be drawn over the centre comes back closed, a view a side no longer has is its first, and an unreadable file is no state. A move of the mark is not kept. | `tui-frame-test/the-rails-are-kept-as-they-were-left`, `tui-frame-test/a-stacks-folds-are-its-sections-titles`, `tui-test/the-rails-come-back-as-a-restart-left-them`, `rail-state-test/the-frame-and-the-folds-outlast-the-store`, `rail-state-test/a-file-that-cannot-be-read-is-no-state`, `main-test/a-sessions-rails-are-the-runs-kept-ones` |

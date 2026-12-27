@@ -483,6 +483,23 @@
                                              l)))))
       (is (= :quiet @box)))))
 
+(deftest what-the-screen-shows-follows-an-edited-config
+  ;; byj-qzqf.1: the edited key alone, so what /show turned on stays
+  (is (= #{} (config/shown {})) "nothing beside the conversation unless asked")
+  (is (= #{:usage :tips} (config/shown {:show-usage? true :show-tips? true})))
+  (let [base {:working-dir "." :max-iterations 4 :persist-session? false :show-usage? false}
+        file (atom base)
+        box (atom #{:tips})
+        in (atom ["/help" "EDIT" "/help"])]
+    (run-session [] (answer "a")
+                 :config base :config-loaded base :shown-box box
+                 :reload-config (fn [] {:config @file})
+                 :read-input (fn [_] (let [[x] (swap-vals! in #(vec (rest %))) l (first x)]
+                                       (if (= "EDIT" l)
+                                         (do (swap! file assoc :show-usage? true) "/help")
+                                         l))))
+    (is (= #{:usage :tips} @box))))
+
 (deftest a-config-problem-is-said-once-until-it-changes
   (let [base {:working-dir "." :max-iterations 4 :persist-session? false}
         problems (atom ["a.edn: first"])

@@ -421,7 +421,7 @@
     (finally (claude-usage/reset!*))))
 
 (deftest the-status-bar-counts-what-the-turn-spends
-  (let [r (mounted {:cols 70 :rows 9})]
+  (let [r (mounted {:cols 70 :rows 9 :shown-box (atom #{:usage :tips})})]
     ((:on-event r) :session.turn/start {:turn 3 :question "hi"})
     ((:on-event r) :predictor/call {:usage {:input-tokens 120 :output-tokens 7}})
     ((:on-event r) :task/created {:id "task-1"})
@@ -556,7 +556,7 @@
     (g/frame!)
     (let [lines (vec (drop-while #(not (str/includes? % "bash(command=ls)")) (scr/lines (:screen r))))]
       (testing "the first lines of a result, and a count of the rest"
-        (is (= ["⏺ bash(command=ls) · 9 chars" "  ⎿  a" "     b" "     c" "     … +2 lines · click to show them"] (subvec lines 0 5))))
+        (is (= ["⏺ bash(command=ls)" "  ⎿  a" "     b" "     c" "     … +2 lines · click to show them"] (subvec lines 0 5))))
       (testing "a long one-line result is one row, cut at the margin, not a dozen wrapped ones"
         (let [r2 (mounted {:cols 40 :rows 16})
               ;; cut short by its cap, so it does not read back as data and is
@@ -576,6 +576,76 @@
         (is (= "⏺ done" (last (remove #(or (str/blank? %) (str/includes? % "tokens "))
                                        (take-while #(not (str/starts-with? % "───")) lines)))))))))
 
+;; byj-qzqf: the screen says the conversation, and the rest when asked
+(deftest the-screen-shows-counts-and-tips-only-when-asked
+  (let [box (atom #{})
+        r (mounted {:cols 90 :rows 14 :shown-box box :permission-mode-box (atom :auto) :on-agents (fn [])})
+        other (tui/make {:shown-box box})
+        c (:cells r)
+        lines #(vec (scr/lines (:screen r)))
+        from-bottom #(str/trimr (let [ls (lines)] (ls (- (count ls) %))))]
+    ((:emit r) :answer (str/join "\n" (map #(str "line " %) (range 20))))
+    ((:on-event r) :session.turn/start {:turn 2})
+    ((:on-event r) :agent.llm/request {:predictor-id "react/think-act"})
+    ((:on-event r) :predictor/call {:usage {:input-tokens 10621 :output-tokens 1367}})
+    (g/frame!)
+    (testing "by default: the mode, the input, and a running turn with its time"
+      (is (= "  ▸▸ auto mode on" (from-bottom 1)))
+      (is (str/starts-with? (from-bottom 3) "❯ "))
+      (is (str/blank? (from-bottom 5)) "the row over the input's rule is air")
+      (is (re-find #"… \(\d+\.\ds\)$" (from-bottom 6)) "no predictor, no tokens")
+      (is (= "  line 19" (from-bottom 8)) "the row the counts had is the transcript's")
+      (is (not (re-find #"tokens|turn 2|shift\+tab|for agents|/help lists" (screen-text r)))))
+    (testing "with no tips, the tip timer changes nothing"
+      (tui/next-tip! c)
+      (is (= 0 @(:tip-at c))))
+    (testing "/show usage puts the counts on, at once, in every session of the window"
+      (type! "/show usage") (enter!) (g/frame!)
+      (is (= #{:usage} @box @(:shown c) @(:shown (:cells other))))
+      (is (str/ends-with? (from-bottom 5) "turn 2 · 1 call · tokens 10.62K/1.37K (last call: 10.62K/1.37K)"))
+      (is (str/includes? (screen-text r) "/config show-usage? true keeps it so"))
+      (is (empty? @(:queue c)) "the session never hears of it"))
+    (testing "/show tips the footer's, and each again takes it off"
+      (type! "/show tips") (enter!) (g/frame!)
+      (is (str/includes? (from-bottom 1) "(shift+tab to cycle) · ← for agents"))
+      (type! "/show tips") (enter!)
+      (type! "/show usage") (enter!) (g/frame!)
+      (is (= #{} @box))
+      (is (= "  ▸▸ auto mode on" (from-bottom 1)))
+      (is (str/blank? (from-bottom 5))))
+    (testing "what is in front of you is still said"
+      (reset! (:flash c) "copied") (g/frame!)
+      (is (str/ends-with? (from-bottom 1) "copied"))))
+  (testing "/help says this screen's commands and keys, which the footer no longer does"
+    (let [r (mounted {:cols 100 :rows 60})]
+      (is (true? ((:present r) :help {:text "/quit  end the session"})))
+      (g/frame!)
+      (doseq [s ["/quit  end the session" "/show " "/queue " "shift+tab " "ctrl-c " "ctrl-g "]]
+        (is (str/includes? (screen-text r) s)))))
+  (testing "/show alone lists them, and a word it does not know says so"
+    (is (= "/show usage — turns, calls, tokens and cost: on\n/show tips — tips and key hints in the footer: off"
+           (first (tui/show-command #{:usage} ""))))
+    (is (= ["/show takes usage or tips, not cost" #{:tips}] (tui/show-command #{:tips} "cost")))))
+
+(deftest a-calls-line-says-its-time-when-it-was-long
+  (let [line (fn [shown ms]
+               (let [r (mounted {:cols 60 :rows 14 :shown-box (atom shown)})]
+                 ((:on-event r) :agent.iteration/start {:iteration 1})
+                 ((:on-event r) :agent.tools/calls {:tool-calls [{:tool-name "bash" :tool-args {:command "ls"}}]})
+                 ((:on-event r) :agent.tools/results {:results [{:tool-result "a" :elapsed-ms ms}]})
+                 (g/frame!)
+                 (str/trimr (first (filter #(str/includes? % "bash(") (scr/lines (:screen r)))))))]
+    (is (= "⏺ bash(command=ls)" (line #{} 7)))
+    (is (= "⏺ bash(command=ls) · 1.2s" (line #{} 1234)))
+    (is (= "⏺ bash(command=ls) · 7ms · 1 chars" (line #{:usage} 7)))))
+
+;; byj-qzqf.3: with two sessions open, the first went on saying auto under bypass
+(deftest every-open-session-shows-the-runs-permission-mode
+  (let [box (atom :auto)
+        rs (vec (repeatedly 3 #(tui/make {:permission-mode-box box})))]
+    (reset! box :bypass)
+    (is (= [:bypass :bypass :bypass] (mapv #(deref (:mode (:cells %))) rs)))))
+
 (deftest token-counts-carry-their-unit
   (is (= ["0" "999" "1.00K" "3.14K" "999.49K" "1.00M" "1.12M" "12.35M"]
          (mapv tui/token-count [nil 999 1000 3141 999490 999500 1123456 12345678])))
@@ -586,7 +656,7 @@
         "no call yet, no last call")))
 
 (deftest the-input-sits-between-two-rules-under-what-is-running
-  (let [r (mounted {:cols 70 :rows 12})]
+  (let [r (mounted {:cols 70 :rows 12 :shown-box (atom #{:usage :tips})})]
     ;; a full transcript, so a blank row above the spinner is padding and not
     ;; merely the transcript running out
     ((:emit r) :answer (str/join "\n" (map #(str "line " %) (range 20))))
@@ -692,7 +762,7 @@
             (is (= 0 (tui/scroll-offset c -5)))))))))
 
 (deftest a-resumed-session-is-on-the-screen-again
-  (let [r (mounted {:cols 60 :rows 18})]
+  (let [r (mounted {:cols 60 :rows 18 :shown-box (atom #{:usage :tips})})]
     ((:on-event r) :session/resumed
      {:id "s1" :turn-count 6 :usage {:llm-calls 11 :input-tokens 900 :output-tokens 80}
       :transcript [[:you "list agents"]
@@ -1554,7 +1624,7 @@
     (is (= "abc" @(:draft c)) "at the end of a line with text, nothing to cut either")))
 
 (deftest the-models-next-question-is-offered-in-the-input
-  (let [r (mounted {:cols 60 :rows 12})
+  (let [r (mounted {:cols 60 :rows 12 :shown-box (atom #{:usage :tips})})
         c (:cells r)]
     ((:on-event r) :session.turn/start {:turn 1})
     ((:on-event r) :session.turn/end {:next-user-prompt "run the tests too"})
@@ -1595,7 +1665,7 @@
 ;; letters, in byj alone and idle, whose only output then was the tip changing
 ;; under the syllable the terminal was still composing
 (deftest a-clock-does-not-repaint-while-a-key-is-being-typed
-  (let [r (mounted {:cols 90 :rows 12})
+  (let [r (mounted {:cols 90 :rows 12 :shown-box (atom #{:usage :tips})})
         c (:cells r)]
     (testing "untouched, the tip and the spinner move on"
       (tui/next-tip! c) (tui/next-spinner-frame! c)
@@ -1615,7 +1685,7 @@
       (is (= 2 @(:tick c))))))
 
 (deftest the-footer-turns-through-the-help-tips
-  (let [r (mounted {:cols 90 :rows 12})
+  (let [r (mounted {:cols 90 :rows 12 :shown-box (atom #{:usage :tips})})
         c (:cells r)
         footer #(last (scr/lines (:screen r)))]
     (is (str/ends-with? (str/trimr (footer)) (first tui/help-tips)) "a fresh session shows the first")
@@ -1681,7 +1751,7 @@
         c (:cells r)
         ;; the transcript's own rows: the chrome (the rule that counts what is
         ;; below, the input, the footer) changes as the offset does
-        body #(vec (take-while (fn [l] (not (str/includes? l "turn 0"))) (scr/lines (:screen r))))
+        body #(vec (take-while (fn [l] (not (re-find #"lines? below" l))) (scr/lines (:screen r))))
         has? (fn [s] (some #(str/includes? % s) (body)))]
     (dotimes [i 40] ((:say! r) :info (str "line " i)))
     (g/frame!)
@@ -1828,7 +1898,7 @@
       (is (zero? @(:offset c)) "then follows the bottom"))))
 
 (deftest what-is-in-flight-says-so-while-it-is
-  (let [r (mounted {:cols 60 :rows 12})
+  (let [r (mounted {:cols 60 :rows 12 :shown-box (atom #{:usage :tips})})
         busy #(deref (:busy (:cells r)))]
     (testing "a model call in flight is a line with how long it has been going"
       ((:on-event r) :agent.llm/request {:predictor-id "react/think-act"})
@@ -2463,7 +2533,7 @@
 
 (deftest a-footer-cut-short-ends-in-an-ellipsis
   ;; byj-1v78.59, seen live: a narrow window showed "/model switches th"
-  (let [r (mounted {:cols 44 :rows 12})
+  (let [r (mounted {:cols 44 :rows 12 :shown-box (atom #{:usage :tips})})
         c (:cells r)
         longest (apply max-key #(count (nth tui/help-tips %)) (range (count tui/help-tips)))
         footer #(str/trimr (last (scr/lines (:screen r))))]
@@ -2474,7 +2544,7 @@
 
 (deftest the-footer-shows-the-permission-mode-and-shift-tab-cycles-it
   (let [box (atom :auto)
-        r (mounted {:cols 90 :rows 12 :permission-mode-box box})
+        r (mounted {:cols 90 :rows 12 :permission-mode-box box :shown-box (atom #{:usage :tips})})
         footer #(last (scr/lines (:screen r)))]
     (testing "the mode the run started in, with how to change it"
       (is (str/starts-with? (footer) "  ▸▸ auto mode on (shift+tab to cycle)"))
@@ -2517,9 +2587,16 @@
            (tui/pretty-result "{:path \".\" :entries [{:name \"a.clj\" :size 120} {:name \"b\" :dir? true}] :note \"x\"}")))
     (is (str/starts-with? (tui/pretty-result (pr-str {:a (vec (range 40))})) "a:\n  [0")
         "a collection too long for its key's line is laid out under it")
-    (is (= "status: completed · exit-code: 0\noutput:\n  a\n  b"
-           (tui/pretty-result (pr-str (array-map :output "a\nb" :status "completed" :exit-code 0))))
+    (is (= "status: failed · exit-code: 2\noutput:\n  a\n  b"
+           (tui/pretty-result (pr-str (array-map :output "a\nb" :status "failed" :exit-code 2))))
         "short values share a row and the text is last, so the first rows say what happened and how it starts")
+    (is (= ["a\nb" "a" "timed-out?: false\noutput:\n  a\n  b"]
+           (map #(tui/pretty-result (pr-str (merge {:status "completed" :exit-code 0} %)))
+                [{:output "a\nb"} {:output "a\n"} {:output "a\nb" :timed-out? false}]))
+        "a command that went well is what it printed (byj-qzqf.2)")
+    (is (= "status: completed · exit-code: 0 · output: "
+           (tui/pretty-result (pr-str (array-map :status "completed" :exit-code 0 :output ""))))
+        "one that printed nothing says it went well")
     (is (= "a: 1 · b: [1,2]" (tui/pretty-result "{\"a\":1,\"b\":[1,2]}"))
         "JSON's values stay JSON: its keys are not read as EDN")
     (is (= "{}" (tui/pretty-result "{}")))
@@ -3154,7 +3231,7 @@
 
 (deftest left-on-an-empty-line-opens-the-list
   (let [opened (atom 0)
-        r (mounted {:cols 90 :rows 12 :on-agents #(swap! opened inc)})]
+        r (mounted {:cols 90 :rows 12 :shown-box (atom #{:usage :tips}) :on-agents #(swap! opened inc)})]
     (is (str/includes? (last (scr/lines (:screen r))) "← for agents"))
     (g/press! {:type :left}) (g/frame!)
     (is (= 1 @opened))
@@ -3417,7 +3494,7 @@
     (is (not (str/includes? (screen-text r) "first call")))))
 
 (deftest the-status-bar-carries-what-a-turn-cost
-  (let [r (mounted {:cols 74 :rows 8})]
+  (let [r (mounted {:cols 74 :rows 8 :shown-box (atom #{:usage :tips})})]
     (testing "a turn priced at nothing takes no column — the mock prices at zero"
       ((:on-event r) :session.turn/end {:usage {:cost 0.0}})
       (g/frame!)
@@ -3905,7 +3982,7 @@
 (deftest a-call-says-its-time-and-size-and-shows-its-script
   ;; brainyard's `→ bash: called → done, 1.2s, 312 chars` and its boxed `Call`
   ;; section, in this renderer's own shape (byj-gly.240)
-  (let [r (mounted {:cols 60 :rows 20})
+  (let [r (mounted {:cols 60 :rows 20 :shown-box (atom #{:usage :tips})})
         script "cd src\ngrep -rn foo .\n| head\n| sort\n| uniq"]
     ((:on-event r) :agent.iteration/start {:iteration 1})
     ((:on-event r) :agent.tools/calls {:tool-calls [{:tool-name "bash" :tool-args (array-map :command script :timeout 60000)}]})
@@ -3925,9 +4002,9 @@
         (is (= "⏺ bash(command=↓, timeout=60000) · 1.2s · 79 chars" (str/trimr (ls 0))))
         (is (:dim (style-of r "· 1.2s")))
         (is (:bold (style-of r "bash(command"))))
-      (testing "and the result reads name: value, what happened and then how the output starts"
-        (is (= ["  ⎿  status: completed · exit-code: 0" "     output:" "       src/a.clj:1:foo"]
-               (mapv str/trimr (subvec ls 5 8))))))
+      (testing "and the result of a command that went well is what it printed"
+        (is (= ["  ⎿  src/a.clj:1:foo" "     src/b.clj:9:foo"]
+               (mapv str/trimr (subvec ls 5 7))))))
     (testing "two text arguments are each named on their first row"
       (let [rows (#'tui/arg-entries {:tool-args (array-map :old "a\nb" :new "c\nd")})]
         (is (= ["old: a" "b" "new: c" "d"] (map :text rows)))))

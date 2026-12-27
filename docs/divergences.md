@@ -1487,10 +1487,12 @@ word (`idle` / `running` / `paused`), the queue, tasks, calls, tokens and cost.
 Here those fields go where they are read:
 
 - a running turn is a yellow spinner line above the input, with how long it
-  has been going and what it has written;
-- the usage (tokens and cost) is right-aligned just above the input;
+  has been going;
+- the turn, calls, tokens and cost are right-aligned just above the input, and
+  only when asked for (`/show usage`, `:show-usage?`);
 - the input is `❯` between two rules;
-- the turn, calls, tasks and queue are a footer under the input, with the keys.
+- the tasks and queue are a footer under the input, beside the permission
+  mode; brainyard's rotating tips are there when asked for (`/show tips`).
 
 There is no `idle` word: an idle session is one with no spinner line. A line
 you submitted is echoed as `❯` too, so what you typed looks the same in the
