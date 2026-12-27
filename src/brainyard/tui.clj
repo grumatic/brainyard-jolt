@@ -244,6 +244,41 @@
     (reset! term-to-restore nil)
     (try (setenv "TERM" term 1) (catch Throwable _ nil))))
 
+;; --- a second start in one process ----------------------------------------------
+;;
+;; /restart runs byj again in the same process, and ncurses is set up once per
+;; process: a second `initscr` only hands back the first one's screen. But
+;; `setupterm` — glimmer-tui's check before every start, and `terminfo-entry`
+;; above — makes a new terminal record each time and leaves it current, and the
+;; tty modes ncurses switches between live in that record. The second start then
+;; ran on one `initscr` never filled in: the terminal's own echo and newline
+;; handling stayed on, so a typed line was printed over the screen ncurses had
+;; drawn, and leaving byj gave the shell a tty with every mode off (byj-lox5,
+;; provenance P-75).
+;; So the record of the first start is kept, and made current again at each
+;; later one.
+
+(jffi/defcfn ^:private set-curterm "set_curterm" [:pointer] :pointer)
+(jffi/defcfn ^:private reset-prog-mode "reset_prog_mode" [] :int)
+
+(defonce ^:private started-terminal (atom nil))
+
+(defn- keep-terminal!
+  "Run ncurses on the terminal record its first start in this process set up:
+  remembered the first time, made current again, with its modes, every time
+  after (byj-lox5). Called on the loop thread once `initscr` has returned and
+  before the first paint, which is when the root component mounts."
+  []
+  (try
+    ;; set_curterm answers with the record it replaces, the only call that does
+    (let [current (set-curterm jffi/null)]
+      (when-not (zero? (jffi/address current))
+        (let [kept (or @started-terminal (reset! started-terminal current))]
+          (set-curterm kept)
+          (when (not= (jffi/address kept) (jffi/address current))
+            (reset-prog-mode)))))
+    (catch Throwable _ nil)))
+
 ;; --- a lone Escape -------------------------------------------------------------------
 ;;
 ;; glimmer-tui starts ncurses in keypad mode with its escape timer on
@@ -5670,6 +5705,7 @@
                                ;; the session is over: take the terminal back
                                (finally (tui/quit!)))))
         root (fn []
+               (keep-terminal!)
                ;; a form-2 component: the outer fn runs once, on mount, so the
                ;; timers are armed once however often the tree re-renders. They
                ;; run ON the loop thread, the only one that may touch a widget.
@@ -6662,6 +6698,7 @@
                                                   (fn [row] (boolean (some-> (share-ref row) ((:shared? claude-share))))))})
         live (fn [] (remove :ended? @entries))
         root (fn []
+               (keep-terminal!)
                (tui/after! 30 #(do (reset! loop-thread (Thread/currentThread))
                                    (try (terminal-input! mouse?) (catch Throwable _ nil))))
                (tui/every! 120 (fn []

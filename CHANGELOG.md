@@ -47,6 +47,9 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   closed with Enter or Esc: a config file's problems, a refused `/config`
   value, and why a setting may not be changed.
 
+- **The screen is no longer garbled after `/restart`**, and quitting after one
+  no longer leaves the shell's terminal broken (no echo, no line breaks).
+
 ## v0.3.26 — 2026-12-26
 
 - **The binary is 62 MB, not 215 MB** (arm64 macOS), starts sooner and takes

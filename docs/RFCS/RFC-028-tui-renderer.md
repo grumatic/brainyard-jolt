@@ -266,6 +266,13 @@ Four things follow brainyard's renderer rather than the line one:
   rather than draw a prompt the raw-mode input would swallow — and destroy what
   is still running as they give the terminal back, or from a shutdown hook if
   the window is closed first (RFC-009).
+- **A second start in one process runs on the first one's terminal record**
+  (`keep-terminal!`, provenance P-75). `/restart` runs byj again in the same
+  process, where `initscr` only hands back the first screen, while each
+  `setupterm` (glimmer-tui's check before a start, and `start-term!`'s) leaves
+  a new record current, whose tty modes nothing filled in. The first record is
+  kept, and made current again with its modes as the root component mounts,
+  before the first paint.
 - **ncurses starts from an entry whose `rep` it gets right** (`start-term!`,
   provenance P-25). macOS's ncurses is 6.0.20150808; before 20170729 ncurses
   used `rep` for characters past 255, printing one `─` and asking the terminal
@@ -1853,6 +1860,7 @@ not repeat them (`byj-gly.252`).
 | ctrl+g in the list reads its diff off the loop thread: a line under the row says so at once, a second ctrl+g waits for it, and a diff that lands after the list closed changes nothing. | `tui-test/ctrl-g-reads-a-sessions-diff-off-the-loop-thread` |
 | Enter on a subagent's row reads its records only when the renderer did not keep the child, off the loop thread, the list saying so; the session opens on the child when they land, and not at all once the list has closed. | `tui-test/enter-on-a-subagent-reads-its-records-off-the-loop-thread` |
 | This process's pid is asked of the shell once. | `persist-test/the-own-pid-is-asked-of-the-shell-once` |
+| After `/restart` the terminal is in the modes a first start sets, a sent line is echoed once in the transcript, and leaving byj gives the shell its tty back as it was. | `tui-test/a-restart-keeps-the-terminal-as-a-first-start-has-it`, in tmux (skipped where there is none) |
 | The full-screen renderer starts only on a usable terminal. | `main` checks `tui/usable-terminal?` before `run!` and falls back to the line renderer; **nothing automated**, because the failure is a process exit |
 | Every renderer behaviour is asserted with no tty. | `jolt test:byj` is hermetic; `brainyard.tui-test` mounts, types, clicks and asserts on painted text |
 | The toolkit loads, registers, and can answer a blocking permission call. | `dev/brainyard/dev/tui_spike.clj` (a spike, not a test — it times frames and wants a terminal for §6) |

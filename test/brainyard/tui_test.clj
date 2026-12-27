@@ -11,6 +11,7 @@
   honest."
   (:require [brainyard.claude-usage :as claude-usage]
             [brainyard.agent]
+            [brainyard.effect :as fx]
             [brainyard.toolshelf]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
@@ -153,6 +154,54 @@
         "the first plain entry, past one that declares rep too")
     (is (= "xterm-kitty" (tui/start-term "xterm-kitty" 20150808 {"xterm-kitty" :rep}))
         "and the terminal's own when there is none")))
+
+(deftest a-restart-keeps-the-terminal-as-a-first-start-has-it
+  ;; byj-lox5, provenance P-75: /restart starts ncurses a second time in one
+  ;; process, on a terminal record nothing had filled in, so the terminal echoed
+  ;; what was typed over the screen, and quitting left the shell's tty with
+  ;; every mode off. Only a real terminal shows it: driven in tmux.
+  (when (zero? (:exit (fx/sh {:out :string :err :string} "sh" "-c" "command -v tmux")))
+    (let [label (str "byj-restart-" (random-uuid))
+          ;; outside this repository, so the session is not this project's
+          dir (.getCanonicalFile (doto (io/file (System/getProperty "java.io.tmpdir") (str "byj-restart-" (random-uuid))) .mkdirs))
+          project (doto (io/file dir "p") .mkdirs)
+          script (io/file dir "run.sh")
+          before (io/file dir "before")
+          after (io/file dir "after")
+          tmux (fn [& args] (apply fx/sh {:out :string :err :string :env (dissoc (into {} (System/getenv)) "TMUX")}
+                                   "tmux" "-L" label "-f" "/dev/null" args))
+          screen #(str (:out (tmux "capture-pane" "-p" "-t" "t")))
+          until (fn [pred ms] (loop [t 0] (cond (pred) true (> t ms) false :else (do (Thread/sleep 250) (recur (+ t 250))))))
+          shows? (fn [text] (str/includes? (screen) text))
+          ;; Enter after a pause: one that comes with the text is a pasted break
+          send! (fn [line]
+                  (tmux "send-keys" "-t" "t" "-l" line)
+                  (Thread/sleep 500)
+                  (tmux "send-keys" "-t" "t" "Enter"))
+          echoes #(count (re-seq #"❯ /usage" (screen)))]
+      (try
+        (spit script (str "stty -g > " before "\n"
+                          "jolt run:byj -p mock -C " project "\n"
+                          "stty -g > " after "\n"
+                          "sleep 60\n"))
+        (tmux "new-session" "-d" "-s" "t" "-x" "120" "-y" "40" "-c" (System/getProperty "user.dir") (str "sh " script))
+        (is (until #(shows? "ask something") 30000) "the session is up")
+        (send! "/usage")
+        (is (until #(shows? "no calls yet") 10000))
+        (is (= 1 (echoes)) "a first start echoes the line once")
+        (send! "/restart")
+        (is (until #(let [s (screen)] (and (str/includes? s "ask something") (not (str/includes? s "no calls yet")))) 30000)
+            "byj is up again, on a clear transcript")
+        (Thread/sleep 500)
+        (send! "/usage")
+        (is (until #(shows? "no calls yet") 10000))
+        (is (= 1 (echoes)) "and so does the start after a /restart")
+        (tmux "send-keys" "-t" "t" "C-q")
+        (is (until #(and (.exists after) (pos? (.length after))) 20000) "ctrl-q ends it")
+        (is (= (slurp before) (slurp after)) "the shell has its tty back as it was")
+        (finally
+          (tmux "kill-server")
+          (doseq [f (reverse (file-seq dir))] (.delete f)))))))
 
 (deftest tools-are-browsed-with-each-ones-spec-beside-it
   ;; byj-gly.273.1: every tool, filtered by name before description, the marked
