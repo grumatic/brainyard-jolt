@@ -336,6 +336,12 @@
   (is (some #{"~/.brainyard/share/credentials"} (:denied-paths (:config (config/load-config {:working-dir "."}))))
       "byj-share's login is denied by default"))
 
+(deftest the-next-questions-old-key-is-still-read
+  ;; byj-cjoy: brainyard's name, and byj's until it became one of /show's
+  (let [f (write-config! (fresh-dir "renamed-next") {:agent {:config {:enable-input-suggestions false}}})
+        {:keys [config]} (load :working-dir f)]
+    (is (= {:show-next-user-prompt? false} (select-keys config [:show-next-user-prompt? :enable-input-suggestions])))))
+
 (deftest a-renamed-key-is-read-under-its-new-name
   ;; byj-6b9o: flow$* became loop$*, and :flows? :loops?; a file that still
   ;; says :flows? keeps the tools off rather than being called unknown

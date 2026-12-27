@@ -9,9 +9,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 - **`/show recap` turns the recap after a long turn on or off** in the window.
   Off, the model is not asked for one. `/config recap? false` keeps it off.
 
-- **The left rail's Self-improvement section turns config, memory and input
-  suggestions on and off**, beside tool and skill distillation. Turning input
-  suggestions on or off now takes effect at once, not from the next session.
+- **`:enable-input-suggestions` is now `:show-next-user-prompt?`**, and `/show
+  next-user-prompt` turns the model's next question in the empty input line on
+  or off in the window, at once. A config file with the old name is still read;
+  the environment variable is now `BY_SHOW_NEXT_USER_PROMPT`.
+
+- **The left rail's Self-improvement section turns config and memory
+  suggestions on and off**, beside tool and skill distillation.
 
 - **The full-screen session shows less by default.** The turn, token and cost
   counts, the rotating tips and the key hints in the footer are off: `/show

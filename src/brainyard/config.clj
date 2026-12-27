@@ -149,8 +149,8 @@
                     :doc "How long a turn must run before it earns a recap. A short turn is its own recap; 0 recaps every turn."}
    :recap-every-nth-turns {:family :session :type "integer" :default 3
                            :doc "Recap every Nth turn of the session (turn N, 2N, …) however short it was, as well as any turn longer than :recap-after-ms; 0 turns it off."}
-   :enable-input-suggestions {:type "boolean" :default true :family :session
-                              :doc "Offer the model's suggested next question (next-user-prompt) in the empty input line; → takes it."}
+   :show-next-user-prompt? {:type "boolean" :default true :family :session
+                            :doc "Offer the model's suggested next question (next-user-prompt) in the empty input line; → takes it. /show next-user-prompt turns it on and off in the window (brainyard's :enable-input-suggestions)."}
    :enable-console-activity {:type "boolean" :default true :family :session
                              :doc "Tell the next turn about each tool you call directly (`:<tool> …`): the line and the start of its result, so the model knows what you just looked at (brainyard's console activity)."}
    :console-activity-max-entries {:type "integer" :default 10 :family :session
@@ -634,7 +634,8 @@
   "The config keys that put more on the full-screen renderer's screen, each
   with what it shows (`:shown-box`, RFC-028). `:recap?` is also whether a
   recap is asked for at all (`:session/recap?`, byj-cbxo)."
-  {:show-usage? :usage :show-tips? :tips :recap? :recap})
+  {:show-usage? :usage :show-tips? :tips :recap? :recap
+   :show-next-user-prompt? :next-user-prompt})
 
 (defn shown
   "What `config` puts on the screen beside the conversation: a set of
@@ -791,8 +792,10 @@
   "Keys byj renamed, old to new: a config file that still says the old one
   is read as the new one, which wins when both are there, and told so
   (`:renamed`). `:flows?` became `:loops?` when flow$* became loop$*
-  (byj-6b9o)."
-  {:flows? :loops?})
+  (byj-6b9o); `:enable-input-suggestions` is one of what /show shows
+  (byj-cjoy)."
+  {:flows? :loops?
+   :enable-input-suggestions :show-next-user-prompt?})
 
 (defn- rename-old-keys [m]
   (reduce-kv (fn [m old new]

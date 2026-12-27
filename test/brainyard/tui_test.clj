@@ -629,9 +629,9 @@
       (doseq [s ["/quit  end the session" "/show " "/queue " "shift+tab " "ctrl-c " "ctrl-g "]]
         (is (str/includes? (screen-text r) s)))))
   (testing "/show alone lists them, and a word it does not know says so"
-    (is (= "/show usage — turns, calls, tokens and cost: on\n/show tips — tips and key hints in the footer: off\n/show recap — a recap after a long turn: off"
+    (is (= "/show usage — turns, calls, tokens and cost: on\n/show tips — tips and key hints in the footer: off\n/show recap — a recap after a long turn: off\n/show next-user-prompt — the model's next question, offered in the empty input line: off"
            (first (tui/show-command #{:usage} ""))))
-    (is (= ["/show takes usage, tips or recap, not cost" #{:tips}] (tui/show-command #{:tips} "cost")))))
+    (is (= ["/show takes usage, tips, recap or next-user-prompt, not cost" #{:tips}] (tui/show-command #{:tips} "cost")))))
 
 (deftest a-calls-line-says-its-time-when-it-was-long
   (let [line (fn [shown ms]
@@ -715,7 +715,7 @@
 (deftest a-resumed-session-shows-its-thoughts-and-its-suggestion
   ;; byj-gly.280.4: the thought above a call, and the model's next-user-prompt
   ;; in the empty input line, came back with neither
-  (let [r (mounted {:cols 70 :rows 16 :suggestions? true})]
+  (let [r (mounted {:cols 70 :rows 16})]
     ((:on-event r) :session/resumed {:id "s" :next-user-prompt "what is in notes.txt?"
                                      :transcript [[:you "what is here?"]
                                                   [:thought "Listing it first, to see what is here."]
@@ -1630,7 +1630,7 @@
     (is (= "abc" @(:draft c)) "at the end of a line with text, nothing to cut either")))
 
 (deftest the-models-next-question-is-offered-in-the-input
-  (let [r (mounted {:cols 60 :rows 12 :shown-box (atom #{:usage :tips})})
+  (let [r (mounted {:cols 60 :rows 12 :shown-box (atom #{:usage :tips :next-user-prompt})})
         c (:cells r)]
     ((:on-event r) :session.turn/start {:turn 1})
     ((:on-event r) :session.turn/end {:next-user-prompt "run the tests too"})
@@ -1662,20 +1662,22 @@
       (g/frame!)
       (is (str/includes? (screen-text r) "❯ ↳ I want to build  (→ to use)"))))
   (testing "off, nothing is offered"
-    (let [box (atom true)
-          r (mounted {:cols 60 :rows 12 :suggestions-box box})
+    (let [box (atom #{:next-user-prompt})
+          r (mounted {:cols 60 :rows 12 :shown-box box})
           ends #(do ((:on-event r) :session.turn/end {:next-user-prompt %}) (g/frame!))]
       (testing "turned off in the session, the one on offer goes, and on again offers the next (byj-fea6)"
         (ends "run the tests too")
         (is (str/includes? (screen-text r) "run the tests too"))
-        (reset! box false) (g/frame!)
+        (type! "/show next-user-prompt") (enter!) (g/frame!)
+        (is (= #{} @box))
+        (is (str/includes? (str/replace (screen-text r) #"\s+" " ") "/config show-next-user-prompt? false keeps it so"))
         (is (not (str/includes? (screen-text r) "run the tests too")))
         (ends "commit it")
         (is (not (str/includes? (screen-text r) "commit it")))
-        (reset! box true)
+        (type! "/show next-user-prompt") (enter!)
         (ends "push it")
         (is (str/includes? (screen-text r) "push it"))))
-    (let [r (mounted {:cols 60 :rows 12 :suggestions? false})]
+    (let [r (mounted {:cols 60 :rows 12 :shown-box (atom #{})})]
       ((:on-event r) :session.turn/end {:next-user-prompt "run the tests too"})
       (g/frame!)
       (is (not (str/includes? (screen-text r) "run the tests too"))))))

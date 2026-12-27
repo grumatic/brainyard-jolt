@@ -1600,6 +1600,14 @@ gives verbose. An edit applies from the next command or turn, and a project can
 set it once rather than every session. Claude Code's styles also change what the
 model writes; these change only what a viewer shows.
 
+<!-- divergence: the-next-question-is-one-of-what-is-shown -->
+**The model's next question is offered by `:show-next-user-prompt?`, a word of
+`/show`.** brainyard's key is `:enable-input-suggestions`. Here it is one of
+the things the screen shows beside the conversation, with the usage, the tips
+and the recap, so it is named as they are, after the field it shows, and
+`/show next-user-prompt` turns it on and off in the window. A config file with
+brainyard's name is read as the new one, and told so.
+
 <!-- divergence: sessions-are-a-list -->
 **Several sessions are a list, not tabs.** brainyard holds several sessions in
 one TUI as tabs — `/session tabs|switch N|new|close|rename`, Ctrl-N/Ctrl-P to

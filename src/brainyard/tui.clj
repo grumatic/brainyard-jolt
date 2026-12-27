@@ -973,7 +973,7 @@
   session next asks for input (byj-gly.143)."
   [["/queue" "lines waiting for the turn to end; [cancel all|N]"]
    ;; the frame's rails (byj-gly.123): what you see, never the model's
-   ["/show" "what the screen shows beside the conversation: [usage|tips|recap] turns it on or off"]
+   ["/show" "what the screen shows beside the conversation: [usage|tips|recap|next-user-prompt] turns it on or off"]
    ["/left" "the left rail: open or close it (ctrl+l); [VIEW]"]
    ["/right" "the right rail: open or close it (ctrl+r); [VIEW]"]])
 
@@ -982,7 +982,13 @@
   key that keeps it on is `config/shown-keys`'."
   [[:usage "turns, calls, tokens and cost" "show-usage?"]
    [:tips "tips and key hints in the footer" "show-tips?"]
-   [:recap "a recap after a long turn" "recap?"]])
+   [:recap "a recap after a long turn" "recap?"]
+   [:next-user-prompt "the model's next question, offered in the empty input line" "show-next-user-prompt?"]])
+
+(def ^:private default-shown
+  "What a renderer made without a `:shown-box` shows: what the config's
+  defaults do."
+  #{:recap :next-user-prompt})
 
 (defn show-command
   "What `/show ARGS` says about `shown`, the set of what is on the screen, and
@@ -1059,7 +1065,7 @@
   (when-let [out (attention-sequence (:attention c) (or @(:session-name c) @(:title c)) (boolean (System/getenv "TMUX")))]
     ((:signal! c) out)))
 
-(defn- new-cells [{:keys [max-lines commands editor display-box shown-box verbose copier image-reader suggestions? suggestions-box permission-mode-box
+(defn- new-cells [{:keys [max-lines commands editor display-box shown-box verbose copier image-reader permission-mode-box
                           lm lm-box on-agents working-dir mouse? open-link attention signal! rails rails-saved backgrounders]
                    :or {max-lines 500}}]
   {:lines     (r/atom [])       ; [{:kind :text}], the transcript as it was said
@@ -1103,9 +1109,6 @@
    ;; the model the session is asking: the run's, until /model writes the box
    :lm-box    lm-box
    :model     (r/atom (some-> (or (some-> lm-box deref) lm) llm/lm-status))
-   ;; whether the model's next question is offered: the run's box, which an
-   ;; edited :enable-input-suggestions writes (byj-fea6)
-   :suggestions-box (or suggestions-box (atom (not (false? suggestions?))))
    :copier    (or copier clipboard/copy!)
    :menu      (r/atom nil)      ; {:items [[text doc]…] :from idx :at n} while completing
    :walk      (r/atom nil)      ; {:at index :draft saved} while walking history
@@ -1132,11 +1135,11 @@
    ;; how much of a turn is shown — the run's, which :output-style sets
    ;; (byj-gly.112); a renderer made without one gets its own from :verbose
    :display   (or display-box (atom (if verbose :verbose :normal)))
-   ;; what is shown beside the conversation, a set of :usage, :tips and :recap: the
-   ;; run's box, which /show and the :show-…? keys write, and a cell of it to
-   ;; draw from. Nothing more unless asked (byj-qzqf.1)
-   :shown-box (or shown-box (atom #{}))
-   :shown     (r/atom (set (some-> shown-box deref)))
+   ;; what is shown beside the conversation, a set of `config/shown-keys`'
+   ;; values: the run's box, which /show and those keys write, and a cell of
+   ;; it to draw from. No counts or tips unless asked (byj-qzqf.1)
+   :shown-box (or shown-box (atom default-shown))
+   :shown     (r/atom (set (if shown-box @shown-box default-shown)))
    ;; how a fold's whole text is shown outside the transcript; a test passes
    ;; its own, since the real one needs a terminal to hand over
    :editor    (or editor external-editor!)
@@ -4841,10 +4844,11 @@
         ;; a key of its own, or the last one made was the only one told, and
         ;; the others went on saying auto under bypass (byj-qzqf.3)
         _ (when-let [b (:mode-box c)] (add-watch b [::mode (random-uuid)] (fn [_ _ _ m] (reset! (:mode c) m))))
-        _ (add-watch (:shown-box c) [::shown (random-uuid)] (fn [_ _ _ s] (reset! (:shown c) (set s))))
-        ;; turned off, the question on offer goes too
-        _ (add-watch (:suggestions-box c) [::suggestions (random-uuid)]
-                     (fn [_ _ _ on?] (when-not on? (reset! (:suggestion c) nil))))
+        _ (add-watch (:shown-box c) [::shown (random-uuid)]
+                     (fn [_ _ _ s]
+                       (reset! (:shown c) (set s))
+                       ;; turned off, the question on offer goes too (byj-fea6)
+                       (when-not (contains? (set s) :next-user-prompt) (reset! (:suggestion c) nil))))
         ;; what is kept of the rails, told whenever it changes (byj-gly.457)
         _ (when-let [f (:on-rails opts)]
             (let [last-kept (atom (frame/kept-rails @(:rails c)))]
@@ -5538,7 +5542,7 @@
                        vec))
           (say-all! c (resumed-entries (:transcript data) (:max-lines c)))
           ;; and what the model thought would be asked next, offered again
-          (when @(:suggestions-box c)
+          (when (contains? @(:shown c) :next-user-prompt)
             (reset! (:suggestion c) (not-empty (str/trim (str (:next-user-prompt data)))))))
 
          ;; renamed with /rename (byj-fq01)
@@ -5547,7 +5551,7 @@
 
          ;; a suggestion from a call the person made between turns (/init)
          :session/suggestion
-         (when @(:suggestions-box c)
+         (when (contains? @(:shown c) :next-user-prompt)
            (reset! (:suggestion c) (not-empty (str/trim (str (:next-user-prompt data))))))
 
          :session.turn/recap
@@ -5597,7 +5601,7 @@
                                ;; in the empty input line — brainyard's
                                ;; :agent.suggestion/next-user-prompt, for the root
                                ;; turn only: a child's is its caller's business
-                               (when @(:suggestions-box c)
+                               (when (contains? @(:shown c) :next-user-prompt)
                                  (reset! (:suggestion c)
                                          (not-empty (str/trim (str (:next-user-prompt data))))))
                                ;; said under the answer, which the session

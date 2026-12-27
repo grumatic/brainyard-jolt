@@ -494,8 +494,8 @@
   ;; byj-qzqf.1: the edited key alone, so what /show turned on stays
   (is (= #{} (config/shown {})) "nothing beside the conversation unless asked")
   (is (= #{:usage :tips} (config/shown {:show-usage? true :show-tips? true})))
-  (is (= #{:recap} (config/shown (:config (config/load-config {:working-dir "/nonexistent" :project-dir "/nonexistent" :home "/nonexistent"}))))
-      "by default, the recap alone")
+  (is (= #{:recap :next-user-prompt} (config/shown (:config (config/load-config {:working-dir "/nonexistent" :project-dir "/nonexistent" :home "/nonexistent"}))))
+      "by default, the recap and the next question")
   (let [base {:working-dir "." :max-iterations 4 :persist-session? false :show-usage? false}
         file (atom base)
         box (atom #{:tips})
@@ -509,21 +509,21 @@
                                          l))))
     (is (= #{:usage :tips} @box))))
 
-(deftest input-suggestions-follow-an-edited-config
-  ;; byj-fea6: toggled in the left rail, in force at once and not next session
-  (let [base {:working-dir "." :max-iterations 4 :persist-session? false :enable-input-suggestions true}
+(deftest the-next-question-follows-an-edited-config
+  ;; byj-fea6: in force at once and not next session
+  (let [base {:working-dir "." :max-iterations 4 :persist-session? false :show-next-user-prompt? true}
         file (atom base)
-        box (atom true)
+        box (atom #{:recap :next-user-prompt})
         in (atom ["/help" "EDIT" "/help"])]
-    (is (not (config/applies-next-session? :enable-input-suggestions)))
+    (is (not (config/applies-next-session? :show-next-user-prompt?)))
     (run-session [] (answer "a")
-                 :config base :config-loaded base :suggestions-box box
+                 :config base :config-loaded base :shown-box box
                  :reload-config (fn [] {:config @file})
                  :read-input (fn [_] (let [[x] (swap-vals! in #(vec (rest %))) l (first x)]
                                        (if (= "EDIT" l)
-                                         (do (swap! file assoc :enable-input-suggestions false) "/help")
+                                         (do (swap! file assoc :show-next-user-prompt? false) "/help")
                                          l))))
-    (is (false? @box))))
+    (is (= #{:recap} @box))))
 
 (deftest a-config-problem-is-said-once-until-it-changes
   (let [base {:working-dir "." :max-iterations 4 :persist-session? false}
