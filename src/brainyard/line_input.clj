@@ -112,6 +112,21 @@
           (if-let [b (read-byte)] (recur (conj bs b)) (decode bs))
           (decode bs))))))
 
+(defonce ^:private !saved
+  ;; the terminal's settings while a line is read, to be put back however the
+  ;; process ends
+  (atom nil))
+
+(defn- restore-terminal! []
+  (when-let [saved (first (reset-vals! !saved nil))]
+    (stty! saved)))
+
+(defonce ^:private exit-hook
+  ;; ctrl-c at the prompt, or a TERM, ends the process with no `finally` run:
+  ;; the shell was left with echo off, and what was typed next did not show
+  ;; (byj-1v78.87)
+  (delay (.addShutdownHook (Runtime/getRuntime) (Thread. restore-terminal!))))
+
 (defn read-terminal-line
   "A line from the terminal, edited here (`step`) and echoed to `out`, with
   the terminal out of canonical mode for the read: fd 0 read a byte at a time, so that
@@ -139,6 +154,8 @@
   (let [saved (stty! "-g")
         deadline (when (and (integer? timeout-ms) (pos? timeout-ms))
                    (+ (System/currentTimeMillis) timeout-ms))]
+    @exit-hook
+    (reset! !saved saved)
     (try
       (stty! "-icanon" "-echo" "-ixon" "min" "1" "time" "0")
       (when prompt (.write out (str prompt)) (.flush out))
@@ -157,4 +174,4 @@
               (when (seq echo) (.write out ^String echo) (.flush out))
               (recur st'))
             (when (seq (:buf st)) (apply str (:buf st))))))
-      (finally (when saved (stty! saved))))))
+      (finally (restore-terminal!)))))

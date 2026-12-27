@@ -239,10 +239,11 @@ running turn — its LLM call, tools and subprocesses — and returns true, or
 false when no turn runs. The cancelled turn is recorded like any other, with
 the tree's `:on-cancel` values, and the session reads the next input.
 
-The CLI binds Ctrl-C to it. jolt has no signal API, but SIGINT reaches Chez's
-`keyboard-interrupt-handler`, which runs on the main thread while it waits on
-the session's effect (measured); `brainyard.main/with-sigint` installs a
-handler for the session's duration and restores the previous one. During a
+The CLI binds Ctrl-C to it. jolt takes SIGINT on a signal thread of its own
+and, with no handler, ends the process; `brainyard.effect/on-interrupt`
+installs a handler for the session's duration and restores the previous one
+(provenance P-76: Chez's `keyboard-interrupt-handler`, used before, is never
+run there). During a
 turn Ctrl-C cancels the turn; at the prompt it exits with status 130. For
 `byj ask`, Ctrl-C cancels the question being asked.
 
@@ -599,7 +600,9 @@ drift the moment one of them is edited.
 | `:session.turn/end` carries how long the turn took and the local time it ended. | `session-test/a-long-turn-ends-with-a-recap` |
 | A turn that fails — by LLM errors or by the inner tree failing — ends that turn, never the session. | `session-test/a-failed-turn-does-not-end-the-session` |
 | A cancelled turn is recorded with `:on-cancel` and the session continues without waiting out the call. | `cancellation-test/a-cancelled-turn-does-not-end-the-session` |
-| Ctrl-C reaches the handler while the main thread waits on an effect. | Not a test: measured by sending SIGINT to a running `jolt` process (RFC-009 measurements). |
+| A process ended while it reads a line at the inline prompt (Ctrl-C, a TERM) gives the terminal its modes back. | `line-input-test/a-process-that-ends-in-a-read-gives-the-terminal-back` |
+| A Ctrl-C given while `byj ask` still puts its turn together cancels it as soon as there is one. | `main-test/an-interrupt-before-there-is-a-turn-to-cancel-still-cancels-it` |
+| Ctrl-C reaches the handler while the main thread waits, and does not end the process; once the session is over it ends it again. | `effect-test/an-interrupt-reaches-the-handler-and-does-not-end-the-process` |
 
 ## Known gaps
 

@@ -168,6 +168,15 @@
                                  (for [n (sort (keys nb)) :when (and (contains? na n) (not= (na n) (nb n)))] (str "~" n))))))
     (str (name k) " " (pr-str (shown k a)) " → " (pr-str (shown k b)))))
 
+(defn written-line
+  "What a write did, for the person who asked for it: `r` is `set-key!`'s
+  answer. A key the file did not hold was not nil, it was not set
+  (byj-1v78.81)."
+  [{:keys [key was was? now unset?]}]
+  (cond
+    (and unset? (not was?)) (str (name key) ": was not set")
+    :else (str (name key) ": " (if was? (pr-str was) "not set") " → " (if unset? "unset" (pr-str now)))))
+
 ;; --- scope -----------------------------------------------------------------------------
 
 (defn scope-file
@@ -336,6 +345,19 @@
 
 ;; --- the write ----------------------------------------------------------------------------
 
+(defn- unreadable
+  "Why the file `f` cannot be changed a key at a time, or nil: what is there
+  is not the map a config file is. Read as empty, one bracket short of the
+  whole, it was replaced by the one key written (byj-1v78.75). A file with
+  nothing in it, or only comments, is empty."
+  [^java.io.File f]
+  (when (and f (.isFile f))
+    (let [m (try (edn/read-string {:eof {}} (slurp f)) (catch Throwable e {::why (ex-message e)}))
+          why (cond (and (map? m) (contains? m ::why)) (::why m)
+                    (not (or (nil? m) (map? m))) "it holds no map")]
+      (when why
+        (str (.getPath f) " cannot be read (" why "): writing one key would lose the rest. Mend the file first.")))))
+
 (defn- write-edn!
   "Write `m` to `f` atomically — temp file beside it, then rename.
 
@@ -346,6 +368,8 @@
   [f m]
   (let [tmp (io/file (.getParentFile f) (str "." (.getName f) ".tmp"))]
     (.mkdirs (.getParentFile f))
+    (when-not (.isDirectory (.getParentFile f))
+      (throw (ex-info (str "cannot make the folder " (.getPath (.getParentFile f))) {})))
     (spit tmp (with-out-str (pprint/pprint m)))
     (when-not (.renameTo tmp f)
       (io/copy tmp f)
@@ -384,7 +408,10 @@
 
       (and expected-mtime (.isFile f) (not= expected-mtime (.lastModified f)))
       {:ok? false :stage :mtime :expected expected-mtime :actual (.lastModified f)
-       :error "config.edn changed since you read it — read it again before writing."})))
+       :error "config.edn changed since you read it — read it again before writing."}
+
+      (unreadable f)
+      {:ok? false :stage :unreadable :path (.getPath f) :error (unreadable f)})))
 
 (defn set-key!
   "Write one key at a scope, or report why not.
@@ -393,7 +420,7 @@
   key's declared type, as brainyard's `agent-runtime$config` does.
 
   Returns `{:ok? true :path :scope :was :now :snapshot}`, or `{:ok? false
-  :stage …}` where stage is one of `:writable`, `:schema`, `:secret`, `:mtime`,
+  :stage …}` where stage is one of `:writable`, `:schema`, `:secret`, `:mtime`, `:unreadable`,
   `:snapshot`, `:write`, `:verify`."
   [config scope k v {:keys [reason unset?] :as opts}]
   (let [f (scope-file config scope)
@@ -402,6 +429,7 @@
       no
       (let [current (read-scope config scope)
             was (get-in current [:agent :config] {})
+            was? (contains? was k)
             snap (take-snapshot! config scope (or reason (name k)))]
         (if (:error snap)
           {:ok? false :stage :snapshot :error (:error snap)}
@@ -422,7 +450,7 @@
                   {:ok? true :path (.getPath f) :scope rscope :key k
                    ;; as shown: this reaches the screen and, through
                    ;; config$set, the model (byj-gly.235)
-                   :was (shown k (get was k)) :now (when-not unset? (shown k v))
+                   :was (shown k (get was k)) :was? was? :now (when-not unset? (shown k v))
                    :unset? (boolean unset?)
                    :mtime (.lastModified f)
                    :snapshot (:path snap)}))

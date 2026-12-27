@@ -16,7 +16,6 @@
             [brainyard.agent :as agent]
             [brainyard.effect :as fx]
             [brainyard.env-files :as env-files]
-            [jolt.scheme :as scheme]
             [brainyard.json :as json]
             [brainyard.llm :as llm]
             [brainyard.mcp :as mcp]
@@ -1490,33 +1489,25 @@
     :error (err-println text)
     (println text)))
 
-(defn- with-sigint
-  "Run `f` with `handler` as the SIGINT handler, restoring the previous one
-  after. jolt exposes no signal API; SIGINT reaches Chez's
-  `keyboard-interrupt-handler`, which runs `handler` on the main thread while
-  it waits on an effect (measured, byj-gly.27). Host-specific by design — the
-  CLI is the one edge that owns the terminal."
-  [handler f]
-  (let [prev (try (scheme/call "keyboard-interrupt-handler") (catch Throwable _ nil))]
-    (if-not prev
-      (f)
-      (do (scheme/call "keyboard-interrupt-handler" handler)
-          (try (f)
-               (finally (scheme/call "keyboard-interrupt-handler" prev)))))))
-
 (defn- ask-cancellably
   "One `ask` whose turn Ctrl-C cancels: the turn stops structurally, and its
   in-flight call and subprocesses die with it."
   [q base]
-  (let [!cancel (atom nil)
-        done (promise)]
-    (with-sigint (fn []
-                   (err-println "\n⏹  cancelling…")
-                   (some-> @!cancel (apply [])))
+  (let [!cancel (promise)
+        asked? (atom false)
+        done (promise)
+        cancel! #(when (and @asked? (realized? !cancel)) (@!cancel))]
+    (fx/on-interrupt (fn []
+                       (err-println "\n⏹  cancelling…")
+                       (reset! asked? true)
+                       (cancel!))
       (fn []
-        (reset! !cancel (fx/run (agent/ask-task q base)
-                                #(deliver done {:ok %})
-                                #(deliver done {:err %})))
+        (deliver !cancel (fx/run (agent/ask-task q base)
+                                 #(deliver done {:ok %})
+                                 #(deliver done {:err %})))
+        ;; one that came while the turn was still being put together, before
+        ;; there was anything to cancel, was lost and the answer waited for
+        (cancel!)
         (let [{:keys [ok err]} @done]
           (cond
             ok ok
@@ -1595,10 +1586,16 @@
   a resumed one: the lock is what says a session is live (RFC-031)."
   [base]
   (let [config (:config base)
-        id (or (:resume config) (:session-id config))]
+        id (or (:resume config) (:session-id config))
+        locked (when id (try (persist/lock! config id) (catch java.io.IOException _ ::unwritable)))]
     (cond
       (nil? id) base
-      (not (persist/lock! config id))
+      ;; a home that cannot be written ended in a stack trace (byj-1v78.76)
+      (= ::unwritable locked)
+      (do (err-println (str "error: a session is kept in " (.getPath (persist/sessions-dir config))
+                            ", which cannot be written — byj ask answers one question without it"))
+          nil)
+      (not locked)
       (do (err-println (str "error: session " id " is open in another running process (pid "
                             (persist/holder config id) ")"))
           nil)
@@ -2097,8 +2094,9 @@
       ;; what the session said as it closed went to a screen that is gone
       ;; now; this terminal is the one a person reads (byj-gly.252)
       (doseq [n (:closing-notices result)] (println n))
-      (println (session-summary result)))
-    ;; not as it restarts: what was open comes straight back (byj-8uy0)
+      ;; not as it restarts: what was open comes straight back (byj-8uy0), and
+      ;; a line for each restart met the person at the end (byj-1v78.78)
+      (when-not (some-> *restart* deref) (println (session-summary result))))
     (when-not (some-> *restart* deref)
       (some-> (resume-hint (map :result results)) println))))
 
@@ -2218,11 +2216,11 @@
                                      ;; end usually broke the pipe this writes to
                                      (try (err-println "the process that started this session has gone — closing")
                                           (catch Throwable _ nil))))
-          final (with-sigint (fn []
-                               ;; the running turn is cancelled, and the session
-                               ;; closes once it has settled
-                               (session/cancel-turn! cancellers)
-                               (reset! closing? true))
+          final (fx/on-interrupt (fn []
+                                   ;; the running turn is cancelled, and the session
+                                   ;; closes once it has settled
+                                   (session/cancel-turn! cancellers)
+                                   (reset! closing? true))
                   #(try (session/run (assoc base :read-input read-input :emit emit-to-terminal
                                             :wakeups wakeups :task-registry task-registry
                                             ;; headless: no one approves an
@@ -2271,11 +2269,11 @@
                       :permission-fn (permission/asking-permission-fn read-input (:config base) err-println
                                                                          (fn [question ms] (read-input question {:timeout-ms ms})))
                       :on-event (replaying-resume (:on-event base) (tui/usable-terminal?) println))
-          final (with-sigint (fn []
-                               (when-not (session/cancel-turn! cancellers)
-                                 ;; no turn running: we are at the prompt
-                                 (err-println "")
-                                 (System/exit 130)))
+          final (fx/on-interrupt (fn []
+                                   (when-not (session/cancel-turn! cancellers)
+                                     ;; no turn running: we are at the prompt
+                                     (err-println "")
+                                     (System/exit 130)))
                   #(try (session/run (assoc base :read-input read-input :emit emit-to-terminal
                                             ;; a pipe is not a person typing (byj-36u3)
                                             :piped? (not (stdin-tty?))
@@ -2291,9 +2289,9 @@
                                             :share share
                                             :channel ch :cancellers cancellers))
                         (finally (channel/close! ch))))]
-      (println (session-summary final))
       ;; not as it restarts: it comes straight back (byj-8uy0)
       (when-not (some-> *restart* deref)
+        (println (session-summary final))
         (some-> (resume-hint [final]) println)))))
 
 (defn- read-params-file [path]
@@ -2815,7 +2813,7 @@
           (do (if json
                 (out {:ok true :key (name k) :value (configbox/json-value (:now r)) :was (configbox/json-value (:was r))
                       :unset (boolean unset?) :scope (some-> (:scope r) name) :file (:path r) :snapshot (:snapshot r)})
-                (println (str (name k) ": " (pr-str (:was r)) " → " (if unset? "unset" (pr-str (:now r))) " in " (:path r))))
+                (println (str (configbox/written-line r) " in " (:path r))))
               0)
           (if json
             (do (out (cond-> {:error (:error r) :stage (some-> (:stage r) name)}
@@ -3669,6 +3667,8 @@
       (do (err-println (str/join "\n" errors))
           ;; the help of the command it was given to, not every command's
           (err-println (str "\n" (cli-help/text (help-words opts) nil)))
+          ;; again under it: the help is longer than a screen (byj-1v78.84)
+          (err-println (str/join "\n" errors))
           (*exit* 2))
 
       ;; a -C that is not there, before any command makes it (byj-1v78.2,

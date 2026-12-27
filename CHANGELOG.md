@@ -6,6 +6,23 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **A `config.edn` that cannot be read is no longer written over.** With a
+  bracket missing, `/config KEY VALUE` replaced the whole file with that one
+  key; it now says the file cannot be read and leaves it as it is.
+
+- **Ctrl-C cancels the turn again** in an inline session and `byj ask`, where
+  it had come to end byj, and `--serve` closes its session on it. The
+  full-screen session was not affected. Ending an inline session with it no longer leaves the shell with
+  echo off.
+
+- **A setting in the wrong section of `config.edn` is told**, where it was
+  ignored without a word.
+
+- Smaller: a home that cannot be written is said in a line rather than a stack
+  trace; `/restart` no longer leaves a "session closed" line for each one;
+  `/memory delete` of a key that is not there says so; `/help` lines up; an
+  unknown option is named under the help as well as above it.
+
 - **Memory works in Korean.** A question in Korean is now told the memories it
   is about, and `memory$history` finds two-syllable words (세션, 권한), with
   any particle. It found none before.

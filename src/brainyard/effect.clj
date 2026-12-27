@@ -390,6 +390,21 @@
                                 (or handler sun.misc.SignalHandler/SIG_IGN))
         (catch Throwable _ nil))))
 
+(defn on-interrupt
+  "Run `f` with `handler`, a fn of no arguments, called for each SIGINT, and
+  put back after it what handled them before. It is called on jolt's own
+  signal thread, never the one running `f`, so it asks (cancels a task, sets
+  an atom) and does not wait.
+
+  Chez's `keyboard-interrupt-handler`, which this replaced, is never run by a
+  jolt whose signal thread takes SIGINT and ends the process: ctrl-c ended an
+  inline session where it was to cancel the turn (provenance P-76)."
+  [handler f]
+  (let [prev (try (handle-interrupt! (reify sun.misc.SignalHandler (handle [_ _] (handler))))
+                  (catch Throwable _ nil))]
+    (try (f)
+         (finally (when prev (handle-interrupt! prev))))))
+
 (defn- leaving-interrupts
   "Start a child with `start-child` and wait for its result, with this process
   ignoring the terminal's ctrl-c and ctrl-backslash, and put back what handled

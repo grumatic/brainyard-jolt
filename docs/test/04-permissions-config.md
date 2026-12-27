@@ -2,6 +2,8 @@
 
 검증한 빌드: `byj v0.3.25-140-gfe49771 (fe49771, byj-self-test, 2026-12-24T17:40:23+09:00)`
 
+마지막 6개는 2026-12-27 회차에 `bbd2e21` 과 `byj-1v78.75`–`.87` 의 수정으로 만든 바이너리에서 실행했다.
+
 ## 기능 요구사항
 
 | ID | 요구사항 | 명세 | 결과 |
@@ -14,12 +16,14 @@
 | FR-CFG-2 | `-C` 가 없는 디렉터리를 가리키면 만들지 않고 거절한다 | RFC-013 | 통과 2/2 |
 | FR-CFG-3 | `env set` / `unset` 은 일반 파일과 비밀 파일(`--secret`)을 구분한다 | RFC-013 | 통과 3/3 |
 | FR-CFG-4 | `profile`, `project` 명령은 데이터를 읽고 쓰며 잘못된 입력을 거절한다 | RFC-073, RFC-074 | 통과 3/3 |
-| FR-CFG-5 | 설정 파일의 문제는 한 번만 알린다 | RFC-013 | 통과 1/1 |
+| FR-CFG-5 | 설정 파일의 문제는 한 번만 알린다 | RFC-013 | 통과 2/2 |
 | FR-PERM-5 | `--sandbox-no-network` 는 네트워크를 막고, 네트워크가 필요한 요청(웹 도구, 모델 호출, MCP 레지스트리 등)은 기다리지 않고 바로 그렇다고 답하며, 세션 채널이 없는 이유를 말한다 | RFC-012, RFC-007 | 통과 9/9 |
 | FR-PERM-6 | `--sandbox-profile FILE` 은 생성한 프로필 대신 그 파일로 가두고, 파일이 없으면 실패한다 | RFC-012 | 통과 3/3 |
 | FR-PERM-7 | `bypass` 모드는 사람이 플래그, 환경 변수, Shift+Tab 으로만 켠다. 묻지 않고 실행하되 막은 도구는 계속 막고, 결과가 모드를 말한다 | RFC-012 | 통과 11/11 |
-| FR-PERM-8 | 권한 대화상자는 실행될 명령 전체를 보이고, 좁은 화면에서도 모든 답을 고를 수 있다 | RFC-012, RFC-028 | 통과 3/3 |
+| FR-PERM-8 | 권한 대화상자는 실행될 명령 전체를 보이고, 좁은 화면에서도 모든 답을 고를 수 있다 | RFC-012, RFC-028 | 통과 4/4 |
 | FR-CFG-6 | 모르는 권한 모드와 환경 변수의 잘못된 값은 쓰지 않고 그렇다고 말한다 | RFC-012, RFC-013 | 통과 2/2 |
+| FR-CFG-7 | 설정 쓰기는 읽을 수 없는 파일을 덮어쓰지 않고, 무엇이 무엇으로 바뀌었는지 말한다 | RFC-013 | 통과 2/2 |
+| FR-CFG-8 | 사람이 친 `/config` 는 권한 설정도 쓴다. 느슨하게 하는 것은 먼저 묻고, `bypass` 는 거절한다 | RFC-013, RFC-012 | 통과 2/2 |
 
 ## 테스트 시나리오
 
@@ -76,6 +80,12 @@
 | PERM-36 | FR-PERM-8 | TUI(tmux) | `대화상자에서 Esc` | 실행하지 않음 | 통과 |  |
 | PERM-37 | FR-CFG-6 | CLI | `byj -p mock --permission-mode zzz` | exit 2, 고를 수 있는 모드를 말함 | 통과 | byj-1v78.60 |
 | PERM-38 | FR-CFG-6 | CLI | `BY_PERMISSION_MODE=zzz byj ask` | 경고하고 기본 모드로 돎 | 통과 | byj-1v78.60 |
+| PERM-39 | FR-CFG-7 | CLI, TUI(tmux) | `괄호가 빠진 config.edn 에 config set / /config KEY VALUE` | 쓰지 않고 이유를 말함. 파일이 그대로임 | 통과 | byj-1v78.75 |
+| PERM-40 | FR-CFG-5 | TUI(tmux) | `{:agnt {:config {:recap? false}}}` | 맞지 않는 절에 있다고 대화상자로 말함 | 통과 | byj-1v78.79 |
+| PERM-41 | FR-CFG-7 | CLI, TUI(tmux) | `정해지지 않은 키의 set, unset` | `not set → 11`, `was not set` | 통과 | byj-1v78.81 |
+| PERM-42 | FR-CFG-8 | TUI(tmux), --inline | `/config permission-mode auto-approve` 에서 거절 | 무엇이 느슨해지는지 묻고, 거절하면 쓰지 않음 | 통과 | byj-36u3 |
+| PERM-43 | FR-CFG-8 | TUI(tmux), --inline | `/config permission-mode bypass` | 파일에는 둘 수 없다며 거절 | 통과 | byj-36u3 |
+| PERM-44 | FR-PERM-8 | TUI(tmux) | `36열 16행에서 긴 한글 명령의 권한 대화상자, 100열로 키움` | 명령과 답 네 개가 모두 보이고 다시 그려짐 | 통과 |  |
 
 ## 검증하지 않은 것
 

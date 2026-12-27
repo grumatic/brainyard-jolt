@@ -758,6 +758,19 @@
     (is (= 2 exit))
     (is (str/includes? err "pretooluse, serve, claude-settings, codex-flags"))))
 
+(deftest an-interrupt-before-there-is-a-turn-to-cancel-still-cancels-it
+  ;; byj-1v78.86: the turn is put together on the calling thread; a ctrl-c
+  ;; then was dropped, and the answer waited for
+  (let [interrupt! (atom nil)]
+    (with-redefs [brainyard.effect/on-interrupt (fn [handler f] (reset! interrupt! handler) (f))
+                  brainyard.agent/ask-task (fn [_ _]
+                                             (fn [_ failure]
+                                               (@interrupt!)
+                                               #(failure (InterruptedException. "cancelled"))))]
+      (binding [*err* (java.io.StringWriter.)]
+        (is (= {:error "cancelled" :terminated-by :cancelled}
+               (deref (future (#'main/ask-cancellably "hi" {})) 5000 :hung)))))))
+
 (deftest an-unknown-option-stops-every-command
   ;; byj-gly.437: the check stood after the commands that need no session,
   ;; so `byj --bogus agent` listed the agents and said nothing of --bogus; a
@@ -767,6 +780,7 @@
       (testing (str/join " " args)
         (is (= 2 exit))
         (is (str/starts-with? err "unknown option --bogus"))
+        (is (str/ends-with? (str/trim err) "unknown option --bogus") "and under the help, which is longer than a screen (byj-1v78.84)")
         (is (str/includes? err (str "byj " (first (remove #(str/starts-with? % "-") args)))) "with the command's help")
         (is (str/blank? out) "and nothing of the command's own")))))
 

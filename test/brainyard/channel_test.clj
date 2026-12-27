@@ -397,7 +397,13 @@
       (is (.isFile (io/file (brainyard.persist/state-dir {:project-dir dir} "sessions") "fresh-1/lock.edn"))))
     (testing "and another live process holding it refuses the run"
       (spit (io/file (brainyard.persist/state-dir {:project-dir dir} "sessions") "fresh-1/lock.edn") (pr-str {:pid 1 :at (System/currentTimeMillis)}))
-      (is (nil? (#'brainyard.main/resumed-base {:config config}))))))
+      (is (nil? (#'brainyard.main/resumed-base {:config config}))))
+    (testing "a home that cannot be written is said, not thrown (byj-1v78.76)"
+      (let [err (java.io.StringWriter.)]
+        (with-redefs [persist/lock! (fn [& _] (throw (java.io.IOException. "Permission denied")))]
+          (binding [*err* err]
+            (is (nil? (#'brainyard.main/resumed-base {:config config})))))
+        (is (str/includes? (str err) (str (.getPath (persist/sessions-dir config)) ", which cannot be written")))))))
 
 ;; --- finding sessions, and asking one ---------------------------------------------------
 

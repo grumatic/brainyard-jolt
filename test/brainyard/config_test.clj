@@ -160,6 +160,18 @@
       (is (some #(str/includes? % ":max-iterations belongs under [:agent :config]") problems))
       (is (some #(str/includes? % "unknown keys ignored: :nonsense") problems))
       (is (some #(str/includes? % "wrong value, ignored: :max-tool-calls should be an integer") problems))))
+  (testing "a key kept in a section that is not its own is told, with the section (byj-1v78.79)"
+    (doseq [[m at] [[{:agent {:recap? false}} "[:agent]"]
+                    [{:agent {:memory {:recap? false}}} "[:agent :memory]"]
+                    [{:agnt {:config {:recap? false}}} "[:agnt :config]"]]]
+      (let [{:keys [config problems]} (load :working-dir (write-config! (fresh-dir "misplaced-below") m))]
+        (is (true? (:recap? config)))
+        (is (= 1 (count problems)))
+        (is (str/includes? (str (first problems)) (str ":recap? belongs under [:agent :config], not " at)))))
+    (testing "a section byj does not know is another program's, and is not named"
+      (is (empty? (:problems (load :working-dir (write-config! (fresh-dir "other-section")
+                                                               {:mcp {:servers {}} :other {:recap? 1 :config {:theirs 1}}
+                                                                :agent {:default-agent :x :config {:recap? true}}})))))))
   (testing "a key that names its values says which (byj-gly.204)"
     (is (= ":output-style should be either :default, :concise or :explanatory"
            (config/value-problem :output-style :loud)))

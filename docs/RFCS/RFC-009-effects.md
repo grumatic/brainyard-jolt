@@ -301,7 +301,7 @@ Done in `byj-gly.27`:
 | `tools/bash`, `tools/grep`, claude-code — `deref` with timeout, `destroy-tree` on timeout only | `process-task` (+ `timeout`); a cancelled turn kills the children | executor `task-of`, `claude_code` |
 | `bt/tick` — `:cancelled?` checked per node, never set | `bt/tick-task`: the tree is a Task; `tick` is its edge | behavior-tree `nodes_task`, agent `run-bt-task` |
 | `agent/ask` — synchronous | `agent/ask-task`; `ask` is its edge | `agent.clj` `fx/run` + `set-bt-canceller!` |
-| session loop — no way to stop a running turn | a `:cancellable :turn` scope; `session/cancel-turn!`; Ctrl-C through Chez's `keyboard-interrupt-handler` | `runtime/cancel-run`, TUI cancel |
+| session loop — no way to stop a running turn | a `:cancellable :turn` scope; `session/cancel-turn!`; Ctrl-C through `effect/on-interrupt` | `runtime/cancel-run`, TUI cancel |
 
 Two guards the migration needed:
 

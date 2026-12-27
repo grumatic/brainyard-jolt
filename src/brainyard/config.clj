@@ -756,6 +756,21 @@
     (contains? (:permissions m) :mode) (assoc :permission-mode (get-in m [:permissions :mode]))
     (contains? (:permissions m) :allowed-dirs) (assoc :allowed-dirs (get-in m [:permissions :allowed-dirs]))))
 
+(defn- misplaced-below
+  "The schema keys of the file's map `m` kept in a section that is not theirs,
+  as `[[path keys] …]`: beside `[:agent :config]` or a level below it, and in
+  another section's `:config`, which is `:agent` misspelled. Such a file ran on
+  the defaults and nothing said so (byj-1v78.79). A section byj does not know
+  is not named itself: it may be another program's."
+  [m]
+  (let [known (fn [at x] (when-let [ks (and (map? x) (seq (sort (filter config-keys (keys x)))))] [at (vec ks)]))
+        agent (when (map? (:agent m)) (dissoc (:agent m) :config))]
+    (vec (keep identity
+               (concat [(known [:agent] agent)]
+                       (for [[k x] agent] (known [:agent k] x))
+                       (for [[k x] (dissoc m :agent) :when (and (map? x) (not (config-keys k)))]
+                         (known [k :config] (:config x))))))))
+
 (def renamed-keys
   "Keys byj renamed, old to new: a config file that still says the old one
   is read as the new one, which wins when both are there, and told so
@@ -824,6 +839,7 @@
               renamed (sort (filter #(contains? said %) (keys renamed-keys)))
               declared (rename-old-keys said)
               misplaced (sort (filter config-keys (keys m)))
+              elsewhere (misplaced-below m)
               unknown (sort (remove #(or (config-keys %) (contains? others %)) (keys declared)))
               bad (sort (for [[k v] declared :when (and (config-keys k) (file-problem k v))] k))]
           {:config (into {} (for [[k v] declared :when (and (config-keys k) (not (file-problem k v)))] [k v]))
@@ -831,6 +847,10 @@
                        (seq misplaced) (conj (str path ": " (str/join ", " misplaced)
                                                   (if (next misplaced) " belong" " belongs")
                                                   " under [:agent :config] — ignored"))
+                       (seq elsewhere) (into (for [[at ks] elsewhere]
+                                               (str path ": " (str/join ", " ks)
+                                                    (if (next ks) " belong" " belongs")
+                                                    " under [:agent :config], not " at " — ignored")))
                        (seq renamed) (conj (str path ": " (str/join ", " (for [k renamed] (str k " is now " (renamed-keys k))))
                                                 " — read as it"))
                        (seq unknown) (conj (str path ": unknown keys ignored: " (str/join ", " unknown)))
@@ -838,6 +858,8 @@
                                             (str/join "; " (for [k bad] (file-problem k (get declared k)))))))
            :issues (vec (concat
                          (for [k misplaced] (issue :misplaced k "belongs under [:agent :config] — ignored"))
+                         (for [[at ks] elsewhere k ks]
+                           (issue :misplaced k (str "belongs under [:agent :config], not " at " — ignored")))
                          (for [k renamed] (issue :renamed k (str "now " (renamed-keys k) ", read as it")))
                          (for [k unknown] (issue :unknown k "unknown key, ignored"))
                          (for [k bad] (issue :wrong-value k (str "wrong value, ignored: " (file-problem k (get declared k)))))))})))))

@@ -146,7 +146,7 @@
   `help-text` can be rendered from the same list — a command the help forgot is
   a command nobody finds (`byj-gly.100`). `/exit` is `/quit`'s alias and is not
   listed, as brainyard does not list it either."
-  [["/quit" "end the session (also Ctrl-D)"]
+  [["/quit" "end the session (also ctrl-q; Ctrl-D a line at a time)"]
    ["/clear" "start over with empty history"]
    ["/restart" "end byj and start it again, what is open resumed: settings read at start and a new loop apply; [now]"]
    ["/rewind" "put the files back as they were at a turn, kept first so it can be taken back; [TURN [end] | undo [N]]"]
@@ -398,6 +398,12 @@
 
 (declare rebuild-ctx!)
 
+(def ^:private proposal-switches
+  "The settings that have a session stage proposals, by the kind they stage:
+  what an empty `/proposals` names when it is off."
+  [["skill" :enable-skill-distillation] ["skill" :enable-skill-refinement] ["tool" :enable-tool-distillation]
+   ["config" :enable-config-suggestions] ["memory" :enable-memory-suggestions]])
+
 (defn- proposals-report
   "`/proposals [KIND] | show ID | accept ID [user] | reject ID` — the one review
   gate of self-improvement (byj-gly.249.1): a skill distilled or refined
@@ -448,8 +454,10 @@
                (str/join ", " (map name (keys (proposals/kinds)))) ", or show / accept / reject ID")
           (empty? ps)
           (str "nothing proposed" (when kind (str " of kind " kind))
-               (when-not (or (:enable-skill-distillation config) (:enable-skill-refinement config))
-                 " — skill self-improvement is off (:enable-skill-distillation, :enable-skill-refinement)"))
+               (when-let [off (seq (for [[of k] proposal-switches
+                                         :when (and (or (nil? kind) (= of kind)) (not (get config k)))]
+                                     k))]
+                 (str " — off here: " (str/join ", " off))))
           :else
           (str/join "\n" (concat [(str (count ps) " proposal(s), none live until accepted:")]
                                  (map line ps)
@@ -908,7 +916,7 @@
         change (when (and (not refused) (= :permissions (get-in config/config-items [k :family])))
                  (configbox/change config :project k v unset?))
         no (not-confirmed ctx config k unset? change)
-        {:keys [ok? error path scope was now]}
+        {:keys [ok? error path scope] :as r}
         (cond refused refused
               no {:ok? false :error no}
               ;; the file the person was asked about, not one edited meanwhile
@@ -919,8 +927,7 @@
             (emit ctx :info (str "not written: " error)))
           ;; an editor showed the change as made
           (show-config-rows! ctx))
-      (do (emit ctx :info (str (name k) ": " (pr-str was) " → " (if unset? "unset" (pr-str now))
-                               " in " path " (" (name scope) ")"))
+      (do (emit ctx :info (str (configbox/written-line r) " in " path " (" (name scope) ")"))
           (doseq [{:keys [path entries]} (:still change)]
             (emit ctx :info (str "  " (name k) " still has " (str/join ", " (map pr-str entries)) " from " path
                                  ": the files that set it are combined")))
@@ -1008,8 +1015,9 @@
                       (if (= :session where) " for this session" " from the config")
                       (when dropped (str " — " (llm/lm-label lm) " takes none, so it runs at its own"))
                       (let [t (takes lm)]
-                        (str " · " (llm/lm-label lm) " takes "
-                             (if (seq t) (str/join ", " (map name t)) "no effort level"))))))]
+                        (cond
+                          (seq t) (str " · " (llm/lm-label lm) " takes " (str/join ", " (map name t)))
+                          (not dropped) (str " · " (llm/lm-label lm) " takes no effort level"))))))]
     (cond
       (nil? arg)
       (str (said (agent/current-lm (merge ctx (some-> (:ctx-box ctx) deref))))
@@ -2330,8 +2338,10 @@
   command files that were left out and why."
   [config]
   (let [{:keys [problems shadowed]} (agent-commands config)]
-    (str/join "\n" (concat (for [[cmd doc] (commands-for config)]
-                              (str cmd (apply str (repeat (max 1 (- 10 (count cmd))) " ")) doc))
+    (str/join "\n" (concat (let [cmds (commands-for config)
+                                  wide (inc (reduce max 0 (map (comp count first) cmds)))]
+                              (for [[cmd doc] cmds]
+                                (str cmd (apply str (repeat (- wide (count cmd)) " ")) doc)))
                             (for [{:keys [file problems]} problems]
                               (str "✗ " file " is not a command: " (str/join "; " problems)))
                             (for [{:keys [command dropped kept]} shadowed]
@@ -2603,8 +2613,14 @@
                (or error (some #(when (= key (:key %)) (str (:key %) "\n\n" (:content %))) rows)
                    (str "no memory " key " — /memory lists them")))
       "edit" (let [said (memory-edit! ctx config key)] (memory-changed! ctx) (refresh!) said)
-      "delete" (if (str/blank? key)
-                 "usage: /memory delete KEY"
+      "delete" (if-let [no (if (str/blank? key)
+                             "usage: /memory delete KEY"
+                             ;; what `show` says, not what the store's command
+                             ;; does of a key or a store it lacks (byj-1v78.77)
+                             (let [{:keys [rows error]} (memory-rows config "")]
+                               (or error (when-not (some #(= key (:key %)) rows)
+                                           (str "no memory " key " — /memory lists them")))))]
+                 no
                  (let [r (memory/forget! config key)]
                    (memory-changed! ctx)
                    (refresh!)

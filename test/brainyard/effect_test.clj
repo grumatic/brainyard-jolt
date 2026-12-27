@@ -638,6 +638,28 @@
     (is (not (contains? (fx/run-value!! (fx/streaming-process {:in "" :err :string} (fn [_]) "echo" "x"))
                         :on-line-error)))))
 
+(deftest an-interrupt-reaches-the-handler-and-does-not-end-the-process
+  ;; provenance P-76: a real signal, since what it does is the runtime's to
+  ;; change. A process of its own: a failure ends the process it is sent to
+  (let [d (java.io.File. "target/effect-test" (str "sigint-" (random-uuid)))
+        f (java.io.File. d "sigint.clj")]
+    (.mkdirs d)
+    (spit f (pr-str '(do (require '[brainyard.effect :as fx])
+                         (let [n (atom 0)
+                               hit (promise)
+                               sent #(fx/sh {:out :string} "sh" "-c" "kill -INT $PPID")]
+                           (fx/on-interrupt #(do (swap! n inc) (deliver hit true))
+                                            (fn [] (sent) (deref hit 5000 nil)))
+                           (println "handled" @n)
+                           (flush)
+                           ;; and what handled it before does again: it ends
+                           (sent)
+                           (Thread/sleep 3000)
+                           (println "still here")))))
+    (let [{:keys [exit out]} (fx/sh {:out :string :err :string} "jolt" (.getPath f))]
+      (is (= "handled 1" (str/trim out)))
+      (is (= 130 exit)))))
+
 (deftest a-command-handed-the-terminal-keeps-its-interrupt-to-itself
   ;; byj-1v78.57, provenance P-74: ctrl-c in a handed-over `codex login` ended byj
   (testing "what a terminal sends the whole group does not end this process"

@@ -574,7 +574,7 @@
         (is (some #{:fs/read} (:choices (row :tool-deny-effects))) "an empty default still has the tools'")
         (is (nil? (:choices (row :max-iterations))) "only a set has choices")))
     (testing "a write through it is in force at once, and the open editor is handed the new rows"
-      (is (some #(str/starts-with? % "recap?: nil → false in ") said))
+      (is (some #(str/starts-with? % "recap?: not set → false in ") said))
       (is (some #(= "config changed, in force from this turn: recap? true → false" %) said))
       (is (= [:config true] [k1 (:refresh? d1)]))
       (is (false? (:value (some #(when (= :recap? (:key %)) %) (:rows d1))))))
@@ -612,7 +612,7 @@
                                    :present (fn [kind data] (when (= :config kind) (swap! shown conj data)) (= :config kind)))
         said (mapv second (filter #(= :info (first %)) out))
         row (fn [d] (some #(when (= :max-turns (:key %)) %) (:rows d)))]
-    (is (some #(str/starts-with? % "max-turns: nil → 50 in ") said) "written to the project's file")
+    (is (some #(str/starts-with? % "max-turns: not set → 50 in ") said) "written to the project's file")
     (is (some #(= "config changed, applies from the next session: max-turns 30 → 50" %) said))
     (testing "the open editor's row keeps the value in force and says what waits"
       (is (= 30 (:value (row (first @shown)))))
@@ -653,6 +653,22 @@
             {:model "sonnet" :effort :medium}]
            @seen)
         "a switch takes the level in force, an edit is put on the model in force — dropped, and said, where a model takes none — and unset gives the person's own back")))
+
+(deftest what-a-command-says-is-said-once-and-in-line
+  (let [{:keys [out]} (run-session ["/effort high" "/proposals" "/proposals memory" "/help"] (answer "unused")
+                                   :config {:persist-session? false :enable-memory-suggestions true
+                                            :enable-skill-distillation true})
+        [effort all memory help] (keep #(when (= :info (first %)) (second %)) out)]
+    (testing "a model that takes no level is said to once (byj-1v78.82)"
+      (is (= 1 (count (re-seq #"takes no" (str effort)))) (str effort)))
+    (testing "an empty /proposals names the settings that are off, of the kind asked (byj-1v78.83)"
+      (is (= (str "nothing proposed — off here: :enable-skill-refinement, :enable-tool-distillation,"
+                  " :enable-config-suggestions") all))
+      (is (= "nothing proposed of kind memory" memory)))
+    (testing "/help's purposes start in one column (byj-1v78.80)"
+      (let [wide (inc (apply max (map (comp count first) (session/commands-for {}))))]
+        (doseq [[cmd doc] (session/commands-for {})]
+          (is (str/includes? (str help) (str cmd (apply str (repeat (- wide (count cmd)) " ")) doc)) cmd))))))
 
 (deftest effort-is-set-for-this-session-alone
   ;; byj-zyuf: /effort is the session's, as /model is: the files are not
@@ -704,7 +720,7 @@
         said (mapv second (filter #(= :info (first %)) out))
         file (java.io.File. dir ".brainyard/config.edn")]
     (testing "a value is typed by the key and written, with where and what it replaced"
-      (is (str/includes? (said 0) "max-iterations: nil → 7 in "))
+      (is (str/includes? (said 0) "max-iterations: not set → 7 in "))
       (is (str/includes? (slurp file) ":max-iterations 7")))
     (testing "a value the key cannot take is refused and nothing changes"
       (is (str/starts-with? (said 1) "not written: :max-iterations should be an integer"))
@@ -735,7 +751,7 @@
                                        :permission-fn (fn [_] {:allowed true})
                                        :present (fn [kind data] (when (= :config kind) (reset! rows (:rows data)) true)))
             row (fn [k] (first (filter #(= k (:key %)) @rows)))]
-        (is (some #(str/includes? (str (second %)) "project-homes-shared?: nil → true in ") out))
+        (is (some #(str/includes? (str (second %)) "project-homes-shared?: not set → true in ") out))
         (is (str/includes? (slurp file) ":project-homes-shared? true"))
         (is (true? (:writable? (row :project-homes-shared?))))
         (is (true? (:writable? (row :permission-mode))))
@@ -1135,6 +1151,13 @@
     (testing "delete runs the store's forget with the key"
       (let [{:keys [out]} (run-session ["/memory delete auth-jwt"] (answer "x") :config cfg)]
         (is (= ["deleted auth-jwt"] (said out)))
+        (is (= ["forget auth-jwt"] (logged)))))
+    (testing "a key or a store that is not there is said as show says it, and nothing runs (byj-1v78.77)"
+      (let [ask (fn [cfg] (said (:out (run-session ["/memory show nope" "/memory delete nope"] (answer "x") :config cfg))))
+            [shown deleted] (ask cfg)]
+        (is (= shown deleted "no memory nope — /memory lists them"))
+        (let [[shown deleted] (ask (assoc cfg :memory-list-cmd [(script! "gone.sh" "echo 'raw words' >&2; exit 1")]))]
+          (is (= shown deleted)))
         (is (= ["forget auth-jwt"] (logged)))))
     (testing "edit hands the terminal to the editor and stores what comes back under the key"
       (let [edited (atom nil)

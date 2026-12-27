@@ -64,6 +64,25 @@
         (is (= "" @at-mode-change) "nothing written before the mode changed")
         (is (str/starts-with? (str out) "you> ok"))))))
 
+(deftest a-process-that-ends-in-a-read-gives-the-terminal-back
+  ;; byj-1v78.87: ctrl-c at the prompt runs no `finally`, and the shell was
+  ;; left with echo off; what the exit hook calls puts the mode back, once
+  (let [set-to (atom [])
+        restore! @#'li/restore-terminal!
+        first-key (atom true)]
+    (with-redefs-fn {#'li/stty! (fn [& args] (swap! set-to conj (first args)) "saved")
+                     #'li/read-key (fn []
+                                     (when (compare-and-set! first-key true false)
+                                       (restore!)
+                                       (is (= "saved" (last @set-to)) "while a line is read"))
+                                     "\r")}
+      (fn []
+        (li/read-terminal-line (java.io.StringWriter.) {})
+        (let [n (count @set-to)]
+          (is (= 1 (count (filter #{"saved"} @set-to))) "not again as the read ends")
+          (restore!)
+          (is (= n (count @set-to)) "and nothing is touched between reads"))))))
+
 (deftest a-read-with-a-timeout-gives-up-when-no-key-comes
   ;; byj-hph6: a permission ask at the terminal's prompt is abandoned after
   ;; :timeout-ms, between keys, where the poll already looks

@@ -149,6 +149,35 @@
     (is (= :mtime (:stage r)))
     (is (= 7 (get-in (read-edn f) [:agent :config :max-iterations])) "the other writer's value stands")))
 
+(deftest a-file-that-cannot-be-read-is-not-written-over
+  ;; byj-1v78.75: one bracket short of the whole, it was read as empty and
+  ;; replaced by the one key written
+  (let [c (project+home "configbox-unreadable")
+        f (config/config-file (:project-dir c))
+        put! (fn [text] (io/make-parents f) (spit f text))]
+    (doseq [text ["{:agent {:config {:recap? false}" "[1 2]"]]
+      (testing (pr-str text)
+        (put! text)
+        (doseq [r [(cb/set-key! c :project :max-iterations 9 {:reason "t"})
+                   (cb/set-key! c :project :max-iterations nil {:reason "t" :unset? true})
+                   (cb/grant! c :project :tool-allow-tools "bash" "t")]]
+          (is (= :unreadable (:stage r)))
+          (is (str/includes? (:error r) (.getPath f)) "which file"))
+        (is (= text (slurp f)) "and it is as it was")))
+    (testing "a file with nothing in it, or only a comment, is an empty one"
+      (doseq [text ["" ";; mine\n"]]
+        (put! text)
+        (is (:ok? (cb/set-key! c :project :max-iterations 9 {:reason "t"})) (pr-str text))))))
+
+(deftest a-write-is-told-without-nil
+  ;; byj-1v78.81
+  (let [c (project+home "configbox-line")
+        line (fn [v opts] (cb/written-line (cb/set-key! c :project :max-iterations v (merge {:reason "t"} opts))))]
+    (is (= "max-iterations: was not set" (line nil {:unset? true})))
+    (is (= "max-iterations: not set → 7" (line 7 {})))
+    (is (= "max-iterations: 7 → 9" (line 9 {})))
+    (is (= "max-iterations: 9 → unset" (line nil {:unset? true})))))
+
 ;; --- putting it back --------------------------------------------------------------------
 
 (deftest a-write-can-be-undone
