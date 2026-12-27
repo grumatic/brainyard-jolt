@@ -29,7 +29,7 @@
  ;; --- a run (byj-edw.2) ------------------------------------------------------
  ;; each stage's brief: the run, the profile's goal and scope, the stage's
  ;; role, what was handed to it, and what it hands on
- :brief "Run #{n} of workflow {workflow}{title}: {work}\n\n{builds}{profile}The run goes {flow}, each stage a turn of its own, handed on in turn. You play stage {stage} now, as {role}.\n\n{handed}{next}\n\nDo your part, and only yours: a later stage does its own. Check it as the project's instructions say: run its tests, keep to its decisions and rules. AGENTS.md's profile says what you do on your own here and what the person decides: keep to it. Where it says to ask before a commit, an issue filed or closed, a decision record or a push, run the command or write the file — byj asks the person then and waits for their answer. Put a question in your answer only for a change of goal, scope, stack or done criteria, or a decision the profile does not let you make. End by saying what you did, how you checked it, and {end}."
+ :brief "Run #{n} of workflow {workflow}{title}: {work}\n\n{builds}{profile}The run goes {flow}, each stage a turn of its own, handed on in turn. You play stage {stage} now, as {role}.\n\n{handed}{next}\n\nDo your part, and only yours: a later stage does its own. Check it as the project's instructions say: run its tests, keep to its decisions and rules. AGENTS.md's profile says what you do on your own here and what the person decides: keep to it. Where it says to ask before a commit, an issue filed or closed, a decision record or a push, run the command or write the file — byj asks the person then and waits for their answer. What is expected when your turn ends: {expect}. {held}Put a question in your answer only for a change of goal, scope, stack or done criteria, or a decision the profile does not let you make. End by saying what you did, how you checked it, and {end}."
  ;; a run run again (byj-cm4.2): before the rest of each brief
  :again "This run is run #{of} again{verdict}. What to change: {note}"
  :again-verdict ", which the person judged {verdict}"
@@ -43,6 +43,14 @@
  :scope-out "Out of scope: {out}\n"
  :item "{Kind} {id}: {title}\n\n{description}"
  :handed "Handed to you from stage {from} ({role}): {gives}. It ended saying:\n\n{answer}\n\n"
+ ;; after the handoffs: a handing stage's work that is not in this stage's
+ ;; work tree, on another branch or uncommitted elsewhere (byj-zgjx.1)
+ :apart "The work of stage {from} is not in your work tree: its {k} commit(s) are on branch {branch}, worked in {dir}. git log HEAD..{branch} and git diff HEAD...{branch} show them; when your part builds on that work or brings it together with other work, git merge {branch} first.\n\n"
+ :apart-files "Uncommitted where stage {from} worked, so not in your work tree: {paths}, in {dir}. Read them there.\n\n"
+ ;; what a stage's turn is held to, said before it (byj-zgjx.7)
+ :held-tree "Your role builds nothing: leave the work tree as it is, even where the project's rules ask a change of whoever makes one. A stage that changes it is sent back; say in your answer what a later stage should change. "
+ :held-tree-but "Your role builds nothing: you may change {allowed} and nothing else in the work tree, even where the project's rules ask more of whoever makes a change. A stage that changes anything else is sent back; say in your answer what a later stage should change. "
+ :held-check "After your turn `{command}` is run where you worked, and must pass: run it yourself before you end. "
  :hands-on "When your part is done, it is handed to stage {to} with {gives}."
  :last "This is the run's last stage: nothing is handed on."
  :end-on "what stage {to} should do next and what you hand it"
@@ -60,6 +68,8 @@
  ;; what workflow$check says of a stage's turn, for the judge
  :check-head "Stage {stage} ({role}) of run #{n}, turn {k} of {max}."
  :check-gives "Hands to stage {to}: {gives}"
+ ;; work handed to the stage that its tree still has not, after its turn
+ :check-apart "Not in its work tree: {k} commit(s) of stage {from}, on branch {branch}. That is work left out when its part was to bring it together or build on it; else nothing is wrong."
  :check-last "It is the run's last stage: nothing is handed on; judge the run's result."
  ;; the stage's own check, a command its workflow names (byj-ijm7)
  :check-ran {:passed "Its check `{command}` passed (exit 0, {s} s)."
@@ -147,6 +157,8 @@
  :held-elsewhere "↪ {stage} — its session {session} is held by another process (pid {pid}), not by the run: it works in {new}, a session of its own."
  :left-running "↺ {stage} — its session {session} was left running (pid {pid}) when the run was stopped: closed, and continued."
  :unshared "Its worktree has the .brainyard/ of the commit it starts from: {paths} not committed in this project, so not there."
+ ;; after a worktree all of whose commits are in another of the run's (byj-zgjx.5)
+ :merged-into " — all of it is in {branch} already"
  :report-paused "Kept as run {n} (byj workflow runs {n}). /workflow resume {n} hands it on to the next stage — say what to add for it, if anything."
  ;; what the person added, handing a waiting run on (byj-cm4.1)
  :resume-note "The person, handing the run on to you, adds this about your stage only — an answer to its question, or what to change in it: {note}\n\nThe stages after yours are worked in their own turns, each by its own role: if the note speaks of them, it does not ask you to do their work. It does not change your role either: what your role does not do, you do not do."

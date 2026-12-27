@@ -2554,7 +2554,8 @@
       :else
       (if-let [self (sandbox/self-argv env-fn (update/executable-path (persist/own-pid) update/shell))]
         (let [child (vec (concat self (remove #{"--sandbox"} args)))]
-          (println (sandbox/banner opts))
+          ;; on stderr: stdout is the command's own, --json's a map (byj-zgjx.3)
+          (err-println (sandbox/banner opts))
           (System/exit (sandbox/relaunch! opts child)))
         (do (err-println (str "⚠  could not resolve how to relaunch: set BY_SANDBOX_SELF to the command, "
                               "e.g. BY_SANDBOX_SELF=target/byj. Running unsandboxed."))

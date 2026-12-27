@@ -118,6 +118,8 @@
   "why it ended"
  "workflow$report :managing"
   "whether the turn managed the workflows instead"
+ "workflow$report :achieved"
+  "whether that turn took its work for done"
  "workflow$report :answer"
   "that turn's answer"
  "workflow$report :stage-usage"

@@ -46,6 +46,7 @@
             [brainyard.drive :as drive]
             [brainyard.effect :as fx]
             [brainyard.events :as events]
+            [brainyard.flock :as flock]
             [brainyard.json :as json]
             [brainyard.llm :as llm]
             [brainyard.permission :as permission]
@@ -413,6 +414,12 @@
   [run st]
   (vec (filter string? (:may-change (get-in run [:roles (:role st)])))))
 
+(defn stage-check
+  "The command stage `st` of run `run` is held to, its workflow's stage
+  `:check` as the run took it at its start, or nil (byj-ijm7)."
+  [run st]
+  (given (some-> (get-in run [:def :stages (:stage st) :check]) str str/trim)))
+
 (defn- now [] (str (java.time.Instant/ofEpochMilli (System/currentTimeMillis))))
 
 (defn- num-of
@@ -433,12 +440,17 @@
   [config]
   (max 1 (or (num-of (:workflow-stage-attempts config)) 3)))
 
+(defn- few-paths
+  "Paths as a list for a reader: a few of them, and how many more."
+  [ps]
+  (str (str/join ", " (take 4 ps)) (when (> (count ps) 4) (str " and " (- (count ps) 4) " more"))))
+
 (defn- unshared-words
   "`git status --porcelain` lines of `.brainyard/` as a list for a person:
   the paths, a few of them."
   [lines]
   (let [ps (map #(str/trim (subs % (min 3 (count %)))) lines)]
-    (str (str/join ", " (take 4 ps)) (when (> (count ps) 4) (str " and " (- (count ps) 4) " more")))))
+    (few-paths ps)))
 
 (defn runs-dir [dir] (projects/runtime-path dir "workflow-runs"))
 
@@ -484,6 +496,17 @@
                (when-let [[_ n] (re-matches #"(\d+)\.edn" (.getName f))] (read-run dir (parse-long n)))))
        (sort-by :n >)
        vec))
+
+(defn- next-n!
+  "The next run's number, taken: kept in `.last-n` as it is given, one
+  process at a time, so two runs opened at once never share one
+  (byj-zgjx.2). A start that fails after it leaves the number unused, and a
+  branch or worktree left under a number holds up one start, not every one."
+  [dir]
+  (flock/holding (io/file (runs-dir dir) ".last-n.lock") 10000 "another run is taking its number"
+                 #(let [n (inc (reduce max (last-n dir) (map :n (runs dir))))]
+                    (spit (last-n-file dir) (str n "\n"))
+                    n)))
 
 (defn- tracker-opts
   "What deps checks a bead or issue give with: bd and gh as config's
@@ -533,13 +556,69 @@
                                     (when-let [out (seq (get-in p [:scope :out]))] (fill (:scope-out w) {:out (str/join "; " out)})))})
     ""))
 
+(defn- expected
+  "What the profile expects of a finished stage's commit, in words."
+  [w p]
+  (get-in w [:expect (or (profile/level p :git/commit) :ask)]))
+
 (defn- out-links [run s] (filterv #(= s (:from %)) (get-in run [:def :links])))
+
+(defn- place-dir
+  "The directory `place` works in: its own, else the project `dir`."
+  [dir place]
+  (str (or (:dir place) dir)))
+
+(defn- left-apart
+  "What the stages handing to stage `i` of `run` left outside its own work
+  tree (byj-zgjx.1): a stage two stages hand to works where the last of them
+  did, and one in a new worktree starts from a commit, so another's branch, or
+  files left uncommitted where it worked, are not there. `pdir` is where stage
+  `i` works, nil for a worktree not made yet, and `head` the commit it is at.
+  For each stage that left some, `{:stage :dir :branch :commits :files}`:
+  how many commits of its branch `head` has not (one picked over counts as
+  there), and the files uncommitted in its directory."
+  [dir run i pdir head]
+  (let [{s :stage} (nth (:stages run) i)
+        by-id (into {} (map (juxt :stage identity)) (:stages run))]
+    (vec (for [from (distinct (for [{:keys [from to]} (get-in run [:def :links]) :when (= s to)] from))
+               :let [f (by-id from)
+                     fdir (place-dir dir (:place f))]
+               :when (and (= :done (:status f)) (not= fdir (some-> pdir str)) (.isDirectory (io/file fdir)))
+               :let [tip (git-out fdir "rev-parse" "HEAD")
+                     n (if (and tip (given head))
+                         (count (git-lines fdir "rev-list" "--cherry-pick" "--right-only" "--no-merges" (str head "..." tip)))
+                         0)
+                     files (mapv #(str/replace % #"^\S+\s+" "") (tree-dirty fdir []))]
+               :when (or (pos? n) (seq files))]
+           {:stage from :dir fdir :commits n :files files
+            :branch (let [b (git-out fdir "rev-parse" "--abbrev-ref" "HEAD")] (if (contains? #{nil "" "HEAD"} b) (str tip) b))}))))
+
+(defn- apart-words
+  "What `left-apart` found of one stage, for the brief of the stage it hands to."
+  [w {:keys [stage dir branch commits files]}]
+  (str (when (pos? commits) (fill (:apart w) {:from (id-name stage) :branch branch :dir dir :k commits}))
+       (when (seq files) (fill (:apart-files w) {:from (id-name stage) :dir dir :paths (few-paths files)}))))
+
+(defn- held-to
+  "What stage `st` of `run` is held to beyond its role's words, said in its
+  brief before its turn and not only after it failed it (byj-zgjx.7): that its
+  role builds nothing, but for the paths it may change, and its own check."
+  [w run st]
+  (str (when (builds-nothing? run st)
+         (let [a (may-change run st)]
+           (if (seq a)
+             (fill (:held-tree-but w) {:allowed (str/join ", " a)})
+             (:held-tree w))))
+       (when-let [c (stage-check run st)] (fill (:held-check w) {:command c}))))
 
 (defn- brief-of
   "Stage `i` of `run`'s brief: the run and its work, the profile's goal and
   scope, the workflow's flow, the stage's role, what the stages linking to
-  it handed it and what it hands on."
-  [w p run i]
+  it handed it — and where that is when it is not in the stage's own work
+  tree (`apart`, `left-apart`'s) — what it hands on, and what
+  `workflow$check` will hold it to: what the profile expects of a commit, its
+  role's limits and its own check (`held-to`)."
+  [w p run i apart]
   (let [{:keys [def stages]} run
         spec {:roles (:roles run)}
         {s :stage r :role} (nth stages i)
@@ -549,6 +628,7 @@
                                 :when (and (= s to) (= :done (:status f)))]
                             (fill (:handed w) {:from (id-name from) :role (id-name (:role f)) :gives (gives-words w gives)
                                                :answer (or (not-empty (str/trim (str (:answer f)))) (:no-progress w))})))
+        handed (str handed (apply str (map #(apart-words w %) apart)))
         outs (out-links run s)
         here (get-in def [:stages s])]
     (fill (:brief w)
@@ -577,6 +657,8 @@
            :next (if (seq outs)
                    (str/join "\n" (for [{:keys [to gives]} outs] (fill (:hands-on w) {:to (id-name to) :gives (gives-words w gives)})))
                    (:last w))
+           :expect (expected w p)
+           :held (held-to w run (nth stages i))
            :end (if (seq outs)
                   (fill (:end-on w) {:to (str/join " and " (map (comp id-name :to) outs))})
                   (:end-last w))})))
@@ -598,11 +680,6 @@
         (assoc it :id id :more (str/trim (subs work (count tok))))))))
 
 ;; --- where a stage works (byj-edw.3) ------------------------------------------------
-
-(defn- place-dir
-  "The directory `place` works in: its own, else the project `dir`."
-  [dir place]
-  (str (or (:dir place) dir)))
 
 (defn- elsewhere? [place] (not= :here (:key place :here)))
 
@@ -681,7 +758,7 @@
         run (update-in run [:stages i] #(merge (apply dissoc % [:lm :effort])
                                                (cond-> {:status :working :started-at (now) :place place :head head} tree (assoc :tree tree))
                                                asks))]
-    (assoc-in run [:stages i :brief] (brief-of w p run i))))
+    (assoc-in run [:stages i :brief] (brief-of w p run i (left-apart dir run i (when (or (:dir place) (not (:branch place))) (place-dir dir place)) head)))))
 
 (defn- update-local!
   "deps-local.edn rewritten as `f` of it: what byj deps reads of the
@@ -694,17 +771,20 @@
 
 (defn- note-begun!
   "Stage `i` of `run` begun in session `sid`: bound to its role, and, on its
-  first turn, the handoff to it from the stage handing it its work kept."
+  first turn, the handoff to it from each stage handing it work kept."
   [dir run i sid]
   (when (given sid)
     (let [{r :role k :attempts} (nth (:stages run) i)
-          from (handing-stage run i)]
+          to (:stage (nth (:stages run) i))
+          linked (set (for [l (get-in run [:def :links]) :when (= to (:to l))] (:from l)))
+          ;; each stage that handed it work, not only the one it works on from
+          froms (distinct (for [f (:stages run) :when (and (linked (:stage f)) (= :done (:status f)))] (:role f)))]
       (update-local! dir (fn [local]
                            (cond-> local
                              (not (some #{sid} (get-in local [:bindings r])))
                              (update-in [:bindings r] (fnil conj []) sid)
-                             (and from (zero? (or k 0)))
-                             (update :handed (fnil conj []) {:from (:role from) :to r :session sid :at (java.util.Date.)})))))))
+                             (and (seq froms) (zero? (or k 0)))
+                             (update :handed (fnil into []) (for [f froms] {:from f :to r :session sid :at (java.util.Date.)}))))))))
 
 (defn- master-session
   "The live session playing run `run`'s master role, as deps-local.edn binds
@@ -800,7 +880,7 @@
       :else
       (let [item (item-of tl work)
             {:keys [Kind]} (when item (get-in (drive/words) [:kinds (if (drive/github-id? (:id item)) :github :beads)]))
-            n (inc (reduce max (last-n dir) (map :n (runs dir))))
+            n (next-n! dir)
             wt (when (and isolate? (not given-root))
                  (worktree/add! dir (io/file (runs-dir dir) (str n) "worktree") (str "workflow/" (id-name wid) "-" n) from))
             stages (order wf)
@@ -872,12 +952,6 @@
 (defn- tail-of [out]
   (let [t (str/join "\n" (take-last check-tail-lines (str/split-lines (str/trimr (str out)))))]
     (if (> (count t) answer-max-chars) (str "…" (subs t (- (count t) answer-max-chars))) t)))
-
-(defn stage-check
-  "The command stage `st` of run `run` is held to, its workflow's stage
-  `:check` as the run took it at its start, or nil (byj-ijm7)."
-  [run st]
-  (given (some-> (get-in run [:def :stages (:stage st) :check]) str str/trim)))
 
 (defn- check-refusal
   "Why stage `st`'s check `cmd` may not run now, nil when it may, or
@@ -960,6 +1034,8 @@
                                         (git-lines pdir "ls-files" "-o" "--exclude-standard"))))
             log (when (given head) (git-lines pdir "log" (str head "..HEAD") "--format=%h %s"))
             opts (tracker-opts config p)
+            ;; the work of a stage handing to it, on a branch still not in its tree
+            apart (filter #(pos? (:commits %)) (left-apart dir run i pdir (git-out pdir "rev-parse" "HEAD")))
             ev {:changed (remove #(re-find #"^\.(brainyard|beads|claude)/" %) changed)
                 :commits (count log) :answer (:answer args)}
             outs (out-links run s)
@@ -999,9 +1075,11 @@
                               (fill (:check-gives w) {:to (id-name to)
                                                       :gives (if (seq gives) (str/join "; " (map gw gives (:gives row))) (:no-gives w))}))
                             [(:check-last w)])
+                          (for [a apart]
+                            (fill (:check-apart w) {:from (id-name (:stage a)) :branch (:branch a) :k (:commits a)}))
                           (when ck [(check-said w ck)])
                           (when (seq moved) [(fill (:check-tree w) {:paths (str/join ", " moved)})])
-                          [(str "Expected: " (get-in w [:expect (or (profile/level p :git/commit) :ask)]))])))})))))
+                          [(str "Expected: " (expected w p))])))})))))
 
 (defn done-checks
   "The done checks an issue's `description` lists under its Done when — a
@@ -1678,13 +1756,26 @@
     (vec (for [[_ {:keys [label dir]}] ss]
            (str "  " label " — closed" (when dir (str "; its work is in " dir)))))))
 
+(defn- merged-into
+  "The branch among `places` (work trees) that has all of `d`'s commits and
+  more, or nil: the one of the two there is left to merge (byj-zgjx.5)."
+  [places d]
+  (when-let [tip (git-out d "rev-parse" "HEAD")]
+    (some (fn [o]
+            (let [t (git-out o "rev-parse" "HEAD")]
+              (when (and t (not= t tip) (git-out d "merge-base" "--is-ancestor" tip t))
+                (git-out o "rev-parse" "--abbrev-ref" "HEAD"))))
+          places)))
+
 (defn report-run
   "`workflow$report`: the answer. For a turn that managed the workflows
   (`:managing`), that turn's `:answer`, and what it spent
   (`:stage-usage`) said as this tool's spend; for run `:run`, each step's
   line, why it ended and the commits since it began; for a run that never
   opened, why not. The sessions a run started for its stages are closed,
-  and its worktrees said. `{:text}`."
+  and its worktrees said, one merged into another told so. `{:text :done}`,
+  `:done` whether the run finished, every stage and done check of it, or, for
+  a managing turn, what that turn said of itself (`:achieved`; byj-zgjx.4)."
   [config ctx args]
   (let [dir (dir-of config args)
         w (words)
@@ -1693,9 +1784,9 @@
         stopped (str/trim (str (:stopped args)))
         managing? (contains? #{true "true"} (:managing args))]
     (cond
-      managing? (cond-> {:text (or (given (str/trim (str (:answer args)))) (str "/workflow: " stopped))} :always (merge (cost/tool-spend (:stage-usage args))))
+      managing? (cond-> {:done (contains? #{true "true"} (:achieved args)) :text (or (given (str/trim (str (:answer args)))) (str "/workflow: " stopped))} :always (merge (cost/tool-spend (:stage-usage args))))
       (not run)
-      {:text (str "/workflow: " (if (str/blank? stopped) "no run was opened." stopped))}
+      {:done false :text (str "/workflow: " (if (str/blank? stopped) "no run was opened." stopped))}
       :else
       (let [run (if (= :running (:status run))
                   ;; the step limit ended it with a stage still to go
@@ -1715,7 +1806,8 @@
             commits (when (given (:base run))
                       (distinct (mapcat #(git-lines % "log" "--format=%h %s" "-n" "20" (str (:base run) "..HEAD"))
                                         (cons (str dir) places))))]
-        {:text (str (fill (:report-head w) {:n (:n run) :workflow (id-name (:workflow run))
+        {:done (= :done (:status run))
+         :text (str (fill (:report-head w) {:n (:n run) :workflow (id-name (:workflow run))
                                             :title (if (given (get-in run [:def :title])) (str " (" (get-in run [:def :title]) ")") "")
                                             :work (clip (:work run) 200)})
                     "\n" (if (seq (:log run)) (str/join "\n" (:log run)) "nothing was done.")
@@ -1723,7 +1815,8 @@
                     (when (seq commits) (str "\nCommits since it began:\n" (str/join "\n" (map #(str "  " %) commits))))
                     (when (seq places)
                       (str "\nWorktrees, kept for you to merge or remove:\n"
-                           (str/join "\n" (for [d places] (str "  " d (when-let [b (git-out d "rev-parse" "--abbrev-ref" "HEAD")] (str " (" b ")")))))))
+                           (str/join "\n" (for [d places] (str "  " d (when-let [b (git-out d "rev-parse" "--abbrev-ref" "HEAD")] (str " (" b ")"))
+                                                                  (when-let [o (merged-into places d)] (fill (:merged-into w) {:branch o})))))))
                     (when (seq closed) (str "\nIts sessions:\n" (str/join "\n" closed)))
                     "\n\n" (fill (if (= :paused (:status run)) (:report-paused w) (:report-tail w)) {:n (:n run)}))}))))
 
@@ -2090,9 +2183,10 @@
      {:name "workflow$report" :kind :command
       :description (tool-words/description "workflow$report")
       :input-schema [:map dir (opt :run (tool-words/description "workflow$report :run")) (opt :stopped (tool-words/description "workflow$report :stopped"))
-                     (opt :managing (tool-words/description "workflow$report :managing")) (opt :answer (tool-words/description "workflow$report :answer"))
+                     (opt :managing (tool-words/description "workflow$report :managing"))
+                     (opt :achieved (tool-words/description "workflow$report :achieved")) (opt :answer (tool-words/description "workflow$report :answer"))
                      (opt :stage-usage (tool-words/description "workflow$report :stage-usage"))]
-      :output-schema [:map [:text :string] [:usage-cost-usd {:optional true} :any] [:usage-counts {:optional true} :any]]
+      :output-schema [:map [:text :string] [:done :boolean] [:usage-cost-usd {:optional true} :any] [:usage-counts {:optional true} :any]]
       :effects #{:fs/read :fs/write :process}
       :fn (fn [args ctx] (report-run config ctx args))}
      {:name "workflow$delegate" :kind :command

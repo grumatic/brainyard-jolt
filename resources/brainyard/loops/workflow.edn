@@ -47,7 +47,7 @@
 [:sequence {:id :workflow/turn}
  [:action {:id :workflow/init :fn :react/init}]
  [:action {:id :workflow/seed :fn :mem/set
-           :set {:workflows "" :typed "" :intent "" :workflow "" :work "" :isolate "" :from "" :by-hand "" :of "" :note "" :master "" :managing false :elsewhere false :verifying false
+           :set {:workflows "" :typed "" :intent "" :workflow "" :work "" :isolate "" :from "" :by-hand "" :of "" :note "" :master "" :managing false :turn-achieved false :elsewhere false :verifying false
                  :stop false :stopped "" :run "" :stage "" :brief "" :work-answer "" :stage-usage {}
                  :check "" :status "" :ask-question "" :summary ""
                  :stage-lm "" :stage-effort "" :master-lm "" :master-effort ""}}]
@@ -115,7 +115,7 @@
      ;; (byj-1wp1)
      [:scope {:id :workflow/turn-of
               :in {:question :brief}
-              :out {:work-answer :answer :stage-usage :usage}
+              :out {:work-answer :answer :stage-usage :usage :turn-achieved :goal-achieved}
               :lm-from {:lm :stage-lm :effort :stage-effort}}
       [:include {:tree "brainyard/loops/react.edn"}]]]
     [:fallback {:id :workflow/after}
@@ -150,7 +150,9 @@
                 :out {:stop :stop :stopped :stopped :brief :brief :stage :stage :elsewhere :elsewhere :verifying :verifying
                       :stage-lm :lm :stage-effort :effort :master-lm :master-lm :master-effort :master-effort}}]]]]]]
  [:action {:id :workflow/report :fn :tool/run :tool "workflow$report"
-           :in {:run :run :stopped :stopped :managing :managing :answer :work-answer :stage-usage :stage-usage}
-           :out {:answer :text}}]
+           :in {:run :run :stopped :stopped :managing :managing :achieved :turn-achieved
+                :answer :work-answer :stage-usage :stage-usage}
+           ;; whether the run finished, not what its last turn said of itself
+           :out {:answer :text :goal-achieved :done}}]
  [:action {:id :workflow/stamp :fn :react/stamp-answer}]
  [:action {:id :workflow/store :fn :react/store-trajectory}]]

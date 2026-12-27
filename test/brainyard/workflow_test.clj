@@ -19,7 +19,8 @@
             [brainyard.persist :as persist]
             [brainyard.tasks :as tasks]
             [brainyard.teams :as teams]
-            [brainyard.workflow :as workflow]))
+            [brainyard.workflow :as workflow]
+            [brainyard.worktree :as worktree]))
 
 (defn- fresh-dir [name]
   (let [d (io/file "target/workflow-test" name)]
@@ -229,6 +230,21 @@
     (spit (io/file bin "b" "t-2") "open\ntask\nthe parser\n")
     {:bin bin :dir dir :cfg {:project-dir dir :working-dir dir :bd-path bin :gh-path bin}}))
 
+(deftest runs-opened-at-once-each-take-a-number-of-their-own
+  ;; byj-zgjx.2: four starts at once all answered run 1, and one record was kept
+  (let [{:keys [dir cfg]} (run-setup "opened-at-once" {:preset :collaborator})
+        r (fx/run!! (fx/all (for [i (range 4)]
+                              (fx/task-of #(workflow/start-run (assoc cfg :session-id (str "s-" i)) {}
+                                                               {:workflow "docs" :work (str "work " i)}))))
+                    60000)]
+    (is (= #{1 2 3 4} (set (map :run (:ok r)))) (pr-str r))
+    (is (= #{"work 0" "work 1" "work 2" "work 3"} (set (map :work (workflow/runs dir)))) "each run's record is kept")
+    (testing "a branch left under a number holds up one start, not every one after"
+      (git! dir "branch" "workflow/docs-5")
+      (let [open #(workflow/start-run cfg {} {:workflow "docs" :work "x" :worktree "yes"})]
+        (is (str/includes? (:stopped (open)) "workflow/docs-5"))
+        (is (= 6 (:run (open))))))))
+
 (deftest the-workflow-loop-is-sound
   (is (nil? (:problems (loop-author/check-tree-name "brainyard/loops/workflow.edn"
                                              (loop-author/ctx-opts (agent/make-ctx {:config {:workflow-tools? true}})))))))
@@ -343,6 +359,7 @@
     (is (str/includes? (:answer r) "/workflow run #1 — fix (Fix): t-2 keep it small\n✓ implement — did its part\n✓ review — did its part\n✓ t-2 closed\n\nEnded: Every stage is done."))
     (is (= :done (:status kept)))
     (is (= [:done :done] (map :status (:stages kept))))
+    (is (true? (:goal-achieved r)) "a finished run's turn says so (byj-zgjx.4)")
     (testing "the run is listed, and the person's verdict kept with it"
       (is (str/includes? (:text (workflow/list-runs cfg {})) "#1 fix — done — t-2 keep it small"))
       (is (= "Kept with run #1: pass — fine." (:text (workflow/record-verdict cfg {:run "1" :verdict "pass" :note "fine"}))))
@@ -578,6 +595,8 @@
                     briefs)
         kept (workflow/read-run dir 1)]
     (is (= 3 (count @briefs)) "implement twice, its check failing the first time; then review")
+    (is (str/includes? (first @briefs) "After your turn `echo checking; test -f ok || { echo ok is missing; exit 3; }` is run where you worked, and must pass") "told of it before its first turn (byj-zgjx.7)")
+    (is (not (str/includes? (last @briefs) "After your turn")) "a stage with no check is told of none")
     (is (str/includes? (second @briefs) "Stage implement of run #1 is not finished: its check echo checking; test -f ok || { echo ok is missing; exit 3; } failed (exit 3)"))
     (is (str/includes? (second @briefs) "make it pass. The last lines it printed:\n\nchecking\nok is missing"))
     (is (str/includes? (:answer r) "↻ implement — its check echo checking; test -f ok || { echo ok is missing; exit 3; } failed (exit 3)\n✓ implement — did its part\n✓ review — did its part"))
@@ -614,12 +633,14 @@
                     (fn [b]
                       (cond
                         ;; the second turn puts the tree back
-                        (str/includes? b "Your role builds nothing") (do (.delete f) "Put it back.")
+                        (str/includes? b "Your role builds nothing, and your turn") (do (.delete f) "Put it back.")
                         (str/includes? b "stage implement now") (do (spit f "x\n") "Built it anyway.")
                         :else "Reviewed."))
                     briefs)
         kept (workflow/read-run dir 1)]
     (is (= 3 (count @briefs)) "implement twice, its tree changed the first time; then review")
+    (is (str/includes? (first @briefs) "Your role builds nothing: leave the work tree as it is") "told so before its first turn (byj-zgjx.7)")
+    (is (not (str/includes? (last @briefs) "Your role builds nothing")) "a role that builds is not")
     (is (str/includes? (second @briefs) "Stage implement of run #1 is not finished: stage implement's role builds nothing, yet its turn changed the work tree: scaffold.txt"))
     (is (str/includes? (second @briefs) "Your role builds nothing, and your turn changed the work tree (scaffold.txt)"))
     (is (str/includes? (:answer r) "↻ implement — stage implement's role builds nothing, yet its turn changed the work tree: scaffold.txt\n✓ implement — did its part\n✓ review — did its part"))
@@ -662,13 +683,14 @@
                       (fn [_] {:status "done" :summary "did its part"})
                       (fn [b]
                         (cond
-                          (str/includes? b "Your role builds nothing") (do (.delete g) "Put it back.")
+                          (str/includes? b "Your role builds nothing, and your turn") (do (.delete g) "Put it back.")
                           (str/includes? b "stage implement now") (do (.mkdirs (.getParentFile f)) (spit f "x\n") (spit g "x\n") "Wrote both.")
                           :else "Reviewed."))
                       briefs)
           kept (workflow/read-run dir 1)]
       (is (= 3 (count @briefs)) "implement twice, then review")
       (is (str/includes? (second @briefs) "your turn changed the work tree (scaffold.txt)") "the allowed path is not named")
+      (is (str/includes? (first @briefs) "Your role builds nothing: you may change docs and nothing else") "told which before its first turn")
       (is (str/includes? (second @briefs) "You may change docs"))
       (is (not (str/includes? (second @briefs) "note.md")))
       (is (= :done (:status kept))))))
@@ -681,6 +703,7 @@
                     (atom []))]
     (is (str/includes? (:answer r) "? implement — needs a decision"))
     (is (str/includes? (:answer r) "Ended: Stage implement needs you: May the parser drop Python 2?"))
+    (is (false? (:goal-achieved r)) "a run that stopped is not taken for done")
     (is (= "May the parser drop Python 2?" (get-in (workflow/read-run dir 1) [:stages 0 :question])))))
 
 (deftest the-runs-leader-answers-its-masters-ask-in-its-persons-place
@@ -829,6 +852,64 @@
         (is (= :root (:key place)))
         (is (.isDirectory (io/file (:dir place))))
         (is (str/includes? (:out (fx/sh {:dir dir :out :string} "git" "branch" "--list" "workflow/*")) (str "workflow/docs-" run)))))))
+
+(deftest a-stage-is-told-what-is-handed-to-it-outside-its-work-tree
+  ;; byj-zgjx.1: two stages in worktrees of their own hand to a third, which
+  ;; works where the last of them did, so the other's branch is not there
+  (let [{:keys [dir cfg]} (run-setup "fan-in" {:preset :autopilot :issues [{:tracker :beads}]})
+        cfg (assoc cfg :session-id "1790000000310-wffanin1")
+        commit! (fn [d f] (spit (io/file d f) "x\n") (git! d "add" "-A") (git! d "commit" "-qm" f))
+        settle (fn [] (workflow/settle-stage cfg {} {:run 1 :status "done" :summary "s" :answer "a"}))
+        ;; what workflow$delegate does first for a stage in a new worktree
+        work (fn [f]
+               (let [run (workflow/read-run dir 1)
+                     {:keys [place head]} (nth (:stages run) (:at run))
+                     d (:dir (worktree/add! dir (io/file (workflow/runs-dir dir) "1" (name (:key place))) (:branch place) head))]
+                 (commit! d f)
+                 (#'workflow/write-run! dir (assoc-in run [:stages (:at run) :place :dir] d))
+                 d))]
+    (spit (deps/spec-file dir)
+          (pr-str {:schema-version 1
+                   :roles {:plan {} :join {}
+                           :code {:session :own :worktree true} :docs {:session :own :worktree true}}
+                   :workflows {:feature {:stages {:plan {} :code {} :docs {} :join {}}
+                                         :links [{:from :plan :to :code :gives [{:kind :note}]}
+                                                 {:from :plan :to :docs :gives [{:kind :note}]}
+                                                 {:from :code :to :join :gives [{:kind :branch}]}
+                                                 {:from :docs :to :join :gives [{:kind :branch}]}]}}}))
+    (git! dir "add" "-A")
+    (git! dir "commit" "-qm" "spec")
+    (let [{:keys [brief]} (workflow/start-run cfg {} {:workflow "feature" :work "x"})]
+      (is (str/includes? brief "What is expected when your turn ends: the profile has an agent commit its own work") "told what it is held to"))
+    (spit (io/file dir "plan.md") "left uncommitted\n")
+    (testing "files left uncommitted where the stage before worked are not in a new worktree"
+      (let [{:keys [brief]} (settle)]
+        (is (str/includes? brief (str "Uncommitted where stage plan worked, so not in your work tree: plan.md, in " dir)))
+        (is (not (str/includes? brief "The work of stage plan is not in your work tree")) "its commits are")))
+    (work "code.txt")
+    (settle)
+    (work "docs.txt")
+    (let [{:keys [brief]} (settle)
+          run (workflow/read-run dir 1)
+          at (get-in run [:stages 3 :place :dir])
+          check #(:text (workflow/check-stage cfg {} {:run 1 :answer "a"}))]
+      (is (= :docs (get-in run [:stages 3 :place :key])) "join works where the last stage handing to it did")
+      (testing "the other's branch is named in the brief"
+        (is (str/includes? brief "The work of stage code is not in your work tree: its 1 commit(s) are on branch workflow/feature-1-code"))
+        (is (not (str/includes? brief "The work of stage docs is not"))))
+      (testing "and said by the check until the stage has it"
+        (is (str/includes? (check) "Not in its work tree: 1 commit(s) of stage code, on branch workflow/feature-1-code."))
+        (git! at "merge" "-q" "--no-edit" "workflow/feature-1-code")
+        (is (.isFile (io/file at "code.txt")))
+        (is (not (str/includes? (check) "Not in its work tree"))))
+      (testing "the handoff from each is kept for byj deps"
+        (#'workflow/note-begun! dir run 3 "s-join")
+        (is (= #{:code :docs} (set (keep #(when (= :join (:to %)) (:from %)) (:handed (:value (deps/read-local dir))))))))
+      (testing "the report says which worktree is wholly in another (byj-zgjx.5)"
+        (let [{:keys [text done]} (do (settle) (workflow/report-run cfg {} {:run 1}))]
+          (is (true? done))
+          (is (str/includes? text "(workflow/feature-1-code) — all of it is in workflow/feature-1-docs already"))
+          (is (not (str/includes? text "(workflow/feature-1-docs) — all"))))))))
 
 (deftest a-stage-in-a-session-of-its-own-is-asked-there
   ;; a real `jolt run:byj --serve` on the mock model, as teams-test's members

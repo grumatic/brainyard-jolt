@@ -128,6 +128,9 @@ person's word on one — `pass`, `changes` or `fail`, and a note.
      `.brainyard/`, which `/init`'s `.gitignore` ignores). It holds the
      workflow and its roles as they were when it opened, so a later edit
      does not change a running run.
+   - Its number is taken under a lock (`.last-n`, `brainyard.flock`), so two
+     sessions opening runs at once never share one (`byj-zgjx.2`). A start
+     that fails after that leaves the number unused.
    - It gives the first stage's brief, and the master: the workflow's
      `:master` role in words, or, when it names none, to judge as the person
      would.
@@ -148,7 +151,14 @@ person's word on one — `pass`, `changes` or `fail`, and a note.
    - the flow;
    - the stage's role and what it does;
    - what each stage linking to it handed it: the give in words and that
-     stage's answer;
+     stage's answer; and, when that work is not in the stage's own work tree,
+     where it is (`byj-zgjx.1`): the branch and how many of its commits are
+     missing, with how to read and merge it, and the files left uncommitted
+     where that stage worked. A stage two stages in worktrees of their own
+     hand to works in the last one's, and byj merges nothing itself;
+   - what `workflow$check` will hold it to, so no turn is spent finding out
+     (`byj-zgjx.7`): what the profile expects of a commit; that its role
+     builds nothing, and the paths it may change; and its own check's command;
    - what it hands on, or that it is the last stage;
    - to do its part and only its part, under the profile, ending with what
      the next stage should do — or, at the last, the run's result.
@@ -161,6 +171,10 @@ person's word on one — `pass`, `changes` or `fail`, and a note.
    - `:note`: the stage answered;
    - `:issue`: as a handoff's, in the tracker that holds it; a `:bead`
      give, deprecated, as the issue in beads it is (RFC-075).
+
+   It also says the commits a stage handed to it that are still not in its
+   work tree (one picked over is taken as there), so the judge sees work a
+   stage that brings others together left out.
 
    When the stage names a `:check` (RFC-075; `byj-ijm7`), a command line,
    it runs it in the stage's own work tree — the project's, or its
@@ -256,7 +270,9 @@ person's word on one — `pass`, `changes` or `fail`, and a note.
    what to change. An issue with no done checks, or work in words, ends as
    before. A run is verified once: a run again is a new run, verified anew.
 7. **`workflow$report`** is the answer: each line, why the run ended, and
-   the commits since it began, with how to give a verdict. A run the step
+   the commits since it began, with how to give a verdict. Its `:done` is the
+   turn's `:goal-achieved` (`byj-zgjx.4`): true for a run that finished, false
+   for one that stopped or waits, and a managing turn's own. A run the step
    limit (`:workflow-max-steps`, 30) ended with a stage still to go is
    marked stopped. For a managing turn, the answer is that turn's own.
 
@@ -545,10 +561,11 @@ takes those too. A stage session is led by the leader its snapshot names
 deleted with its members takes the ones it started, a run that moved to
 another session since or not (`byj-7wlv`). Each stage's
 session is bound to its role in `deps-local.edn`, and on a stage's first
-turn the handoff to it is kept under `:handed`, so `byj deps` and the
+turn the handoff to it from each stage that handed it work is kept under `:handed`, so `byj deps` and the
 workbench see the run's sessions. `workflow$report` closes the sessions the
 run started. It says the worktrees, which are kept for the person to merge
-or remove, and lists the commits in each.
+or remove, and which of them is wholly in another's branch already
+(`byj-zgjx.5`), and lists the commits in each.
 
 ## API
 
@@ -583,7 +600,7 @@ or remove, and lists the commits in each.
   config's `:workflow-leader-answers?` is on and config holds the seam
   `:brainyard.workflow/answer-ask`, which `agent/leader-answer config` makes
   and the agent's registry lends `commands` (`byj-xxsu`).
-- `report-run [config ctx args]` → `{:text :usage-cost-usd? :usage-counts?}`.
+- `report-run [config ctx args]` → `{:text :done :usage-cost-usd? :usage-counts?}`.
 - `delegate-stage [config ctx args]` → `{:answer :usage}`;
   `stage-timeout-ms [config]`.
 - `stage-asks [run i]`, `master-asks [run]` → `{:lm :effort}`, each nil for
@@ -667,6 +684,9 @@ Config:
 |---|---|
 | A run works stages each after what links to it, ties by name | `workflow-test/stages-are-worked-in-link-order` |
 | A run is written whole through a temp file of the write's own, so two writers of one run at once never trip on each other; the later whole write is the run (byj-5oy) | `workflow-test/two-writers-of-one-run-do-not-trip-on-each-other` |
+| Runs opened at once each take a number of their own and keep their own record; a branch left under a number holds up one start | `workflow-test/runs-opened-at-once-each-take-a-number-of-their-own` |
+| A run's turn says it achieved its goal when the run finished, not when it stopped | `workflow-test/a-run-works-each-stage-and-hands-on`, `workflow-test/a-stage-that-needs-the-person-ends-the-run-with-the-question` |
+| The report says which worktree is wholly in another's branch | `workflow-test/a-stage-is-told-what-is-handed-to-it-outside-its-work-tree` |
 | The workflows, roles and errors are listed, and one is shown whole | `workflow-test/workflows-are-listed-and-shown` |
 | A workflow is added on the person's yes, with the roles it names, and the others are kept | `workflow-test/a-workflow-is-added-on-the-persons-yes` |
 | A workflow hands on an issue, never a bead: a `:bead` give is shown and written as the issue in beads it is, and said; the tools offer no `:bead` | `workflow-test/a-workflow-hands-on-an-issue-never-a-bead` |
@@ -685,6 +705,7 @@ Config:
 | A stage's check is held to the session's command rules: one refused is not run, the check says why, and the stage cannot be called done | `workflow-test/a-stage-whose-check-may-not-run-is-not-done` |
 | A stage whose role builds nothing (`:builds false`) and whose turn changed the work tree is not done, whatever the judgement: it goes again, its brief naming the paths changed; a role that builds is not checked; the paths and the turn are kept with the stage | `workflow-test/a-stage-whose-role-builds-nothing-is-not-handed-on-for-changing-the-work-tree` |
 | A role that builds nothing may name the paths it may change (`:may-change`, only with `:builds false`): a stage that changes only those is handed on; one that changes another path is not, its brief naming only that path | `workflow-test/a-role-that-builds-nothing-may-change-the-paths-it-names` |
+| A stage's brief says before its first turn what it is held to: its own check's command, and that its role builds nothing, but for the paths it may change | `workflow-test/a-stage-whose-check-fails-goes-again-until-it-passes`, `workflow-test/a-stage-whose-role-builds-nothing-is-not-handed-on-for-changing-the-work-tree`, `workflow-test/a-role-that-builds-nothing-may-change-the-paths-it-names` |
 | A stage's `:check` is a command line, kept as written | `deps-test/workflows-are-checked-written-and-reported` |
 | A stage that needs the person ends the run with the question | `workflow-test/a-stage-that-needs-the-person-ends-the-run-with-the-question` |
 | With `:workflow-leader-answers?`, the judge's ask is first put to the run's leader, shown its person's requests, the brief, the stage's report and the profile's holds: answered, the stage goes again on the answer, kept as `:answered`, logged and told as `workflow/answered`; left to the person, a bad verdict or no model, the run ends with the question as before; never asked once the stage's turns are spent, nor with the key off; inside agent$workflow it is shown the person's requests the dispatch handed it, not the task the session's model wrote (`byj-ed7k`) | `workflow-test/the-runs-leader-answers-its-masters-ask-in-its-persons-place`, `agents-test/a-child-turn-is-handed-its-person-s-requests` |
@@ -697,6 +718,7 @@ Config:
 | Any other request is one turn, asked what was asked | `workflow-test/any-other-request-is-a-turn-over-the-workflow-commands` |
 | The profile's `:usd` and `:failures` end a run, a stage's spend counted | `workflow-test/the-profiles-limits-end-a-run` |
 | A stage works where its role's `:session` says — this turn, or a session of its own in a worktree — and a run asked to work apart works in its own worktree; the session is bound to its role | `workflow-test/a-stage-works-where-its-role-says-and-is-bound-to-it` |
+| A stage is told what is handed to it outside its own work tree — another stage's branch, files left uncommitted where it worked — and what the profile expects of a commit; the check says a handed branch it still has not merged | `workflow-test/a-stage-is-told-what-is-handed-to-it-outside-its-work-tree` |
 | A run built on a branch works in a worktree starting there, its record keeping the branch and its commit, its briefs saying so; one that is no commit is refused before the run opens | `workflow-test/a-run-in-a-worktree-builds-on-a-branch` |
 | A stage in a session of its own is asked its brief there, the same session again while it is live; the report closes it and says the worktree | `workflow-test/a-stage-in-a-session-of-its-own-is-asked-there` |
 | A run that goes on after waiting works on in its stage's session, continued with its history; a new one only when that one is gone, the record keeping the earlier, which a leader's deletion takes too | `workflow-test/a-stage-in-a-session-of-its-own-is-asked-there`, `workflow-test/a-stage-session-that-is-gone-is-started-anew-and-kept-as-earlier` |
