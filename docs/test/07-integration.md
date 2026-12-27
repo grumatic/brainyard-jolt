@@ -2,14 +2,14 @@
 
 검증한 빌드: `byj v0.3.25-140-gfe49771 (fe49771, byj-self-test, 2026-12-24T17:40:23+09:00)`
 
-2026-12-27: 끝에서 2개는 두 번째 회차(`d4c10fb` 에 `byj-1v78.85`, `.88`–`.92` 를 더한 바이너리)에서 실행했다.
+2026-12-27: 끝에서 2개는 두 번째 회차(`d4c10fb` 에 `byj-1v78.85`, `.88`–`.92` 를 더한 바이너리)에서 실행했다. INT-46, INT-47 은 네 번째 회차(`281d407` 의 바이너리)다.
 
 ## 기능 요구사항
 
 | ID | 요구사항 | 명세 | 결과 |
 |---|---|---|---|
 | FR-INT-1 | 공식 ACP 클라이언트가 `byj acp` 를 구동할 수 있다 | RFC-053 | 통과 3/3 |
-| FR-INT-2 | TypeScript·Python Agent SDK 가 `byj acp` 와 동작한다 | RFC-053 | 통과 1/1 |
+| FR-INT-2 | TypeScript·Python Agent SDK 가 `byj acp` 와 동작한다 | RFC-053 | 통과 3/3 |
 | FR-INT-3 | Claude Code·Codex 의 PreToolUse hook 으로 설치되고 응답한다 | RFC-012 | 통과 4/4 |
 | FR-INT-4 | Emacs 연동 파일을 설치하고 턴의 변경을 보여 준다 | RFC-067 | 통과 3/3 |
 | FR-INT-5 | `emacs$*` 도구와 `@here` 로 실행 중인 Emacs 를 읽고(정의·참조·진단·키 포함), 저장하지 않고 고치거나 보여 주며, 코드 실행은 판정을 거친다 | RFC-067 | 통과 14/14 |
@@ -69,6 +69,8 @@
 | INT-07 | FR-INT-1 | 스크립트 | `dev/acp-interop.sh` | exit 0 | 통과 |  |
 | INT-8 | FR-INT-1 | ACP (대역) | `깨진 JSON, 없는 메서드·세션·모드, 상대 경로 cwd, 글이 아닌 prompt` | -32700, -32601, -32602 와 이유 | 통과 |  |
 | INT-9 | FR-INT-1 | ACP (대역) | `턴 중 두 번째 prompt, session/cancel` | 첫 턴은 cancelled, 두 번째는 이어서 돎, stdin 이 닫히면 exit 0 | 통과 |  |
+| INT-46 | FR-INT-2 | Python SDK (대역) | `없는 byj 경로, byj 가 아닌 실행 파일, 없는 cwd, 모르는 provider·모드·predictor, 없는 턴의 diff·rewind·undo, 겹친 prompt` | 저마다 예외와 이유. 멈추지 않음 | 통과 |  |
+| INT-47 | FR-INT-2 | Python SDK (대역) | `턴 도중 byj acp 를 kill -9, 그 뒤 새 세션, client.close() 두 번` | 턴은 오류 결과로 끝나고, 새 세션은 `byj exited`, close 는 멈추지 않음 | 통과 |  |
 
 ## 검증하지 않은 것
 
