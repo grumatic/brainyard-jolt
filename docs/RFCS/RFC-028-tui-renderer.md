@@ -531,7 +531,9 @@ Four things follow brainyard's renderer rather than the line one:
         (`:enable-skill-distillation`, RFC-017), and config and memory
         suggestions (`:enable-config-suggestions`,
         `:enable-memory-suggestions`, `byj-fea6`). What they propose is
-        listed below them.
+        listed below them. The last, loop refinements
+        (`:enable-loop-refinements`, RFC-003, `byj-u0lg`), proposes nothing:
+        it has a turn reviewed before its answer is final.
         Enter on one sends `/config KEY true|false` to the session as if it
         were typed (the renderer's `send!`, queued while a turn runs), so it
         is written to the project's config.edn and put in force as `/config`

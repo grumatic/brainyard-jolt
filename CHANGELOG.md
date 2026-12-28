@@ -16,10 +16,9 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   goes on in the same turn, at most `:max-loop-refinements` times (2). Off by
   default, as it costs a call or more a turn. `:max-refinements` was the setting
   before, and checked only that the answer invented nothing: a config file with
-  it is still read, and
-  still turns the reviews on when above 0. An answer refused on the turn's last
-  iteration is no longer lost. The full-screen session says why an answer was sent
-  back.
+  it is still read, and still turns the reviews on when above 0. An answer
+  refused on the turn's last iteration is no longer lost. The full-screen
+  session says why an answer was sent back.
 
 - **`/help` in the full-screen session keeps its descriptions in one column**:
   the rest of a long one no longer starts under the command names.
@@ -35,7 +34,8 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   the environment variable is now `BY_SHOW_NEXT_USER_PROMPT`.
 
 - **The left rail's Self-improvement section turns config and memory
-  suggestions on and off**, beside tool and skill distillation.
+  suggestions and loop refinements on and off**, beside tool and skill
+  distillation.
 
 - **The full-screen session shows less by default.** The turn, token and cost
   counts, the rotating tips and the key hints in the footer are off: `/show
