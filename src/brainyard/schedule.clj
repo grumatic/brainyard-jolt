@@ -511,12 +511,13 @@
 (def probe-timeout-ms 20000)
 
 (defn probe!
-  "Look once: a `:shell` probe runs `:cmd` (sh -c, in the project) and keeps
+  "Look once: a `:shell` probe runs `:cmd` (bash -c, in the project; brainyard's
+  is `bash -lc`) -- the shell the command gate reads a line as -- and keeps
   its exit and its trimmed output; a `:file` probe, the file's modification
   time. `{:value :exit}` or `{:error}`. Blocks up to `probe-timeout-ms`."
   [project {:keys [type cmd path]}]
   (case (keyword (or type :shell))
-    :shell (let [r (fx/run!! (fx/process-task {:dir (str project) :out :string :err :string :in "" :env (fx/tool-shell-env nil)} "sh" "-c" (str cmd))
+    :shell (let [r (fx/run!! (fx/process-task {:dir (str project) :out :string :err :string :in "" :env (fx/tool-shell-env nil)} "bash" "-c" (str cmd))
                              probe-timeout-ms)]
              (cond (:timeout r) {:error (str "no answer in " (quot probe-timeout-ms 1000) " s")}
                    (:err r) {:error (str (ex-message (:err r)))}

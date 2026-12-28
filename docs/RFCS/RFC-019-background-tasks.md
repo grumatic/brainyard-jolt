@@ -413,7 +413,8 @@ channel turn (`main/ready-turn`); this replaces brainyard's ticker thread.
 on a cadence, and a predicate that decides when it fires. Like a job, a
 watch fires as a turn of its session, the way Claude Code's Monitor wakes its
 agent; brainyard instead fired `:emit` on its hooks bus.
-- **The probe** is a `:cmd`, run in the project with `sh -c` every `:every`
+- **The probe** is a `:cmd`, run in the project with `bash -c`, the shell the
+  command gate reads it as (RFC-012), every `:every`
   (30 s by default, 5 s at least) or on a `:cron`, its output and exit kept.
   Or it is a `:path`, whose modification time is kept.
 - **The predicates** are brainyard's: `:changed` (the default), `:matches`

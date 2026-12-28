@@ -162,6 +162,8 @@
     (let [p (fresh-dir "watch-file")]
       (is (= {:type :file :path "out/done"} (:probe (s/add-watch! p {:path "out/done"}))))
       (is (= {:value nil :exit 1} (s/probe! p {:type :file :path "out/done"})))
+      ;; the command gate reads a line as bash does, so bash is what runs it
+      (is (= "bash" (:value (s/probe! p {:type :shell :cmd "echo ${BASH##*/}"}))))
       (is (str/includes? (:error (s/add-watch! p {})) "give :cmd"))
       (is (str/includes? (:error (s/add-watch! p {:cmd "x" :when {:op :matches}})) ":matches needs :re"))))
   (testing "one that could never fire is refused, and says why (byj-1v78.93)"
