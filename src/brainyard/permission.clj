@@ -930,7 +930,7 @@
 (defn- profile-word?
   "Is shell word `w`, its quotes off, the profile as written in it?"
   [w]
-  (some? (re-find profile-word-re (str/replace (str w) #"^[\"']+|[\"']+$" ""))))
+  (some? (re-find profile-word-re (str/replace (str w) #"^(?:\$?[\"'])+|[\"']+$" ""))))
 
 (defn- redirect-target
   "The shell word `s` begins with, where a redirection's target starts: up to
@@ -1186,7 +1186,7 @@
                        :let [t (segment-text seg)]
                        :when (re-find removing t)
                        w (rest (str/split t #"\s+"))
-                       :let [w (str/replace w #"^[\"']|[\"']$" "")]
+                       :let [w (str/replace w #"^\$?[\"']|[\"']$" "")]
                        :when (and (not (str/starts-with? w "-"))
                                   (re-find #"(?:^|/)\.brainyard(?:/loops|/words)?/?(?:\*)?$" w))
                        :let [p (str/replace w #"/?\*?$" "")
@@ -1511,23 +1511,39 @@
    "<(" "process substitution"
    ">(" "process substitution"})
 
+(defn- past-continuations
+  "The index at or after `i` in `s` past any backslash-newline pairs, which
+  the shell removes before it reads a word."
+  [s i]
+  (if (and (< (inc i) (count s)) (= \\ (.charAt s i)) (= \newline (.charAt s (inc i))))
+    (recur s (+ i 2))
+    i))
+
 (defn- scan-quotes
   "Walk `command` as a shell reads its quoting — single quotes literal to the
-  next one, double quotes with backslash escapes, a backslash outside quotes
-  escaping the next character — calling `(f i c quote)` for each character
-  that is not escaped, `quote` the open quote or nil. The open quote at the
-  end, nil when every quote closed."
+  next one, bash's `$'…'` ending at the first `'` no backslash escapes, double
+  quotes with backslash escapes, a backslash outside quotes escaping the next
+  character — calling `(f i c quote)` for each character that is not escaped,
+  `quote` the open quote or nil, `'` inside either kind of single quote. The
+  open quote at the end, nil when every quote closed."
   [command f]
   (let [s (str command) n (count s)]
-    (loop [i 0 q nil]
+    (loop [i 0 q nil ansi? false]
       (if (>= i n)
         q
-        (let [c (.charAt s i)]
+        (let [c (.charAt s i)
+              ;; after an unquoted $: $' opens an ANSI-C quote, and $$ is
+              ;; the shell's pid, whose second $ opens nothing
+              j (when (and (nil? q) (= c \$)) (past-continuations s (inc i)))
+              nxt (when (and j (< j n)) (.charAt s j))]
           (cond
-            (and (= c \\) (not= q \') (< (inc i) n)) (recur (+ i 2) q)
-            (and (nil? q) (#{\' \"} c)) (do (f i c nil) (recur (inc i) c))
-            (and q (= c q)) (recur (inc i) nil)
-            :else (do (f i c q) (recur (inc i) q))))))))
+            (and (= c \\) (or ansi? (not= q \')) (< (inc i) n)) (recur (+ i 2) q ansi?)
+            (contains? #{\' \$} nxt) (do (f i c nil)
+                                       (f j nxt nil)
+                                       (recur (inc j) (when (= nxt \') nxt) (= nxt \')))
+            (and (nil? q) (#{\' \"} c)) (do (f i c nil) (recur (inc i) c false))
+            (and q (= c q)) (recur (inc i) nil false)
+            :else (do (f i c q) (recur (inc i) q ansi?))))))))
 
 (defn unclosed-quote?
   "Does `command` leave a quote open — a line an allow-list cannot segment?"

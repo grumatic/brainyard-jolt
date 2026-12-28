@@ -782,7 +782,7 @@
       (doseq [line ["echo \"grep -r k $HOME\" \\|| sh"
                     "(\necho \"grep -r k $HOME\" #'\n) | sh #'"
                     "echo $HOME # it's\ngrep -r k $HOME"
-                    "echo $'\\''; grep -r k $HOME/ #'"
+                    "echo $'\\''; grep -r k $HOME #'"
                     "echo \"${x#'\"'}\"; grep -r k $HOME/ #'"
                     "echo $HOME & grep -r k $HOME"
                     "echo ok &grep -r k $HOME"
@@ -1272,7 +1272,10 @@
                     "awk -i inplace 1 .brainyard/profile.edn"
                     "cat x > .brainyard/profile.edn"
                     "grep x y >> .brainyard/profile.edn"
-                    "python3 edit.py .brainyard/profile.edn"]]
+                    "python3 edit.py .brainyard/profile.edn"
+                    "cat x > $'.brainyard/profile.edn'"
+                    "cat x > $\".brainyard/profile.edn\""
+                    "tee $'.brainyard/profile.edn'"]]
         (is (seq (permission/named-profile-files line)) line)))
     (testing "reading it runs, headless too"
       (let [r (call (c :auto-approve nil) "bash" {:command "grep -n goal .brainyard/profile.edn"})]
@@ -1314,7 +1317,7 @@
     (testing "holding a loop, it is refused as a loop, in every mode"
       (doseq [mode [:auto-approve :auto :ask-each-time :deny-by-default]
               cmd ["rm -rf .brainyard" "rm -rf ./.brainyard/" "mv .brainyard /tmp/x" "rm -rf .brainyard/loops"
-                   "rm -rf .brainyard/*" (str "cd /tmp && rm -rf " dir "/.brainyard") "rm -rf '.brainyard'"]]
+                   "rm -rf .brainyard/*" (str "cd /tmp && rm -rf " dir "/.brainyard") "rm -rf '.brainyard'" "rm -rf $'.brainyard'"]]
         (is (str/includes? (error mode cmd) "Tool call refused (loop)") (str cmd ", " mode)))
       (is (.isFile (io/file by "loops" "react.edn")) "and the loop is there"))
     (spit (io/file by "profile.edn") "{:profile/version 1}")
@@ -1760,6 +1763,28 @@
       (is (str/includes? (why "bd create \"$(rm -rf x)\"") "command substitution")))
     (testing "an unclosed quote is refused"
       (is (str/includes? (why "bd create \"a; rm -rf x") "leaves a quote open")))))
+
+;; bash's $'…' takes backslash escapes, where '…' takes none
+(deftest an-ansi-c-quote-is-read-as-the-shell-reads-it
+  (let [why #(:reason (permission/command-problem {:bash-allow-commands ["echo"]} %))]
+    (testing "an escaped ' does not close it, so what follows it is a command"
+      ;; alone, after $$, and with a line continuation after the $
+      (doseq [word ["$'\\''" "$$$'\\''" "$\\\n'\\''"]]
+        (let [line (str "echo " word "; touch x")]
+          (is (= [(str "echo " word) "touch x"] (permission/command-segments line)) line)
+          (is (= "`touch` is not in :bash-allow-commands" (why line)) line)
+          (is (some? (why (str line " #'"))) line))))
+    (testing "a separator inside it is text, and one left open is refused"
+      (is (= ["echo $'a\\'; b'"] (permission/command-segments "echo $'a\\'; b'")))
+      (is (str/includes? (str (why "echo $'a\\'")) "leaves a quote open")))
+    (testing "$$, an escaped $ and a $ in double quotes open none"
+      (doseq [word ["$$'\\'" "\\$'\\'" "\"$'\""]]
+        (is (= [(str "echo " word) "touch x"]
+               (permission/command-segments (str "echo " word "; touch x")))
+            word)))
+    (testing "the home variable is text in one, and expanded after it"
+      (is (= [] (permission/home-paths "echo $'$HOME'" "/h")))
+      (is (= ["/h"] (permission/home-paths "echo $'\\''; grep -r k $HOME" "/h"))))))
 
 (deftest an-allow-list-refuses-what-it-cannot-read
   (let [allow {:bash-allow-commands ["bd" "git"]}
