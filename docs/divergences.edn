@@ -633,4 +633,7 @@
  {:id "a-waiting-task-says-so"
   :brainyard "components/agent/src/ai/brainyard/agent/task/manager.clj (a task's status says nothing of a permission answer it waits for)"
   :test "brainyard.tasks-test/a-task-waiting-on-a-person-says-so"}
+ {:id "claude-cli-attachments-off"
+  :brainyard "components/clj-llm/src/ai/brainyard/clj_llm/core/claude_code.clj (CLAUDECODE removed from the CLI's environment, nothing added)"
+  :test "brainyard.wire-test/the-cli-reads-no-file-a-prompt-names"}
 ]

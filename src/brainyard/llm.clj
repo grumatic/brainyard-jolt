@@ -1732,7 +1732,10 @@
         ;; (:proc-env, `env-files/process-env`, byj-tbku)
         env (merge (claude-settings-credentials (or (not-empty (System/getenv "CLAUDE_CONFIG_DIR"))
                                                     (str (user-home/dir) "/.claude")))
-                   (dissoc (or (:proc-env lm) (into {} (System/getenv))) "CLAUDECODE"))
+                   (dissoc (or (:proc-env lm) (into {} (System/getenv))) "CLAUDECODE")
+                   ;; Claude Code reads a file an `@path` in the prompt names,
+                   ;; one a tool's result holds too, past every gate byj has
+                   {"CLAUDE_CODE_DISABLE_ATTACHMENTS" "1"})
         ;; jolt's process shim does not flatten a command vector the way
         ;; babashka.process does — spread it (provenance P-1).
         ;; a process-task, so a cancelled turn or the timeout kills the CLI and

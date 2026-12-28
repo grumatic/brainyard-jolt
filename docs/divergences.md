@@ -2393,3 +2393,10 @@ candidate itself.
 task's snapshot and the still-running notice carry what the person is being
 asked (`:waiting-on`), so the model does not take the task for stuck and cancel
 it or run the command again (RFC-019, `byj-1v78.39`).
+
+<!-- divergence: claude-cli-attachments-off -->
+**`claude -p` reads no file a prompt names.** Claude Code takes an `@path` in
+its prompt, one quoted in a tool's result too, for a file to attach, and reads
+it itself, where no gate of byj's sees the read. brainyard starts the CLI with
+that on. Here the CLI's environment has `CLAUDE_CODE_DISABLE_ATTACHMENTS=1`,
+so a file reaches the model only through a tool (RFC-006).

@@ -182,3 +182,21 @@
       (let [call (first (filter #(= :llm.cli/call (:event %)) (el/read-events cfg {:limit 200})))]
         (is (nil? (get-in call [:data :args])))
         (is (= [:args :stdin] (:withheld call)))))))
+
+;; --- the CLI reads no file of its own ---------------------------------------------------
+
+(deftest the-cli-reads-no-file-a-prompt-names
+  ;; Claude Code takes an `@path` in its prompt for a file to read
+  ;; (divergence `claude-cli-attachments-off`)
+  (let [dir (fresh-dir "wire-attach")
+        seen (io/file dir "seen")
+        cli (stub-cli dir)]
+    (spit cli (str/replace (slurp cli) "cat > /dev/null\n"
+                           (str "cat > /dev/null\nprintf %s \"$CLAUDE_CODE_DISABLE_ATTACHMENTS\" > '"
+                                (.getAbsolutePath seen) "'\n")))
+    (llm/chat (assoc (llm/create-lm :claude-code (constantly nil) {:cli-command cli :timeout-ms 30000})
+                     :proc-env {"PATH" (System/getenv "PATH")
+                                "CLAUDE_CODE_DISABLE_ATTACHMENTS" "0"})
+              [{:role "user" :content "see @/etc/hosts"}]
+              {})
+    (is (= "1" (slurp seen)) "byj's value wins over the environment's")))

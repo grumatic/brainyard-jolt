@@ -195,13 +195,20 @@ claude -p --no-session-persistence --output-format json
        --model <model>
        --system-prompt <system + structured-output-directive>
        --json-schema <reply schema>
-stdin: the user message          env: CLAUDECODE removed
+stdin: the user message          env: CLAUDECODE removed,
+                                      CLAUDE_CODE_DISABLE_ATTACHMENTS=1
 cwd: the session's project (:dir)
 ```
 
 `structured-output-directive` is `prompts/structured-output.md`'s words,
 after a blank line (byj-2e8.4); `prompt-golden-test/a-claude-cli-call-with-a-schema`
 holds the argv it ends up in.
+
+**It reads no file of its own.** Claude Code takes an `@path` in the prompt,
+one inside a tool's result too, for a file to attach, and reads it past the
+permission gate and `:denied-paths`. `CLAUDE_CODE_DISABLE_ATTACHMENTS=1` turns
+that off, whatever the environment says (divergence
+`claude-cli-attachments-off`; `wire-test/the-cli-reads-no-file-a-prompt-names`).
 
 **It runs in the session's project.** Claude Code tells the model its own
 working directory and whether it is a git repository, even under
