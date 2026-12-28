@@ -338,6 +338,15 @@ call's stdin is also sent as blocks, one an iteration, that the turn's next
 call only adds to, and the line that closes brainyard's user message ends the
 system prompt (byj-0p58): as one text, each call wrote all of it again.
 
+<!-- divergence: iterations-cached-as-they-grow -->
+**A turn's iterations are read from the prompt cache.** brainyard's mark on
+the user message ends before its `iterations` input, so every call of a turn
+pays for all of them as fresh input. Here, on the Anthropic path and for
+Bedrock's Claude and Nova models, the iterations are blocks that only grow
+and the mark is on the last (Nova's last two), so a call reads the one before
+it: a turn of six steps cost 39 % less on haiku at list price, 29 % on
+nova-pro (RFC-015, byj-mprr).
+
 <!-- divergence: native-tool-calls-recovered -->
 **Tools a model calls natively are recovered.** Behind `claude -p`, haiku
 sometimes calls a prompt-listed tool as a native `tool_use`, gets "No such tool

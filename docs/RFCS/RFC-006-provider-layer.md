@@ -204,7 +204,9 @@ A message with `:append` (`signature/append-blocks`: a think-act call's
 history, a block an iteration) goes as one stream-json message instead, with
 `--input-format stream-json --output-format stream-json`, so that the turn's
 next call reads this one's from the cache (`claude-cli-append-stdin`, RFC-015
-"Other providers"). Every other provider drops the key and sends `:content`.
+"Other providers"). The Anthropic body and Nova's take the same blocks with a
+cache mark on the last (RFC-015 "The turn's iterations"). Every other provider
+drops the key and sends `:content`.
 
 `structured-output-directive` is `prompts/structured-output.md`'s words,
 after a blank line (byj-2e8.4); `prompt-golden-test/a-claude-cli-call-with-a-schema`

@@ -605,13 +605,28 @@
 
 (defn anthropic-message
   "`m` as a Messages API message: with `:images`, its content is their blocks
-  then its text."
-  [m]
-  (let [m (dissoc m :parts :append)]
-    (if (seq (:images m))
-      (-> m (dissoc :images)
-          (assoc :content (conj (mapv anthropic-image (:images m)) {:type "text" :text (str (:content m))})))
-      (dissoc m :images))))
+  then its text. With `append?` and an `:append` (`signature/append-blocks`),
+  its content is those blocks, the last marked for the cache, then the closing
+  line: the turn's next call only adds blocks, and reads this one up to its
+  mark (RFC-015, byj-mprr)."
+  ([m] (anthropic-message m false))
+  ([m append?]
+   (let [{:keys [blocks closing]} (when append? (:append m))
+         m (dissoc m :parts :append)]
+     (cond
+       (seq blocks)
+       (-> m (dissoc :images)
+           (assoc :content (-> (mapv (fn [{:keys [text image]}]
+                                       (if image (anthropic-image image) {:type "text" :text text}))
+                                     blocks)
+                               (update (dec (count blocks)) assoc :cache_control {:type "ephemeral"})
+                               (conj {:type "text" :text (str "\n\n" closing)}))))
+
+       (seq (:images m))
+       (-> m (dissoc :images)
+           (assoc :content (conj (mapv anthropic-image (:images m)) {:type "text" :text (str (:content m))})))
+
+       :else (dissoc m :images)))))
 
 (defn openai-message
   "`m` as a chat-completions message: with `:images`, its content is its text
@@ -625,13 +640,27 @@
                                   {:type "image_url" :image_url {:url (str "data:" media-type ";base64," data)}}))))
       (dissoc m :images))))
 
+(defn- bedrock-image [{:keys [media-type data]}]
+  {:image {:format (last (str/split (str media-type) #"/")) :source {:bytes data}}})
+
 (defn- bedrock-content
   "A message's content as Converse's and Nova's blocks: its images, then its
   text."
   [m]
-  (conj (vec (for [{:keys [media-type data]} (:images m)]
-               {:image {:format (last (str/split (str media-type) #"/")) :source {:bytes data}}}))
-        {:text (:content m)}))
+  (conj (mapv bedrock-image (:images m)) {:text (:content m)}))
+
+(defn- nova-append-content
+  "A Nova message's content from its `:append` blocks, then the closing line.
+  A `cachePoint` on the last two text blocks: Nova reads the cache only at a
+  point the request names again, where Anthropic looks back for one, so the
+  point of the call before has to be there still (measured, RFC-015)."
+  [{:keys [blocks closing]}]
+  (let [points (set (take-last 2 (keep-indexed (fn [i b] (when (:text b) i)) blocks)))]
+    (conj (vec (map-indexed (fn [i {:keys [text image]}]
+                              (cond-> (if image (bedrock-image image) {:text text})
+                                (contains? points i) (assoc :cachePoint {:type "default"})))
+                            blocks))
+          {:text (str "\n\n" closing)})))
 
 (defn without-image-data
   "`x` — a body, a message list, a stdin line — with each image's base64
@@ -902,6 +931,17 @@
   often as it is read. brainyard's `:no-zone-keys`."
   #{"user-context"})
 
+(def claude-cli-turn-zones
+  "The system zones that change from turn to turn — the session's history,
+  the turn's own context with its clock — which a `claude -p` call sends at the
+  head of stdin rather than in `--system-prompt` (byj-2ez). The CLI caches the
+  system prompt whole, with no breakpoint byj can place (RFC-015), so a zone
+  that changes anywhere in it is the whole ~21 k tokens written again: in the
+  person's sessions, 93 % of a new turn's first calls and 40 % of the calls
+  inside a turn did, about 83 % of what input cost. Kept out of it, the system
+  prompt is the same for every call of a session."
+  #{"history-context" "user-context"})
+
 (defn system-blocks
   "The system message as Anthropic content blocks, with `cache_control` at the
   end of each stable zone (RFC-015).
@@ -910,16 +950,24 @@
   `min-cache-prefix-chars`, and never after a volatile zone or the last part —
   the tail changes every call, so marking it buys a write and no read. With a
   1h `ttl` every mark but the last carries it: Anthropic requires the longer
-  TTLs first, and the last mark is the one that churns."
-  [parts {:keys [ttl]}]
+  TTLs first, and the last mark is the one that churns.
+
+  `message-marks` is how many marks the message after it carries
+  (`:append`): a request has four, so the system keeps the last that are
+  left; none goes on a zone that changes each turn (`claude-cli-turn-zones`),
+  which the message's own mark covers within the turn; and each of them may
+  carry the 1h, the message's being the one that churns."
+  [parts {:keys [ttl message-marks] :or {message-marks 0}}]
   (let [n (count parts)
         cumulative (reductions + (map (comp count second) parts))
         boundary? (fn [i [label _]]
                     (and (< i (dec n))
                          (not (contains? volatile-zones label))
+                         (not (and (pos? message-marks) (contains? claude-cli-turn-zones label)))
                          (>= (nth cumulative i) min-cache-prefix-chars)))
-        marks (vec (keep-indexed (fn [i p] (when (boundary? i p) i)) parts))
-        last-mark (peek marks)]
+        marks (cond->> (keep-indexed (fn [i p] (when (boundary? i p) i)) parts)
+                (pos? message-marks) (take-last (- 4 message-marks)))
+        last-mark (when (zero? message-marks) (last marks))]
     (vec (map-indexed
           (fn [i [_ text]]
             (cond-> {:type "text" :text text}
@@ -936,13 +984,14 @@
   [{:keys [model temperature max-tokens prompt-cache? cache-ttl effort]} messages]
   (let [system-messages (filter #(= "system" (:role %)) messages)
         system (str/join "\n\n" (keep :content system-messages))
-        parts (mapcat :parts system-messages)]
+        parts (mapcat :parts system-messages)
+        cache? (not (false? prompt-cache?))]
     (cond-> {:model model
              :max_tokens (or max-tokens 4096)
-             :messages (vec (for [m messages :when (not= "system" (:role m))] (anthropic-message m)))}
+             :messages (vec (for [m messages :when (not= "system" (:role m))] (anthropic-message m cache?)))}
       (not (str/blank? system)) (assoc :system system)
-      (and (not (false? prompt-cache?)) (seq parts))
-      (assoc :system (system-blocks (vec parts) {:ttl cache-ttl}))
+      (and cache? (seq parts))
+      (assoc :system (system-blocks (vec parts) {:ttl cache-ttl :message-marks (if (some :append messages) 1 0)}))
       (and temperature (takes-temperature? model)) (assoc :temperature temperature)
       ;; how hard it thinks (byj-zpx9); unset, the model's default
       effort (assoc :output_config {:effort (name effort)}))))
@@ -1004,11 +1053,11 @@
   `system-blocks` would put Anthropic's `cache_control` — the same stable-zone
   boundaries (RFC-015) — and never a `ttl`, which Nova refuses (it caches for
   five minutes only). Without parts, or with `:prompt-cache? false`, one block."
-  [{:keys [prompt-cache?]} system parts]
+  [{:keys [prompt-cache?]} system parts message-marks]
   (if (and (not (false? prompt-cache?)) (seq parts))
     (mapv (fn [{:keys [text cache_control]}]
             (cond-> {:text text} cache_control (assoc :cachePoint {:type "default"})))
-          (system-blocks (vec parts) {}))
+          (system-blocks (vec parts) {:message-marks message-marks}))
     [{:text system}]))
 
 (defn bedrock-body
@@ -1018,7 +1067,7 @@
   cache points (`nova-system`); else a Converse request, which every Bedrock
   model understands. The rest — OpenAI's on Bedrock — have no explicit caching
   through Converse at all, so the Converse path carries no markers."
-  [{:keys [model max-tokens temperature] :as lm} messages]
+  [{:keys [model max-tokens temperature prompt-cache?] :as lm} messages]
   (cond
     (bedrock-anthropic? model)
     (-> (anthropic-body lm messages)
@@ -1027,13 +1076,16 @@
 
     (bedrock-nova? model)
     (let [system-messages (filter #(= "system" (:role %)) messages)
-          system (str/join "\n\n" (keep :content system-messages))]
+          system (str/join "\n\n" (keep :content system-messages))
+          append? (and (not (false? prompt-cache?)) (some :append messages))]
       (cond-> {:schemaVersion "messages-v1"
                :messages (vec (for [m messages :when (not= "system" (:role m))]
-                                {:role (:role m) :content (bedrock-content m)}))
+                                {:role (:role m) :content (if (and append? (:append m))
+                                                            (nova-append-content (:append m))
+                                                            (bedrock-content m))}))
                :inferenceConfig (cond-> {:maxTokens (or max-tokens 4096)}
                                   (and temperature (takes-temperature? model)) (assoc :temperature temperature))}
-        (not (str/blank? system)) (assoc :system (nova-system lm system (mapcat :parts system-messages)))))
+        (not (str/blank? system)) (assoc :system (nova-system lm system (mapcat :parts system-messages) (if append? 2 0)))))
 
     :else
     (let [system (str/join "\n\n" (keep #(when (= "system" (:role %)) (:content %)) messages))]
@@ -1664,17 +1716,6 @@
                [k v]))))
 
 ;; Why the invocation matches brainyard's to the flag: provenance P-6.
-(def claude-cli-turn-zones
-  "The system zones that change from turn to turn — the session's history,
-  the turn's own context with its clock — which a `claude -p` call sends at the
-  head of stdin rather than in `--system-prompt` (byj-2ez). The CLI caches the
-  system prompt whole, with no breakpoint byj can place (RFC-015), so a zone
-  that changes anywhere in it is the whole ~21 k tokens written again: in the
-  person's sessions, 93 % of a new turn's first calls and 40 % of the calls
-  inside a turn did, about 83 % of what input cost. Kept out of it, the system
-  prompt is the same for every call of a session."
-  #{"history-context" "user-context"})
-
 (defn claude-cli-prompt
   "`[system user]` for a `claude -p` call: the system messages as
   `--system-prompt`, but for their `claude-cli-turn-zones` parts, which head

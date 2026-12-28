@@ -115,6 +115,47 @@
       (is (= ["preamble" "agent-core" "session-context" "user-context"]
              (map first (first @seen)))))))
 
+;; --- a turn's iterations ----------------------------------------------------------
+
+(deftest a-turns-iterations-are-cached-as-they-grow
+  ;; byj-mprr: with a mark on the last block, each call of a turn reads the
+  ;; one before it; as one unmarked text, every iteration was fresh input
+  (let [sig {:inputs [[:question {} :string] [:iterations {} :any]] :outputs [[:answer {} :string]]}
+        zones [["agent-core" (apply str (repeat 5000 "a"))] ["session-context" (apply str (repeat 5000 "s"))]
+               ["history-context" (apply str (repeat 5000 "h"))] ["user-context" "now"]]
+        rec (fn [i] {:iteration i :text (str "r" i)})
+        img {:media-type "image/png" :data "QUJD" :iteration 2}
+        msgs (fn [n images]
+               (sig/build-messages (assoc sig :instructions (apply str (repeat 5000 "i"))) {:question "q" :iterations "[…]"} zones
+                                   {:records {:iterations (mapv rec (range 1 (inc n)))} :images images}))
+        content (fn [body] (:content (first (:messages body))))
+        marks (fn [k body] (count (filter k (concat (:system body) (content body)))))
+        bare (fn [k blocks] (mapv #(dissoc % k) blocks))]
+    (testing "Anthropic: the last block is marked, and the closing line comes after it"
+      (let [a (llm/anthropic-body {:model "m"} (msgs 1 [])) b (llm/anthropic-body {:model "m"} (msgs 2 [img]))]
+        (is (= ["question: q\niterations:" "\nr1"] (map :text (butlast (content a)))))
+        (is (= [nil {:type "ephemeral"} nil] (map :cache_control (content a))))
+        (is (str/starts-with? (:text (peek (content a))) "\n\nRespond with a JSON object"))
+        (is (= (bare :cache_control (butlast (content a))) (bare :cache_control (take 2 (content b)))) "the next call only adds")
+        (is (= ["text" "text" "text" "image" "text"] (map :type (content b))))
+        (is (= {:type "ephemeral"} (:cache_control (nth (content b) 3))) "an image may hold the mark")
+        (testing "never more than the four marks a request has; the turn's history is not one of them"
+          (is (= 4 (marks :cache_control b)))
+          (is (= [true true true false false] (mapv (comp some? :cache_control) (:system b)))))
+        (testing "with a 1h ttl the system's marks all carry it, the message's none"
+          (let [h (llm/anthropic-body {:model "m" :cache-ttl "1h"} (msgs 1 []))]
+            (is (= ["1h" "1h" "1h"] (keep (comp :ttl :cache_control) (:system h))))
+            (is (= [nil] (map :ttl (keep :cache_control (content h)))))))))
+    (testing "Nova: the last two text blocks, for it looks back for none"
+      (let [b (llm/bedrock-body {:model "us.amazon.nova-lite-v1:0"} (msgs 2 [img]))]
+        (is (= [false true true false false] (mapv (comp some? :cachePoint) (content b))))
+        (is (= 4 (marks :cachePoint b)))))
+    (testing "with caching off, one text as before"
+      (is (string? (content (llm/anthropic-body {:model "m" :prompt-cache? false} (msgs 1 [])))))
+      (is (= 1 (count (content (llm/bedrock-body {:model "us.amazon.nova-lite-v1:0" :prompt-cache? false} (msgs 1 [])))))))
+    (testing "Converse is sent the text alone"
+      (is (= [:text] (mapcat keys (content (llm/bedrock-body {:model "openai.gpt-oss-120b-1:0"} (msgs 2 [])))))))))
+
 ;; --- the prompt goes once ---------------------------------------------------------
 
 (deftest the-system-prompt-goes-once

@@ -68,11 +68,44 @@ keep the marks worth having:
 
 Measured here, that puts marks after `preamble` (~1,661 tokens), `agent-core`
 (~2,091 cumulative) and `session-context` (~5,882 cumulative): three of the four
-slots, with the fourth free. brainyard spends its fourth on a user-message
-breakpoint at the `iterations` input; ours would sit after `question: q`, far
-below the minimum that brainyard's `user-cache-prefix` asks of the
-user-message prefix alone, so by brainyard's own rule it is skipped and the
-slot is free for a future zone.
+slots. The fourth is the turn's own, below; a call without it marks
+`history-context` too, once there is one.
+
+### The turn's iterations (`byj-mprr`)
+
+brainyard spends its fourth mark on the user message, before its `iterations`
+input, so the iterations themselves are fresh input in every call. Here a
+think-act message carries them as blocks that only grow
+(`signature/append-blocks`), and `anthropic-message` marks the last one, the
+closing line after it unmarked. The next call of the turn, whose mark is a
+block or two further on, finds that write by the API's own look back, and
+reads the whole call before it. The system keeps at most the other three
+marks (`system-blocks` `:message-marks`): none on `history-context`, which
+the message's mark covers within the turn and the next turn changes. Under a
+1h `:cache-ttl` those three all carry it, and the message's mark, the one
+that churns, stays at five minutes.
+
+Nova looks back for nothing: it reads only at a point the request names
+again. So `nova-append-content` puts a `cachePoint` on the last two text
+blocks, the first of them where the call before had its last, and the system
+keeps two. With one point a second call read 2,736 tokens, the system's; with
+two, 4,240.
+
+Six files read one after another, six calls a run but one of five, every
+answer right (us-east-1, 2026-12-29):
+
+| model | | fresh | read | write | at list price |
+|---|---|---:|---:|---:|---:|
+| claude-haiku-4-5, one run | before | 48,650 | 44,595 | 8,919 | 100 % |
+| | now | 276 | 76,927 | 24,892 | 61 % |
+| nova-pro in one region, one of three alike | before | 46,144 | 48,209 | 6,311 | 100 % |
+| | now | 283 | 78,961 | 21,390 | 71 % |
+
+A longer turn saves more. Through a cross-region profile
+(`us.amazon.nova-pro-v1:0`, one run) half the calls read little or nothing of
+the one before, and what they wrote costs a quarter more than fresh input:
+the profile routes a call to a region that may not hold the cache. Claude
+through its `us.` profile read every time.
 
 **The parts are carried, not re-found.** brainyard locates each zone inside the
 joined system string with `str/index-of` and warns when it fails; its own design
@@ -135,8 +168,10 @@ it opt-in.
   9.1 k, 13.5 k, 17.5 k and 22.0 k before, and 4.4–4.7 k each now.
 
   What still writes a turn's text again: a compaction, which rewrites records
-  (RFC-014), and an image `:max-turn-images` lets go, from its place on
-  (`byj-vo71`).
+  (RFC-014), and images `:max-turn-images` lets go, from the first one's
+  place on. Those go several at once, past twice the setting (byj-vo71): one at
+  each read, they had 15 calls of one session's 13 turns write the turn again,
+  for 47 images.
 - Everything else ignores `:parts` and sends what it always sent — the
   OpenAI-format body without them: it had sent them beside `content`, the
   prompt twice (byj-tky).
@@ -236,13 +271,12 @@ provider spec), `:cache-ttl` (`5m`), `:prompt-cache-key`.
 | A Nova model on Bedrock goes through invoke-model with a `cachePoint` on each block an Anthropic mark would close, never with a ttl; without parts or with caching off, one plain block; OpenAI's on Bedrock go through Converse unmarked. | `cache-test/bedrock-routes-by-model-family`, `cache-test/bedrock-nova-carries-cache-points`, `cache-test/bedrock-converse-for-everything-else` |
 | Bedrock's input tokens are fresh + read + write, whichever key names the model uses. | `cache-test/bedrock-invocation-and-usage` |
 | Behind `claude -p`, each call of a turn sends every block of the one before it and adds to them; the closing line is the system prompt's; an image follows the record of the iteration that read it, and comes first when it has none. | `images-test/a-claude-calls-stdin-only-grows-within-a-turn`, `images-test/an-image-with-no-record-of-its-own-comes-first` |
+| A turn's iterations are marked for the cache on the Anthropic path at the last block and on Nova's at the last two, a request never over four marks, `history-context` unmarked then; with caching off, and through Converse, the message is one text as before. | `cache-test/a-turns-iterations-are-cached-as-they-grow` |
 | OpenAI's parameters are sent only to OpenAI. | `cache-test/openai-takes-its-own-parameters` |
 | The zones a breakpoint covers are byte-identical across a turn's iterations, and ordered most-stable first. | `cache-test/the-cached-prefix-is-byte-stable-across-iterations` |
 
 ## Known gaps
 
-- **A turn's iterations have no breakpoint on the Anthropic and Bedrock
-  paths**, so each call bills them as fresh input (`byj-mprr`).
 - **The direct Anthropic path is unexercised.** It builds the same body through
   the same `anthropic-body`; only the transport differs. No key here
   (`byj-62k`).

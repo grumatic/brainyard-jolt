@@ -54,12 +54,18 @@
         r (tools/read-file {:path "dot.png"} ctx)]
     (is (= {:path "dot.png" :size (count png) :media-type "image/png"} (dissoc r :note)))
     (is (= [{:media-type "image/png" :data png-b64 :source "dot.png"}] (:turn-images @st)) "attached to the turn")
-    (testing "the latest :max-turn-images are kept"
-      (let [ctx (assoc-in ctx [:config :max-turn-images] 2)]
-        (doseq [n ["a.png" "b.png" "c.png"]]
-          (write-png dir n)
-          (tools/read-file {:path n} ctx))
-        (is (= ["b.png" "c.png"] (map :source (:turn-images @st))))))
+    (testing "past twice :max-turn-images, the latest :max-turn-images are kept"
+      ;; byj-vo71: one let go at each read had the turn written to the cache
+      ;; again at each
+      (let [ctx (assoc-in ctx [:config :max-turn-images] 2)
+            held (mapv (fn [n]
+                         (write-png dir n)
+                         (tools/read-file {:path n} ctx)
+                         (mapv :source (:turn-images @st)))
+                       ["a.png" "b.png" "c.png" "d.png" "e.png"])]
+        (is (= [["dot.png" "a.png"] ["dot.png" "a.png" "b.png"] ["dot.png" "a.png" "b.png" "c.png"]
+                ["c.png" "d.png"] ["c.png" "d.png" "e.png"]]
+               held))))
     (testing "too large to show says how to make it smaller"
       (is (str/includes? (:error (tools/read-file {:path "dot.png"} (assoc-in ctx [:config :max-image-bytes] 10)))
                          "image too large to show")))

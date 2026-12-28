@@ -247,8 +247,11 @@
 
 (defn attach-image!
   "Put `image` (`{:media-type :data :source}`) beside the turn's question:
-  the turn's `:turn-images`, which every later call of the turn sends, the
-  latest `:max-turn-images` kept. False when there is no turn to show it in."
+  the turn's `:turn-images`, which every later call of the turn sends. Past
+  twice `:max-turn-images`, the latest `:max-turn-images` are kept: letting
+  one go changes the prompt from its place on, which the cache then holds
+  none of, so they go several at once (byj-vo71). False when there is no turn
+  to show it in."
   [ctx image]
   (if-let [st (:st-memory ctx)]
     (let [n (max 1 (get-in ctx [:config :max-turn-images] 4))]
@@ -256,7 +259,8 @@
                   ;; the iteration that read it, by whose record it is sent
                   ;; where a call only adds to the last one's (byj-0p58)
                   (let [image (cond-> image (:iteration-count m) (assoc :iteration (:iteration-count m)))]
-                    (update m :turn-images #(vec (take-last n (conj (vec %) image)))))))
+                    (update m :turn-images #(let [images (conj (vec %) image)]
+                                              (if (> (count images) (* 2 n)) (vec (take-last n images)) images))))))
       true)
     false))
 

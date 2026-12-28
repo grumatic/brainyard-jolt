@@ -9,7 +9,14 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 - **A long turn on a `claude-code` model costs much less.** Each call wrote the
   turn's whole history to the prompt cache again; now it writes only what the
   last iteration added, and reads the rest. On a task of six steps half as many
-  tokens were written, and a longer turn saves more.
+  tokens were written, and a longer turn saves more. On `anthropic` and on
+  Bedrock's Claude and Nova models, a turn's earlier iterations are read from
+  the cache too, where each call paid for them in full: that task cost about a
+  third less. For Nova, use a model id of one region: a cross-region profile
+  often misses the cache.
+
+- **`:max-turn-images` lets images go several at once**, back to the latest 4
+  when a turn holds more than 8, rather than one at each image past the fourth.
 
 - **A project's answer check no longer costs a turn its answer** when it refuses
   on the last of `:max-iterations`. The answer is kept, and the full-screen
