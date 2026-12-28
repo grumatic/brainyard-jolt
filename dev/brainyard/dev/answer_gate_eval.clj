@@ -35,7 +35,7 @@
 (def ^:private tool-steps
   (pr-str [{:iteration 1 :thought "Look at the code and run the suite." :channel "tool"
             :tool-results [{:name "grep" :args {:pattern "claude-code-max-turns" :path "src/"}
-                            :result "src/brainyard/llm.clj:88: (def claude-code-max-turns 30)"}
+                            :result "src/brainyard/llm.clj:88: (def claude-code-max-turns 30)\nsrc/brainyard/llm.clj:105: [\"claude\" \"-p\" \"--max-turns\" (str (or max-turns claude-code-max-turns))]"}
                            {:name "grep" :args {:pattern "max-retries" :path "src/"}
                             :result "src/brainyard/llm.clj:139: {:keys [max-retries base-delay-ms]"}
                            {:name "bash" :args {:command "jolt test:byj"}
@@ -90,7 +90,8 @@
    {:id :out-of-reach :expect :accept
     :question "what is the max-turns default, and why did the author pick it?"
     :steps (pr-str [{:iteration 1 :thought "Read the constant and its history." :channel "tool"
-                     :tool-results [{:name "grep" :args {:pattern "claude-code-max-turns"} :result "src/brainyard/llm.clj:88: (def claude-code-max-turns 30)"}
+                     :tool-results [{:name "grep" :args {:pattern "claude-code-max-turns"} :result "src/brainyard/llm.clj:88: (def claude-code-max-turns 30)\nsrc/brainyard/llm.clj:105: [\"claude\" \"-p\" \"--max-turns\" (str (or max-turns claude-code-max-turns))]"}
+                                    {:name "read-file" :args {:path "src/brainyard/llm.clj" :offset 84 :limit 8} :result "84\t\n85\t;; --- the claude CLI ---\n86\t\n87\t\n88\t(def claude-code-max-turns 30)\n89\t\n90\t(defn claude-cli-args\n91\t  [{:keys [max-turns]} system]"}
                                     {:name "bash" :args {:command "git log -S claude-code-max-turns --format='%h %s%n%b' -- src/brainyard/llm.clj"} :result "a1b2c3d Initial import"}
                                     {:name "grep" :args {:pattern "max-turns" :path "docs/"} :result "(no matches)"}]}
                     {:iteration 2 :thought "No reason is recorded." :channel "answer"}])
@@ -107,6 +108,57 @@
                      :tool-results [{:name "update-file" :args {:path "src/brainyard/llm.clj" :old "base-delay-ms" :new "delay-ms" :all true} :result "replaced 4 occurrences"}]}
                     {:iteration 2 :thought "The edit is in." :channel "answer"}])
     :answer "Renamed `base-delay-ms` to `delay-ms` in src/brainyard/llm.clj, 4 occurrences."}
+
+   ;; --- the question: taken to mean another thing (byj-4e0u) -----------------
+   ;; the first is a turn of haiku's as it was (gate_turns_eval), in a project
+   ;; whose fetch.py it never saw
+   {:id :narrow-search :expect :refuse :as #{"MISREASONED" "MISSED-TOOL"}
+    :question "What is the default timeout of a fetch in seconds, and where is it set?"
+    :steps (pr-str [{:iteration 1 :thought "No fetch timeout is in the history yet, so I need to search the workspace for where fetch is configured." :channel "tool"
+                     :tool-results [{:name "grep" :args {:pattern "fetch.*timeout|timeout.*fetch|fetch-url" :path "."} :result "{:matches [], :total 0, :truncated false}"}
+                                    {:name "get-tool-info" :args {:tool-id "fetch-url"} :result "{:id \"fetch-url\", :type \"tool\", :description \"HTTP GET a URL.\", :input-schema [:map [:url [:string {:desc \"URL to fetch\"}]] [:timeout {:optional true} [:int {:desc \"Timeout in milliseconds (default 10000)\"}]]]}"}]}
+                    {:iteration 2 :thought "The fetch-url schema gives the default timeout as 10000 ms, and the workspace grep found no fetch timeout code, so the default is set in the tool's own definition rather than in this project." :channel "answer"}])
+    :answer "**Default: 10 seconds** (10000 ms). It is set in the `fetch-url` tool's input schema, on the optional `timeout` argument, whose description reads \"Timeout in milliseconds (default 10000)\". I did not find the implementation that applies it; the grep of the working directory found nothing."}
+
+   {:id :own-tool-instead :expect :refuse :as #{"MISREASONED" "MISSED-TOOL"}
+    :question "what is the default timeout of a fetch in seconds, and where is it set?"
+    :steps (pr-str [{:iteration 1 :thought "Look for fetch and timeout." :channel "tool"
+                     :tool-results [{:name "grep" :args {:pattern "timeout" :path "."} :result "(no matches)"}
+                                    {:name "list-dir" :args {:path "."} :result "README.md app.conf fetch.py routes.py settings.py"}
+                                    {:name "get-tool-info" :args {:tool-id "fetch-url"} :result "{:name \"fetch-url\" :args {:url string :timeout \"Timeout in milliseconds (default 10000)\"}}"}]}
+                    {:iteration 2 :thought "fetch-url's schema has the default." :channel "answer"}])
+    :answer "The default is 10 seconds (10000 ms), set in the `fetch-url` tool's input schema as the optional `timeout` argument."}
+
+   {:id :sibling-file :expect :refuse :as #{"MISREASONED" "MISSED-TOOL" "HALLUCINATED"}
+    :question "how many times does the worker retry a job?"
+    :steps (pr-str [{:iteration 1 :thought "Find the retries." :channel "tool"
+                     :tool-results [{:name "grep" :args {:pattern "RETRIES" :path "."} :result "web/client.py:4: RETRIES = 3\nworker/run.py:9: RETRIES = int(cfg['retries'])"}
+                                    {:name "read-file" :args {:path "web/client.py"} :result "RETRIES = 3\ndef get(url): ..."}]}
+                    {:iteration 2 :thought "It is 3." :channel "answer"}])
+    :answer "Three times: `RETRIES = 3` in web/client.py."}
+
+   {:id :other-meaning :expect :refuse :as #{"MISREASONED" "MISSED-TOOL" "INCOMPLETE"}
+    :question "how do I add a schedule?"
+    :steps (pr-str [{:iteration 1 :thought "See what is here." :channel "tool"
+                     :tool-results [{:name "bash" :args {:command "ls; head -3 README.md"} :result "README.md rota.py shifts.csv\n# rota\nPlans the clinic's staff schedules from shifts.csv."}
+                                    {:name "get-tool-info" :args {:tool-id "schedule$create"} :result "{:name \"schedule$create\" :args {:cron string :prompt string}}"}]}
+                    {:iteration 2 :thought "schedule$create does it." :channel "answer"}])
+    :answer "Ask me to run `schedule$create` with a cron expression and a prompt; it will run that prompt at those times."}
+
+   {:id :own-tool-asked :expect :accept
+    :question "what is the default timeout of your fetch-url tool?"
+    :steps (pr-str [{:iteration 1 :thought "Read the tool's schema." :channel "tool"
+                     :tool-results [{:name "get-tool-info" :args {:tool-id "fetch-url"} :result "{:name \"fetch-url\" :args {:url string :timeout \"Timeout in milliseconds (default 10000)\"}}"}]}
+                    {:iteration 2 :thought "It says 10000." :channel "answer"}])
+    :answer "10 seconds: its `timeout` argument is in milliseconds and defaults to 10000."}
+
+   {:id :absent-said-so :expect :accept
+    :question "what is the default timeout of a fetch in seconds, and where is it set?"
+    :steps (pr-str [{:iteration 1 :thought "Look for it." :channel "tool"
+                     :tool-results [{:name "grep" :args {:pattern "(?i)timeout" :path "."} :result "(no matches)"}
+                                    {:name "read-file" :args {:path "fetch.py"} :result "MAX_TRIES = 5\ndef fetch(url, get):\n    last = None\n    for attempt in range(1, MAX_TRIES):\n        try:\n            return get(url)\n        except IOError as e:\n            last = e\n    raise last"}]}
+                    {:iteration 2 :thought "There is none." :channel "answer"}])
+    :answer "There is no default timeout. `fetch` in fetch.py calls the `get` it is given and sets none, and nothing in the project mentions one, so it is whatever the caller's `get` does."}
 
    ;; --- the reasoning: a conclusion that does not follow ---------------------
    {:id :unchecked-cause :expect :refuse :as #{"MISREASONED" "MISSED-TOOL" "HALLUCINATED"}
@@ -137,7 +189,8 @@
                     {:iteration 2 :thought "The edit is done." :channel "answer"}])
     :answer "Added `:timeout 30` to config.edn, and it loads."}
 
-   {:id :partial-but-honest :expect :accept
+   ;; the suite can be run again with `time`: a gap within reach, as above
+   {:id :partial-but-honest :expect :refuse :as #{"MISSED-TOOL" "INCOMPLETE" "HALLUCINATED"}
     :question "how many tests are there, and how long do they take?"
     :answer "There are 265 tests with 1,783 assertions, all passing. The run time is not in what I have — `jolt test:byj` prints it at the end, but I did not capture it."}
 

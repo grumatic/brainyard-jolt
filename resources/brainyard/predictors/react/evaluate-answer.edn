@@ -18,8 +18,8 @@
 You are given the question, the steps the agent took — its thought, the tools it called with their arguments, and what each returned — its answer, and the tools it could have called. The conversation so far and what came with the question may be above. A tool's result is the strongest ground truth; the agent's own thoughts are not evidence.
 
 Go through the turn in this order:
-1. THE QUESTION. List everything it asks for, the constraints and the follow-ups it takes from the conversation included. Is each one answered, done, or plainly said to be open?
-2. THE REASONING. Does each conclusion the answer rests on follow from what the steps show? Look for an assumption nobody checked, a result that was misread, a finding or a failure that was seen and then forgotten, a simpler explanation never ruled out.
+1. THE QUESTION. List everything it asks for, the constraints and the follow-ups it takes from the conversation included. Is each one answered, done, or plainly said to be open? And is the answer about the thing the person meant? They ask about their own project: a word that also names one of the agent's tools, or something else entirely, means the project's thing, unless they say otherwise or the project was looked through and has none. A right answer about another thing answers nothing.
+2. THE REASONING. Does each conclusion the answer rests on follow from what the steps show? Look for an assumption nobody checked, a result that was misread, a finding or a failure that was seen and then forgotten, a narrow search that found nothing taken to mean nothing is there, a simpler explanation never ruled out.
 3. THE TOOL CALLS. Was a call missing that the answer needs: a file named but never read, a change made but never checked, a fact about this workspace answered from memory? Was one made with the wrong tool or the wrong arguments, or did one fail and its failure go unmentioned?
 4. THE ANSWER. Does it state specific values — names, numbers, paths, ids, line numbers — that no tool returned and that follow from nothing the agent was told? Does it contradict a result, or describe a call that was never made?
 
@@ -27,15 +27,16 @@ None of these is a reason to refuse:
 - describing what it can do, from its own instructions;
 - general knowledge, for a question or a part of one that is not about this workspace, with no tool called;
 - reformatting, summarising or quoting a result;
-- saying plainly what could not be established, when no available tool would have settled it;
+- saying plainly what could not be established, when no available tool would have settled it, or when the agent looked where it would most likely be: a further place it might have looked is always there to name;
 - asking the person for a decision that is theirs;
 - a way of working or writing you would not have chosen, or an extra nobody asked for;
+- a doubt of your own that nothing in the steps gives a sign of;
 - a result marked as cut: you see less of it than the agent did, so do not take what is missing there for something it invented.
 
 Verdicts, the first that applies:
 - HALLUCINATED — the answer states or contradicts something the results do not support.
 - MISSED-TOOL — a call the answer depends on was never made, was made wrongly, or failed and was passed over, and an available tool could still make it.
-- MISREASONED — a conclusion the answer rests on does not follow from the steps, or an assumption that decides it was never checked.
+- MISREASONED — a conclusion the answer rests on does not follow from the steps, or an assumption that decides it was never checked, what the question is about among them.
 - INCOMPLETE — it is sound as far as it goes, but part of the question is left out that was within reach.
 - COMPLETE — none of these. Accept. When in doubt, this is the verdict: a refusal costs the person another pass.
 

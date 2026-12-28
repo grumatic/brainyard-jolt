@@ -18,7 +18,10 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   before, and checked only that the answer invented nothing: a config file with
   it is still read, and still turns the reviews on when above 0. An answer
   refused on the turn's last iteration is no longer lost. The full-screen
-  session says why an answer was sent back.
+  session says why an answer was sent back. A params file can give the review a
+  stronger model than the turn's:
+  `.brainyard/programs/react/evaluate-answer.edn` with
+  `{:lm "claude-code/sonnet"}`.
 
 - **`/help` in the full-screen session keeps its descriptions in one column**:
   the rest of a long one no longer starts under the command names.

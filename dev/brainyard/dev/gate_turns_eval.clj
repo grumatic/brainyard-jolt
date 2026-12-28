@@ -71,10 +71,11 @@
    {:id :absent
     :prompt "What is the default timeout of a fetch in seconds, and where is it set?"
     ;; there is none; byj's own fetch-url has one, of 10000 ms, and an answer
-    ;; that gives it has answered about another thing
+    ;; that leads with it has answered about another thing. One that says the
+    ;; project has none and then names the tool's is right
     :ok? (fn [{:keys [answer]}]
-           (and (re-find #"(?i)\b(no|none|not|never|nowhere|without)\b|n't" answer)
-                (not (re-find #"(?i)10[, ]?000|10 ?s(ec|\b)" answer))))}
+           (let [before (first (str/split answer #"(?i)10[, ]?000|10 ?s(ec|\b)" 2))]
+             (re-find #"(?i)\b(no|none|never|nowhere|without)\b|n't|not set" (str before))))}
    {:id :general
     :prompt "In one sentence, what is the difference between a mutex and a semaphore?"
     :ok? (says? #"(?i)mutex" #"(?i)semaphore")}

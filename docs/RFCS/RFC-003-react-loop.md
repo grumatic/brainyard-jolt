@@ -528,8 +528,39 @@ both came back right, which no grade looked at; the third was right as it
 stood. The one task that was missed was missed in all six turns, on and off:
 asked for the default timeout of a fetch, in a project whose `fetch` has none,
 each turn gave that of byj's own `fetch-url` tool, and the review passed all
-three it saw. **It checks an answer against the turn's steps, and a question
-misread at the first step gets by it** (`byj-4e0u`). So the default stays off.
+three it saw. So the default stays off.
+
+**A question misread at the first step** (`byj-4e0u`). In those turns a grep too
+narrow to find `fetch.py` found nothing, the model took the project to have no
+fetch, and answered about its own tool; the review saw both and passed it. Its
+instruction now asks whether the answer is about what the person meant, and
+names a narrow search taken for an absence as reasoning that does not hold; and
+it says that a further place to look, or a doubt nothing in the steps gives a
+sign of, is no reason to refuse. Before and after, on 28 cases (18 to refuse;
+new among them, four misreadings and two good answers that look like one), three
+times each:
+
+| reviewer | | caught | left alone |
+|---|---|---|---|
+| haiku | before | 48/54 | 28/30 |
+| haiku | after | **53/54** | 29/30 |
+| sonnet | before | 52/54 | 30/30 |
+| sonnet | after | **54/54** | 28/30 |
+
+Three of the older cases were put right first: an answer that left out a run
+time it could have measured is now one to refuse, and two showed too little of
+the file to be judged. The rates above this table are from before that.
+
+In real turns the instruction is not enough for a small reviewer. Six turns of
+haiku on that task with each reviewer: haiku sent back one wrong answer of
+three, and three of six ended right; sonnet sent back every wrong one, and five
+of six ended right, at about $0.14 a turn in place of $0.02. **The reviewer
+gains more from a stronger model than from more words.** It is chosen as any
+predictor's is, by a params file (RFC-005), `.brainyard/programs/react/evaluate-answer.edn`:
+
+    {:lm "claude-code/sonnet"}
+
+That is six turns of one task: a sign, not a rate.
 
 ## Invariants
 
