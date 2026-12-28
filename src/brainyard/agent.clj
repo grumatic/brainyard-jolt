@@ -166,7 +166,7 @@
 ;; --- actions -----------------------------------------------------------------
 
 (defn ^{:reads #{} :writes #{:iterations :trajectory-iterations :started-at :task-polls :answer :terminated :terminated-by :iteration-count :tool-calls :goal-achieved :next-user-prompt :last-reasoning :last-channel :last-tool-results :consecutive-llm-failures :no-action-streak :pending-notices :usage :usage-calls :user-context
-                   :refinements :critique :answer-decision :question-asked}}
+                   :refinements :answer-checks :answer-refused-by :kept-answer :critique :answer-decision :question-asked}}
   init-action [ctx]
   (swap! (:st-memory ctx) merge
          {:iterations [] :trajectory-iterations []
@@ -177,6 +177,9 @@
           ;; the answer gate's turn state (RFC-003, byj-gly.12). Seeded here so
           ;; a reader does not depend on a branch having run.
           :refinements 0 :critique nil :answer-decision nil
+          ;; a project's check counts its refusals apart, and the last answer
+          ;; sent back is kept until there is another (byj-5275)
+          :answer-checks 0 :answer-refused-by nil :kept-answer nil
           ;; set only when the person accepts a project's proposal to ask
           ;; the question differently (RFC-072, byj-10y)
           :question-asked nil
@@ -765,6 +768,8 @@
       :enable-loop-refinements off    → :accept
       round >= :max-loop-refinements  → :accept
       the turn's last iteration       → :accept       (nothing left to refine in)
+      fewer iterations than :min-iterations-for-loop-refinements
+                                      → :accept       (a short turn; byj-5275)
       goal-achieved false             → :refine-self  (the model said so; no eval call)
       otherwise                       → :needs-eval   (review the turn)
 
@@ -781,7 +786,10 @@
         ;; evaluation: an omitted `goal-achieved` coerces to false and is
         ;; treated as the model saying it is not done, which is what it is.
         decision (cond
-                   (or (last-iteration? m config) (>= (:refinements m 0) budget)) :accept
+                   (or (last-iteration? m config)
+                       (>= (:refinements m 0) budget)
+                       (< (:iteration-count m 0) (:min-iterations-for-loop-refinements config 5)))
+                   :accept
                    (true? (:goal-achieved m)) :needs-eval
                    :else :refine-self)]
     (swap! st-memory assoc :answer-decision decision)
@@ -880,7 +888,7 @@
     (emit! ctx :agent.answer/evaluated {:verdict verdict :detail (:detail outputs)})
     (not refused)))
 
-(defn ^{:reads #{:critique :next-user-prompt} :writes #{:answer :goal-achieved :critique :ext/critique :refinements :pending-notices}}
+(defn ^{:reads #{:answer :critique :next-user-prompt} :writes #{:answer :goal-achieved :critique :ext/critique :refinements :answer-checks :answer-refused-by :kept-answer :pending-notices}}
   refine-action
   "The answer was refused: hand the reason back and let the loop try again.
 
@@ -893,7 +901,12 @@
 
   An answer refused by the project's own check, attached to
   `:react/ext-answer-check` (RFC-072), is refused for the reason that check
-  left in `:ext/critique`, or for being refused by a check when it left none."
+  left in `:ext/critique`, or for being refused by a check when it left none.
+  It is counted in `:answer-checks`, and every other refusal in
+  `:refinements`, so neither spends the other's budget (byj-5275).
+
+  The answer refused is kept, with why, in `:kept-answer`: a turn that ends
+  with no other still has it to show."
   [{:keys [st-memory] :as ctx}]
   (let [m @st-memory
         self? (= :refine-self (:answer-decision m))
@@ -911,29 +924,35 @@
                  (notice :refused-self))
         reason (cond-> (str/trim reason) (not (re-find #"[.!?]$" (str/trim reason))) (str "."))]
     (swap! st-memory #(-> %
-                          (assoc :answer "" :goal-achieved false :critique nil)
+                          (assoc :kept-answer {:answer (str (:answer m)) :reason reason})
+                          (assoc :answer "" :goal-achieved false :critique nil :answer-refused-by nil)
                           (dissoc :ext/critique)
-                          (update :refinements (fnil inc 0))
+                          (update (if (= :answer-check (:answer-refused-by m)) :answer-checks :refinements)
+                                  (fnil inc 0))
                           (queue-notice (notice :answer-refused {:reason reason}))))
-    (emit! ctx :agent.answer/refused {:reason reason :self-reported self?})
+    (emit! ctx :agent.answer/refused {:reason reason :self-reported self? :answer (str (:answer m))})
     :success))
 
-(defn ^{:reads #{:refinements :iteration-count} :writes #{}}
+(defn ^{:reads #{:answer-checks :iteration-count} :writes #{:answer-refused-by}}
   answer-check-spent?
-  "Condition `:react/answer-check-spent?` — has the turn been refused
-  `:max-answer-checks` times? Then a project's answer check (RFC-072) that
+  "Condition `:react/answer-check-spent?` — has a project's answer check
+  (RFC-072) refused `:max-answer-checks` times this turn? Then one that
   fails no longer refuses: the answer is accepted, as the answer gate accepts
   once `:max-loop-refinements` is spent. A check that can refuse forever is a turn
-  that never answers. Every refusal counts, whatever made it. Nor does it
+  that never answers. Only its own refusals count: the gate's have
+  `:max-loop-refinements`, and counted here they let an answer through that
+  the check had never refused before (byj-5275). Nor does it
   refuse on the turn's last iteration, which would leave the turn with no
   answer (byj-wf3c). An answer kept so is one the check refused, and
   `:agent.answer/check-overruled` says it, with the check's reason."
   [{:keys [config] :as ctx}]
   (let [m (mem ctx)
-        why (cond (>= (:refinements m 0) (:max-answer-checks config 2)) :max-answer-checks
+        why (cond (>= (:answer-checks m 0) (:max-answer-checks config 2)) :max-answer-checks
                   (last-iteration? m config) :max-iterations)]
-    (when why
-      (emit! ctx :agent.answer/check-overruled {:reason (str/trim (str (:ext/critique m))) :why why}))
+    (if why
+      (emit! ctx :agent.answer/check-overruled {:reason (str/trim (str (:ext/critique m))) :why why})
+      ;; the refusal that follows is the check's
+      (swap! (:st-memory ctx) assoc :answer-refused-by :answer-check))
     (boolean why)))
 
 (defn ^{:reads #{} :writes #{:ext/notices :pending-notices}}
@@ -1178,8 +1197,17 @@
                 :answer (or (:answer blocked) (str "*(Tool dispatch blocked: " (:reason blocked) ")*"))
                 :terminated true :terminated-by :tool-blocked-by-hook))))))
 
+(defn- kept-answer-note
+  "The answer that was sent back and never replaced, for the end of a turn
+  that stopped without another: what it had, and why it was not taken. No
+  action that says it names `:kept-answer` in its `:reads`: a loop with no
+  gate never writes it, and has nothing missing."
+  [{{:keys [answer reason]} :kept-answer}]
+  (when-not (str/blank? (str answer))
+    (str "\n\n*(Its last answer, which was sent back: " reason ")*\n\n" answer)))
+
 (defn- abort! [st-memory reason terminated-by]
-  (swap! st-memory assoc :answer (str "Agent stopped: " reason)
+  (swap! st-memory assoc :answer (str "Agent stopped: " reason (kept-answer-note @st-memory))
          :terminated true :terminated-by terminated-by :last-channel :answer))
 
 (def ^:private stop-reply-chars
@@ -1447,7 +1475,8 @@
     (let [err (:bt/error @st-memory)]
       (swap! st-memory assoc :terminated true :terminated-by :loop-error
              :answer (str "*(Note: Processing encountered an error"
-                          (when err (str ": " (:message err))) ". Please try again.)*")))))
+                          (when err (str ": " (:message err))) ". Please try again.)*"
+                          (kept-answer-note @st-memory))))))
 
 (defn ^{:reads #{:terminated :iterations} :writes #{:answer :terminated :terminated-by}}
   ensure-answer-action [{:keys [st-memory]}]
@@ -1457,7 +1486,8 @@
       (swap! st-memory assoc
              :answer (str "*(The agent hit its iteration limit without producing a final answer. "
                           "Stopping. Latest progress:)*\n\n```\n"
-                          (or progress "(no progress captured)") "\n```")
+                          (or progress "(no progress captured)") "\n```"
+                          (kept-answer-note @st-memory))
              :terminated true :terminated-by :max-iterations-exhausted
              :goal-achieved false))))
 

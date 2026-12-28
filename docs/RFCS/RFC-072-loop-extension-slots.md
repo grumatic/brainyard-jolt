@@ -409,8 +409,10 @@ one that passed it: `:agent.answer/check-overruled` carries the check's reason
 and why it was overruled, and the full-screen session shows both.
 
 **A check cannot refuse forever.** `:react/answer-check-spent?` lets the
-answer through once the turn has had `:max-answer-checks` refusals (default
-2). Every refusal counts, the gate's too. It is a budget of its own, not
+answer through once the check has refused `:max-answer-checks` times (default
+2). Only its own refusals count (`byj-5275`): the gate's were counted too, and
+two of them let through an answer the check refused for the first time. It is a
+budget of its own, not
 `:max-loop-refinements`: that one counts only while `:enable-loop-refinements`
 is on, which also turns on the judge model's call.
 
@@ -748,7 +750,7 @@ The rows naming a bead are proposed and enforced by nothing yet.
 | Context an attachment found at the turn's start is in every call of the turn. | `agent-test/a-project-adds-context-for-the-question-to-every-call-of-the-turn` |
 | A question asked differently is the turn's only on the person's yes, in a root turn and never a slash command's; the trajectory keeps what was asked. | `agent-test/a-question-asked-differently-is-the-turns-only-when-the-person-says-yes` |
 | An attachment at the turn's start that fails costs the turn nothing. | `agent-test/an-attachment-at-the-turns-start-that-fails-costs-the-turn-nothing` |
-| The answer check is on every path that accepts an answer, before the stamp, and stops refusing at `:max-answer-checks` and on the turn's last iteration, saying so. | `agent-test/the-answer-check-sits-before-every-stamp`, `agent-test/a-projects-answer-check-refuses-on-every-path-that-accepts` |
+| The answer check is on every path that accepts an answer, before the stamp, and stops refusing at `:max-answer-checks` of its own refusals and on the turn's last iteration, saying so. | `agent-test/the-answer-check-sits-before-every-stamp`, `agent-test/a-projects-answer-check-refuses-on-every-path-that-accepts` |
 | What is attached after the tools is heard in the next iteration, and its failure costs the turn nothing. | `agent-test/an-attachment-after-the-tools-is-heard-next-iteration`, `agent-test/an-attachment-after-the-tools-that-fails-costs-the-turn-nothing` |
 
 | A call made inside an attached tree is not put to the `:auto` classifier's every-command catch-all; every other check of the gate holds it. | `permission-test/an-attachments-call-is-not-classified` |

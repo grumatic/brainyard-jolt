@@ -75,7 +75,8 @@
       ;;
       ;; It is INERT unless :enable-loop-refinements is on: off, the decision
       ;; is :accept before anything is asked, so this costs no model call and
-      ;; the path is what it was.
+      ;; the path is what it was. On, so is the decision on an answer given
+      ;; before iteration :min-iterations-for-loop-refinements.
       [:action {:id :react/answer-decision :fn :react/answer-decision}]
       [:fallback {:id :react/answer-gate}
        ;; the model itself said the goal was not met — believe it, and spend
@@ -104,9 +105,9 @@
                                 "MISREASONED" :misreasoned
                                 "MISSED-TOOL" :missed-tool}}]]
         ;; a slot: what a project attaches here judges the answer; its failure
-        ;; refuses it, with :ext/critique as the reason, while the turn has
-        ;; refusals left under :max-answer-checks and an iteration to answer
-        ;; again in. Both slots read
+        ;; refuses it, with :ext/critique as the reason, while the check has
+        ;; refusals of its own left under :max-answer-checks and the turn an
+        ;; iteration to answer again in. Both slots read
         ;; :turn-start, the work tree's git snapshot as the turn began
         ;; (RFC-069): nil without a session, outside git, or with :changes? off
         [:fallback {:id :react/answer-checked}

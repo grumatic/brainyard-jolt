@@ -101,7 +101,9 @@
                         :config {:working-dir dir :project-dir dir
                                  :max-iterations 20 :persist-session? false
                                  :enable-loop-refinements (pos? refinements)
-                                 :max-loop-refinements refinements}
+                                 :max-loop-refinements refinements
+                                 ;; most of these turns are shorter than the default
+                                 :min-iterations-for-loop-refinements 1}
                         :on-event (fn [e d]
                                     (case e
                                       :agent.answer/evaluated (swap! verdicts conj (:verdict d))

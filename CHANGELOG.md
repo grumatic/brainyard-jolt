@@ -18,10 +18,15 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   before, and checked only that the answer invented nothing: a config file with
   it is still read, and still turns the reviews on when above 0. An answer
   refused on the turn's last iteration is no longer lost. The full-screen
-  session says why an answer was sent back. A params file can give the review a
+  session keeps an answer that was sent back until the next one, and says why
+  as a thought. A turn answered before its fifth iteration is not reviewed
+  (`:min-iterations-for-loop-refinements`; 1 reviews every turn). A params file can give the review a
   stronger model than the turn's:
   `.brainyard/programs/react/evaluate-answer.edn` with
   `{:lm "claude-code/sonnet"}`.
+
+- **`:max-answer-checks` counts only the refusals of a project's own answer
+  check.** The turn's reviews counted too, so two of them left the check none.
 
 - **`/help` in the full-screen session keeps its descriptions in one column**:
   the rest of a long one no longer starts under the command names.

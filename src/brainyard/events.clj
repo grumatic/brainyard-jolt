@@ -145,7 +145,7 @@
    :agent.repair/no-action {:level :trace :doc "A reply populated neither channel; {:streak}."}
    :agent.answer/evaluated {:level :trace :doc "The verdict of the turn's review, under :enable-loop-refinements (RFC-003); {:verdict :detail}."}
    :agent.answer/check-overruled {:level :trace :doc "A project's answer check (RFC-072) refused the answer and it was kept, the turn having no refusal or no iteration left; {:reason :why}, :why :max-answer-checks or :max-iterations."}
-   :agent.answer/refused {:level :trace :doc "The gate sent the answer back; {:reason :self-reported}."}
+   :agent.answer/refused {:level :trace :doc "The gate sent the answer back; {:reason :self-reported :answer}, :answer the one sent back."}
    :agent.words/overlaid {:level :trace :label "the project's own words" :doc "The turn was given words its project overlays in .brainyard/words/ (byj-8wu, RFC-001); {:overlays [{:path :keys}]}, :keys the EDN keys changed, none for a whole file. A turn's record of what the model was told where it is not the bundled words."}
    :agent.words/not-read {:level :problem :label "an overlay changes nothing" :doc "A file or key in .brainyard/words/ that no bundled words have, or a file that is not overlaid, so it changes nothing (byj-8wu); {:path :problem}."}
    :agent.question/rewritten {:level :trace :label "question asked differently" :doc "The person accepted a project's proposal to ask the turn's question differently (RFC-072); {:asked :question}."}

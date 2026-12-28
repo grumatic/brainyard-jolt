@@ -496,9 +496,9 @@
       ((:on-event r) :agent.llm/stream-restarted {:subagent-id "sa-1"})
       (is (nil? (get-in @(:subs (:cells r)) ["sa-1" :live]))))))
 
-(deftest an-answer-sent-back-leaves-the-screen-and-says-why
+(deftest an-answer-sent-back-stays-until-the-next-and-says-why
   ;; byj-oji7: the review's own thought replaced the answer it was reading, and
-  ;; a refused answer was gone with no word
+  ;; a refused answer was gone with no word; byj-5275: it was gone at all
   (let [r (mounted {:cols 90 :rows 16})
         on (:on-event r)]
     (on :agent.iteration/start {:iteration 1})
@@ -510,13 +510,42 @@
     (on :agent.answer/refused {:reason "Read\nthe config." :subagent-id "sa-1"})
     (g/frame!)
     (is (str/includes? (screen-text r) "It is port 3000.") "a subagent's refusal is not the root's")
-    (on :agent.answer/refused {:reason "Read\nthe config."})
+    (on :agent.answer/refused {:reason "Read\nthe config." :answer "It is port 3000."})
     (on :agent.iteration/start {:iteration 2})
     (on :agent.llm/chunk {:field :reasoning :text "Reading it" :predictor-id "react/think-act"})
     (g/frame!)
-    (is (not (str/includes? (screen-text r) "It is port 3000.")))
+    (is (str/includes? (screen-text r) "It is port 3000.") "it stays while the turn goes on")
     (is (str/includes? (screen-text r) "answer sent back · Read the config."))
+    (is (= [:reason] (keep #(when (str/includes? (str (:text %)) "answer sent back") (:kind %)) @(:lines (:cells r)))) "said as a thought")
     (is (str/includes? (screen-text r) "Reading it"))
+    (testing "the next answer takes its place as it streams, and one sent back in turn is the one kept"
+      (on :agent.llm/chunk {:field :answer :text "It is port 4000." :predictor-id "react/think-act"})
+      (g/frame!)
+      (is (str/includes? (screen-text r) "It is port 4000."))
+      (is (not (str/includes? (screen-text r) "It is port 3000.")))
+      (on :agent.answer/refused {:reason "Half." :answer "It is port 4000."})
+      (g/frame!)
+      (is (str/includes? (screen-text r) "It is port 4000."))
+      (is (not (str/includes? (screen-text r) "It is port 3000.")))
+      ((:emit r) :answer "It is port 5000.")
+      (g/frame!)
+      (is (str/includes? (screen-text r) "It is port 5000."))
+      (is (not (str/includes? (screen-text r) "It is port 4000.")))
+      (is (str/includes? (screen-text r) "answer sent back · Half.")))
+    (testing "a turn that ends with no other leaves it, and a later turn's answer does not take it"
+      (on :agent.answer/refused {:reason "No." :answer "It is port 6000."})
+      (on :session.turn/end {})
+      (on :session.turn/start {:turn 2})
+      ((:emit r) :answer "Hello.")
+      (is (some #(= "It is port 6000." (:text %)) @(:lines (:cells r)))))
+    (testing "a subagent's is kept in its own transcript"
+      (on :agent.answer/refused {:reason "Look." :answer "Child's." :subagent-id "sa-2"})
+      (let [texts #(set (map :text (get-in @(:subs (:cells r)) ["sa-2" :lines])))]
+        (is (contains? (texts) "Child's."))
+        (is (contains? (texts) "answer sent back · Look."))
+        (on :agent.subagent/result {:id "sa-2" :answer "Better." :terminated-by :answer-channel})
+        (is (not (contains? (texts) "Child's.")))
+        (is (contains? (texts) "Better."))))
     (testing "one kept over a project's check says that (byj-wf3c)"
       (on :agent.answer/check-overruled {:reason "Not committed." :why :max-iterations})
       (g/frame!)

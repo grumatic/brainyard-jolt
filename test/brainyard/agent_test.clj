@@ -915,7 +915,8 @@
                                     :tool-calls [{:tool-name "bash" :tool-args {:command "echo hi"}}]}
                                    (merge {:reasoning "r" :tool-calls [] :answer (str "v" i)}
                                           (think i))))))))}
-                 :config (merge {:working-dir "." :max-iterations 6 :persist-session? false} cfg)
+                 :config (merge {:working-dir "." :max-iterations 6 :persist-session? false
+                                 :min-iterations-for-loop-refinements 1} cfg)
                  :tree tree :registry registry :on-event on-event})
      @calls @prompts]))
 
@@ -979,7 +980,7 @@
                   :tools [{:name "measure" :description "Measure a file.\nMore." :args [[:path {:desc "p"} :string]]
                            :fn (fn [_ _] big)}]
                   :config {:working-dir "." :max-iterations 6 :persist-session? false :max-output-chars 100000
-                           :enable-loop-refinements true}
+                           :enable-loop-refinements true :min-iterations-for-loop-refinements 1}
                   :history-context "EARLIER: they asked about notes"})
       (is (= 1 (count @seen)))
       (doseq [part ["how long is notes.txt?" "first I measure" "measure" ":path" "HEAD" "TAIL" "characters cut"
@@ -991,6 +992,49 @@
       (is (= [:think] calls))
       (is (= "v1" (:answer r)))
       (is (= :answer-channel (:terminated-by r))))))
+
+(deftest a-short-turn-is-not-reviewed
+  ;; byj-5275: from iteration :min-iterations-for-loop-refinements, 5 by default
+  (let [of (fn [n cfg]
+             (gate-run (merge {:enable-loop-refinements true :max-iterations 12 :min-iterations-for-loop-refinements 5} cfg)
+                       {:think (fn [i] (if (< i n)
+                                         {:answer "" :tool-calls [{:tool-name "bash" :tool-args {:command (str "echo " i)}}]}
+                                         {:goal-achieved true}))
+                        :verdicts {1 {:reasoning "r" :verdict "COMPLETE" :detail "ok"}}}))]
+    (is (= 5 (:min-iterations-for-loop-refinements @(requiring-resolve 'brainyard.config/defaults))))
+    (is (= (repeat 4 :think) (second (of 4 {}))) "answered on the fourth: taken as it is")
+    (is (= [:think :think :think :think :think :gate] (second (of 5 {}))))
+    (is (= [:think :think :gate] (second (of 2 {:min-iterations-for-loop-refinements 2})))))
+  (testing "nor sent back for the model's own word"
+    (is (= [:think] (second (gate-run {:enable-loop-refinements true :min-iterations-for-loop-refinements 5}
+                                      {:think (constantly {:goal-achieved false})}))))))
+
+(deftest an-answer-sent-back-is-kept-until-the-next
+  ;; byj-5275: the turn ended with a note alone, though it had an answer
+  (let [events (atom [])
+        [r] (gate-run {:enable-loop-refinements true :max-iterations 3}
+                      {:think (fn [i] (if (= 1 i)
+                                        {:goal-achieved true :answer "It is port 3000."}
+                                        {:answer "" :tool-calls [{:tool-name "bash" :tool-args {:command (str "echo " i)}}]}))
+                       :verdicts {1 {:reasoning "r" :verdict "MISSED-TOOL" :detail "Read the config."}}
+                       :on-event (fn [e d] (when (= :agent.answer/refused e) (swap! events conj d)))})]
+    (is (= ["It is port 3000."] (map :answer @events)))
+    (is (= :max-iterations-exhausted (:terminated-by r)) "it is no answer the turn accepted")
+    (is (str/includes? (:answer r) "iteration limit"))
+    (is (str/includes? (:answer r) "Read the config."))
+    (is (str/ends-with? (:answer r) "It is port 3000.")))
+  (testing "and the next one is the answer alone"
+    (let [[r] (gate-run {:enable-loop-refinements true}
+                        {:think said-done
+                         :verdicts {1 {:reasoning "r" :verdict "INCOMPLETE" :detail "half"}
+                                    2 {:reasoning "r" :verdict "COMPLETE" :detail "ok"}}})]
+      (is (= "v2" (:answer r)))))
+  (testing "a turn stopped by failing calls has it too"
+    (let [[r] (gate-run {:enable-loop-refinements true :max-iterations 9}
+                        {:think (fn [i] (if (= 1 i) {:goal-achieved true :answer "It is port 3000."} {:answer ""}))
+                         :verdicts {1 {:reasoning "r" :verdict "INCOMPLETE" :detail "half"}}})]
+      (is (= :none-channel-loop-guard (:terminated-by r)))
+      (is (str/ends-with? (:answer r) "It is port 3000.")))))
 
 (deftest an-answer-the-tools-do-not-support-is-refused
   (testing "a grounded answer is confirmed once and stamped"
@@ -1283,6 +1327,17 @@
         (is (= [:think :think] calls))
         (is (= "v1" (:answer r)))
         (is (= :answer-channel (:terminated-by r)))))
+    (testing "the review's refusals are not the check's, nor its the review's (byj-5275)"
+      ;; two reviews spent :max-answer-checks, and the check's first refusal
+      ;; was passed over
+      (let [bad {:reasoning "r" :verdict "INCOMPLETE" :detail "half"}
+            of (fn [cfg] (gate-run (merge {:enable-loop-refinements true :max-iterations 12} cfg)
+                                   {:think (constantly {:goal-achieved true :answer "v1"})
+                                    :verdicts (zipmap (range 1 9) (repeat bad))
+                                    :tree (slotted check) :registry reg}))]
+        (is (= [:think :gate :think :gate :think :think :think] (second (of {})))
+            "two sent back by the review, two by the check, and the fifth stands")
+        (is (= [:think :gate :think :think] (second (of {:max-loop-refinements 1 :max-answer-checks 1}))))))
     (testing "nor on the last iteration, where the turn would end with no answer (byj-wf3c)"
       (let [said (atom [])
             [r calls] (gate-run {:max-iterations 1}

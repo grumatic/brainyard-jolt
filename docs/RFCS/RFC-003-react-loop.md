@@ -327,7 +327,10 @@ results and the iteration history all survive.
 path exactly as it was. On, a turn may be sent back `:max-loop-refinements`
 times, 2 by default. brainyard has one key for both, `:max-refinements`, off
 at 0 (divergence `loop-refinements-have-a-switch`); a config file that says it
-is read as both (`byj-oji7`). §"What is measured, and what is not" says why off
+is read as both (`byj-oji7`). An answer given before iteration
+`:min-iterations-for-loop-refinements`, 5 by default, is taken as it is
+(`byj-5275`): a short turn has little to review, and the review is a call on
+top of the few it made. 1 reviews every turn. §"What is measured, and what is not" says why off
 is kept rather than merely inherited.
 
 When it is on, one decision picks the branch — brainyard's order, after the
@@ -337,12 +340,13 @@ last-iteration row:
 |---|---|---|
 | the turn is on its last iteration | **accept** | nothing |
 | the budget is spent | **accept** | nothing |
+| the turn has made fewer than `:min-iterations-for-loop-refinements` iterations | **accept** | nothing |
 | the model reported `goal-achieved` false | **refine itself** | nothing — it already said so |
 | otherwise | **review the turn** | one call |
 
 The first row is there because a refusal clears the answer: made with no
 iteration left, it ended the turn with "hit its iteration limit" in place of an
-answer it had. The third is the point of a hybrid rather than an evaluation:
+answer it had. The fourth is the point of a hybrid rather than an evaluation:
 buying a second opinion to hear what the model has already volunteered is
 waste. An omitted `goal-achieved` coerces to `false`, so it lands there too,
 which is right — a model that did not claim to be done has not claimed to be
@@ -386,6 +390,13 @@ leaving it would stamp it next pass — and sends the reason through the notice
 channel a failed tool call already uses (divergence
 `refusal-rides-the-notice-channel`).
 
+**The answer sent back is kept until there is another** (`byj-5275`), with why,
+in `:kept-answer`. A turn that then ends with no other, out of iterations or
+stopped by failing calls, shows it under its note, and still ends as what
+stopped it: it is not an answer the turn accepted. The model is not shown it
+again. `:agent.answer/refused` carries it, and the full-screen session keeps it
+on the screen the same way (RFC-028).
+
 **One stamp, after the verdict and the project's check.** The gate is a
 fallback of three:
 
@@ -422,8 +433,10 @@ also read `:turn-start`, the work tree's snapshot as the turn began.
   attachment reads `:answer`, `:question` and `:iterations`. Its failure
   refuses the answer, and the reason is what it left in `:ext/critique`.
   `:react/answer-check-spent?` lets the answer through once the turn has
-  been refused `:max-answer-checks` times (default 2), counting every
-  refusal, and on the turn's last iteration (`byj-wf3c`). So a check cannot
+  been refused by the check `:max-answer-checks` times (default 2), and on
+  the turn's last iteration (`byj-wf3c`). The gate's refusals are counted
+  apart, in `:refinements`, and the check's in `:answer-checks`: counted
+  together, two reviews left a project's check no refusal (`byj-5275`). So a check cannot
   refuse forever, even with the answer gate off, nor leave a turn with no
   answer; `:agent.answer/check-overruled` says when it was passed over.
 
@@ -570,13 +583,15 @@ That is six turns of one task: a sign, not a rate.
 | A failed turn's result names the last of its own steps that failed and why; a step that failed and was routed around is no reason. | `agent-test/a-failed-turn-says-where-and-why` |
 | A turn answered (`agent/answered?`, what `byj ask` exits 0 for) when its loop said it ended through the answer channel, or, for a loop that says nothing of how it ended, when its tree succeeded with an answer that is not blank. | `agent-test/a-loop-that-answers-has-answered` |
 | The answer gate is inert unless `:enable-loop-refinements` is on: no model call, no prompt cost. | `agent-test/the-answer-gate-is-inert-until-a-project-asks-for-it` |
+| A turn answered before `:min-iterations-for-loop-refinements` iterations is neither reviewed nor sent back by the gate. | `agent-test/a-short-turn-is-not-reviewed` |
+| An answer sent back is kept until the next, and shown by a turn that ends with no other. | `agent-test/an-answer-sent-back-is-kept-until-the-next` |
 | A self-reported failure is sent back without buying a review. | `agent-test/a-refusal-the-model-made-itself-costs-nothing` |
 | The review is given the question, every step's thought, calls and results, the answer, the tools and the conversation; a turn that called no tool is reviewed too; and none is refused on its last iteration. | `agent-test/the-review-covers-the-whole-turn` |
 | A config file's `:max-refinements` is read as `:max-loop-refinements`, and turns the reviews on above 0. | `config-test/the-old-refinement-count-is-still-the-switch` |
 | An answer the tools do not support is refused, and the reason returns as an instruction. | `agent-test/an-answer-the-tools-do-not-support-is-refused` |
 | A critic that cannot judge accepts, and the gate cannot refuse forever. | `agent-test/a-critic-that-cannot-judge-does-not-cost-a-turn-its-answer` |
 | The loop's slots are empty unless a project attaches to them. What is attached after the tools is heard in the next iteration, and its failure costs the turn nothing. | `agent-test/the-bundled-loop-offers-its-slots-empty`, `agent-test/an-attachment-after-the-tools-is-heard-next-iteration`, `agent-test/an-attachment-after-the-tools-that-fails-costs-the-turn-nothing` |
-| A project's answer check runs before every stamp, refuses for its own reason on each path that accepts, and stops refusing at `:max-answer-checks` and on the turn's last iteration, saying so. | `agent-test/the-answer-check-sits-before-every-stamp`, `agent-test/a-projects-answer-check-refuses-on-every-path-that-accepts` |
+| A project's answer check runs before every stamp, refuses for its own reason on each path that accepts, and stops refusing at `:max-answer-checks` of its own refusals, the review's not counted, and on the turn's last iteration, saying so. | `agent-test/the-answer-check-sits-before-every-stamp`, `agent-test/a-projects-answer-check-refuses-on-every-path-that-accepts` |
 | A malformed reply is repaired with a notice and the loop continues. | `agent-test/malformed-reply-is-repaired` |
 | A reply that writes tool calls as markup in prose around its object is malformed, not that object; a reply that is one object whole is taken whatever its strings say. | `agent-test/tool-calls-written-as-prose-markup-are-repaired` |
 | How often a reply is repaired, and which failures the model hears of, are the repair node's opts; the bundled tree names the config keys, and a node without them reads the config. | `agent-test/how-often-to-repair-is-the-repair-nodes` |

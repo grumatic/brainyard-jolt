@@ -1270,10 +1270,28 @@
        (if (= :max-iterations why) "no iteration left" "no refusal left")
        (when-not (str/blank? (str reason)) (str " · " (str/replace (str/trim (str reason)) #"\s+" " ")))))
 
+(declare answer-entries thought-entry)
+
+(defn- without-kept
+  "Transcript lines less an answer that was sent back: the next one is here."
+  [lines]
+  (if (some :kept lines) (filterv (complement :kept) lines) lines))
+
+(defn- settle-kept
+  "Transcript lines with a sent-back answer as any other line: its turn ended
+  with no other, so no later one replaces it."
+  [lines]
+  (if (some :kept lines) (mapv #(dissoc % :kept) lines) lines))
+
 (defn- sent-back
-  "The line that says why an answer that was on the screen is gone."
-  [{:keys [reason]}]
-  (str "answer sent back · " (str/replace (str/trim (str reason)) #"\s+" " ")))
+  "What an answer sent back leaves on the screen: itself, marked `:kept` until
+  the next one is there to take its place, and why, as a thought (byj-5275)."
+  [{:keys [reason answer]}]
+  (concat
+   (when-not (str/blank? (str answer))
+     (map #(assoc % :kept true) (cons {:kind :answer :text ""} (answer-entries answer))))
+   [{:kind :answer :text ""}
+    (thought-entry (str "answer sent back · " (str/replace (str/trim (str reason)) #"\s+" " ")))]))
 
 (defn- drop-reasoning
   "The live reply without its streamed reasoning: once the reply is parsed the
@@ -1322,7 +1340,7 @@
 ;; click on the child's running row, or on the call that started it, puts its
 ;; buffer on the screen; Esc puts the root's back.
 
-(declare block-lines answer-entries give-focus-back!)
+(declare block-lines give-focus-back!)
 
 (def max-subagent-buffers
   "How many children's transcripts are kept. The oldest goes first; a child
@@ -1393,6 +1411,7 @@
                     m
                     (let [oldest (->> (dissoc m id @viewing) (sort-by (comp :at val)) ffirst)]
                       (dissoc m oldest))))))
+  (swap! subs update-in [id :lines] settle-kept)
   (when (seq (str question)) (doseq [e (you-entries question)] (sub-say! c id e))))
 
 (defn- sub-end!
@@ -1403,6 +1422,7 @@
     (swap! subs update id assoc :live nil :answer answer :at (System/currentTimeMillis)
            :success? (trajectory/succeeded? (str answer) terminated-by))
     (when-not (str/blank? (str answer))
+      (swap! subs update-in [id :lines] without-kept)
       (sub-say! c id {:kind :answer :text ""})
       (doseq [entry (answer-entries answer)] (sub-say! c id entry)))))
 
@@ -1414,7 +1434,9 @@
   (case event
     :agent.llm/chunk (swap! subs update-in [id :live] grow-live data)
     ;; a retried call: what streamed was the start of no reply (byj-ti2y)
-    (:agent.llm/stream-restarted :agent.answer/refused) (swap! subs update id #(when % (dissoc % :live)))
+    :agent.llm/stream-restarted (swap! subs update id #(when % (dissoc % :live)))
+    :agent.answer/refused (do (swap! subs update id #(when % (-> % (dissoc :live) (update :lines without-kept))))
+                              (doseq [entry (sent-back data)] (sub-say! c id entry)))
     ;; the reply is in: the model call is over, and the streamed reasoning
     ;; becomes the block's thought
     :agent.think/reasoning (do (swap! (:busy c) dissoc :think)
@@ -3179,6 +3201,8 @@
         [lines live iter] (if sub
                             [(:lines sub) (:live sub) (:iter sub)]
                             [@lines @live @iter])
+        ;; the next answer takes the place of one sent back as it streams
+        lines (if (= :answer (:field live)) (without-kept lines) lines)
         ;; the answer is read as markdown while it streams, not only once it
         ;; lands — otherwise a reply is punctuation for as long as it takes to
         ;; arrive and changes shape at the end. Behind the blank row a thought
@@ -5464,6 +5488,7 @@
                ;; what the turn did goes above what it said: a block still
                ;; live when the answer lands would otherwise freeze under it
                :answer (do (freeze-block!)
+                           (swap! (:lines c) without-kept)
                            (say! c :answer "")
                            (doseq [entry (answer-entries text)] (say! c entry))
                            (when-let [done @(:done c)]
@@ -5490,11 +5515,12 @@
          :agent.llm/stream-restarted
          (reset! (:live c) nil)
          ;; the answer was refused, by the turn's review, the model itself or
-         ;; a project's check, and the turn goes on: it leaves the screen, and
-         ;; a line says why (byj-oji7)
+         ;; a project's check, and the turn goes on: it stays on the screen
+         ;; until the next one, with why under it (byj-oji7, byj-5275)
          :agent.answer/refused
          (do (reset! (:live c) nil)
-             (say! c :info (sent-back data)))
+             (swap! (:lines c) without-kept)
+             (say-all! c (sent-back data)))
          :agent.answer/check-overruled (say! c :info (overruled data))
 
          ;; the iteration, as a block that grows while it runs and is frozen
@@ -5626,6 +5652,7 @@
          (when (pos? (or (:cost data) 0)) (swap! (:status c) update :cost (fnil + 0) (:cost data)))
 
          :session.turn/start (do (reset! (:live c) nil)
+                                 (swap! (:lines c) settle-kept)
                                  ;; a new turn makes the last one's suggestion stale
                                  (reset! (:suggestion c) nil)
                                  (swap! (:status c) #(assoc % :running? true :turn (or (:turn data) 0)

@@ -323,9 +323,11 @@
                              :doc "Review a turn before its answer is final: does it cover the question, does its reasoning hold, were the right tools called and their results used, is the answer what they show? What is missing goes back to the model, which goes on in the same turn. One more model call for each answer reviewed (RFC-003)."}
    :max-loop-refinements {:type "integer" :default 2 :family :loop
                           :doc "With :enable-loop-refinements, how many times a turn may be sent back before its answer is taken as it is. A file's :max-refinements, its name before byj-oji7, is read as it, and turns the reviews on when above 0."}
+   :min-iterations-for-loop-refinements {:type "integer" :min 1 :default 5 :family :loop
+                                         :doc "With :enable-loop-refinements, the iteration a turn has to reach before its answer is reviewed or sent back: one answered sooner is taken as it is. 1 reviews every turn."}
    ;; a project's own answer check, attached to :react/ext-answer-check (RFC-072)
    :max-answer-checks {:type "integer" :default 2 :family :loop
-                       :doc "How many refusals a turn may have before a check attached to the ReAct loop's answer-check slot no longer refuses its answer (RFC-072). Every refusal counts, the answer gate's too. Nor does it refuse on the turn's last iteration."}
+                       :doc "How many times a turn a check attached to the ReAct loop's answer-check slot may refuse its answer (RFC-072). Only its own refusals count, not those of :enable-loop-refinements. Nor does it refuse on the turn's last iteration."}
    ;; MCP servers as tools (RFC-024)
    :mcp? {:type "boolean" :default true :family :tools
           :doc "Offer mcp$servers when any MCP server is connected."}
