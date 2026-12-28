@@ -105,7 +105,14 @@
                              (do (swap! asked conj all) (json/write-str {:candidates cands}))
                              (json/write-str {:reasoning "r" :tool-calls [] :answer "ok"}))))}]
     (session/run {:lm lm
-                  :config (merge {:max-iterations 2 :session-id (context/session-id) :show-recap? false :memory-hint? false} config)
+                  ;; the judge runs off the turn, and the session's end cancels one
+                  ;; still at it after :self-improve-drain-ms, which then reports
+                  ;; nothing. A loaded machine can take longer than the 3 s default
+                  ;; over the list script, failing a test, or passing one that
+                  ;; expects no judge (byj-jjau)
+                  :config (merge {:max-iterations 2 :session-id (context/session-id) :show-recap? false :memory-hint? false
+                                  :self-improve-drain-ms 60000}
+                                 config)
                   :read-input (fn [_] (let [[l] @queue] (swap! queue #(vec (rest %))) l))
                   :emit (fn [k t] (swap! out conj [k t]))
                   :on-event (fn [e d] (swap! events conj [e d]))})
@@ -115,6 +122,8 @@
   (let [dir (fresh-dir "session") config (assoc (store dir {"old-key" "An old memory."}) :enable-memory-suggestions true)
         _ (spit (io/file dir "AGENTS.md") "Sign every commit.")
         {:keys [asked out suggested]} (run-turns 16 config [good (assoc good :key "made-up" :quote "words nobody said here")])]
+    (testing "the session's end did not cancel the judge, which would report nothing"
+      (is (empty? (filter #(str/includes? (str (second %)) "did not finish in time") out))))
     (testing "once in :every turns, a judge reads the turns, the project's instructions and the keys kept"
       (is (= 1 (count asked)))
       (doseq [s ["PERSON: never deploy on a Friday" "Sign every commit." "old-key"]] (is (str/includes? (first asked) s))))
