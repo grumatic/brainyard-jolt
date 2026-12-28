@@ -13,6 +13,10 @@
 ;;                   directory that holds a :denied-paths entry (byj-all); cd
 ;;                   is not one: a relative path after it reaches the entry
 ;;                   unseen
+;; :printers         print their arguments and open none of them, so one may
+;;                   name such a directory too, where nothing in its line
+;;                   takes what it prints (byj-t4zy)
 {:profile-readers ["cat" "bat" "head" "tail" "less" "more" "grep" "egrep" "fgrep" "rg" "ag" "wc" "jq" "ls" "stat" "file" "diff" "cmp" "md5" "md5sum" "shasum" "sha1sum" "sha256sum" "sed" "awk" "gawk"]
  :profile-git ["add" "commit" "diff" "show" "log" "status" "ls-files" "check-ignore" "blame"]
+ :printers ["echo"]
  :name-listers ["ls" "stat" "du" "tree" "find" "test" "[" "realpath" "readlink" "basename" "dirname"]}

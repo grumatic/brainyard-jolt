@@ -537,7 +537,21 @@ and anything under it are refused as before, and so is a search that
 opens a holder's files (`grep -r`, `rg`, the `grep` tool), whose refusal
 says what passes. `cd` lists nothing, and is no lister: a relative path
 after it reaches the entry unseen.
-`permission-test/listing-a-directory-that-holds-a-login-opens-nothing-of-it`. A program that runs a session for
+`permission-test/listing-a-directory-that-holds-a-login-opens-nothing-of-it`.
+
+**Nor does printing its name** (`byj-t4zy`): a bare `$HOME` is the home, so
+`echo $HOME` was refused. A segment whose program only prints its arguments
+(`echo`) may name a directory holding an entry, or the folder holding other
+projects', never the entry or what is under it. Its whole line must be words
+the gate and the shell cannot read differently — plain characters, `$HOME`,
+`${HOME}`, single quotes, double quotes with no other `$` — joined by `;`,
+`&&`, `||` or line breaks, with output sent only to a descriptor or
+`/dev/null`. Anything else in the line (a pipe, a file to write, a
+substitution, a comment, an escape, a glob, another variable) and the
+refusal stands.
+`permission-test/echo-may-name-a-folder-that-holds-a-login`.
+
+A program that runs a session for
 another caller narrows it with `BY_ALLOWED_DIRS` — its project and the temp
 dir alone, as an A2A gateway gives a caller's turn.
 
@@ -1167,7 +1181,7 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | Under `--sandbox`, an MCP server keeps npx's and uvx's caches and mcp-remote's tokens under `~/.brainyard`, a write root, the spec's own variables winning; unsandboxed, nothing is moved. | `mcp-test/a-sandboxed-runs-servers-keep-their-caches-where-it-writes` |
 | An MCP tool its server does not say is read-only is asked about by default, as brainyard's MCP gate (80) asks: `:mcp/write` is in `:tool-ask-effects`' default; a read-only one is not, and `:tool-allow-tools` naming it lets it through (byj-n3nj). | `mcp-test/a-tool-that-writes-is-asked-about-by-default` |
 | A write of an agent's `agent.edn` — a file tool's, or a shell line that may change one or runs `byj agent install` — is asked of the person every time in every mode and refused headless and under `:deny-by-default`; reading it, and writing the agent's other files, are not held. | `permission-test/an-agents-spec-is-written-on-the-persons-yes` |
-| What a refusal tells the model about getting past it — the approval, deny, classifier, profile and loop hints, the hints of a login or another project's folder, the reasons the gates give in words, and the notice that the person allowed a call the profile asks them about — is `prompts/permission.edn`'s (byj-2e8.6, byj-2e8.9); the programs counted as only reading (the profile's readers and git subcommands, the name listers) are `permission/read-only.edn`'s, policy read as data (byj-2e8.6). | `permission-test/a-shell-line-reads-the-profile-and-asks-to-change-it`, `permission-test/listing-a-directory-that-holds-a-login-opens-nothing-of-it`, `prompt-golden-test/the-call-after-a-refused-tool` |
+| What a refusal tells the model about getting past it — the approval, deny, classifier, profile and loop hints, the hints of a login or another project's folder, the reasons the gates give in words, and the notice that the person allowed a call the profile asks them about — is `prompts/permission.edn`'s (byj-2e8.6, byj-2e8.9); the programs counted as only reading (the profile's readers and git subcommands, the name listers, the printers) are `permission/read-only.edn`'s, policy read as data (byj-2e8.6). | `permission-test/a-shell-line-reads-the-profile-and-asks-to-change-it`, `permission-test/listing-a-directory-that-holds-a-login-opens-nothing-of-it`, `prompt-golden-test/the-call-after-a-refused-tool` |
 | Another agent's call refused by a rule is `deny`, one a gate would ask about is `ask`, and nothing objecting, a tool byj lacks or a hook that fails is no opinion; every decision is logged | `tool-hook-test/another-agents-calls-meet-byjs-gates` |
 | What a gate would ask about is `ask` for Claude Code and, as Codex takes no ask, `deny` with the gate's words for Codex; the log says what each was answered | `tool-hook-test/codex-is-refused-what-claude-code-is-asked-about` |
 | A Codex patch is gated file by file, a move's destination included | `tool-hook-test/a-codex-patch-is-every-file-it-names` |
@@ -1209,6 +1223,7 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | Any project's `.env`, `.secrets.env` and `sessions.env/` in the home are refused to a path tool, and to a command that names one by its path, in every mode, `:project-homes-shared?` on or off, there yet or not, through a link too; a folder holding one is listed, never searched. | `permission-test/every-projects-environment-files-are-read-by-no-tool` |
 | A command naming a `:denied-paths` entry, or a directory holding one, is refused in every mode, saying which word reached it; a word of slashes alone (`a // b`) names no path. | `permission-test/a-login-or-a-key-is-read-by-no-tool` |
 | A segment that only lists names (`ls`, `find` without `-exec`, `stat`, `du`, …), in a line with nothing that could open what it lists, and `list-dir`, may name a directory holding an entry, never the entry or what is under it; a quoted bare `~` and bash's `=~` name no home | `permission-test/listing-a-directory-that-holds-a-login-opens-nothing-of-it` |
+| `echo` may name such a directory too, in a line of plain words only, so that nothing takes what it prints: no pipe, no redirection into a file, no substitution. | `permission-test/echo-may-name-a-folder-that-holds-a-login` |
 | `$HOME` and `${HOME}` name the home to the command gate as `~` does: with a path under it, quoted or not, and alone except in single quotes; `$HOMEBREW_PREFIX` and `\$HOME` name nothing. | `permission-test/the-command-gate-reads-the-home-variable-as-it-reads-a-tilde` |
 | A bd-only agent's shell — this repository's bead-keeper, `.brainyard/agents/beads` — runs `bd` and nothing else. | `agents-test/the-bead-keeper-runs-bd-and-nothing-else` |
 | Deny refuses under every mode, cannot be exempted by an allow glob, and can key on an effect — including a user tool's inherited effects. | `permission-test/deny-gate` |

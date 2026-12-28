@@ -754,6 +754,41 @@
                   "awk '{ print $HOME }'" "echo '$HOME'" "echo a$HOME/x"]]
       (is (= [] (permission/home-paths line "/h")) line))))
 
+;; byj-t4zy: echo prints what it is given and opens nothing
+(deftest echo-may-name-a-folder-that-holds-a-login
+  (let [dir (fresh-dir "echoed")
+        other (persist/project-home {:project-dir (fresh-dir "echoed-other")})
+        _ (io/make-parents (io/file other "sessions" "x"))
+        c (ctx {:working-dir dir :project-dir dir :permission-mode :auto-approve
+                :denied-paths ["~/.ssh"]})
+        ;; stubbed: what is asked is whether the gates let the line through
+        bash (assoc (get @(:tools c) "bash") :fn (fn [_ _] {:status "completed" :exit-code 0 :output ""}))
+        ran? #(= "completed" (:status (tools/call-tool bash {:command %} c)))]
+    (doseq [line ["echo $HOME" "echo ${HOME}" "echo \"home is $HOME\"" "echo ~" "/bin/echo $HOME"
+                  "echo $HOME 2>/dev/null" "echo $HOME || echo none"
+                  "echo $HOME >/dev/null 2>&1" "echo $HOME >&2 && echo ok"
+                  "echo \"a | b > c\" $HOME" "echo 'it is' $HOME; echo done"
+                  (str "echo " (.getParent other))]]
+      (is (ran? line) line))
+    (testing "never the entry itself"
+      (is (not (ran? "echo $HOME/.ssh/id"))))
+    (testing "nor where what it prints is handed on or run"
+      (doseq [line ["echo \"grep -r k $HOME\" | sh" "echo \"grep -r k $HOME\" |& sh"
+                    "echo \"grep -r k $HOME\" > x.sh && sh x.sh"
+                    "{ echo \"grep -r k $HOME\"; } | sh" "echo $HOME | xargs grep -r k"
+                    "echo \"$(grep -r k $HOME )\"" "echo ok && grep -r k $HOME"]]
+        (is (not (ran? line)) line)))
+    (testing "nor where quoting could hide a pipe or a second command"
+      (doseq [line ["echo \"grep -r k $HOME\" \\|| sh"
+                    "(\necho \"grep -r k $HOME\" #'\n) | sh #'"
+                    "echo $HOME # it's\ngrep -r k $HOME"
+                    "echo $'\\''; grep -r k $HOME/ #'"
+                    "echo \"${x#'\"'}\"; grep -r k $HOME/ #'"
+                    "echo $HOME & grep -r k $HOME"
+                    "echo ok &grep -r k $HOME"
+                    "echo \"grep -r k $HOME\" >&2x && sh 2x"]]
+        (is (not (ran? line)) line)))))
+
 ;; byj-o2mg.6: bash has no sandbox of its own, so the command gate is all that
 ;; keeps it from these files, and the gate reads a line as written
 (deftest the-command-gate-knows-an-environment-file-by-its-written-path-only
@@ -769,7 +804,8 @@
     (is (not (ran? (str "cat " (.getPath f)))) "its path as written is refused")
     (is (not (ran? "cat ~/.netrc")) "a login's from ~ too")
     (is (not (ran? "cat $HOME/.netrc")) "and from $HOME")
-    (is (not (ran? "echo $HOME")) "$HOME alone is the home, as a bare ~ is")
+    (is (ran? "echo $HOME") "echo only prints it")
+    (is (not (ran? "grep -r k $HOME")) "$HOME alone is the home, as a bare ~ is")
     (is (ran? "ls $HOME") "which a lister may name")
     (testing "not a spelling only the shell resolves"
       (is (ran? (str "cat " home "/.secr*")) "a glob")

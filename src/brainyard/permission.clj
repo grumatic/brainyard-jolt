@@ -1652,6 +1652,29 @@
   (boolean (and (some-> (program-of segment) io/file .getName name-listers)
                 (not (re-find opens-what-it-lists (str line))))))
 
+(def ^:private printers
+  (set (:printers read-only)))
+
+(def ^:private plain-shell
+  ;; what a line may be made of for a printer to pass: words the gate and the
+  ;; shell cannot read differently, `;` `&&` `||`, and output sent nowhere but
+  ;; a descriptor or /dev/null
+  #"\$HOME|\$\{HOME\}|\"(?:[^\"\\`$]|\$HOME|\$\{HOME\})*\"|'[^']*'|\d*>&\d(?=[\s;&|]|$)|\d*>>?\s*/dev/null(?=[\s;&|]|$)|&&|\|\||;|[A-Za-z0-9_./:=,+@%~\s-]")
+
+(defn- only-prints?
+  "Does shell `segment` of `line` only print its arguments (byj-t4zy): its
+  program a printer, and the whole line made of `plain-shell`, so nothing in
+  it can take what is printed. Anything else there -- a pipe, a file to write,
+  a substitution, a comment, an escape, another variable -- and it may not."
+  [segment line]
+  (boolean (and (some-> (program-of segment) io/file .getName printers)
+                (str/blank? (str/replace (str line) plain-shell "")))))
+
+(defn- opens-nothing?
+  "May `segment` of `line` name a folder that only holds what is guarded."
+  [segment line]
+  (or (lists-names-only? segment line) (only-prints? segment line)))
+
 (defn asked-command
   "The first segment of `line` a `:bash-ask-commands` glob matches, as
   `[segment glob]`, or nil — a command that could destroy or change what the
@@ -1855,7 +1878,7 @@
                                        seg (command-segments c)
                                        p (concat (command-paths seg) (home-paths seg home))
                                        :let [d (held-entry ctx denied p home)]
-                                       :when (and d (not (and (holds-only? d p home) (lists-names-only? seg c))))]
+                                       :when (and d (not (and (holds-only? d p home) (opens-nothing? seg c))))]
                                    [d p]))]
            ;; which word reached it, so a refusal that looks wrong says why
            (let [full (expand-home d home)
@@ -1878,7 +1901,7 @@
                                        seg (command-segments c)
                                        p (concat (command-paths seg) (home-paths seg home))
                                        :let [{:keys [folder holds?]} (foreign-sessions ctx p)]
-                                       :when (and folder (not (and holds? (lists-names-only? seg c))))]
+                                       :when (and folder (not (and holds? (opens-nothing? seg c))))]
                                    [folder p]))]
            (deny-replace {:by "bash-command-gate" :display tool-name
                           :reason (str "it names another project's sessions and records (" f "): " p)
