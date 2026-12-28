@@ -196,13 +196,25 @@
               (do (reset! pending nil)
                   (json/write-str {:reasoning "r" :tool-calls [] :answer "listed"}))))))))
 
-(defn- run-session [dir lines llm config & {:keys [before-line task-registry]}]
+(defn- cut-short
+  "The lines of `out` saying the session's end cancelled a judge still running.
+  A cancelled judge reports nothing, which fails a test that reads its verdict
+  and can pass one that expects no judge (byj-wodl)."
+  [out]
+  (filter #(str/includes? (str (second %)) "did not finish in time") out))
+
+(defn- run-session
+  "A session over `lines`. It waits 60 s for its judges as it ends, and checks
+  that it cancelled none, unless `config` names a drain of its own: a loaded
+  machine can take longer than the 3 s default (byj-wodl)."
+  [dir lines llm config & {:keys [before-line task-registry]}]
   (let [queue (atom (vec lines))
         out (atom [])
         events (atom [])
         final (session/run {:lm {:provider :mock :format :mock :responses llm}
                             :task-registry task-registry
-                            :config (merge (config-for dir :max-iterations 4 :persist-session? false :show-recap? false)
+                            :config (merge (config-for dir :max-iterations 4 :persist-session? false :show-recap? false
+                                                       :self-improve-drain-ms 60000)
                                            config)
                             :read-input (fn [_] (let [[l] @queue]
                                                   (swap! queue #(vec (rest %)))
@@ -210,6 +222,8 @@
                                                   l))
                             :emit (fn [kind text] (swap! out conj [kind text]))
                             :on-event (fn [ev data] (swap! events conj [ev data]))})]
+    (when-not (:self-improve-drain-ms config)
+      (is (empty? (cut-short @out)) "the session's end cancelled no judge"))
     {:final final :out @out :events @events}))
 
 (defn- until
@@ -298,7 +312,7 @@
                                    :before-line (let [first-look (atom true)]
                                                   (fn [l] (when (and (= "/proposals" l) @first-look)
                                                             (reset! first-look false)
-                                                            (until #(seq (si/list-proposals (config-for dir))) 5000)))))
+                                                            (until #(seq (si/list-proposals (config-for dir))) 60000)))))
         infos (map second (filter #(= :info (first %)) out))]
     (testing "the model may list and read what it proposed, and may not accept or reject it"
       (let [reg @(:tools (brainyard.agent/make-ctx {:config (config-for dir)}))]

@@ -181,11 +181,18 @@
     (let [queue (atom ["count docs" "count src"])]
       (session/run {:lm {:provider :mock :format :mock :responses llm}
                     :config (merge {:working-dir dir :project-dir dir :max-iterations 4
-                                    :persist-session? false :show-recap? false}
+                                    :persist-session? false :show-recap? false
+                                    ;; the session's end cancels a judge still running after
+                                    ;; this, and a loaded machine can take longer than the 3 s
+                                    ;; default (byj-wodl)
+                                    :self-improve-drain-ms 60000}
                                    config)
                     :read-input (fn [_] (let [[l] @queue] (swap! queue #(vec (rest %))) l))
                     :emit (fn [kind text] (swap! out conj [kind text]))
                     :on-event (fn [ev data] (swap! events conj [ev data]))}))
+    ;; a cancelled judge reports nothing, and is no sign that none was asked
+    (is (empty? (filter #(str/includes? (str (second %)) "did not finish in time") @out))
+        "the session's end cancelled no judge")
     {:calls @calls :out @out
      :judged (map second (filter #(= :session.tool/judged (first %)) @events))}))
 
