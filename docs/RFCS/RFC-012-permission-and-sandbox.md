@@ -124,6 +124,8 @@ segmenter now reads quoting as a shell does, and no more than that:
 - bash's `$'…'` takes backslash escapes, so it ends at the first `'` none
   escapes; after `$$` or `\$` a `'` is a plain one. The escapes are not
   decoded, so a path spelled with them is not recognized;
+- a path is read without the `$` of `$'…'` and `$"…"`, which `bash` takes
+  off the word;
 - double quotes take backslash escapes;
 - a backslash outside quotes escapes the next character.
 
@@ -1222,6 +1224,7 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | An allow-list holds every segment's program, refuses substitution and quoting it cannot parse, and a deny list needs no allow-list. | `permission-test/an-allow-list-refuses-what-it-cannot-read` |
 | A separator inside single or double quotes is text, and an escaped one too. A real second command is still held to the list. Substitution is refused inside quotes too, and an unclosed quote is refused. | `permission-test/a-separator-inside-quotes-is-text`, `permission-test/an-allow-list-refuses-what-it-cannot-read` |
 | `$'…'` is read as `bash` reads it: an escaped `'` does not close it, and `$$` or `\$` before a `'` opens none. | `permission-test/an-ansi-c-quote-is-read-as-the-shell-reads-it` |
+| A path with `$'…'` or `$"…"` in it is held as the same path in plain quotes is. | `permission-test/a-dollar-quote-inside-a-path-is-read-as-a-plain-one` |
 | The gate covers every tool declaring `:command-params`, `task$run` included, and a deny list ignores the mode. | `permission-test/the-command-gate-covers-every-tool-that-names-a-command` |
 | A path a command names is checked against `:allowed-dirs`; one that does not exist is not a violation. | `permission-test/a-command-may-not-name-a-path-it-could-not-open` |
 | Another project's folder in the home — its sessions, log and records — is refused to a path tool and a command, its own is not, nor a worktree's own tree in its main checkout's folder, nor the registry's records; a folder holding them all is listable but not readable; a project above the registry opens nothing by its own tree; and `:project-homes-shared?` opens them. | `permission-test/another-projects-sessions-are-closed-to-this-ones-tools` |

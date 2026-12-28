@@ -1786,6 +1786,29 @@
       (is (= [] (permission/home-paths "echo $'$HOME'" "/h")))
       (is (= ["/h"] (permission/home-paths "echo $'\\''; grep -r k $HOME" "/h"))))))
 
+;; bash drops the $ of $'…' and $"…" from a word, so a path reader does too
+(deftest a-dollar-quote-inside-a-path-is-read-as-a-plain-one
+  (let [dir (.getAbsolutePath (io/file (fresh-dir "dollar-path")))
+        _ (io/make-parents (io/file dir "secret" "key"))
+        _ (spit (io/file dir "secret" "key") "x")
+        c (ctx {:working-dir dir :project-dir dir :permission-mode :auto-approve
+                :denied-paths [(str dir "/secret") "~/.ssh"]})
+        ;; stubbed: what is asked is whether the gates let the line through
+        bash (assoc (get @(:tools c) "bash") :fn (fn [_ _] {:status "completed" :exit-code 0 :output ""}))
+        ran? #(= "completed" (:status (tools/call-tool bash {:command %} c)))]
+    (doseq [[before word] [["cat ~/" ".ssh/id"]
+                           ["cat $HOME" "/.ssh/id"]
+                           ["cat ${HOME}" "/.ssh/id"]
+                           ["cat $HOME/" ".ssh/id"]
+                           [(str "cat " dir "/secret/") "key"]
+                           [(str "grep -r k " dir "/") "secret"]]
+            quoted ["'" "\""]
+            dollar ["" "$"]]
+      (let [line (str before dollar quoted word quoted)]
+        (is (not (ran? line)) line)))
+    (testing "a $ inside quotes is a character of the word"
+      (is (= [] (permission/home-paths "grep \"$HOME$\" f" "/h"))))))
+
 (deftest an-allow-list-refuses-what-it-cannot-read
   (let [allow {:bash-allow-commands ["bd" "git"]}
         why #(:reason (permission/command-problem allow %))]

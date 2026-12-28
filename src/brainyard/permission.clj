@@ -699,8 +699,10 @@
   [command home]
   (let [s (str command)
         n (count s)
+        ;; the `$` of `$'…'` ends a word's spelling here, as its quote does
+        dollars (atom #{})
         quoted (let [qs (transient {})]
-                 (scan-quotes s (fn [i _ q] (when q (assoc! qs i q))))
+                 (scan-quotes s (fn [i _ q] (when q (assoc! qs i q))) #(swap! dollars conj %))
                  (persistent! qs))
         space? #(some? (re-matches #"\s" (str %)))
         stop? #(or (space? %) (contains? #{\" \' \> \; \| \&} %))
@@ -717,7 +719,7 @@
                      j (+ i (count spelling))
                      ;; "$HOME"/x: the quotes close and the path goes on
                      j (if (and (not tilde?) (= \" prev) (at? j \") (at? (inc j) \/)) (inc j) j)
-                     end (or (first (filter #(stop? (.charAt s %)) (range j n))) n)
+                     end (or (first (filter #(or (contains? @dollars %) (stop? (.charAt s %))) (range j n))) n)
                      tail (subs s j end)]
                :when (or (nil? prev) (space? prev) (contains? #{\" \' \=} prev))
                ;; not ~user, nor $HOMEBREW_PREFIX
@@ -1525,8 +1527,10 @@
   quotes with backslash escapes, a backslash outside quotes escaping the next
   character — calling `(f i c quote)` for each character that is not escaped,
   `quote` the open quote or nil, `'` inside either kind of single quote. The
-  open quote at the end, nil when every quote closed."
-  [command f]
+  open quote at the end, nil when every quote closed. `(dollar i)`, when
+  given, is called for each `$` that opens `$'…'` or `$\"…\"`, which the shell
+  takes off the word."
+  [command f & [dollar]]
   (let [s (str command) n (count s)]
     (loop [i 0 q nil ansi? false]
       (if (>= i n)
@@ -1538,9 +1542,10 @@
               nxt (when (and j (< j n)) (.charAt s j))]
           (cond
             (and (= c \\) (or ansi? (not= q \')) (< (inc i) n)) (recur (+ i 2) q ansi?)
-            (contains? #{\' \$} nxt) (do (f i c nil)
-                                       (f j nxt nil)
-                                       (recur (inc j) (when (= nxt \') nxt) (= nxt \')))
+            (contains? #{\' \" \$} nxt) (do (when (and dollar (not= nxt \$)) (dollar i))
+                                          (f i c nil)
+                                          (f j nxt nil)
+                                          (recur (inc j) (when (not= nxt \$) nxt) (= nxt \')))
             (and (nil? q) (#{\' \"} c)) (do (f i c nil) (recur (inc i) c false))
             (and q (= c q)) (recur (inc i) nil false)
             :else (do (f i c q) (recur (inc i) q ansi?))))))))
@@ -1733,6 +1738,15 @@
        (some? (:auto-classify ctx))
        (live-model? ctx)))
 
+(defn- without-dollar-quotes
+  "`command` with the `$` of each `$'…'` and `$\"…\"` taken off, as the shell
+  takes it off the word: `dir/$'key'` names `dir/key`, not a `dir/$`."
+  [command]
+  (let [s (str command)
+        dollars (atom #{})]
+    (scan-quotes s (fn [_ _ _]) #(swap! dollars conj %))
+    (apply str (keep-indexed (fn [i c] (when-not (contains? @dollars i) c)) s))))
+
 (defn command-paths
   "Absolute paths named in a command line — brainyard's `validate-bash-paths`
   regex. A path that does not exist is not a violation there, and is not here:
@@ -1744,7 +1758,7 @@
   read as the root it held every :denied-paths entry and refused the command
   (provenance P-64)."
   [command]
-  (->> (re-seq #"(?:^|[\s\"'=])(/[^\s\"'>;|&]+)" (str command))
+  (->> (re-seq #"(?:^|[\s\"'=])(/[^\s\"'>;|&]+)" (without-dollar-quotes command))
        (map second)
        (remove #(re-matches #"/+" %))
        (filter #(.exists (io/file %)))
