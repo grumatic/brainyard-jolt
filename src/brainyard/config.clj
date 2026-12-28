@@ -323,7 +323,7 @@
                              :doc "Review a turn before its answer is final: does it cover the question, does its reasoning hold, were the right tools called and their results used, is the answer what they show? What is missing goes back to the model, which goes on in the same turn. One more model call for each answer reviewed (RFC-003)."}
    :max-loop-refinements {:type "integer" :default 2 :family :loop
                           :doc "With :enable-loop-refinements, how many times a turn may be sent back before its answer is taken as it is. A file's :max-refinements, its name before byj-oji7, is read as it, and turns the reviews on when above 0."}
-   :min-iterations-for-loop-refinements {:type "integer" :min 1 :default 5 :family :loop
+   :min-iterations-for-loop-refinements {:type "integer" :min 1 :default 3 :family :loop
                                          :doc "With :enable-loop-refinements, the iteration a turn has to reach before its answer is reviewed or sent back: one answered sooner is taken as it is. 1 reviews every turn."}
    ;; a project's own answer check, attached to :react/ext-answer-check (RFC-072)
    :max-answer-checks {:type "integer" :default 2 :family :loop

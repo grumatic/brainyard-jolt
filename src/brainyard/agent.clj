@@ -788,7 +788,7 @@
         decision (cond
                    (or (last-iteration? m config)
                        (>= (:refinements m 0) budget)
-                       (< (:iteration-count m 0) (:min-iterations-for-loop-refinements config 5)))
+                       (< (:iteration-count m 0) (:min-iterations-for-loop-refinements config 3)))
                    :accept
                    (true? (:goal-achieved m)) :needs-eval
                    :else :refine-self)]

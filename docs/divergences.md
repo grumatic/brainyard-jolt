@@ -1069,7 +1069,7 @@ beside the critique; the critique names what was wrong with it instead.
 count that is also a switch has no useful default: turning it on means choosing
 a number. Here the switch is off and the count is 2. A config file with
 brainyard's name is read as both keys and told so. A turn answered in fewer than
-`:min-iterations-for-loop-refinements` iterations (5) is not refined, where
+`:min-iterations-for-loop-refinements` iterations (3) is not refined, where
 brainyard's gate takes every turn. An answer on the turn's last
 iteration is taken as it is, where brainyard's gate would refuse it and leave
 the turn with none.

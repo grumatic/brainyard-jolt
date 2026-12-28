@@ -328,7 +328,7 @@ path exactly as it was. On, a turn may be sent back `:max-loop-refinements`
 times, 2 by default. brainyard has one key for both, `:max-refinements`, off
 at 0 (divergence `loop-refinements-have-a-switch`); a config file that says it
 is read as both (`byj-oji7`). An answer given before iteration
-`:min-iterations-for-loop-refinements`, 5 by default, is taken as it is
+`:min-iterations-for-loop-refinements`, 3 by default, is taken as it is
 (`byj-5275`): a short turn has little to review, and the review is a call on
 top of the few it made. 1 reviews every turn. §"What is measured, and what is not" says why off
 is kept rather than merely inherited.

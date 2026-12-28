@@ -994,19 +994,19 @@
       (is (= :answer-channel (:terminated-by r))))))
 
 (deftest a-short-turn-is-not-reviewed
-  ;; byj-5275: from iteration :min-iterations-for-loop-refinements, 5 by default
+  ;; byj-5275: from iteration :min-iterations-for-loop-refinements, 3 by default
   (let [of (fn [n cfg]
-             (gate-run (merge {:enable-loop-refinements true :max-iterations 12 :min-iterations-for-loop-refinements 5} cfg)
+             (gate-run (merge {:enable-loop-refinements true :max-iterations 12 :min-iterations-for-loop-refinements 3} cfg)
                        {:think (fn [i] (if (< i n)
                                          {:answer "" :tool-calls [{:tool-name "bash" :tool-args {:command (str "echo " i)}}]}
                                          {:goal-achieved true}))
                         :verdicts {1 {:reasoning "r" :verdict "COMPLETE" :detail "ok"}}}))]
-    (is (= 5 (:min-iterations-for-loop-refinements @(requiring-resolve 'brainyard.config/defaults))))
-    (is (= (repeat 4 :think) (second (of 4 {}))) "answered on the fourth: taken as it is")
-    (is (= [:think :think :think :think :think :gate] (second (of 5 {}))))
+    (is (= 3 (:min-iterations-for-loop-refinements @(requiring-resolve 'brainyard.config/defaults))))
+    (is (= [:think :think] (second (of 2 {}))) "answered on the second: taken as it is")
+    (is (= [:think :think :think :gate] (second (of 3 {}))))
     (is (= [:think :think :gate] (second (of 2 {:min-iterations-for-loop-refinements 2})))))
   (testing "nor sent back for the model's own word"
-    (is (= [:think] (second (gate-run {:enable-loop-refinements true :min-iterations-for-loop-refinements 5}
+    (is (= [:think] (second (gate-run {:enable-loop-refinements true :min-iterations-for-loop-refinements 3}
                                       {:think (constantly {:goal-achieved false})}))))))
 
 (deftest an-answer-sent-back-is-kept-until-the-next
