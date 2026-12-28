@@ -226,7 +226,7 @@ files to read could be asked by a caller, or told by a file it reads, to
 read that login, and a headless share asks no one (byj-1wv.115.40). Here `:denied-paths` — the sidecar's login, Claude Code's and Codex's credentials and
 settings, `~/.ssh`, `~/.aws`, `~/.netrc`, gh's hosts, Docker's config — are
 refused by the path gate before `:allowed-dirs` is read, in every mode, as is
-a directory holding one, which a recursive read would open. A shell's
+a directory holding one that is there, which a recursive read would open. A shell's
 arguments are no paths the gate sees: an agent with a shell reads anywhere,
 and says so (byj-1wv.115.39).
 

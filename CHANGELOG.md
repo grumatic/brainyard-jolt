@@ -15,6 +15,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   third less. For Nova, use a model id of one region: a cross-region profile
   often misses the cache.
 
+- **A folder that could hold a `.env` or a login, and does not, is no longer
+  refused.** A command such as `H=~/.brainyard/projects/<project>; ls $H` was,
+  for a `.env` the project never had. A folder that has one is refused as
+  before, and so is the file itself.
+
 - **`:max-turn-images` lets images go several at once**, back to the latest 4
   when a turn holds more than 8, rather than one at each image past the fourth.
 

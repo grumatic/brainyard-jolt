@@ -494,10 +494,22 @@ a tripwire. `:project-homes-shared? true` opens them
 folder of the registry are refused as `:denied-paths` is, in every mode and
 whatever `:project-homes-shared?` says — the entry, what is under it, and a
 folder holding one unless only its names are listed. Only the current
-project's were, and the switch opened the rest. They are told by where the
-path lies (`permission/project-env-entry`), as written and as it resolves,
-so one not there yet is refused too and the registry is not listed at each
-call. Both gates and Emacs's tangle ask `permission/held-entry`.
+project's were, and the switch opened the rest. An entry is told by where its
+path lies (`permission/project-env-entry`), as written and as it resolves, so
+one not there yet is refused to a path tool too: byj reads it once written.
+Both gates and Emacs's tangle ask `permission/held-entry`.
+
+**A folder is held only while an entry is there** (`byj-1xnx`): a file, or a
+directory with something in it (one that cannot be listed counts). That goes
+for every `:denied-paths` entry and environment file, for a path tool and a
+command alike. A folder was refused for what could lie in it, so a project
+with no `.env` had `H=<its folder>; ls $H` refused, and a shell line has too
+many shapes to list those that open nothing. What it lets by: a line that
+puts an entry in such a folder through a variable or a `cd`, as a line that
+writes one by its absolute path already did, for the command gate reads a
+path only when it is there (`command-paths`). In a folder that has one, a
+line is refused as before. The registry's folders are looked through for one
+only when a call names the registry or a folder above it.
 
 **`bash` has no sandbox of its own** (`byj-o2mg.6`, decided 2026-12-28). A
 path tool is held to these files; a command line is only read as written, so
@@ -524,7 +536,7 @@ byj-1wv.115.40; divergence `logins-and-keys-are-denied-paths`): the share sideca
 login under `~/.brainyard/share/credentials` (RFC-043) — inside the default list —
 Claude Code's and Codex's credentials and settings, `~/.ssh`, `~/.aws`,
 `~/.netrc`, gh's hosts and Docker's config. The gate refuses a path under one,
-or a directory holding one (a recursive read would open it), before it reads
+or a directory holding one that is there (a recursive read would open it), before it reads
 `:allowed-dirs`, in every mode and whatever `:path-permission?` says; the
 command gate refuses a line naming one, absolute or from the home as `~`,
 `$HOME` or `${HOME}` (byj-t4ze) — a tripwire, as `:bash-deny-commands` is, for
@@ -1240,8 +1252,9 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | A path a command names is checked against `:allowed-dirs`; one that does not exist is not a violation. | `permission-test/a-command-may-not-name-a-path-it-could-not-open` |
 | Another project's folder in the home — its sessions, log and records — is refused to a path tool and a command, its own is not, nor a worktree's own tree in its main checkout's folder, nor the registry's records; a folder holding them all is listable but not readable; a project above the registry opens nothing by its own tree; and `:project-homes-shared?` opens them. | `permission-test/another-projects-sessions-are-closed-to-this-ones-tools` |
 | Any project's `.env`, `.secrets.env` and `sessions.env/` in the home are refused to a path tool, and to a command that names one by its path, in every mode, `:project-homes-shared?` on or off, there yet or not, through a link too; a folder holding one is listed, never searched. | `permission-test/every-projects-environment-files-are-read-by-no-tool` |
-| A command naming a `:denied-paths` entry, or a directory holding one, is refused in every mode, saying which word reached it; a word of slashes alone (`a // b`) names no path. | `permission-test/a-login-or-a-key-is-read-by-no-tool` |
+| A command naming a `:denied-paths` entry, or a directory holding one that is there, is refused in every mode, saying which word reached it; a word of slashes alone (`a // b`) names no path. | `permission-test/a-login-or-a-key-is-read-by-no-tool` |
 | A segment that only lists names (`ls`, `find` without `-exec`, `stat`, `du`, …), in a line with nothing that could open what it lists, and `list-dir`, may name a directory holding an entry, never the entry or what is under it; a quoted bare `~` and bash's `=~` name no home | `permission-test/listing-a-directory-that-holds-a-login-opens-nothing-of-it` |
+| A directory is held only while an entry is there in it, a file or a directory with something in it; the entry itself is refused to a path tool before it is. | `permission-test/a-folder-is-held-only-while-what-it-would-hold-is-there` |
 | `echo` may name such a directory too, in a line of plain words only, so that nothing takes what it prints: no pipe, no redirection into a file, no substitution. | `permission-test/echo-may-name-a-folder-that-holds-a-login` |
 | `$HOME` and `${HOME}` name the home to the command gate as `~` does: with a path under it, quoted or not, and alone except in single quotes; `$HOMEBREW_PREFIX` and `\$HOME` name nothing. | `permission-test/the-command-gate-reads-the-home-variable-as-it-reads-a-tilde` |
 | A bd-only agent's shell — this repository's bead-keeper, `.brainyard/agents/beads` — runs `bd` and nothing else. | `agents-test/the-bead-keeper-runs-bd-and-nothing-else` |

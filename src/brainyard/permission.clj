@@ -581,15 +581,25 @@
     (cond-> (into (vec (config ctx :denied-paths (get-in config/config-items [:denied-paths :default]))) files)
       own (conj own))))
 
+(defn- there?
+  "Is there anything at `f` to keep: a file, or a directory with something in
+  it. One that cannot be listed counts as holding something."
+  [f]
+  (let [f (io/file f)]
+    (and (.exists f)
+         (or (not (.isDirectory f))
+             (let [names (.list f)] (or (nil? names) (pos? (count names))))))))
+
 (defn denied-path
   "The `:denied-paths` entry a call's `paths` reach, or nil: a path under one,
-  or a directory holding one, which a recursive read would open
-  (byj-1wv.115.40). `~` is `home`."
+  though it is not there yet, or a directory holding one that is there
+  (`there?`, byj-1xnx), which a recursive read would open (byj-1wv.115.40). `~`
+  is `home`."
   [denied paths home]
   (first (for [d denied
                :let [full (expand-home d home)]
                p paths
-               :when (or (under? full p) (under? p full))]
+               :when (or (under? full p) (and (under? p full) (there? full)))]
            d)))
 
 (defn foreign-sessions
@@ -639,13 +649,19 @@
   and `.secrets.env`, and its sessions' own (`persist/session-env-dir`)."
   #{env-files/env-name env-files/secrets-name "sessions.env"})
 
+(defn- env-entry-in
+  "The path of an environment entry that is there in project folder `dir`, or
+  nil."
+  [dir]
+  (first (for [n (sort env-entries) :let [f (io/file dir n)] :when (there? f)] (.getPath f))))
+
 (defn project-env-entry
   "The environment entry of ANY project's folder in the registry that path `p`
   reaches, or nil (byj-1h5k): `<projects-root>/<slug>/` `.env`, `.secrets.env`
-  or `sessions.env`, when `p` is one or under one; a folder's `.env` when `p`
-  is that folder, and `<projects-root>/*/.env` when it is the registry's or
-  above it. Told by where the path lies, so one not there yet is an entry too
-  and the registry is not listed at each call. Both the path as written and
+  or `sessions.env`, when `p` is one or under one, told by where the path
+  lies, so one not there yet is an entry too; and when `p` is a project's
+  folder, or the registry's or one above it, an entry that is there in it
+  (`env-entry-in`, byj-1xnx), nil when none is. Both the path as written and
   what it resolves to are looked at: an entry may be a link, or be linked to."
   [p]
   (when-let [root (some-> (projects/projects-root) canonical)]
@@ -663,12 +679,12 @@
                                       (root? (some-> folder canonical io/file .getParentFile))))]
                    (.getPath a)))
           (cond
-            (under? real root) (str root "/*/" env-files/env-name)
+            (under? real root) (some env-entry-in (.listFiles (io/file root)))
             ;; the registry's own files lie beside the projects' folders
             (and (root? (.getParentFile real))
                  (not= projects/index-file (.getName real))
                  (not (.isFile real)))
-            (str (.getPath real) "/" env-files/env-name))))))
+            (env-entry-in real))))))
 
 (defn held-entry
   "What of a person's logins and keys path `p` reaches, or nil: an entry of

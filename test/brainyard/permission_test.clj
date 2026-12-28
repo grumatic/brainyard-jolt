@@ -677,8 +677,59 @@
         "nor one mid-word, nor one naming another user")
     (is (nil? (permission/denied-path ["~/.ssh"] (permission/home-paths "echo took ~0.4 ms" "/h") "/h"))
         "so a message with one in it is not refused")
-    (is (= "~/.ssh" (permission/denied-path ["~/.ssh"] (permission/home-paths "ls ~" "/h") "/h"))
-        "the home itself still holds one")))
+    (is (nil? (permission/denied-path ["~/.ssh"] (permission/home-paths "ls ~" "/h") "/h"))
+        "a home with no .ssh in it holds none")
+    (let [key (io/file home ".ssh" "id")]
+      (io/make-parents key)
+      (is (nil? (permission/denied-path ["~/.ssh"] [home] home)) "nor does one whose .ssh is empty")
+      (spit key "not-a-real-key")
+      (is (= "~/.ssh" (permission/denied-path ["~/.ssh"] (permission/home-paths "ls ~" home) home))
+          "the home itself holds one that is there"))))
+
+;; byj-1xnx: a project's own folder was refused for a .env it did not have
+(deftest a-folder-is-held-only-while-what-it-would-hold-is-there
+  (let [dir (fresh-dir "not-there")
+        h (.getPath (persist/project-home {:project-dir dir}))
+        _ (.mkdirs (io/file h "sessions"))
+        c (ctx {:working-dir dir :project-dir dir :permission-mode :auto-approve
+                :allowed-dirs [dir h] :denied-paths [(str h "/keys")]})
+        bash (assoc (get @(:tools c) "bash") :fn (fn [_ _] {:status "completed" :exit-code 0 :output ""}))
+        ran? #(= "completed" (:status (tools/call-tool bash {:command %} c)))
+        refused? #(str/includes? (str (:error %)) "a login or a key")
+        lines [(str "H=" h "\nls $H | head") (str "ls " h "; D=$(ls -td " h "/sessions/*/ | head -1)")
+               (str "grep -rl answer " h) (str "cd " h " && cat session.edn")]]
+    (testing "none there: a command and a path tool may name the folder"
+      (doseq [l lines] (is (ran? l) l))
+      (is (not (refused? (call c "grep" {:pattern "answer" :path h})))))
+    (testing "nor is an empty directory one"
+      (.mkdirs (io/file h "sessions.env"))
+      (.mkdirs (io/file h "keys"))
+      (doseq [l lines] (is (ran? l) l)))
+    (testing "but an entry is refused to a path tool before it is there: byj reads it once written"
+      (doseq [n [".env" ".secrets.env" "sessions.env/1/.env" "keys/k"]]
+        (is (refused? (call c "write-file" {:path (str h "/" n) :content "BYJT_K=1"})) n)))
+    (testing "each of them, once there, and the refusal names it"
+      (doseq [n [".env" ".secrets.env" "sessions.env/1/.env" "keys/k"]
+              :let [f (io/file h n)]]
+        (io/make-parents f)
+        (spit f "BYJT_K=not-a-real-value\n")
+        (doseq [l lines] (is (not (ran? l)) (str n ": " l)))
+        (let [r (call c "grep" {:pattern "answer" :path h})]
+          (is (refused? r) n)
+          (is (str/includes? (:error r) (str h "/" (first (str/split n #"/")))) n))
+        (is (ran? (str "ls " h)) "its names may still be listed")
+        (.delete f)
+        (when (str/includes? n "/1/") (.delete (.getParentFile f)))
+        (is (ran? (first lines)) (str n " gone"))))))
+
+(defn- in-home
+  "A `:denied-paths` entry that is there in this machine's home, which holds
+  it: a `~/.ssh` may not be."
+  []
+  (let [home (System/getenv "HOME")]
+    (some #(let [f (io/file home %)]
+             (when (or (.isFile f) (seq (.list f))) (str "~/" %)))
+          (sort (.list (io/file home))))))
 
 (deftest another-projects-sessions-are-closed-to-this-ones-tools
   ;; byj-7sp.6: sessions are kept in the person's home, which a tool may
@@ -760,7 +811,7 @@
         other (persist/project-home {:project-dir (fresh-dir "echoed-other")})
         _ (io/make-parents (io/file other "sessions" "x"))
         c (ctx {:working-dir dir :project-dir dir :permission-mode :auto-approve
-                :denied-paths ["~/.ssh"]})
+                :denied-paths ["~/.ssh" (in-home)]})
         ;; stubbed: what is asked is whether the gates let the line through
         bash (assoc (get @(:tools c) "bash") :fn (fn [_ _] {:status "completed" :exit-code 0 :output ""}))
         ran? #(= "completed" (:status (tools/call-tool bash {:command %} c)))]
@@ -795,7 +846,8 @@
   (let [dir (fresh-dir "spelled")
         home (.getPath (persist/project-home {:project-dir dir}))
         f (io/file home ".secrets.env")
-        c (ctx {:working-dir dir :project-dir dir :permission-mode :auto-approve})
+        c (ctx {:working-dir dir :project-dir dir :permission-mode :auto-approve
+                :denied-paths ["~/.netrc" (in-home)]})
         ;; stubbed: what is asked is whether the gates let the line through
         bash (assoc (get @(:tools c) "bash") :fn (fn [_ _] {:status "completed" :exit-code 0 :output ""}))
         ran? #(= "completed" (:status (tools/call-tool bash {:command %} c)))]
@@ -1792,7 +1844,7 @@
         _ (io/make-parents (io/file dir "secret" "key"))
         _ (spit (io/file dir "secret" "key") "x")
         c (ctx {:working-dir dir :project-dir dir :permission-mode :auto-approve
-                :denied-paths [(str dir "/secret") "~/.ssh"]})
+                :denied-paths [(str dir "/secret") "~/.ssh" (in-home)]})
         ;; stubbed: what is asked is whether the gates let the line through
         bash (assoc (get @(:tools c) "bash") :fn (fn [_ _] {:status "completed" :exit-code 0 :output ""}))
         ran? #(= "completed" (:status (tools/call-tool bash {:command %} c)))]
