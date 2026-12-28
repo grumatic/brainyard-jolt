@@ -484,6 +484,25 @@ path lies (`permission/project-env-entry`), as written and as it resolves,
 so one not there yet is refused too and the registry is not listed at each
 call. Both gates and Emacs's tangle ask `permission/held-entry`.
 
+**`bash` has no sandbox of its own** (`byj-o2mg.6`, decided 2026-12-28). A
+path tool is held to these files; a command line is only read as written, so
+a line that spells one in a way only the shell resolves (`$HOME`, a glob,
+quotes inside the name) reads it where the mode lets the line run unasked.
+`--sandbox` does not stop that: its profile reads anywhere, and byj reads
+these files itself. What a `.secrets.env` gives stays out of the `bash`
+tool's environment; the file is kept from the model by the gate alone.
+Three ways to close this were not taken (the first two measured on macOS
+26.4):
+
+- a second, stricter profile cannot be applied inside the `--sandbox` one
+  (`sandbox_apply: Operation not permitted`);
+- one profile that denies the files to every program but the `byj` binary
+  lets a `byj` started from `bash` read them back;
+- a sandbox on `bash` alone would also deny a `byj` started from `bash` its
+  `.secrets.env` keys, and fail a tool that calls `sandbox-exec` itself.
+
+`permission-test/the-command-gate-knows-an-environment-file-by-its-written-path-only`.
+
 **A person's logins and keys are read by no path tool** (`:denied-paths`,
 byj-1wv.115.40; divergence `logins-and-keys-are-denied-paths`): the share sidecar's
 login under `~/.brainyard/share/credentials` (RFC-043) — inside the default list —
@@ -1183,7 +1202,7 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | The gate covers every tool declaring `:command-params`, `task$run` included, and a deny list ignores the mode. | `permission-test/the-command-gate-covers-every-tool-that-names-a-command` |
 | A path a command names is checked against `:allowed-dirs`; one that does not exist is not a violation. | `permission-test/a-command-may-not-name-a-path-it-could-not-open` |
 | Another project's folder in the home — its sessions, log and records — is refused to a path tool and a command, its own is not, nor a worktree's own tree in its main checkout's folder, nor the registry's records; a folder holding them all is listable but not readable; a project above the registry opens nothing by its own tree; and `:project-homes-shared?` opens them. | `permission-test/another-projects-sessions-are-closed-to-this-ones-tools` |
-| Any project's `.env`, `.secrets.env` and `sessions.env/` in the home are refused to a path tool and a command in every mode, `:project-homes-shared?` on or off, there yet or not, through a link too; a folder holding one is listed, never searched. | `permission-test/every-projects-environment-files-are-read-by-no-tool` |
+| Any project's `.env`, `.secrets.env` and `sessions.env/` in the home are refused to a path tool, and to a command that names one by its path, in every mode, `:project-homes-shared?` on or off, there yet or not, through a link too; a folder holding one is listed, never searched. | `permission-test/every-projects-environment-files-are-read-by-no-tool` |
 | A command naming a `:denied-paths` entry, or a directory holding one, is refused in every mode, saying which word reached it; a word of slashes alone (`a // b`) names no path. | `permission-test/a-login-or-a-key-is-read-by-no-tool` |
 | A segment that only lists names (`ls`, `find` without `-exec`, `stat`, `du`, …), in a line with nothing that could open what it lists, and `list-dir`, may name a directory holding an entry, never the entry or what is under it; a quoted bare `~` and bash's `=~` name no home | `permission-test/listing-a-directory-that-holds-a-login-opens-nothing-of-it` |
 | A bd-only agent's shell — this repository's bead-keeper, `.brainyard/agents/beads` — runs `bd` and nothing else. | `agents-test/the-bead-keeper-runs-bd-and-nothing-else` |

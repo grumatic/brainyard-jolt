@@ -163,7 +163,7 @@ the one below it left unset:
   (`env-files/secret?`). This keeps a secret out of the model's sight; it
   does not stop a process of the person's from reading another's
   environment or the file itself — the bash tool under no sandbox of its own
-  can (`byj-o2mg.6`).
+  can (RFC-012 "Paths", decided in `byj-o2mg.6`).
 - **The project's files** are in its folder of the home
   (`env-files/project-file`); a linked worktree with none reads its main
   checkout's (`env-files/project-target` is where both are written); else the

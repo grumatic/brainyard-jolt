@@ -739,6 +739,25 @@
                                       "read-file" {:path (.getPath (io/file theirs "session.edn"))}))
                            "another project's"))))))
 
+;; byj-o2mg.6: bash has no sandbox of its own, so the command gate is all that
+;; keeps it from these files, and the gate reads a line as written
+(deftest the-command-gate-knows-an-environment-file-by-its-written-path-only
+  (let [dir (fresh-dir "spelled")
+        home (.getPath (persist/project-home {:project-dir dir}))
+        f (io/file home ".secrets.env")
+        c (ctx {:working-dir dir :project-dir dir :permission-mode :auto-approve})
+        ;; stubbed: what is asked is whether the gates let the line through
+        bash (assoc (get @(:tools c) "bash") :fn (fn [_ _] {:status "completed" :exit-code 0 :output ""}))
+        ran? #(= "completed" (:status (tools/call-tool bash {:command %} c)))]
+    (io/make-parents f)
+    (spit f "BYJT_K=not-a-real-value\n")
+    (is (not (ran? (str "cat " (.getPath f)))) "its path as written is refused")
+    (is (not (ran? "cat ~/.netrc")) "a login's from ~ too")
+    (testing "not a spelling only the shell resolves"
+      (is (ran? "cat $HOME/.netrc") "a variable")
+      (is (ran? (str "cat " home "/.secr*")) "a glob")
+      (is (ran? (str "cat " home "/.secrets''.env")) "quotes inside the name"))))
+
 ;; byj-1h5k: only the current project's environment files were in every
 ;; call's denied list; another's were held by :project-homes-shared? alone
 (deftest every-projects-environment-files-are-read-by-no-tool
