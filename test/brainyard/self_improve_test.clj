@@ -170,15 +170,17 @@
 (defn- scripted
   "Each turn calls the tools of the next entry of `plan` in order and answers
   (by default every turn lists the directory twice); a judge proposes
-  `list-twice`. Each LLM call's prompt is kept, to count the judges."
-  [calls & {:keys [verdict revision plan judge-ms] :or {plan (repeat ["list-dir" "list-dir"])}}]
+  `list-twice`, once `gate` is delivered when there is one. Each LLM call's
+  prompt is kept, to count the judges."
+  [calls & {:keys [verdict revision plan gate] :or {plan (repeat ["list-dir" "list-dir"])}}]
   (let [pending (atom nil)
         plan (atom plan)]
     (fn [messages]
       (swap! calls conj (str/join "\n" (map :content messages)))
       (cond
         (judge? messages)
-        (do (when judge-ms (Thread/sleep judge-ms))
+        ;; bounded, so a judge nobody releases fails the test and not the run
+        (do (when gate (deref gate 60000 :never))
         (json/write-str (merge {:reasoning "r" :reusable true :score 0.9 :proposed-name "list-twice"
                                 :rationale "Listing twice is a procedure." :skill-md skill-md}
                                verdict)))
@@ -356,28 +358,41 @@
            (map #(select-keys % [:turns :trigger]) (judged events))))))
 
 
+;; The judge is held on a promise, so nothing here turns on how long it takes or
+;; how soon the next prompt comes (byj-9uct)
 (deftest a-judge-runs-off-the-turn
   ;; a judge's model call held up the next prompt (byj-gly.247); brainyard runs
   ;; it off the turn, one at a time, and waits for it briefly at the end
   (let [dir (fresh-dir "off-turn")
         calls (atom [])
         reg (tasks/registry)
+        release (promise)
+        judging? (fn [] (boolean (some #(and (= :self-improve (:job-type %)) (= :running (:status %)))
+                                       (vals @reg))))
         judging-at-next-prompt (atom nil)
-        {:keys [out events]} (run-session dir ["one" "two"] (scripted calls :judge-ms 600)
-                                          {:enable-skill-distillation true :skill-distill-judge-window 1
-                                           :self-improve-drain-ms 5000}
-                                          :task-registry reg
-                                          :before-line (fn [l] (when (= "two" l)
-                                                                 (reset! judging-at-next-prompt
-                                                                         (some #(and (= :self-improve (:job-type %)) (= :running (:status %)))
-                                                                               (vals @reg))))))]
+        judging-after-drain (atom nil)
+        drain session/drain-self-improve
+        {:keys [events]}
+        ;; released as the session's end starts to wait for it
+        (with-redefs [session/drain-self-improve (fn [ctx]
+                                                   (deliver release true)
+                                                   (let [status (drain ctx)]
+                                                     (reset! judging-after-drain (judging?))
+                                                     status))]
+          (run-session dir ["one" "two"] (scripted calls :gate release)
+                       {:enable-skill-distillation true :skill-distill-judge-window 1}
+                       :task-registry reg
+                       :before-line (fn [l] (when (= "two" l)
+                                              (reset! judging-at-next-prompt (judging?))))))]
     (testing "the next prompt is asked while the judge still runs, as a task the person can see"
       (is (true? @judging-at-next-prompt))
       (is (some #(str/starts-with? (:name %) "self-improve: distill a skill") (vals @reg))))
     (testing "one at a time: the second turn waits for the first judge, and is judged when the session ends"
       (is (= 2 (count (filter #(str/includes? % "worth saving as a skill") @calls))))
-      (is (= [[1] [2]] (map :turns (judged events)))))
+      (is (= [[1] [2]] (map :turns (judged events))))
+      (is (= [:cadence :session-end] (map :trigger (judged events)))))
     (testing "the end waited for it: its proposal is staged"
+      (is (false? @judging-after-drain))
       (is (= ["list-twice"] (map :name (si/list-proposals (config-for dir))))))
     (testing "the model's task$list leaves it out; it is the person's"
       (let [task-list (first (filter #(= "task$list" (:name %)) (tasks/commands)))]
@@ -386,8 +401,11 @@
 (deftest a-judge-that-outruns-the-grace-is-cancelled-and-said-to-be
   (let [dir (fresh-dir "drain")
         calls (atom [])
-        {:keys [out]} (run-session dir ["one"] (scripted calls :judge-ms 3000)
+        release (promise)
+        {:keys [out]} (run-session dir ["one"] (scripted calls :gate release)
                                    {:enable-skill-distillation true :skill-distill-judge-window 1
                                     :self-improve-drain-ms 100})]
     (is (some #(and (= :info (first %)) (= "1 self-improvement judge(s) did not finish in time and are cancelled" (second %))) out))
-    (is (empty? (si/list-proposals (config-for dir))))))
+    (is (empty? (si/list-proposals (config-for dir))))
+    ;; let the cancelled judge's thread go
+    (deliver release true)))
