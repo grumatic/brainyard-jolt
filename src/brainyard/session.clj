@@ -3379,12 +3379,57 @@
                                     leader ": " (or (:error r) "no answer"))))
             r))))))
 
-(defn ^{:reads #{:turn :previous-turns :turn-started-at :turn-count} :writes #{:history-context :last-result :previous-turns :transcript :turn-elapsed-ms :usage :usage-calls}}
+(defn- command-suggestion-words
+  "`prompts/command-suggestions.edn`, as the project's overlay has it."
+  []
+  (words/edn-map "prompts/command-suggestions.edn"))
+
+(defn- suggestible-commands
+  "`commands-for` less what `:exclude` names."
+  [config]
+  (let [out (set (:exclude (command-suggestion-words)))]
+    (remove (comp out first) (commands-for config))))
+
+(defn ^{:reads #{} :writes #{:command-list}}
+  command-list
+  "Action `:session/command-list` — the slash commands the person can type,
+  for the turn's `:command-list` zone, with `:enable-command-suggestions`;
+  else nil, and the model is neither told of them nor asked for one."
+  [{:keys [st-memory config]}]
+  (let [{:keys [list command]} (command-suggestion-words)]
+    (swap! st-memory assoc :command-list
+           (when (:enable-command-suggestions config)
+             (fill-once list {:commands (str/join "\n" (for [[c doc] (suggestible-commands config)]
+                                                         (fill-once command {:command c :purpose doc})))})))
+    :success))
+
+(defn command-suggestion
+  "What a reply's `suggested-command` suggests, `{:command :why :line}`: the
+  command as typed, why, and the line that says both. Nil for none, for a
+  command the session does not have or `:exclude` names, and for one in
+  `told`, the names already suggested."
+  [config told text]
+  (let [text (str/replace (str/trim (str text)) #"\s+" " ")
+        [_ typed why] (re-matches #"`?(/[^`]*?)`?(?:\s+(?:·|—|–|-)\s+(.*))?" text)
+        nm (some-> typed (str/split #" ") first)]
+    (when (and nm (not (contains? (set told) nm))
+               (some #(= nm (first %)) (suggestible-commands config)))
+      (let [m {:command typed :why (history/clip (str why) 200)}
+            {:keys [said said-bare]} (command-suggestion-words)]
+        (assoc m :line (fill-once (if (str/blank? (:why m)) said-bare said) m))))))
+
+(defn ^{:reads #{:turn :previous-turns :turn-started-at :turn-count} :writes #{:commands-suggested :history-context :last-result :previous-turns :transcript :turn-elapsed-ms :usage :usage-calls}}
   end-turn [{:keys [st-memory config] :as ctx}]
   (let [{:keys [turn previous-turns turn-started-at]} @st-memory
         elapsed (when turn-started-at (- (System/currentTimeMillis) turn-started-at))
-        result (agent/turn-result turn)]
+        result (agent/turn-result turn)
+        ;; only with an answer, and only while it is on: a slash command that
+        ;; fits the moment, each named once while this process runs (byj-z5z8)
+        suggested (when (and (:enable-command-suggestions config) (= :answer-channel (:terminated-by result)))
+                    (command-suggestion config (:commands-suggested @st-memory) (:suggested-command turn)))]
     (swap! st-memory assoc :turn-elapsed-ms elapsed)
+    (when suggested
+      (swap! st-memory update :commands-suggested (fnil conj #{}) (first (str/split (:command suggested) #" "))))
     (swap! st-memory
            #(-> % (set-turns (vec (take-last (:max-previous-turns config)
                                              ;; numbered, so a fork can be cut before one (RFC-069)
@@ -3401,7 +3446,8 @@
     ;; says under the answer. The clock is the OS's, since jolt's is UTC
     (events/emit! ctx :session.turn/end (cond-> (assoc result :elapsed-ms elapsed :ended-at (local-clock))
                                           ;; how many files differ from its start, kept for a review (RFC-067)
-                                          true (assoc :files-changed (or (changes/end-turn! config) 0))))
+                                          true (assoc :files-changed (or (changes/end-turn! config) 0))
+                                          suggested (assoc :command-suggestion (:line suggested))))
     ;; the subscription's windows, for the status line: refreshed in the
     ;; background, at most once in the snapshot's five minutes (byj-gly.324)
     (when (claude-usage-wanted? ctx)
@@ -3424,6 +3470,8 @@
     ;; session that dies before /quit would otherwise resume without its last
     ;; answer on the screen
     (emit ctx :answer (:answer result))
+    ;; under it as a front end drew it, for a resume and /capture
+    (when suggested (record! ctx :thought (:line suggested)))
     ;; answered by the mock a run fell back to, no provider being ready: said
     ;; under each answer until one is set up, and not recorded (byj-1uqz)
     (when-let [f (:fallback (agent/current-lm ctx))]
@@ -4134,6 +4182,7 @@
    :session/memory-hint #'memory-hint
    :session/editor-context #'editor-context
    :session/coach-context #'coach-context
+   :session/command-list #'command-list
    :session/ended? #'ended?
    :session/begin-turn #'begin-turn
    :session/loop-request #'loop-request

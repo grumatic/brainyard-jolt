@@ -8,9 +8,10 @@
 
   - **The toggles** are `:enable-tool-distillation` (RFC-010),
     `:enable-skill-distillation` (RFC-017), `:enable-config-suggestions` and
-    `:enable-memory-suggestions` (byj-fea6), which propose; and
-    `:enable-loop-refinements`, which proposes nothing: a turn is reviewed
-    before its answer is final (RFC-003, byj-u0lg). Enter on one sends `/config KEY
+    `:enable-memory-suggestions` (byj-fea6), which propose; and two that put
+    nothing under Proposals: `:enable-command-suggestions`, a slash command
+    named under an answer (byj-z5z8), and `:enable-loop-refinements`, a turn
+    reviewed before its answer is final (RFC-003, byj-u0lg). Enter on one sends `/config KEY
     true|false` to the session as if it were typed (`send!`), so it is written
     to the project's config.edn and put in force exactly as `/config` writes
     anything — snapshot first, read back, its line in the transcript — and
@@ -37,6 +38,7 @@
    [:enable-skill-distillation "skill distillation"]
    [:enable-config-suggestions "config suggestions"]
    [:enable-memory-suggestions "memory suggestions"]
+   [:enable-command-suggestions "command suggestions"]
    [:enable-loop-refinements "loop refinements"]])
 
 (defn- read-config-fn

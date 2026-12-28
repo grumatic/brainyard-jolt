@@ -5493,6 +5493,11 @@
                            (doseq [entry (answer-entries text)] (say! c entry))
                            (when-let [done @(:done c)]
                              (reset! (:done c) nil)
+                             ;; the slash command the model suggests, as a
+                             ;; thought of its own (byj-z5z8)
+                             (when-let [s (not-empty (str (:command-suggestion done)))]
+                               (say! c :answer "")
+                               (say! c (thought-entry s)))
                              (say! c :answer "")
                              (say! c :done (done-line done))))
                :error (say! c :error text)
@@ -5674,7 +5679,8 @@
                                                   :elapsed-ms (or (:elapsed-ms data)
                                                                   (some->> (:since @(:status c))
                                                                            (- (System/currentTimeMillis))))
-                                                  :ended-at (:ended-at data)})
+                                                  :ended-at (:ended-at data)
+                                                  :command-suggestion (:command-suggestion data)})
                                ;; the turn's own usage is the priced one: a call
                                ;; is costed where the model that ran it is known
                                ;; (RFC-025), and nothing on the event stream

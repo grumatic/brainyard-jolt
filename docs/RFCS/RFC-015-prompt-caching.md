@@ -37,6 +37,7 @@ most stable first:
 | `preamble` | the signature or schema changes | 6,647 chars |
 | `agent-core` | the binary or the channel config changes | 1,717 chars |
 | `session-context` | tools, working dir, the tool registry or the session changes — it names the session and the agent under `### Session`, brainyard's `session-rows` (byj-gly.193, `agent-test/the-prompt-says-which-session-and-agent-this-is`) | 15,133 chars |
+| `command-list` | a command file is added or edited; there only with `:enable-command-suggestions` (RFC-004) | varies |
 | `history-context` | a turn ends (sessions only) | varies |
 | `user-context` | **every turn** — it carries the timestamp | ~200 chars |
 

@@ -9,7 +9,7 @@
   ["agent-core.md" "agent-substrate.md" "agents/agent-author.md" "agents/claude.md"
    "agents/codex.md" "agents/drive.md" "agents/edit.md" "agents/explore.md"
    "agents/general-purpose.md" "agents/improve.md" "agents/init.md" "agents/plan.md" "agents/workflow.md"
-   "answer-format.md" "coach.edn" "config-hint.edn" "console-activity.edn"
+   "answer-format.md" "coach.edn" "command-suggestions.edn" "config-hint.edn" "console-activity.edn"
    "delegation-table.md" "editor-context.edn" "hook-create.md" "improve-brief.edn" "instructions.edn"
    "loop-format.md" "loop-notices.edn" "loop.edn" "memory-hint.edn" "memory-suggest.edn"
    "meta-agent-create.md" "permission.edn" "predictor-retry.md"

@@ -219,6 +219,21 @@ from the first this process ran, where there is a store. `memory-suggest` asks
 stages at most three at `/proposals` as `memory/<key>`, and reports each
 verdict as `:session.memory/suggested` (RFC-020 "What a session proposes").
 
+**Command suggestions** (`byj-z5z8`), off unless
+`:enable-command-suggestions`, are the turn's own and no judge's.
+`:session/command-list` puts the session's slash commands
+(`commands-for`: built in, the project's and the person's) in the turn's
+`:command-list` zone, in the words of `prompts/command-suggestions.edn`, and
+`react/think-act` asks for `suggested-command` where that zone is (RFC-005): a
+command and why, with an answer and not otherwise. `end-turn` checks it
+(`command-suggestion`): one the session does not have, one `:exclude` names
+(what ends or empties the session, or signs out), and one already suggested
+since the process started are dropped. What is left goes out as
+`:session.turn/end`'s `:command-suggestion` and is kept in the transcript
+under the answer. Nothing is run and nothing is staged at `/proposals`: it is
+about this moment. A subagent and `byj ask` have no such zone and are not
+asked. The zone stands above the history, so it is in the cached prefix.
+
 A run is not scored in the session: whoever scores runs reads the
 trajectory after it (RFC-025; RFC-070 "Standing alone").
 
@@ -561,6 +576,7 @@ drift the moment one of them is edited.
 
 | invariant | enforced by |
 |---|---|
+| With `:enable-command-suggestions` a turn is given the session's commands and may suggest one with its answer; an unknown, excluded or repeated one is dropped. Off, the prompt does not mention it. | `session-test/a-command-that-fits-is-suggested-with-the-answer` |
 | Turn 1 has no history zone; turn N sees turns 1..N-1; each turn's inner loop starts from fresh memory. | `session-test/multi-turn-history-reaches-the-nested-loop` |
 | A question with `@here` as a word is told what the person is looking at in a running editor — file, cursor, unsaved or not, the selection as it is, and in an org file the heading and src block — or, with none, to ask, and the person sees why; a question without it never asks the editor. | `session-test/a-question-that-says-at-here-is-told-what-the-person-is-looking-at`, `session-test/at-here-is-a-word-of-its-own`, `main-test/completions-name-what-exists`, `emacs-test/at-here-says-where-in-an-org-file` |
 | While a session coaches, every turn's user-context says the goal and how to coach; once stopped, none does. | `session-test/a-coached-session-tells-every-turn-how-to-coach` |

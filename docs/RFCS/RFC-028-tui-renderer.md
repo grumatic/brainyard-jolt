@@ -531,7 +531,9 @@ Four things follow brainyard's renderer rather than the line one:
         (`:enable-skill-distillation`, RFC-017), and config and memory
         suggestions (`:enable-config-suggestions`,
         `:enable-memory-suggestions`, `byj-fea6`). What they propose is
-        listed below them. The last, loop refinements
+        listed below them. Command suggestions
+        (`:enable-command-suggestions`, RFC-004, `byj-z5z8`) come under an
+        answer, not there. The last, loop refinements
         (`:enable-loop-refinements`, RFC-003, `byj-u0lg`), proposes nothing:
         it has a turn reviewed before its answer is final.
         Enter on one sends `/config KEY true|false` to the session as if it
@@ -1781,6 +1783,7 @@ not repeat them (`byj-gly.252`).
 | Wrapping is the renderer's, and it breaks on grapheme clusters. | `tui-test/wrapping-is-ours-because-a-label-breaks-only-on-newlines` |
 | An iteration's tool calls are shown as it makes them, without `-v`, each redrawn in place when its result lands (a dim bullet turning green, or red on a failure), and frozen into the transcript when the next starts or the answer lands — above the answer, never below it. | `tui-test/an-iteration-says-what-it-is-doing-without--v`, `tui-test/a-long-result-is-counted-and-the-answer-lands-below-it` |
 | An answer stays on the screen while the turn is reviewed (RFC-003 "The answer gate"); one sent back stays until the next answer streams or lands, with why under it as a thought, and stays for good when its turn ends with no other; a subagent's is not the root's (`byj-oji7`, `byj-5275`). | `tui-test/an-answer-sent-back-stays-until-the-next-and-says-why` |
+| A slash command the model suggests is shown as a thought under the answer, above the line that says how long the turn took. | `tui-test/a-suggested-command-is-a-thought-under-the-answer` |
 | An iteration's thought is said once, dim, behind a bullet, above its calls, and stays when the block freezes; an answering iteration's is not shown; a subagent's goes to its own view; the next iteration's reasoning streams afresh, and a call's unlabelled text goes with it (byj-lyva). | `tui-test/an-iterations-thought-stays-above-its-calls`, `tui-test/a-calls-unlabelled-text-goes-when-the-next-call-starts` |
 | A model call, a task and a subagent each say they are in flight, with an elapsed, and stop saying so when they end. | `tui-test/what-is-in-flight-says-so-while-it-is` |
 | A line typed while a turn runs is queued, and the next prompt takes it without waiting for a person. | `tui-test/a-line-typed-while-a-turn-runs-is-queued-not-swallowed` |

@@ -1,0 +1,15 @@
+;; Suggesting a slash command with an answer (:enable-command-suggestions,
+;; byj-z5z8). :list is the prompt zone the session gives a turn, each of its
+;; commands a :command line; a reply's `suggested-command`
+;; (predictors/react/think-act.edn) is asked for only where that zone is.
+;; :exclude is left out of the list and never shown: what ends the session,
+;; empties it or signs out is the person's idea to have. :said is the line
+;; under the answer.
+{:list
+ "The person can type these slash commands in this session. You cannot run them; you may suggest one with your answer, in `suggested-command`.
+
+{commands}"
+ :command "- {command}: {purpose}"
+ :exclude ["/quit" "/clear" "/restart" "/logout" "/help"]
+ :said "try {command} · {why}"
+ :said-bare "try {command}"}

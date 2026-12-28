@@ -496,6 +496,18 @@
       ((:on-event r) :agent.llm/stream-restarted {:subagent-id "sa-1"})
       (is (nil? (get-in @(:subs (:cells r)) ["sa-1" :live]))))))
 
+(deftest a-suggested-command-is-a-thought-under-the-answer
+  ;; byj-z5z8
+  (let [r (mounted {:cols 90 :rows 16})
+        lines #(mapv (juxt :kind :text) (remove (comp str/blank? str :text) @(:lines (:cells r))))]
+    ((:on-event r) :session.turn/end {:elapsed-ms 2000 :command-suggestion "try /compact 5 · The talk is long."})
+    ((:emit r) :answer "Done.")
+    (is (= [[:answer "Done."] [:reason "try /compact 5 · The talk is long."]] (take 2 (lines))))
+    (is (= :done (first (nth (lines) 2))))
+    ((:on-event r) :session.turn/end {:elapsed-ms 2000})
+    ((:emit r) :answer "Again.")
+    (is (= 1 (count (filter #(= :reason (first %)) (lines)))) "a turn without one says none")))
+
 (deftest an-answer-sent-back-stays-until-the-next-and-says-why
   ;; byj-oji7: the review's own thought replaced the answer it was reading, and
   ;; a refused answer was gone with no word; byj-5275: it was gone at all

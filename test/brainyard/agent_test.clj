@@ -124,7 +124,7 @@
 (deftest a-line-break-escaped-twice-is-a-line-break
   ;; haiku's JSON said "…to:\\n\\n1. Check…": decoded, a backslash and an n,
   ;; and the answer was drawn in one line with them in it (byj-gly.194)
-  (let [s (:signature (predictor/load-predictor "react/think-act" []))
+  (let [s (predictor/asked-outputs (:signature (predictor/load-predictor "react/think-act" [])) [])
         answer #(:answer (sig/normalize-outputs s (json/read-str %)))]
     (is (= "I would need to:\n\n1. Check \"config\"\n2. Ask"
            (answer "{\"answer\": \"I would need to:\\\\n\\\\n1. Check \\\\\\\"config\\\\\\\"\\\\n2. Ask\"}")))
@@ -154,7 +154,7 @@
 (deftest a-reply-is-held-to-its-schema
   ;; the JSON Schema said so, and nothing checked it (byj-gly.203)
   (let [sig #(:signature (predictor/load-predictor % []))
-        norm (fn [id reply] (try (sig/normalize-outputs (sig id) reply)
+        norm (fn [id reply] (try (sig/normalize-outputs (predictor/asked-outputs (sig id) []) reply)
                                  (catch clojure.lang.ExceptionInfo e (ex-data e))))]
     (testing "a value outside its enum, or a required key missing, is malformed and says why"
       (is (= {:kind :malformed :problems ["`verdict` should be either \"COMPLETE\", \"HALLUCINATED\", \"MISSED-TOOL\", \"MISREASONED\" or \"INCOMPLETE\""]}
@@ -215,7 +215,7 @@
         (is (str/includes? (second @prompts) "`tool-calls.0.args`"))))))
 
 (deftest output-normalization
-  (let [s (:signature (predictor/load-predictor "react/think-act" []))]
+  (let [s (predictor/asked-outputs (:signature (predictor/load-predictor "react/think-act" [])) [])]
     (is (= {:reasoning "" :tool-calls [{:name "bash" :args {:command "ls"}}]
             :answer "" :goal-achieved false :next-user-prompt ""}
            (sig/normalize-outputs s {:tool-name "bash" :tool-args {:command "ls"}})))

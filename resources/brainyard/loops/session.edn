@@ -91,6 +91,11 @@
      ;; RFC-067): the goal and how to coach, prompts/coach.edn filled from the
      ;; session's coach.edn, for the turn's user-context
      [:action {:id :session/coach-context :fn :session/coach-context}]
+     ;; the slash commands the person can type, for the model to suggest one
+     ;; with its answer (byj-z5z8), off unless :enable-command-suggestions: a
+     ;; prompt zone of the turn's own loop, so no subagent is given it. What it
+     ;; suggests is checked and shown by :session/end-turn
+     [:action {:id :session/command-list :fn :session/command-list}]
      [:fallback {:id :session/turn-guard}
       ;; :cancellable — the canceller registered under :turn (Ctrl-C in the
       ;; CLI) cancels this turn's loop alone; its memory gets :on-cancel and
@@ -110,6 +115,7 @@
                     :config-hint :config-hint
                     :editor-context :editor-context
                     :coach-context :coach-context
+                    :command-list :command-list
                     ;; who put the turn in the session over its channel, for
                     ;; the trajectory (RFC-043) — never the prompt
                     :injected-by :injected-by

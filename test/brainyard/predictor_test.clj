@@ -467,6 +467,26 @@
       (is (= "done" (:answer r)))
       (is (= ["node-pinned"] @seen) "the node's LM ran, not the session's"))))
 
+(deftest an-output-is-asked-for-only-where-its-zone-is
+  ;; byj-z5z8: `:when ZONE` on an output
+  (let [with (assoc summarize-spec :outputs (conj (vec (:outputs summarize-spec)) [:extra {:when :shelf :desc "One off the shelf."} :string]))
+        asked (fn [spec zones]
+                (let [seen (atom nil)
+                      r (predictor/run (predictor/compile-spec spec) {:text "t"}
+                                       {:lm (mock-lm (fn [m] (reset! seen m) (json/write-str {:reasoning "r" :summary "s" :extra "e"})))
+                                        :zones zones})]
+                  [@seen (:outputs r)]))
+        [plain] (asked summarize-spec [["a" "x"]])]
+    (is (nil? (predictor/validate-spec with)))
+    (doseq [zones [[["a" "x"]] [["a" "x"] ["shelf" nil]] [["a" "x"] ["shelf" " "]]]]
+      (let [[m out] (asked with zones)]
+        (is (= (map :content plain) (map :content m)) "the prompt is what it is with no such field")
+        (is (not (contains? out :extra)))))
+    (let [[m out] (asked with [["a" "x"] ["shelf" "books"]])]
+      (is (= "e" (:extra out)))
+      (is (str/includes? (:content (first m)) "One off the shelf."))
+      (is (not (str/includes? (:content (first m)) ":when"))))))
+
 (deftest old-shape-demos-are-read-as-name-and-args
   ;; a params file compiled before calls were name/args taught the old shape
   ;; beside a schema asking for the new (byj-gly.233)

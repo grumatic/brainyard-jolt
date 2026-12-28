@@ -108,9 +108,16 @@ every call (byj-2e8.4). Each `{name}` is filled in one pass, so a field
 description or an instruction holding braces is sent as written.
 
 **Zones come from the tree, not the predictor.** The think-act node declares
-`:zones [:agent-core :session-context :history-context :user-context]`; each
+`:zones [:agent-core :session-context :command-list :history-context
+:user-context]`; each
 zone's text is st-memory's value for that key if the loop set one this turn,
 else the agent's stable zone from ctx (brainyard's `:stable-keys`).
+
+**An output may be asked for only where a zone is.** `:when ZONE` among an
+output's properties leaves it out of the call, its prompt and its schema when
+the call carries no such zone or a blank one (`asked-outputs`): what the field
+is chosen from is in the zone. Without it the messages are byte for byte those
+of a spec with no such field (`byj-z5z8`).
 
 ### Params
 
@@ -422,6 +429,7 @@ mem-key}`, `:out {mem-key field}`, `:zones`).
 | Built-ins win; disk predictors are `user/` only, project root first; a file's `:id` matches its path. | `predictor-test/loading` |
 | First layer wins whole; invalid files are skipped and reported; invalid dynamic params throw. | `predictor-test/params-resolution` |
 | Instructions, field descriptions and demos come only from params; demos sit before the instructions; `:predict` asks for no reasoning. | `predictor-test/params-shape-the-prompt` |
+| An output with `:when ZONE` is asked for only in a call that carries the zone; elsewhere the prompt is that of a spec without it. | `predictor-test/an-output-is-asked-for-only-where-its-zone-is` |
 | `reasoning` is described by a params record's `:field-descs :reasoning`, else the spec's `:reasoning {:desc}` (text or resource), else brainyard's words, in the field list and the JSON schema alike; a `:predict` predictor asks for none. | `predictor-test/a-predictor-names-its-own-reasoning` |
 | The loop runs the predictor its node declares, with that node's zones, and traces the params source. | `predictor-test/the-loop-uses-its-declared-predictor` |
 | Any tree can run any predictor through `:predictor/run`. | `predictor-test/generic-predictor-node` |

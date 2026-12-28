@@ -25,6 +25,12 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   `.brainyard/programs/react/evaluate-answer.edn` with
   `{:lm "claude-code/sonnet"}`.
 
+- **`:enable-command-suggestions` has the model suggest a slash command that
+  fits the moment**, with its answer: the full-screen session shows it under
+  the answer, with why. You type it or not. Off by default; `/config` or the
+  left rail's Self-improvement section turns it on. It makes no model call of
+  its own, but adds the session's command list to each prompt.
+
 - **`:max-answer-checks` counts only the refusals of a project's own answer
   check.** The turn's reviews counted too, so two of them left the check none.
 

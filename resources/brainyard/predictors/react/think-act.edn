@@ -33,4 +33,10 @@
    :boolean]
   [:next-user-prompt
    {:desc "Set ONLY when populating `answer`: a concise one-line follow-up the USER could send next to build on this answer. Phrase it as the user's own request (imperative, ~12 words max), not a question back to the user. Empty string when no useful follow-up exists or when not answering."}
+   :string]
+  ;; asked for only where the session gives the turn its command list
+  ;; (:enable-command-suggestions, prompts/command-suggestions.edn, byj-z5z8)
+  [:suggested-command
+   {:when :command-list
+    :desc "Set ONLY when populating `answer`, and only when one of the commands under `command-list` would clearly help the person at this moment, given what this turn did or showed: the command as they would type it, with its arguments, then ` · ` and why now, in one short sentence in the person's language. Example: \"/undo-turn 3 · that turn's edits broke the build\". Most answers have none: leave it an empty string rather than suggest a command that is only related, or that repeats what you did."}
    :string]]}

@@ -15,7 +15,7 @@
      :instructions \"...\" | {:resource \"path\"} | {:file \"path\"}
      :reasoning    {:desc \"...\" | {:resource \"path\"} | {:file \"path\"}}  ; optional, :cot
      :inputs  [[:question {:desc \"...\"} :string] ...]     ; malli map entries, in order
-     :outputs [[:answer {:desc \"...\"} :string] ...]
+     :outputs [[:answer {:desc \"...\"} :string] ...]       ; {:when ZONE}: asked for only where ZONE is
      :params  {...}}                         ; lowest-precedence params layer
 
   Built-in specs are resources under brainyard/predictors/<id>.edn. A user may
@@ -363,6 +363,20 @@
     ;; params record reaches it here, or it would be silently dropped
     (get-in params [:field-descs :reasoning]) (assoc :reasoning-desc (get-in params [:field-descs :reasoning]))))
 
+(defn asked-outputs
+  "The signature with the outputs this call asks for: a field that says
+  `:when ZONE` is asked for only when the call carries that zone, not blank,
+  since what it is chosen from is there. Without it the prompt is what it is
+  with no such field (byj-z5z8)."
+  [signature zones]
+  (let [carried (set (for [[title text] zones :when (not (str/blank? (str text)))] (name title)))]
+    (update signature :outputs
+            (fn [fields]
+              (vec (for [f fields
+                         :let [[k props form] (sig/field f) zone (:when props)]
+                         :when (or (nil? zone) (carried (name zone)))]
+                     (if zone [k (dissoc props :when) form] f)))))))
+
 (def default-max-demo-value-chars 2000)
 
 (defn prepare-demos
@@ -487,7 +501,7 @@
              ;; run as a process, what the .env files give it (byj-tbku)
              env (llm/with-env-creds env)
              proc-env (assoc :proc-env proc-env))
-        signature (apply-params (:signature p) params)
+        signature (asked-outputs (apply-params (:signature p) params) zones)
         demos (prepare-demos params)
         built (sig/build-messages signature inputs zones {:demos demos :images images})
         ;; a retry's note on what the last reply got wrong, after the inputs

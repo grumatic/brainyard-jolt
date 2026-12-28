@@ -266,6 +266,9 @@
    ;; memory suggestions (byj-4t3l): the port's own, off until asked for
    :enable-memory-suggestions {:type "boolean" :default false :family :memory
                                :doc "Every so many turns (the session tree's :session/memory-suggest node says how many), have a light model name what the session learned that a later one would need — a rule the person stated, a decision's reason, a fact that took work to find — and stage at most three at /proposals for a person to accept into the project's memory store (byj-4t3l). Needs a store."}
+   ;; command suggestions (byj-z5z8): the port's own, off until asked for
+   :enable-command-suggestions {:type "boolean" :default false :family :session
+                                :doc "Let the model suggest, with an answer, one slash command that would help at that moment and why, shown under the answer; you type it or not. No extra model call: the session's command list is added to each turn's prompt."}
    ;; which model a predictor or a tier runs on (RFC-005)
    :agent-lm-tiers {:family :agents :type "object"
                     :default {:light nil :standard nil :deep nil}

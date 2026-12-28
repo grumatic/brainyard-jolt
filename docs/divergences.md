@@ -2380,6 +2380,15 @@ as `memory/<key>`. Only a person's accept runs the store's command, since a
 wrong memory misleads every later session and a beads store is published when
 pushed (RFC-020 "What a session proposes", `byj-4t3l`).
 
+<!-- divergence: command-suggestions -->
+**The model may suggest a slash command with its answer.** brainyard's
+`next-user-prompt` is a question the person could ask next; nothing names a
+command of the session. Here, with `:enable-command-suggestions` on (off by
+default), a reply that answers may name one that would help at that moment, and
+why. It is checked against the session's commands and shown under the answer,
+each command once; the person types it or not (RFC-004 "Command suggestions",
+`byj-z5z8`).
+
 <!-- divergence: improvement-runs -->
 **A run a person starts looks for a better loop.** brainyard's loops are code,
 and nothing in it proposes a change to one. Here `byj improve run` makes

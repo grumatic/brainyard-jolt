@@ -48,7 +48,8 @@ init → hook ask/pre → ‹ext-question-check› → fold-ext-question → bud
 **One LLM call per iteration, DSPy-style.** Each call is the predictor the
 think-act node names (`react/think-act`, RFC-005): a system message and a user
 message, and a JSON reply `{reasoning, tool-calls, answer, goal-achieved,
-next-user-prompt}`. Native tool-use APIs are not used, as in brainyard.
+next-user-prompt}`, with `suggested-command` where the session gives the
+turn its command list (RFC-004 "Command suggestions"). Native tool-use APIs are not used, as in brainyard.
 
 **The signature is tool-only.** brainyard's CoAct path B, the code channel,
 is not ported, by decision (divergence `tool-only-signature`): one-off

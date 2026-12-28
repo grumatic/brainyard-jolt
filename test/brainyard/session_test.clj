@@ -99,6 +99,39 @@
 
 (defn- system-of [messages] (:content (first messages)))
 
+(deftest a-command-that-fits-is-suggested-with-the-answer
+  ;; byj-z5z8: :enable-command-suggestions
+  (let [dir (str "target/session-test/suggest-" (System/nanoTime))
+        _ (.mkdirs (java.io.File. (str dir "/.brainyard/commands")))
+        run (fn [config suggested]
+              (let [n (atom -1) ends (atom [])
+                    r (run-session (mapv #(str "question " %) (range (count suggested)))
+                                   (fn [_] (json/write-str {:reasoning "r" :tool-calls [] :answer "ok"
+                                                            :suggested-command (nth suggested (swap! n inc))}))
+                                   :config (merge {:working-dir dir :project-dir dir :max-iterations 3
+                                                   :persist-session? false :show-recap? false} config)
+                                   :on-event (fn [e d] (when (= :session.turn/end e) (swap! ends conj (:command-suggestion d)))))]
+                (assoc r :ends @ends)))
+        on {:enable-command-suggestions true}]
+    (testing "off, the model is told nothing of it and what it says is dropped"
+      (let [{:keys [prompts ends]} (run {} ["/compact · long"])]
+        (is (= [nil] ends))
+        (is (not (str/includes? (system-of (first prompts)) "suggested-command")))
+        (is (not (str/includes? (system-of (first prompts)) "command-list")))))
+    (testing "on, it is given the session's commands, less those never suggested, above the history"
+      (let [{:keys [prompts ends final]} (run on ["/compact 5 · The talk is long." "" "/usage"])
+            sys (system-of (second prompts))]
+        (is (= ["try /compact 5 · The talk is long." nil "try /usage"] ends))
+        (is (str/includes? sys "suggested-command"))
+        (is (str/includes? sys "\n- /compact: summarize"))
+        (is (not (re-find #"(?m)^- /(quit|clear|restart|logout):" sys)))
+        (is (< (str/index-of sys "## session-context") (str/index-of sys "## command-list") (str/index-of sys "## history-context")))
+        (is (= [[:answer "ok"] [:thought "try /compact 5 · The talk is long."]]
+               (take 2 (drop-while #(not= :answer (first %)) (:transcript final)))) "kept under its answer, for a resume")))
+    (testing "each once; none that is not a command here, or is never suggested"
+      (is (= ["try /compact · a" nil "try /model · b" nil nil nil nil]
+             (:ends (run on ["/compact · a" "/compact 3 · again" "`/model` — b" "/nosuch · x" "/quit · bye" "compact it" "/clear"])))))))
+
 (deftest a-colon-tool-is-called-directly-and-gated
   ;; byj-gly.273.3: brainyard's colon command — `:<tool> …` runs the tool
   ;; without the model, its arguments brainyard's kwargs or an EDN map, and the

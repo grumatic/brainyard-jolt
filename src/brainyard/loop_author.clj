@@ -33,9 +33,10 @@
 
 (def known-zones
   "Zones the runtime supplies: two from ctx, two the loop writes into st-memory
-  each turn (`agent/zone-blocks`). A caller that adds its own passes them as
+  each turn, and `:command-list`, the session's, blank unless
+  `:enable-command-suggestions` (`agent/zone-blocks`). A caller that adds its own passes them as
   `:zones`."
-  #{:agent-core :session-context :history-context :user-context})
+  #{:agent-core :session-context :command-list :history-context :user-context})
 
 (defn- problem [node msg] {:node (bt/node-id node) :problem msg})
 

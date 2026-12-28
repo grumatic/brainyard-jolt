@@ -165,13 +165,13 @@
 
 ;; --- actions -----------------------------------------------------------------
 
-(defn ^{:reads #{} :writes #{:iterations :trajectory-iterations :started-at :task-polls :answer :terminated :terminated-by :iteration-count :tool-calls :goal-achieved :next-user-prompt :last-reasoning :last-channel :last-tool-results :consecutive-llm-failures :no-action-streak :pending-notices :usage :usage-calls :user-context
+(defn ^{:reads #{} :writes #{:iterations :trajectory-iterations :started-at :task-polls :answer :terminated :terminated-by :iteration-count :tool-calls :goal-achieved :next-user-prompt :suggested-command :last-reasoning :last-channel :last-tool-results :consecutive-llm-failures :no-action-streak :pending-notices :usage :usage-calls :user-context
                    :refinements :answer-checks :answer-refused-by :kept-answer :critique :answer-decision :question-asked}}
   init-action [ctx]
   (swap! (:st-memory ctx) merge
          {:iterations [] :trajectory-iterations []
           :answer "" :terminated false :terminated-by nil :iteration-count 0
-          :tool-calls [] :goal-achieved false :next-user-prompt ""
+          :tool-calls [] :goal-achieved false :next-user-prompt "" :suggested-command ""
           :last-reasoning nil :last-channel nil :last-tool-results []
           :consecutive-llm-failures 0 :no-action-streak 0
           ;; the answer gate's turn state (RFC-003, byj-gly.12). Seeded here so
@@ -477,7 +477,7 @@
             (hooks/fire! ctx :agent.dspy-action/post (assoc pre :error (ex-message e) :usage (:usage (ex-data e)))))
           (throw e))))))
 
-(defn ^{:reads #{:question :iterations} :writes #{:answer :attempted-tool-calls :consecutive-llm-failures :goal-achieved :last-reasoning :tool-calls :usage :usage-calls}}
+(defn ^{:reads #{:question :iterations} :writes #{:answer :attempted-tool-calls :consecutive-llm-failures :goal-achieved :last-reasoning :suggested-command :tool-calls :usage :usage-calls}}
   think-act-action
   "The LLM step: run the node's predictor (react/think-act in the bundled
   tree) on the question and the printed iteration history, and write its
@@ -493,7 +493,7 @@
         outputs (update outputs :tool-calls
                         #(mapv (fn [{:keys [name args]}] {:tool-name name :tool-args (or args {})}) %))]
     (swap! st-memory merge
-           (select-keys outputs [:tool-calls :answer :goal-achieved :next-user-prompt])
+           (select-keys outputs [:tool-calls :answer :goal-achieved :next-user-prompt :suggested-command])
            {:last-reasoning reasoning :consecutive-llm-failures 0
             :attempted-tool-calls (vec attempted-tool-calls)})
     (emit! ctx :agent.think/reasoning {:reasoning reasoning})))

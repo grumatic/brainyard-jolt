@@ -50,7 +50,8 @@
      ;; with the system-prompt zones it sees, in brainyard's order
      [:action {:id :react/think-act :fn :react/think-act
                :predictor "react/think-act"
-               :zones [:agent-core :session-context :history-context :user-context]}]
+               ;; :command-list is there only with :enable-command-suggestions
+               :zones [:agent-core :session-context :command-list :history-context :user-context]}]
      ;; how often a reply is repaired before the turn ends, and which
      ;; failures the model is told about: one it can fix by replying again,
      ;; where a failed call has nothing to tell it (provenance P-5)
