@@ -739,6 +739,21 @@
                                       "read-file" {:path (.getPath (io/file theirs "session.edn"))}))
                            "another project's"))))))
 
+;; byj-t4ze: $HOME and ${HOME} name the home as ~ does
+(deftest the-command-gate-reads-the-home-variable-as-it-reads-a-tilde
+  (testing "with a path under it, quoted or not"
+    (doseq [line ["cat $HOME/.ssh/id" "cat ${HOME}/.ssh/id" "cat \"$HOME/.ssh/id\""
+                  "cat \"$HOME\"/.ssh/id" "cat \"${HOME}\"/.ssh/id" "sh -c 'cat $HOME/.ssh/id'"
+                  "x --key=$HOME/.ssh/id"]]
+      (is (= ["/h/.ssh/id"] (permission/home-paths line "/h")) line)))
+  (testing "alone, where the shell expands it"
+    (doseq [line ["grep -r k $HOME" "grep -r k ${HOME}" "grep -r k \"$HOME\""]]
+      (is (= ["/h"] (permission/home-paths line "/h")) line)))
+  (testing "and nothing else"
+    (doseq [line ["ls $HOMEBREW_PREFIX/bin ${HOMEDIR}/x $HOME_2" "echo \\$HOME/.ssh/id"
+                  "awk '{ print $HOME }'" "echo '$HOME'" "echo a$HOME/x"]]
+      (is (= [] (permission/home-paths line "/h")) line))))
+
 ;; byj-o2mg.6: bash has no sandbox of its own, so the command gate is all that
 ;; keeps it from these files, and the gate reads a line as written
 (deftest the-command-gate-knows-an-environment-file-by-its-written-path-only
@@ -753,8 +768,10 @@
     (spit f "BYJT_K=not-a-real-value\n")
     (is (not (ran? (str "cat " (.getPath f)))) "its path as written is refused")
     (is (not (ran? "cat ~/.netrc")) "a login's from ~ too")
+    (is (not (ran? "cat $HOME/.netrc")) "and from $HOME")
+    (is (not (ran? "echo $HOME")) "$HOME alone is the home, as a bare ~ is")
+    (is (ran? "ls $HOME") "which a lister may name")
     (testing "not a spelling only the shell resolves"
-      (is (ran? "cat $HOME/.netrc") "a variable")
       (is (ran? (str "cat " home "/.secr*")) "a glob")
       (is (ran? (str "cat " home "/.secrets''.env")) "quotes inside the name"))))
 

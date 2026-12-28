@@ -486,8 +486,9 @@ call. Both gates and Emacs's tangle ask `permission/held-entry`.
 
 **`bash` has no sandbox of its own** (`byj-o2mg.6`, decided 2026-12-28). A
 path tool is held to these files; a command line is only read as written, so
-a line that spells one in a way only the shell resolves (`$HOME`, a glob,
-quotes inside the name) reads it where the mode lets the line run unasked.
+a line that spells one in a way only the shell resolves (a variable other
+than `HOME`, a glob, quotes inside the name) reads it where the mode lets the
+line run unasked.
 `--sandbox` does not stop that: its profile reads anywhere, and byj reads
 these files itself. What a `.secrets.env` gives stays out of the `bash`
 tool's environment; the file is kept from the model by the gate alone.
@@ -510,14 +511,17 @@ Claude Code's and Codex's credentials and settings, `~/.ssh`, `~/.aws`,
 `~/.netrc`, gh's hosts and Docker's config. The gate refuses a path under one,
 or a directory holding one (a recursive read would open it), before it reads
 `:allowed-dirs`, in every mode and whatever `:path-permission?` says; the
-command gate refuses a line naming one, absolute or from `~` — a tripwire, as
-`:bash-deny-commands` is, for a shell reaches a file by other spellings.
+command gate refuses a line naming one, absolute or from the home as `~`,
+`$HOME` or `${HOME}` (byj-t4ze) — a tripwire, as `:bash-deny-commands` is, for
+a shell reaches a file by other spellings.
 Its refusal names the word that reached the entry and whether it is under
 it or holds it. A word of slashes alone is not a path to it, as a bare `/`
 is not: jq's `a // b` and Python's `7 // 2` were read as the root, which
 holds every entry (provenance P-64). Nor is a bare `~` in quotes, which
 the shell does not expand — awk's `$9 ~ /re/` was read as the home — nor
-bash's `=~`; a `~/…` in quotes still is, for `sh -c '…'` expands it.
+bash's `=~`; a `~/…` in quotes still is, for `sh -c '…'` expands it. A bare
+`$HOME` or `${HOME}` names the home as a bare `~` does, in double quotes too,
+where the shell expands it, but not in single quotes.
 `permission-test/a-login-or-a-key-is-read-by-no-tool`.
 
 **What lists a directory holding one opens nothing of it** (`byj-all`):
@@ -1205,6 +1209,7 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | Any project's `.env`, `.secrets.env` and `sessions.env/` in the home are refused to a path tool, and to a command that names one by its path, in every mode, `:project-homes-shared?` on or off, there yet or not, through a link too; a folder holding one is listed, never searched. | `permission-test/every-projects-environment-files-are-read-by-no-tool` |
 | A command naming a `:denied-paths` entry, or a directory holding one, is refused in every mode, saying which word reached it; a word of slashes alone (`a // b`) names no path. | `permission-test/a-login-or-a-key-is-read-by-no-tool` |
 | A segment that only lists names (`ls`, `find` without `-exec`, `stat`, `du`, …), in a line with nothing that could open what it lists, and `list-dir`, may name a directory holding an entry, never the entry or what is under it; a quoted bare `~` and bash's `=~` name no home | `permission-test/listing-a-directory-that-holds-a-login-opens-nothing-of-it` |
+| `$HOME` and `${HOME}` name the home to the command gate as `~` does: with a path under it, quoted or not, and alone except in single quotes; `$HOMEBREW_PREFIX` and `\$HOME` name nothing. | `permission-test/the-command-gate-reads-the-home-variable-as-it-reads-a-tilde` |
 | A bd-only agent's shell — this repository's bead-keeper, `.brainyard/agents/beads` — runs `bd` and nothing else. | `agents-test/the-bead-keeper-runs-bd-and-nothing-else` |
 | Deny refuses under every mode, cannot be exempted by an allow glob, and can key on an effect — including a user tool's inherited effects. | `permission-test/deny-gate` |
 | Only a pattern or effect match asks; an allow glob exempts; the modes behave; headless, a denial and a throwing prompt all refuse; deny decides before permission. | `permission-test/permission-gate` |

@@ -685,8 +685,11 @@
 (declare scan-quotes)
 
 (defn home-paths
-  "The paths a shell `command` names from `~`, with `~` as `home`: a bare `~`
-  or one starting `~/`, at the start of a word. A `~` before anything else --
+  "The paths a shell `command` names from the home, spelled `~`, `$HOME` or
+  `${HOME}` (byj-t4ze), with `home` in its place: the spelling alone or with a
+  `/` after it, at the start of a word; `\"$HOME\"/…` too. A bare `$HOME` in
+  single quotes, which the shell leaves as written, names nothing, as a quoted
+  bare `~` does not. A `~` before anything else --
   `~0.4 ms` in a commit message, `~user`, `a~/b` -- names nothing of the
   person's home; read as a bare `~` it was the home itself, which holds every
   :denied-paths entry, and refused the command (provenance P-52). Nor does a
@@ -700,17 +703,28 @@
                  (scan-quotes s (fn [i _ q] (when q (assoc! qs i q))))
                  (persistent! qs))
         space? #(some? (re-matches #"\s" (str %)))
-        stop? #(or (space? %) (contains? #{\" \' \> \; \| \&} %))]
+        stop? #(or (space? %) (contains? #{\" \' \> \; \| \&} %))
+        at? (fn [i c] (and (< i n) (= c (.charAt s i))))]
     (vec (for [i (range n)
-               :when (= \~ (.charAt s i))
+               :let [tilde? (= \~ (.charAt s i))
+                     spelling (cond
+                                tilde? "~"
+                                (not= \$ (.charAt s i)) nil
+                                (str/starts-with? (subs s i) "$HOME") "$HOME"
+                                (str/starts-with? (subs s i) "${HOME}") "${HOME}")]
+               :when spelling
                :let [prev (when (pos? i) (.charAt s (dec i)))
-                     end (or (first (filter #(stop? (.charAt s %)) (range (inc i) n))) n)
-                     p (subs s i end)]
+                     j (+ i (count spelling))
+                     ;; "$HOME"/x: the quotes close and the path goes on
+                     j (if (and (not tilde?) (= \" prev) (at? j \") (at? (inc j) \/)) (inc j) j)
+                     end (or (first (filter #(stop? (.charAt s %)) (range j n))) n)
+                     tail (subs s j end)]
                :when (or (nil? prev) (space? prev) (contains? #{\" \' \=} prev))
-               :when (or (= "~" p) (str/starts-with? p "~/"))
-               :when (or (str/starts-with? p "~/") (nil? (get quoted i)))
-               :when (not (and (= "~" p) (= \= prev) (or (< i 2) (space? (.charAt s (- i 2))))))]
-           (str home (subs p 1))))))
+               ;; not ~user, nor $HOMEBREW_PREFIX
+               :when (or (= "" tail) (str/starts-with? tail "/"))
+               :when (or (seq tail) (if tilde? (nil? (get quoted i)) (not= \' (get quoted i))))
+               :when (not (and tilde? (= "" tail) (= \= prev) (or (< i 2) (space? (.charAt s (- i 2))))))]
+           (str home tail)))))
 
 (defn loop-file
   "The project loop a write to `path` would make live or take away, or nil:
