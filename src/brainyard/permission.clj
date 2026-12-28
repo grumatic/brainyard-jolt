@@ -701,9 +701,11 @@
         n (count s)
         ;; the `$` of `$'…'` ends a word's spelling here, as its quote does
         dollars (atom #{})
-        quoted (let [qs (transient {})]
-                 (scan-quotes s (fn [i _ q] (when q (assoc! qs i q))) #(swap! dollars conj %))
-                 (persistent! qs))
+        ;; on a line the gate does not read, nothing counts as quoted
+        quoted (let [qs (transient {})
+                     {:keys [unread?]} (scan-quotes s (fn [i _ q] (when q (assoc! qs i q))) #(swap! dollars conj %))
+                     qs (persistent! qs)]
+                 (if unread? {} qs))
         space? #(some? (re-matches #"\s" (str %)))
         stop? #(or (space? %) (contains? #{\" \' \> \; \| \&} %))
         at? (fn [i c] (and (< i n) (= c (.charAt s i))))]
@@ -1039,26 +1041,25 @@
   `cat > .brainyard/profile.edn <<EOF` is still asked. A body is kept, and so
   judged line by line, when the line feeds anything else (`bash <<EOF`,
   `cat <<EOF | bash`, a `<<<`), or when WORD is unquoted and the body holds a
-  `$(` or a backquote, which the shell runs."
+  `$(` or a backquote, which the shell runs. Which `<<` opens a body is
+  `scan-quotes`' answer, so one in a comment or in quotes opens none; a line
+  it does not read keeps every body."
   [command]
-  (let [data (set (:heredoc-data profile-guard))
+  (let [s (str command)
+        data (set (:heredoc-data profile-guard))
         data-line? (fn [l] (and (not (str/includes? l "<<<"))
                                 (every? #(contains? data (some-> (program-of %) (str/replace #"^.*/" "")))
-                                        (command-segments l))))]
-    (loop [ls (str/split-lines (str command)) out []]
-      (if (empty? ls)
-        (str/join "\n" out)
-        (let [l (first ls)
-              m (re-find #"<<(-?)\s*(?:'([^']+)'|\"([^\"]+)\"|\\?([A-Za-z_][A-Za-z0-9_]*))" l)]
-          (if (and m (data-line? l))
-            (let [word (or (nth m 2) (nth m 3) (nth m 4))
-                  quoted? (boolean (or (nth m 2) (nth m 3) (str/includes? (first m) "\\")))
-                  end? (fn [x] (= word (if (= "-" (nth m 1)) (str/replace x #"^\t+" "") x)))
-                  [body more] (split-with (complement end?) (rest ls))]
-              (if (and (not quoted?) (some #(or (str/includes? % "$(") (str/includes? % "`")) body))
-                (recur (rest ls) (conj out l))
-                (recur (rest more) (conj out l))))
-            (recur (rest ls) (conj out l))))))))
+                                        (command-segments l))))
+        {:keys [heredocs unread?]} (scan-quotes s (fn [_ _ _]))
+        ;; a line ending in a pipe feeds the program named after the body
+        text? (fn [{[a b] :head :keys [from to quoted?]}]
+                (and (data-line? (subs s a b))
+                     (not (re-find #"\|&?\s*$" (subs s a b)))
+                     (or quoted? (not (re-find #"\$\(|`" (subs s from to))))))
+        [kept end] (reduce (fn [[out end] {:keys [from to]}] [(str out (subs s end from)) to])
+                           ["" 0]
+                           (when-not unread? (filter text? heredocs)))]
+    (str kept (subs s end))))
 
 (defn named-profile-files
   "The project profile a shell `command` can write, `.brainyard/profile.edn`,
@@ -1521,39 +1522,191 @@
     (recur s (+ i 2))
     i))
 
+(def ^:private word-ends
+  ;; the unquoted characters after which a `#` starts a comment
+  #{\space \tab \newline \; \& \| \( \) \< \>})
+
+(defn- heredoc-word
+  "The delimiter of a `<<`, read from `s` just past it, as `{:word :quoted?
+  :strip?}`: a plain word, `'…'`, `\"…\"` or `\\…` of letters, digits, `_`,
+  `.` and `-`. nil for any other spelling, which the gate does not read."
+  [s]
+  (when-let [[_ dash sq dq bs plain]
+             (re-find #"^(-?)[ \t]*(?:'([A-Za-z0-9_.-]+)'|\"([A-Za-z0-9_.-]+)\"|(\\?)([A-Za-z0-9_.-]+))(?=$|[ \t\n;&|()<>])" s)]
+    {:word (or sq dq plain)
+     :quoted? (boolean (or sq dq (= "\\" bs)))
+     :strip? (= "-" dash)}))
+
+(defn- heredoc-end
+  "Where a heredoc's body ends, reading `s` from `i`: past the line that is
+  its word, or the end of `s`. nil when a line of an unquoted body ends in a
+  backslash, which joins it to the next."
+  [s i {:keys [word quoted? strip?]}]
+  (loop [i i]
+    (if (>= i (count s))
+      (count s)
+      (let [e (or (str/index-of s "\n" i) (count s))
+            line (subs s i e)
+            after (min (count s) (inc e))]
+        (cond
+          (and (not quoted?) (odd? (count (take-while #(= \\ %) (reverse line))))) nil
+          (= word (if strip? (str/replace line #"^\t+" "") line)) after
+          :else (recur after))))))
+
+(def ^:private plain-expansion
+  ;; a `${…}` that only reads text: a name, at most a literal subscript, and an
+  ;; operator that evaluates nothing held in a variable. `${!x}`, `${x@P}`,
+  ;; `${a[i]}` and `${x:i}` run a `$(` their value holds
+  #"^\{(?:#?(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?$!-])(?:\[(?:[@*]|[0-9]+)\])?\}|(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?$-])(?:\[(?:[@*]|[0-9]+)\])?(?::?[-=+?]|[#%/^,]|@[QEAaKkULu]\}|:(?: +-| *)[0-9]+(?:: *-?[0-9]+)?\})|![A-Za-z_][A-Za-z0-9_]*(?:[*@]|\[[*@]\])\})")
+
+(defn- evaluates?
+  "May a `$` followed by `after` run what a variable holds: `$[…]`, or a
+  `${…}` that is not a `plain-expansion`."
+  [after]
+  (let [after (str/replace after "\\\n" "")]
+    (or (str/starts-with? after "[")
+        (and (str/starts-with? after "{") (not (re-find plain-expansion after))))))
+
+(def ^:private evaluated-descriptor
+  ;; `{a[i]}>f` names a descriptor, and its subscript is evaluated
+  #"^\{[A-Za-z_][A-Za-z0-9_]*\[[^\]}]*[A-Za-z_$][^}]*\}[<>]")
+
 (defn- scan-quotes
-  "Walk `command` as a shell reads its quoting — single quotes literal to the
-  next one, bash's `$'…'` ending at the first `'` no backslash escapes, double
-  quotes with backslash escapes, a backslash outside quotes escaping the next
-  character — calling `(f i c quote)` for each character that is not escaped,
-  `quote` the open quote or nil, `'` inside either kind of single quote. The
-  open quote at the end, nil when every quote closed. `(dollar i)`, when
-  given, is called for each `$` that opens `$'…'` or `$\"…\"`, which the shell
-  takes off the word."
+  "Walk `command` as `bash` reads its quoting — single quotes literal to the
+  next one, `$'…'` ending at the first `'` no backslash escapes, double quotes
+  with backslash escapes, a backslash outside quotes escaping the next
+  character, and no quoting at all in a `#` comment or a heredoc's body —
+  calling `(f i c quote)` for each character that is not escaped, `quote` the
+  open quote or nil, `'` inside either kind of single quote. `(dollar i)`,
+  when given, is called for each `$` that opens `$'…'` or `$\"…\"`, which the
+  shell takes off the word.
+
+  Returns `:quote`, the quote left open, nil when every one closed;
+  `:heredocs`, each body read, as `{:head [from to] :from :to :quoted?}`;
+  and `:unread?`, true when the line holds what this does not read as the
+  shell does: a `${…}` with a quote, a backslash or a line break in it, or
+  left open; a `${…}`, `$[…]` or `{a[i]}>` that may run what a variable holds; a heredoc delimiter spelled another way; a body line ending in a
+  backslash; a `#` or `<<` after `((`, `[[`, `$(` and their kin, or in a
+  subscript."
   [command f & [dollar]]
-  (let [s (str command) n (count s)]
-    (loop [i 0 q nil ansi? false]
+  (let [s (str command)
+        n (count s)
+        at (fn [i] (when (< i n) (.charAt s i)))
+        past #(past-continuations s %)
+        ;; where the shell may read a # or a << as something else
+        misread (fn [st] (if (or (:odd? st) (pos? (:subscripts st))) (assoc st :unread? true) st))]
+    (loop [i 0
+           st {:q nil :ansi? false :edge? true :comment? false :braces 0 :subscripts 0
+               :odd? false :line 0 :pending [] :heredocs [] :unread? false}]
       (if (>= i n)
-        q
+        {:quote (:q st)
+         :heredocs (:heredocs st)
+         :unread? (or (:unread? st) (pos? (:braces st)))}
         (let [c (.charAt s i)
-              ;; after an unquoted $: $' opens an ANSI-C quote, and $$ is
-              ;; the shell's pid, whose second $ opens nothing
-              j (when (and (nil? q) (= c \$)) (past-continuations s (inc i)))
-              nxt (when (and j (< j n)) (.charAt s j))]
+              {:keys [q ansi? edge? comment? braces pending line]} st
+              st (if (and (pos? braces) (not comment?) (#{\' \" \\ \newline} c))
+                   (assoc st :unread? true)
+                   st)
+              ;; what follows a $ that may open something
+              j (when (and (= c \$) (not comment?) (or (nil? q) (= q \"))) (past (inc i)))
+              nxt (when j (at j))
+              st (if (or (and nxt (evaluates? (subs s j)))
+                         (and (nil? q) (not comment?) (= c \{)
+                              (re-find evaluated-descriptor (subs s i))))
+                   (assoc st :unread? true)
+                   st)]
           (cond
-            (and (= c \\) (or ansi? (not= q \')) (< (inc i) n)) (recur (+ i 2) q ansi?)
-            (contains? #{\' \" \$} nxt) (do (when (and dollar (not= nxt \$)) (dollar i))
-                                          (f i c nil)
-                                          (f j nxt nil)
-                                          (recur (inc j) (when (not= nxt \$) nxt) (= nxt \')))
-            (and (nil? q) (#{\' \"} c)) (do (f i c nil) (recur (inc i) c false))
-            (and q (= c q)) (recur (inc i) nil false)
-            :else (do (f i c q) (recur (inc i) q ansi?))))))))
+            (and comment? (not= c \newline)) (do (f i c nil) (recur (inc i) st))
+
+            (and (= c \\) (or ansi? (not= q \')) (< (inc i) n))
+            (recur (+ i 2) (if (and (nil? q) (not= \newline (at (inc i)))) (assoc st :edge? false) st))
+
+            ;; $$ is the shell's pid, whose second $ opens nothing
+            (= nxt \$) (do (f i c q) (f j nxt q) (recur (inc j) (assoc st :edge? false)))
+
+            (= nxt \{)
+            (do (f i c q)
+                (f j nxt q)
+                (recur (inc j) (assoc st :edge? false :braces (inc braces))))
+
+            (and (nil? q) (#{\' \"} nxt))
+            (do (when dollar (dollar i))
+                (f i c nil)
+                (f j nxt nil)
+                (recur (inc j) (cond-> (assoc st :q nxt :ansi? (= nxt \') :edge? false)
+                                 (pos? braces) (assoc :unread? true))))
+
+            (and (nil? q) (#{\( \[} nxt))
+            (do (f i c nil) (f j nxt nil) (recur (inc j) (assoc st :odd? true :edge? (= nxt \())))
+
+            (and (= c \}) (pos? braces))
+            (do (f i c q) (recur (inc i) (assoc st :braces (dec braces) :edge? false)))
+
+            (and (nil? q) (#{\' \"} c))
+            (do (f i c nil) (recur (inc i) (assoc st :q c :ansi? false :edge? false)))
+
+            (and q (= c q)) (recur (inc i) (assoc st :q nil :ansi? false :edge? false))
+
+            q (do (f i c q) (recur (inc i) st))
+
+            (and (= c \#) edge? (zero? braces))
+            (do (f i c nil) (recur (inc i) (misread (assoc st :comment? true))))
+
+            ;; a line's end starts the bodies of the heredocs it opened
+            (= c \newline)
+            (let [[to docs lost?]
+                  (reduce (fn [[from docs lost?] doc]
+                            (if-let [to (heredoc-end s from doc)]
+                              [to (conj docs (assoc doc :head [line i] :from from :to to)) lost?]
+                              [n docs true]))
+                          [(inc i) [] false]
+                          pending)]
+              (f i c nil)
+              (doseq [k (range (inc i) to)] (f k (.charAt s k) nil))
+              (recur to (cond-> (-> st
+                                    (assoc :edge? true :comment? false :pending [] :line to)
+                                    (update :heredocs into docs))
+                          (or lost?
+                              ;; an unquoted body is expanded as double quotes are
+                              (some (fn [{:keys [from to quoted?]}]
+                                      (and (not quoted?)
+                                           (some evaluates? (rest (str/split (subs s from to) #"\$")))))
+                                    docs))
+                          (assoc :unread? true))))
+
+            (and (= c \<) (zero? braces) (= \< (at (past (inc i)))))
+            (let [a (past (inc i))
+                  b (past (inc a))]
+              (f i c nil)
+              (f a \< nil)
+              (if (= \< (at b))
+                (do (f b \< nil) (recur (inc b) (assoc st :edge? true)))
+                (let [doc (heredoc-word (subs s (inc a)))]
+                  (recur (inc a) (misread (cond-> (assoc st :edge? true)
+                                            doc (update :pending conj doc)
+                                            (not doc) (assoc :unread? true)))))))
+
+            :else
+            (let [after (at (past (inc i)))]
+              (f i c nil)
+              (recur (inc i)
+                     (cond-> (assoc st :edge? (contains? word-ends c))
+                       ;; ((…)), <(…), >(…), =(…) and [[…]]
+                       (or (and (#{\( \< \> \=} c) (= after \())
+                           (and edge? (= c \[) (= after \[))) (assoc :odd? true)
+                       (and (= c \[) (not edge?)) (update :subscripts inc)
+                       (and (= c \]) (pos? (:subscripts st))) (update :subscripts dec))))))))))
 
 (defn unclosed-quote?
   "Does `command` leave a quote open — a line an allow-list cannot segment?"
   [command]
-  (some? (scan-quotes command (fn [_ _ _]))))
+  (some? (:quote (scan-quotes command (fn [_ _ _])))))
+
+(defn unread-line?
+  "Does `command` hold what the gate does not read as the shell does
+  (`scan-quotes`' `:unread?`)?"
+  [command]
+  (:unread? (scan-quotes command (fn [_ _ _]))))
 
 (defn command-segments
   "A command line split into the simple commands a shell would run: on `;`
@@ -1563,38 +1716,46 @@
   bd create descriptions held `;`, and were refused once a bead). What the
   shell runs at a time this text cannot see — `$(` `` ` `` `<(` `>(` — is
   refused by `command-problem` wherever it is, inside quotes too; an unclosed
-  quote is refused; a `#` comment and a heredoc's body are split as though
-  they ran. Each errs only toward refusing."
+  quote is refused. A `#` comment and a heredoc's body are split as though
+  they ran, and quote nothing. A line the gate does not read (`unread-line?`)
+  is split at every separator, quoted or not. Each errs only toward refusing."
   [command]
   (let [s (str command)
-        cuts (transient [])
-        ;; where the last character outside quotes and not escaped was, and
-        ;; which: only such a `>`, `<` or `|` changes what follows it
-        before (volatile! nil)]
-    (scan-quotes s (fn [i c q]
-                     (when (nil? q)
-                       (let [nxt (when (< (inc i) (count s)) (.charAt s (inc i)))
-                             [at b] @before
-                             prv (when (= at (dec i)) b)]
-                         (vreset! before [i c])
-                         (cond
-                           (#{\; \newline} c) (conj! cuts [i 1])
-                           (and (= c \&) (= nxt \&)) (conj! cuts [i 2])
-                           ;; `&>`, `>&` and `<&` redirect; any other `&` ends a command
-                           (and (= c \&) (not= nxt \>) (not (#{\> \<} prv))) (conj! cuts [i 1])
-                           (and (= c \|) (= nxt \|)) (conj! cuts [i 2])
-                           ;; the second of a || or && was cut with the first
-                           (and (= c \|) (not= prv \|)) (conj! cuts [i 1])
-                           :else nil)))))
-    (let [cuts (persistent! cuts)
-          ;; drop a cut that starts inside the previous one (the 2nd char of && / ||)
-          cuts (reduce (fn [acc [i w]] (if (and (seq acc) (< i (+ (first (peek acc)) (second (peek acc))))) acc (conj acc [i w])))
-                       [] cuts)]
-      (->> (map (fn [start [i _]] (subs s start i))
-                (cons 0 (map (fn [[i w]] (+ i w)) cuts))
-                (concat cuts [[(count s) 0]]))
-           (map str/trim)
-           (remove str/blank?)))))
+        unread (volatile! false)
+        cuts-of
+        (fn [walk]
+          (let [cuts (transient [])
+                ;; where the last character outside quotes and not escaped was,
+                ;; and which: only such a `>`, `<` or `|` changes what follows it
+                before (volatile! nil)]
+            (walk (fn [i c q]
+                    (when (nil? q)
+                      (let [nxt (when (< (inc i) (count s)) (.charAt s (inc i)))
+                            [at b] @before
+                            prv (when (= at (dec i)) b)]
+                        (vreset! before [i c])
+                        (cond
+                          (#{\; \newline} c) (conj! cuts [i 1])
+                          (and (= c \&) (= nxt \&)) (conj! cuts [i 2])
+                          ;; `&>`, `>&` and `<&` redirect; any other `&` ends a command
+                          (and (= c \&) (not= nxt \>) (not (#{\> \<} prv))) (conj! cuts [i 1])
+                          (and (= c \|) (= nxt \|)) (conj! cuts [i 2])
+                          ;; the second of a || or && was cut with the first
+                          (and (= c \|) (not= prv \|)) (conj! cuts [i 1])
+                          :else nil)))))
+            (persistent! cuts)))
+        cuts (cuts-of (fn [see] (vreset! unread (:unread? (scan-quotes s see)))))
+        cuts (if @unread
+               (cuts-of (fn [see] (doseq [i (range (count s))] (see i (.charAt s i) nil))))
+               cuts)
+        ;; drop a cut that starts inside the previous one (the 2nd char of && / ||)
+        cuts (reduce (fn [acc [i w]] (if (and (seq acc) (< i (+ (first (peek acc)) (second (peek acc))))) acc (conj acc [i w])))
+                     [] cuts)]
+    (->> (map (fn [start [i _]] (subs s start i))
+              (cons 0 (map (fn [[i w]] (+ i w)) cuts))
+              (concat cuts [[(count s) 0]]))
+         (map str/trim)
+         (remove str/blank?))))
 
 (defn program-of
   "The program a segment runs: its first word, past any leading `VAR=value`
@@ -1649,9 +1810,11 @@
     (or (when-let [pattern (first-match bash-deny-commands line)]
           {:reason (str "the command matches :bash-deny-commands " (pr-str pattern))})
         (when (seq bash-allow-commands)
-          (or (when-let [[frag what] (first (filter (fn [[frag _]] (str/includes? line frag)) unparseable))]
+          (or (when-let [[frag what] (first (filter (fn [[frag _]] (some #(str/includes? % frag) [line (str/replace line "\\\n" "")])) unparseable))]
                 {:reason (str "the command uses " what " (" frag "), which an allow-list cannot check"
                               " — run the parts as separate calls")})
+              (when (unread-line? line)
+                {:reason (said :refused-unread)})
               (when (unclosed-quote? line)
                 {:reason (said :refused-quote-open)})
               (when-let [seg (first (remove (fn [sg] (some #(allow-entry-matches? % sg) bash-allow-commands))
@@ -1758,7 +1921,10 @@
   read as the root it held every :denied-paths entry and refused the command
   (provenance P-64)."
   [command]
-  (->> (re-seq #"(?:^|[\s\"'=])(/[^\s\"'>;|&]+)" (without-dollar-quotes command))
+  ;; each segment too: the whole line's reading quotes nothing in a heredoc's
+  ;; body, and a body fed to a shell does
+  (->> (cons command (command-segments command))
+       (mapcat #(re-seq #"(?:^|[\s\"'=])(/[^\s\"'>;|&]+)" (without-dollar-quotes %)))
        (map second)
        (remove #(re-matches #"/+" %))
        (filter #(.exists (io/file %)))

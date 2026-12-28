@@ -38,6 +38,7 @@
  :refused-grant-deny-by-default "it writes what an agent may do or which model it runs on, which the person decides, and the mode is :deny-by-default"
  :refused-grant-headless "it writes what an agent may do or which model it runs on, which the person decides, and there is no interactive permission channel (headless)"
  :refused-profile-dir "it removes or moves the directory holding the project's profile, which the person confirms, not a tool"
+ :refused-unread "the command has a ${…}, $[…], heredoc or comment that an allow-list cannot read as the shell does — keep quotes and backslashes out of ${…}, use no form that evaluates a variable's value (${!x}, ${x@P}, ${a[i]}), or run the parts as separate calls"
  :refused-quote-open "the command leaves a quote open, which an allow-list cannot segment — close it, or run the parts as separate calls"
  :logins-path-lists "A person's logins and keys are read by no tool. {path} holds {holds}: list-dir may list it; search a directory under it that does not hold one."
  :logins-path "A person's logins and keys are read by no tool; name a narrower path that does not hold one."

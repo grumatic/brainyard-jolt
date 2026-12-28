@@ -1809,6 +1809,74 @@
     (testing "a $ inside quotes is a character of the word"
       (is (= [] (permission/home-paths "grep \"$HOME$\" f" "/h"))))))
 
+;; bash quotes nothing in a comment or a heredoc's body, so a quote there
+;; hides no command after it
+(deftest a-comment-a-heredoc-or-an-expansion-hides-no-command
+  (let [why #(:reason (permission/command-problem {:bash-allow-commands ["echo" "cat" "EOF"]} %))
+        touch "`touch` is not in :bash-allow-commands"
+        unread? #(str/includes? (str (why %)) "cannot read as the shell does")]
+    (testing "a quote in a comment opens nothing"
+      (doseq [line ["echo ok # '\ntouch x # '"
+                    "echo ok\t# \"\ntouch x # \""
+                    "echo ok \\\n# '\ntouch x # '"
+                    "cat <<<y # '\ntouch x # '"]]
+        (is (= touch (why line)) line))
+      (is (nil? (why "echo ok # don't"))))
+    (testing "a # inside a word starts no comment"
+      (doseq [line ["echo a#'; touch x'" "echo $#'; touch x'" "echo ''#'; touch x'"
+                    "echo \\ #'; touch x'" "echo ${#y} '; touch x'"]]
+        (is (nil? (why line)) line)))
+    (testing "nor does one in a heredoc's body"
+      (doseq [line ["cat <<EOF\necho '\nEOF\ntouch x #'"
+                    "cat <<'EOF'\necho '\nEOF\ntouch x #'"
+                    "cat <<-EOF\n\techo '\n\tEOF\ntouch x #'"]]
+        (is (= touch (why line)) line))
+      (is (= ["cat <<A <<B" "'" "A" "\"" "B" "touch x #'\""]
+             (permission/command-segments "cat <<A <<B\n'\nA\n\"\nB\ntouch x #'\""))))
+    (testing "lines after a heredoc's end are read as any others"
+      (is (nil? (why "cat <<EOF\nEOF\necho a\necho b\n")))
+      (is (= touch (why "cat <<EOF\necho b\nEOF\necho a\ntouch x")))
+      (is (= touch (why "cat <<EOF\nEOF\ncat <<EOF\nEOF\ntouch x\n"))))
+    (testing "what the gate does not read as the shell does is refused"
+      (doseq [line ["echo \"${y#'\"'}\"; touch x #'"
+                    "echo ${y#\\}}"
+                    "echo ${y:-\"a\"}"
+                    "echo ${y:-a\nb}"
+                    "echo ${y"
+                    "cat <<E\"O\"F\nEOF"
+                    "cat <<EOF\na\\\nEOF"
+                    "echo a[ #'"
+                    "(( y )) # c"]]
+        (is (unread? line) line)))
+    (testing "nor is a form that runs what a variable holds"
+      (doseq [line ["echo ${x@P}" "echo ${!x}" "echo \"${y[x]}\"" "echo ${#y[x]}"
+                    "echo ${HOME:x}" "echo ${HOME: x}" "echo ${y:0:x}" "echo $[x]"
+                    "echo ${ touch x; }" "echo $\\\n{!x}" "echo ${\\\n!x}"
+                    "echo {y[x]}>/dev/null" "cat <<EOF\n${y[x]}\nEOF"]]
+        (is (unread? line) line)))
+    (testing "a $( split by a line continuation is a substitution still"
+      (doseq [line ["echo $\\\n(touch x)" "echo \"$\\\n(touch x)\""]]
+        (is (str/includes? (str (why line)) "command substitution") line)))
+    (testing "a plain expansion is read"
+      (doseq [line ["echo ${y}" "echo \"${y:-a b}\"" "echo ${y#a}; echo ok" "echo ${#y} ${#} ${!}"
+                    "echo ${y[0]} ${y[@]} ${#y[@]} ${!y[@]} ${!y*}" "echo ${y:1} ${y: -3} ${y:0:-1}"
+                    "echo ${y%%.*} ${y//a/b} ${y^^} ${y@Q} ${1:-z}" "echo '${!x} $[x]'"
+                    "cat <<'EOF'\necho ${y[x]}\nEOF" "cat <<EOF\necho ${y}\nEOF"]]
+        (is (nil? (why line)) line)))
+    (testing "the home variable after such a quote is seen"
+      (is (= ["/h"] (permission/home-paths "echo # '\ngrep -r k $HOME" "/h"))))
+    (testing "a path in a body fed to a shell is read without its dollar quote"
+      (is (= ["/etc/"] (permission/command-paths "bash <<EOF\ncat /etc/$'hosts'\nEOF"))))))
+
+;; the profile guard drops a heredoc's body only where bash reads one, and
+;; only when it is text
+(deftest only-a-heredoc-bash-reads-is-dropped-by-the-profile-guard
+  (doseq [line ["cat x # <<EOF\nrm .brainyard/profile.edn\nEOF"
+                "cat '<<EOF'\nrm .brainyard/profile.edn\nEOF"
+                "cat <<EOF |\nrm .brainyard/profile.edn\nEOF\nbash"]]
+    (is (= [".brainyard/profile.edn"] (permission/named-profile-files line)) line))
+  (is (= [] (permission/named-profile-files "cat > notes <<EOF\nrm .brainyard/profile.edn\nEOF"))))
+
 (deftest an-allow-list-refuses-what-it-cannot-read
   (let [allow {:bash-allow-commands ["bd" "git"]}
         why #(:reason (permission/command-problem allow %))]
