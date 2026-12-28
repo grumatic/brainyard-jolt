@@ -400,8 +400,9 @@
   "Run the node's predictor on inputs, counting the call and its tokens in
   st-memory :usage (a failed call is still a call), and keeping a record of the
   call itself in :usage-calls — what `/usage` prints a table of, and the only
-  place the cache split and the prompt's shape survive the turn (RFC-025)."
-  [{:keys [st-memory config params on-event] :as ctx} inputs]
+  place the cache split and the prompt's shape survive the turn (RFC-025).
+  `records` are the predictor's `:records`: an input that grows by the record."
+  [{:keys [st-memory config params on-event] :as ctx} inputs & [records]]
   (let [p (node-predictor ctx)
         lm (current-lm ctx)
         prices (cost/table config)
@@ -459,6 +460,7 @@
                                      ;; what read-file read this turn and the
                                      ;; prompt held, beside the question (byj-6xl.3)
                                      :images (:turn-images @st-memory)
+                                     :records records
                                      :params params
                                      :params-roots (:params-roots config)
                                      ;; where a CLI model runs: the session's
@@ -485,8 +487,11 @@
   llm-guard fallback hands to `repair-action`."
   [{:keys [st-memory] :as ctx}]
   (let [{:keys [question iterations]} @st-memory
-        {:keys [outputs reasoning attempted-tool-calls]} (run-node-predictor ctx {:question question
-                                                                                  :iterations (pr-str (context/model-view iterations))})
+        records (mapv (fn [r] {:iteration (:iteration r) :text (pr-str r)}) (context/model-view iterations))
+        {:keys [outputs reasoning attempted-tool-calls]}
+        (run-node-predictor ctx {:question question
+                                 :iterations (str "[" (str/join " " (map :text records)) "]")}
+                            {:iterations records})
         ;; the model writes {name args}; the loop, its hooks and its records
         ;; keep brainyard's :tool-name/:tool-args (divergence
         ;; `a-tool-call-is-name-and-args`)

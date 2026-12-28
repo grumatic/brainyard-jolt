@@ -252,7 +252,11 @@
   [ctx image]
   (if-let [st (:st-memory ctx)]
     (let [n (max 1 (get-in ctx [:config :max-turn-images] 4))]
-      (swap! st update :turn-images #(vec (take-last n (conj (vec %) image))))
+      (swap! st (fn [m]
+                  ;; the iteration that read it, by whose record it is sent
+                  ;; where a call only adds to the last one's (byj-0p58)
+                  (let [image (cond-> image (:iteration-count m) (assoc :iteration (:iteration-count m)))]
+                    (update m :turn-images #(vec (take-last n (conj (vec %) image)))))))
       true)
     false))
 

@@ -236,5 +236,9 @@
     (held "claude-cli"
           (normal (str (str/join "\n" (cons "=== argv 0 ===\nclaude"
                                             (map-indexed (fn [i a] (str "=== argv " (inc i) " ===\n" a)) (rest args))))
-                       "\n=== stdin ===\n" stdin)
+                       "\n=== stdin ===\n"
+                       ;; one stream-json message, its blocks as the model reads
+                       ;; them, each under its number (RFC-015)
+                       (str/join "\n" (map-indexed (fn [i b] (str "--- block " (inc i) " ---\n" (:text b)))
+                                                   (get-in (json/read-str stdin) [:message :content]))))
                   dir))))

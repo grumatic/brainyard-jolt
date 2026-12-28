@@ -215,24 +215,62 @@
   ([signature context-blocks demos]
    (str/join "\n\n" (map second (system-parts signature context-blocks demos)))))
 
+(defn- closing
+  "The line that ends the user message: the reply's fields, in order."
+  [signature]
+  (said :user-tail {:fields (str/join (said :field-sep)
+                                      (map #(str "`" (name (first %)) "`") (cot-outputs signature)))}))
+
 (defn user-message [signature inputs]
   (str (str/join "\n" (for [[k] (:inputs signature)
                             :when (contains? inputs k)]
                         (input-line k (get inputs k))))
        "\n\n"
-       (said :user-tail {:fields (str/join (said :field-sep)
-                                           (map #(str "`" (name (first %)) "`") (cot-outputs signature)))})))
+       (closing signature)))
+
+(defn append-blocks
+  "The user message as blocks of which a later call of the turn only adds more
+  (byj-0p58), or nil: `{:blocks [{:text …} | {:image …}] :closing …}`. For a
+  provider that caches a prompt up to its last block and no further
+  (`claude -p`, RFC-015), where one text whose end changes is written again
+  whole by each call.
+
+  `records` is `{input-key [{:iteration n :text …}]}`, an input that grows by
+  the record, and it must be the last input given, since nothing may follow
+  it. The first block is every input before it and its name; then a block a
+  record. An image comes after the first record of the iteration that read it
+  (its `:iteration`); one that has none, or whose record is gone, comes first.
+  The closing line is given apart: at the end it would change place each call."
+  [signature inputs records images]
+  (let [ks (filterv #(contains? inputs %) (map first (:inputs signature)))
+        k (peek ks)]
+    (when-let [rs (and k (get records k))]
+      (let [firsts (reduce (fn [m [i r]] (if (contains? m (:iteration r)) m (assoc m (:iteration r) i)))
+                           {} (map-indexed vector rs))
+            by-record (group-by #(some->> (:iteration %) (get firsts)) images)]
+        {:blocks (-> (mapv (fn [i] {:image i}) (get by-record nil))
+                     (conj {:text (str (str/join (for [k (pop ks)] (str (input-line k (get inputs k)) "\n")))
+                                       (name k) ":")})
+                     (into (mapcat (fn [[i r]]
+                                     (cons {:text (str "\n" (:text r))}
+                                           (map (fn [i] {:image i}) (get by-record i)))))
+                           (map-indexed vector rs)))
+         :closing (closing signature)}))))
 
 (defn build-messages
   "opts: :demos — [{:inputs :outputs :reasoning?}] rendered into the system
   message; :images — `[{:media-type :data}]` the user message carries, what
-  read-file read this turn and the prompt held (byj-6xl.3)."
+  read-file read this turn and the prompt held (byj-6xl.3); :records — an
+  input's records (`append-blocks`), which the user message then also carries
+  as `:append`, beside the same `:content` as without."
   ([signature inputs context-blocks] (build-messages signature inputs context-blocks nil))
-  ([signature inputs context-blocks {:keys [demos images]}]
-   (let [parts (system-parts signature context-blocks demos)]
+  ([signature inputs context-blocks {:keys [demos images records]}]
+   (let [parts (system-parts signature context-blocks demos)
+         append (append-blocks signature inputs records images)]
      [{:role "system" :content (str/join "\n\n" (map second parts)) :parts parts}
       (cond-> {:role "user" :content (user-message signature inputs)}
-        (seq images) (assoc :images (vec images)))])))
+        (seq images) (assoc :images (vec images))
+        append (assoc :append append))])))
 
 ;; --- output repair -------------------------------------------------------------
 

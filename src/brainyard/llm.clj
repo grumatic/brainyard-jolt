@@ -607,7 +607,7 @@
   "`m` as a Messages API message: with `:images`, its content is their blocks
   then its text."
   [m]
-  (let [m (dissoc m :parts)]
+  (let [m (dissoc m :parts :append)]
     (if (seq (:images m))
       (-> m (dissoc :images)
           (assoc :content (conj (mapv anthropic-image (:images m)) {:type "text" :text (str (:content m))})))
@@ -617,7 +617,7 @@
   "`m` as a chat-completions message: with `:images`, its content is its text
   then each image as a `data:` URL."
   [m]
-  (let [m (dissoc m :parts)]
+  (let [m (dissoc m :parts :append)]
     (if (seq (:images m))
       (-> m (dissoc :images)
           (assoc :content (into [{:type "text" :text (str (:content m))}]
@@ -1679,18 +1679,20 @@
   "`[system user]` for a `claude -p` call: the system messages as
   `--system-prompt`, but for their `claude-cli-turn-zones` parts, which head
   the user's text on stdin; a system message without `:parts` is sent whole,
-  as before."
+  as before. The closing line of a message sent as blocks
+  (`claude-cli-append-stdin`) ends the system prompt."
   [messages]
   (let [system-messages (filter #(= "system" (:role %)) messages)
         moved (for [m system-messages, [label text] (:parts m)
                     :when (contains? claude-cli-turn-zones label)]
                 text)
-        system (str/join "\n\n" (for [m system-messages]
-                                   (if (seq (:parts m))
-                                     (str/join "\n\n" (for [[label text] (:parts m)
-                                                             :when (not (contains? claude-cli-turn-zones label))]
-                                                         text))
-                                     (:content m))))
+        system (str/join "\n\n" (concat (for [m system-messages]
+                                           (if (seq (:parts m))
+                                             (str/join "\n\n" (for [[label text] (:parts m)
+                                                                     :when (not (contains? claude-cli-turn-zones label))]
+                                                                 text))
+                                             (:content m)))
+                                         (keep #(get-in % [:append :closing]) messages)))
         user (str/join "\n\n" (concat moved (keep #(when (not= "system" (:role %)) (:content %)) messages)))]
     [system user]))
 
@@ -1703,6 +1705,31 @@
                    :message {:role "user"
                              :content (conj (mapv anthropic-image images) {:type "text" :text user})}}))
 
+(defn claude-cli-append-stdin
+  "The stdin of a `claude -p` call one of whose messages carries `:append`
+  (`signature/append-blocks`), or nil when none does: one stream-json user
+  message whose content is the turn's zones, then its blocks as they are.
+
+  The CLI marks the last block for the cache, and the API reuses a prompt up
+  to a block an earlier call marked. So the next call of the turn, which only
+  adds blocks, reads all of this one; as one text it read none of it, 69 % of
+  what a session wrote being what its last call had sent (byj-0p58). No
+  `cache_control` of our own: its ttl has to agree with the CLI's, which
+  changes with the person's plan, and one that does not is a 400."
+  [messages]
+  (when-let [{:keys [blocks]} (some :append messages)]
+    (let [zones (for [m messages :when (= "system" (:role m))
+                      [label text] (:parts m)
+                      :when (contains? claude-cli-turn-zones label)]
+                  text)]
+      (json/write-str
+       {:type "user"
+        :message {:role "user"
+                  :content (into (if (seq zones) [{:type "text" :text (str (str/join "\n\n" zones) "\n\n")}] [])
+                                 (map (fn [{:keys [text image]}]
+                                        (if image (anthropic-image image) {:type "text" :text text})))
+                                 blocks)}}))))
+
 (defmethod chat* :claude-code [{:keys [timeout-ms] :as lm} messages {:keys [json-schema on-chunk on-event on-stream-restart]}]
   (let [;; a sampling parameter the caller asked for that no flag can carry.
         ;; Said once per call rather than swallowed: a measurement that ran at
@@ -1713,14 +1740,16 @@
                           {:ignored ignored :model (:model lm)
                            :why "claude -p takes no sampling parameters"}))
         [system user] (claude-cli-prompt messages)
-        ;; images go as a stream-json message, which the CLI reads only with
-        ;; stream-json out (byj-6xl.3)
+        ;; images, and a turn's blocks, go as a stream-json message, which the
+        ;; CLI reads only with stream-json out (byj-6xl.3)
         images (message-images messages)
-        stream? (or (:stream? lm) (boolean (seq images)))
-        stdin (if (seq images) (claude-cli-image-stdin user images) user)
+        json-stdin (or (claude-cli-append-stdin messages)
+                       (when (seq images) (claude-cli-image-stdin user images)))
+        stream? (or (:stream? lm) (boolean json-stdin))
+        stdin (or json-stdin user)
         system (cond-> system json-schema (str (structured-output-directive)))
         cmd (cond-> (claude-cli-args lm system json-schema stream?)
-              (seq images) (into ["--input-format" "stream-json"])
+              json-stdin (into ["--input-format" "stream-json"])
               ;; :cli-command swaps the executable (tests stand a script in)
               (:cli-command lm) (assoc 0 (:cli-command lm)))
         ;; brainyard strips CLAUDECODE from the child: set when the host itself

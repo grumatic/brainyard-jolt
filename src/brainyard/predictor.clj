@@ -478,6 +478,9 @@
     :dir           the directory a model that runs as a process (claude -p)
                    is started in; this process's cwd when absent
     :images        [{:media-type :data}] the user message carries (byj-6xl.3)
+    :records       {input-key [{:iteration :text}]}: an input that grows by the
+                   record, for a provider that caches it so
+                   (`signature/append-blocks`)
 
   Returns {:predictor-id :params-source :outputs :reasoning :usage}, plus
   :attempted-tool-calls when the provider saw the model call tools natively
@@ -485,7 +488,7 @@
   ex-info with :kind :empty or :malformed for an unusable reply, a malformed
   one with what the model said as :raw-text (byj-28ig), or the LLM
   layer's error for a failed call."
-  [{id :predictor/id :as p} inputs {:keys [zones on-event on-chunk on-stream-restart images] :as opts}]
+  [{id :predictor/id :as p} inputs {:keys [zones on-event on-chunk on-stream-restart images records] :as opts}]
   (let [{:keys [params source skipped]} (resolve-params p opts)
         env (:env-fn opts)
         lm0 (resolve-lm p params opts)
@@ -503,12 +506,16 @@
              proc-env (assoc :proc-env proc-env))
         signature (asked-outputs (apply-params (:signature p) params) zones)
         demos (prepare-demos params)
-        built (sig/build-messages signature inputs zones {:demos demos :images images})
+        built (sig/build-messages signature inputs zones {:demos demos :images images :records records})
         ;; a retry's note on what the last reply got wrong, after the inputs
         ;; (a :predictor/run node's :retries, byj-05ef)
         messages (if (str/blank? (str (:correction opts)))
                    built
-                   (update built (dec (count built)) update :content #(str % "\n\n" (:correction opts))))
+                   (update built (dec (count built))
+                           (fn [m]
+                             (let [note (str "\n\n" (:correction opts))]
+                               (cond-> (update m :content str note)
+                                 (:append m) (update-in [:append :blocks] conj {:text note}))))))
         emit (fn [e d] (events/emit! on-event e d))
         base {:predictor-id id :params-source source :params-version (:version params)
               :inputs inputs}
@@ -516,7 +523,7 @@
     (when (seq skipped) (emit :predictor/params-skipped {:predictor-id id :skipped skipped}))
     ;; each zone by its name and length, not its words again: the prompt is
     ;; :content, and the zones' bounds are what a cache breakpoint is read by (byj-tky)
-    (emit :agent.llm/request {:messages (mapv (fn [m] (cond-> m
+    (emit :agent.llm/request {:messages (mapv (fn [m] (cond-> (dissoc m :append)
                                                         (:parts m) (update :parts #(mapv (fn [[zone text]] [zone (count text)]) %))
                                                         ;; an image by its type and size, never its bytes
                                                         (:images m) (update :images #(mapv (fn [i] {:media-type (:media-type i) :chars (count (:data i))}) %))))

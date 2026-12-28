@@ -333,7 +333,10 @@ first calls within five minutes and 40 % of the calls inside a turn wrote
 and `user-context` head the user's text on stdin, and the system prompt is
 the same for every call of a session (RFC-015). The model reads the same
 words, in the user message rather than the system one; other providers keep
-brainyard's layout, with cache breakpoints at the zones' bounds.
+brainyard's layout, with cache breakpoints at the zones' bounds. A think-act
+call's stdin is also sent as blocks, one an iteration, that the turn's next
+call only adds to, and the line that closes brainyard's user message ends the
+system prompt (byj-0p58): as one text, each call wrote all of it again.
 
 <!-- divergence: native-tool-calls-recovered -->
 **Tools a model calls natively are recovered.** Behind `claude -p`, haiku

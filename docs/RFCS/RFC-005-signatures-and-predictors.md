@@ -410,7 +410,7 @@ raw expectation beside the coerced output, or leave `score` out of the first cut
 | `(run p inputs {:lm :lm-override :lm-tiers :zones :params :params-roots :on-event})` | One call. Emits `:predictor/call` on success and failure. |
 | `(resolve-lm p params opts)` | The LM this call runs on, by the order above. |
 
-`brainyard.signature`: `build-messages`, `system-message`, `user-message`,
+`brainyard.signature`: `build-messages`, `append-blocks`, `system-message`, `user-message`,
 `render-demos`, `output-json-schema`, `cot-outputs`, `normalize-outputs`.
 
 Tree leaves (`brainyard.agent`): `:react/think-act` (node `:predictor`,

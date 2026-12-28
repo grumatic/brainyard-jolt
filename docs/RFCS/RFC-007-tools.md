@@ -86,7 +86,7 @@ Relative paths resolve against `(:working-dir config)`.
 
 `read-file` of a PNG, JPEG, GIF or WebP, by extension, reads no text: it
 puts the file, base64, in the turn's `:turn-images` and answers `{:path
-:size :media-type :note}`. Every later call of the turn carries those images
+:size :media-type :note}`, with the iteration that read it. Every later call of the turn carries those images
 on its user message (RFC-006 "Images"), the latest `:max-turn-images` (4),
 since each call is the whole prompt again and each image costs its tokens on
 every one; a file over `:max-image-bytes` (3.75 MB, Anthropic's 5 MB of

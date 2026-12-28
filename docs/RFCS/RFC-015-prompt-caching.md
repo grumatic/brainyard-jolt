@@ -112,6 +112,31 @@ it opt-in.
   instead (`llm/claude-cli-turn-zones`, `claude-cli-prompt`, byj-2ez), and the
   system prompt is the same for every call of a session — divergence
   `claude-cli-turn-zones-on-stdin`.
+
+  **Within a turn, stdin only grows** (byj-0p58). The API reuses a prompt up
+  to a block an earlier call marked, and the CLI marks the last one alone. As
+  one text, whose end is different in every call, stdin was written again
+  whole by each: in one long session (191 opus calls, 2026-12-28/29) 21.0 M
+  tokens were written, 69 % of them exactly what the call before had sent. So
+  a call that gives its input's records (`signature/append-blocks`; think-act's
+  `iterations`) goes as one stream-json message of blocks
+  (`llm/claude-cli-append-stdin`): the turn's zones, the question, then a
+  block an iteration, with nothing after them. The line that closed the user
+  message ends the system prompt instead, and an image follows the record of
+  the iteration that read it, not the head of the message, where a new one
+  moved everything. byj places no `cache_control` of its own: its ttl must
+  agree with the CLI's (an hour, or five minutes, by the person's plan), and
+  a call where it does not is refused with a 400.
+
+  Measured on one task, six files read one after another (2026-12-29; haiku
+  three times each way, sonnet once; every answer right): tokens written went
+  from 229 k to 116 k on haiku over the three, in 25 calls and 24, and from
+  81 k to 36 k on sonnet, in six calls each. A sonnet call wrote 5.0 k, then
+  9.1 k, 13.5 k, 17.5 k and 22.0 k before, and 4.4–4.7 k each now.
+
+  What still writes a turn's text again: a compaction, which rewrites records
+  (RFC-014), and an image `:max-turn-images` lets go, from its place on
+  (`byj-vo71`).
 - Everything else ignores `:parts` and sends what it always sent — the
   OpenAI-format body without them: it had sent them beside `content`, the
   prompt twice (byj-tky).
@@ -210,11 +235,14 @@ provider spec), `:cache-ttl` (`5m`), `:prompt-cache-key`.
 | The system prompt goes once: no body but Anthropic's and Nova's reads `:parts`, an OpenAI-format body leaves them out, and the request event gives each zone's name and length. | `cache-test/the-system-prompt-goes-once` |
 | A Nova model on Bedrock goes through invoke-model with a `cachePoint` on each block an Anthropic mark would close, never with a ttl; without parts or with caching off, one plain block; OpenAI's on Bedrock go through Converse unmarked. | `cache-test/bedrock-routes-by-model-family`, `cache-test/bedrock-nova-carries-cache-points`, `cache-test/bedrock-converse-for-everything-else` |
 | Bedrock's input tokens are fresh + read + write, whichever key names the model uses. | `cache-test/bedrock-invocation-and-usage` |
+| Behind `claude -p`, each call of a turn sends every block of the one before it and adds to them; the closing line is the system prompt's; an image follows the record of the iteration that read it, and comes first when it has none. | `images-test/a-claude-calls-stdin-only-grows-within-a-turn`, `images-test/an-image-with-no-record-of-its-own-comes-first` |
 | OpenAI's parameters are sent only to OpenAI. | `cache-test/openai-takes-its-own-parameters` |
 | The zones a breakpoint covers are byte-identical across a turn's iterations, and ordered most-stable first. | `cache-test/the-cached-prefix-is-byte-stable-across-iterations` |
 
 ## Known gaps
 
+- **A turn's iterations have no breakpoint on the Anthropic and Bedrock
+  paths**, so each call bills them as fresh input (`byj-mprr`).
 - **The direct Anthropic path is unexercised.** It builds the same body through
   the same `anthropic-body`; only the transport differs. No key here
   (`byj-62k`).

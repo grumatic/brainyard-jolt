@@ -200,6 +200,12 @@ stdin: the user message          env: CLAUDECODE removed,
 cwd: the session's project (:dir)
 ```
 
+A message with `:append` (`signature/append-blocks`: a think-act call's
+history, a block an iteration) goes as one stream-json message instead, with
+`--input-format stream-json --output-format stream-json`, so that the turn's
+next call reads this one's from the cache (`claude-cli-append-stdin`, RFC-015
+"Other providers"). Every other provider drops the key and sends `:content`.
+
 `structured-output-directive` is `prompts/structured-output.md`'s words,
 after a blank line (byj-2e8.4); `prompt-golden-test/a-claude-cli-call-with-a-schema`
 holds the argv it ends up in.
@@ -657,7 +663,8 @@ format. `claude -p` takes an image no other way than a `--input-format
 stream-json` user message on stdin, which the CLI reads only with
 `--output-format stream-json`, so a call with images streams
 (`claude-cli-image-stdin`; verified live on haiku, a red PNG answered
-"Red."). Codex, and any format outside `image-formats`, is sent the text
+"Red."); in a message sent as blocks an image follows the record of the
+iteration that read it. Codex, and any format outside `image-formats`, is sent the text
 alone, and `:llm/images-not-sent` says so. An event — `:llm.wire/request`,
 `:llm.cli/call`, `:agent.llm/request` — records an image by its length,
 never its bytes (`without-image-data`): a call's log line would otherwise

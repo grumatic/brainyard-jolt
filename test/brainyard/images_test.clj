@@ -18,6 +18,7 @@
             [brainyard.llm :as llm]
             [brainyard.main]
             [brainyard.sdk :as sdk]
+            [brainyard.signature :as sig]
             [brainyard.tools :as tools]
             [jolt.process :as p]))
 
@@ -79,8 +80,8 @@
         r (agent/ask "what is in dot.png?" {:lm lm :config {:working-dir dir :project-dir dir :max-iterations 3}
                                             :on-event (fn [e d] (swap! events conj [e d]))})]
     (is (= "a dot" (:answer r)))
-    (is (= [{:media-type "image/png" :data png-b64 :source "dot.png"}] (:images (second @seen)))
-        "the next call's user message carries it")
+    (is (= [{:media-type "image/png" :data png-b64 :source "dot.png" :iteration 1}] (:images (second @seen)))
+        "the next call's user message carries it, with the iteration that read it")
     (is (nil? (:images (first @seen))) "the system message carries none")
     (testing "the request event names it by its size, not its bytes"
       (let [[_ d] (last (filter #(= :agent.llm/request (first %)) @events))]
@@ -131,6 +132,54 @@
       (let [[_ d] (first (filter #(= :llm.cli/call (first %)) @events))]
         (is (not (str/includes? (:stdin d) png-b64)))
         (is (str/includes? (:stdin d) (str "<" (count png-b64) " base64 chars>")))))))
+
+(deftest a-claude-calls-stdin-only-grows-within-a-turn
+  ;; byj-0p58: the API reuses a prompt up to a block an earlier call ended at,
+  ;; so each call of a turn begins with every block of the one before it
+  (let [dir (fresh-dir "append")
+        _ (write-png dir "dot.png")
+        _ (spit (io/file dir "a.txt") "alpha")
+        bin (fresh-dir "append-bin")
+        call (fn [path] (reply {:tool-calls [{:name "read-file" :args {:path path}}]}))
+        _ (doseq [[i r] (map-indexed vector [(call "a.txt") (call "dot.png") (call "a.txt") (reply {:answer "done" :goal-achieved true})])]
+            (spit (io/file bin (str "out" (inc i)))
+                  (str (json/write-str {:type "result" :subtype "success" :is_error false :result r}) "\n")))
+        script (io/file bin "fake-claude")
+        _ (spit script (str "#!/bin/bash\ncd '" bin "'\nn=$(( $(ls | grep -c '^in') + 1 ))\ncat > in$n\n"
+                            "printf '%s\\n' \"$@\" > args$n\ncat out$n\n"))
+        _ (p/sh "chmod" "+x" (.getPath script))
+        r (agent/ask "what is there?" {:lm {:provider :claude-code :format :claude-code
+                                            :cli-command (.getAbsolutePath script) :timeout-ms 30000}
+                                       :config {:working-dir dir :project-dir dir :max-iterations 6}})
+        sent (fn [n] (get-in (json/read-str (slurp (io/file bin (str "in" n)))) [:message :content]))
+        calls (mapv sent (range 1 5))]
+    (is (= "done" (:answer r)))
+    (testing "every call begins with the one before it, whole"
+      (doseq [[a b] (partition 2 1 calls)]
+        (is (= a (vec (take (count a) b))))
+        (is (< (count a) (count b)))))
+    (testing "the head ends at the history's name; then a block an iteration"
+      (is (str/ends-with? (:text (peek (first calls))) "question: what is there?\niterations:"))
+      (is (str/starts-with? (:text (peek (second calls))) "\n{:iteration 1,")))
+    (testing "an image follows the record of the iteration that read it"
+      (is (= ["text" "text" "image" "text"] (map :type (take-last 4 (peek calls)))))
+      (is (str/starts-with? (:text (nth (peek calls) (- (count (peek calls)) 3))) "\n{:iteration 2,")))
+    (testing "the closing line is the system prompt's, the same in each call"
+      (is (not-any? #(str/includes? (str (:text %)) "Respond with a JSON object containing the output fields, starting") (peek calls)))
+      (is (str/includes? (slurp (io/file bin "args1")) "Respond with a JSON object containing the output fields, starting"))
+      (is (= (slurp (io/file bin "args1")) (slurp (io/file bin "args4")))))))
+
+(deftest an-image-with-no-record-of-its-own-comes-first
+  ;; the prompt's own images, and one whose iteration was summarized away
+  (let [sig {:inputs [[:question {} :string] [:iterations {} :any]] :outputs [[:answer {} :string]]}
+        blocks (fn [images records]
+                 (:blocks (sig/append-blocks sig {:question "q" :iterations "x"} {:iterations records} images)))
+        kinds (fn [bs] (mapv #(or (:text %) (:source (:image %))) bs))]
+    (is (= ["prompt" "gone" "question: q\niterations:" "\nr3" "three" "\nr3b"]
+           (kinds (blocks [{:source "prompt"} {:source "gone" :iteration 1} {:source "three" :iteration 3}]
+                          [{:iteration 3 :text "r3"} {:iteration 3 :text "r3b"}]))))
+    (testing "an input that something follows is not sent so"
+      (is (nil? (sig/append-blocks sig {:question "q" :iterations "x"} {:question [{:text "q"}]} []))))))
 
 (deftest a-provider-that-takes-no-images-is-sent-the-text-and-says-so
   ;; a format with no method throws once asked, which shows it was asked

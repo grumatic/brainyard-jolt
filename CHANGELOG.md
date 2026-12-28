@@ -6,6 +6,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **A long turn on a `claude-code` model costs much less.** Each call wrote the
+  turn's whole history to the prompt cache again; now it writes only what the
+  last iteration added, and reads the rest. On a task of six steps half as many
+  tokens were written, and a longer turn saves more.
+
 - **A project's answer check no longer costs a turn its answer** when it refuses
   on the last of `:max-iterations`. The answer is kept, and the full-screen
   session says the check refused it and why.

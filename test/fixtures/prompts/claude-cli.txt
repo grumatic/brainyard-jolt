@@ -7,7 +7,7 @@ claude
 === argv 3 ===
 --output-format
 === argv 4 ===
-json
+stream-json
 === argv 5 ===
 --tools
 === argv 6 ===
@@ -25,12 +25,16 @@ json
 === argv 12 ===
 4
 === argv 13 ===
---model
+--include-partial-messages
 === argv 14 ===
-sonnet
+--verbose
 === argv 15 ===
---system-prompt
+--model
 === argv 16 ===
+sonnet
+=== argv 17 ===
+--system-prompt
+=== argv 18 ===
 Your input fields are:
 1. `question` (string): User question
 2. `iterations` (list): Full iteration history (capped + truncated for context budget)
@@ -399,22 +403,29 @@ Answer in one sentence.
   don't re-fetch.
 
 
+Respond with a JSON object containing the output fields, starting with the field `reasoning`, then `tool-calls`, then `answer`, then `goal-achieved`, then `next-user-prompt`.
+
 === STRUCTURED OUTPUT — MANDATORY ===
 You are a headless structured-output endpoint, NOT an interactive assistant. Return your ENTIRE response by calling the StructuredOutput tool with a single JSON object matching the schema. Never reply in prose, markdown, or natural language, and never narrate a plan.
 You can call NO tool directly except StructuredOutput, and you have NO filesystem access: never write files, never run shell or heredocs (e.g. `cat > file <<'EOF'`), and never perform the task yourself. The tools named in the prompt DO exist: they run when you list them in `tool-calls`.
 If you still need information, populate `tool-calls`. Populate `answer` ONLY when the task is complete.
-=== argv 17 ===
+=== argv 19 ===
 --json-schema
-=== argv 18 ===
+=== argv 20 ===
 {"type":"object","properties":{"reasoning":{"type":"string","description":"What is going on, for the person watching you work: what the last result told you that is new, and what you do next and why, naming the file, tool or thing it concerns when that helps. One or two short sentences, plain prose. Do not restate the question, the empty history or earlier iterations. When you answer, this is not shown, since the answer speaks for itself: write only what the answer leaves out, such as what you could not verify or what you assumed, or else the single word \"answering\"."},"tool-calls":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"args":{"type":"object","additionalProperties":{}}},"required":["name","args"],"additionalProperties":false}},"answer":{"type":"string"},"goal-achieved":{"type":"boolean"},"next-user-prompt":{"type":"string"}},"required":["reasoning","tool-calls","answer","goal-achieved","next-user-prompt"],"additionalProperties":false}
+=== argv 21 ===
+--input-format
+=== argv 22 ===
+stream-json
 === stdin ===
+--- block 1 ---
 ## user-context
 ## Turn
 
 - Now: <now>
 - Turn: 1
 
-question: What does notes.txt say?
-iterations: []
 
-Respond with a JSON object containing the output fields, starting with the field `reasoning`, then `tool-calls`, then `answer`, then `goal-achieved`, then `next-user-prompt`.
+--- block 2 ---
+question: What does notes.txt say?
+iterations:
