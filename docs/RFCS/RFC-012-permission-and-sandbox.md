@@ -69,7 +69,8 @@ this), and the gate reads each one:
    tripwire, and what it looks for can appear anywhere. No mode overrides it,
    as with `:tool-deny-tools`.
 2. `:bash-allow-commands` globs match the **program of every segment** — the
-   line split on `;` `&&` `||` `|` and newlines, each segment's first word past
+   line split on `;` `&&` `||` `|` `&` and newlines (the `&` of a redirection,
+   `&>` `>&` `<&`, splits nothing), each segment's first word past
    any `VAR=value` assignments, matched by full token and by basename so `git`
    allows `/usr/bin/git`. An entry of several words names a program's
    subcommands and matches the segment's text as `:bash-ask-commands` reads

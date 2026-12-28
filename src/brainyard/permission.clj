@@ -1536,7 +1536,8 @@
 
 (defn command-segments
   "A command line split into the simple commands a shell would run: on `;`
-  `&&` `||` `|` and line breaks OUTSIDE quotes — a separator inside single or
+  `&&` `||` `|` `&` and line breaks OUTSIDE quotes (not the `&` of a
+  redirection, `&>` `>&` `<&`) — a separator inside single or
   double quotes is text, as the shell reads it (byj-gly.315.14: agent$beads'
   bd create descriptions held `;`, and were refused once a bead). What the
   shell runs at a time this text cannot see — `$(` `` ` `` `<(` `>(` — is
@@ -1545,16 +1546,24 @@
   they ran. Each errs only toward refusing."
   [command]
   (let [s (str command)
-        cuts (transient [])]
+        cuts (transient [])
+        ;; where the last character outside quotes and not escaped was, and
+        ;; which: only such a `>`, `<` or `|` changes what follows it
+        before (volatile! nil)]
     (scan-quotes s (fn [i c q]
                      (when (nil? q)
-                       (let [nxt (when (< (inc i) (count s)) (.charAt s (inc i)))]
+                       (let [nxt (when (< (inc i) (count s)) (.charAt s (inc i)))
+                             [at b] @before
+                             prv (when (= at (dec i)) b)]
+                         (vreset! before [i c])
                          (cond
                            (#{\; \newline} c) (conj! cuts [i 1])
                            (and (= c \&) (= nxt \&)) (conj! cuts [i 2])
+                           ;; `&>`, `>&` and `<&` redirect; any other `&` ends a command
+                           (and (= c \&) (not= nxt \>) (not (#{\> \<} prv))) (conj! cuts [i 1])
                            (and (= c \|) (= nxt \|)) (conj! cuts [i 2])
                            ;; the second of a || or && was cut with the first
-                           (and (= c \|) (not (and (pos? i) (= \| (.charAt s (dec i)))))) (conj! cuts [i 1])
+                           (and (= c \|) (not= prv \|)) (conj! cuts [i 1])
                            :else nil)))))
     (let [cuts (persistent! cuts)
           ;; drop a cut that starts inside the previous one (the 2nd char of && / ||)

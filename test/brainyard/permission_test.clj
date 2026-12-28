@@ -897,7 +897,7 @@
       (is (not (refused? (bash cmd))) (str "lists names: " cmd)))
     (doseq [cmd [(str "grep -rn token " b) (str "rg token " b) (str "cat " b "/share/credentials")
                  (str "ls " b "/share/credentials") (str "find " b " -type f -exec cat {} +") (str "find " b " -type f | xargs cat")
-                 (str "find " b " -name credentials -delete") (str "ls " b " && grep -r token " b) (str "cd " b " && cat share/credentials")
+                 (str "find " b " -name credentials -delete") (str "ls " b " && grep -r token " b) (str "ls " b " & grep -r token " b) (str "cd " b " && cat share/credentials")
                  (str "for f in $(find " b " -type f); do cat $f; done") (str "find " b " -type f | while read f; do cat \"$f\"; done")]]
       (is (refused? (bash cmd)) (str "opens it, or may: " cmd)))
     (is (str/includes? (str (:error (bash (str "grep -rn token " b)))) "A line that only lists")
@@ -1721,6 +1721,21 @@
     (is (= ["a" "b"] (permission/command-segments "a && b")))
     (is (= ["a" "b" "c"] (permission/command-segments "a; b | c")))
     (is (= ["a" "b"] (permission/command-segments "a\nb"))))
+  (testing "a lone & ends a command, as ; does"
+    (is (= ["a" "b"] (permission/command-segments "a & b")))
+    (is (= ["a" "b"] (permission/command-segments "a&b")))
+    (is (= ["a"] (permission/command-segments "a &")))
+    (is (= ["a" "b"] (permission/command-segments "a |& b")))
+    (is (= ["ls" "rm -rf ./src"] (permission/command-segments "ls & rm -rf ./src")))
+    (is (= ["rm -rf ./src" "rm *"]
+           (permission/asked-command {:bash-ask-commands ["rm *"]} "ls & rm -rf ./src"))))
+  (testing "not the & of a redirection, nor one that is quoted or escaped"
+    (doseq [line ["a 2>&1" "a >&2" "a <&3" "a &>f" "a &>>f" "a '&' b" "a \\& b"]]
+      (is (= [line] (permission/command-segments line)) line)))
+  (testing "a > or | that is text changes nothing about what follows it"
+    (is (= ["a \\>" "b"] (permission/command-segments "a \\>& b")))
+    (is (= ["a '>'" "b"] (permission/command-segments "a '>'& b")))
+    (is (= ["a \\|" "b"] (permission/command-segments "a \\|| b"))))
   (testing "the program is the first word past any VAR=value assignments"
     (is (= "bd" (permission/program-of "bd ready")))
     (is (= "bd" (permission/program-of "  BD_HOME=/tmp FOO=1 bd ready")))
@@ -1755,6 +1770,8 @@
       (is (nil? (why "bd ready && git status")))
       (is (nil? (why "BD_HOME=/tmp bd ready")))
       (is (str/includes? (why "bd ready; rm -rf /tmp/x") "`rm` is not in"))
+      (is (str/includes? (why "bd ready & rm -rf /tmp/x") "`rm` is not in"))
+      (is (nil? (why "bd ready 2>&1 &")) "a redirection and a trailing & add no program")
       (is (str/includes? (why "bd ready | grep x") "`grep` is not in"))
       (is (str/includes? (why "sudo bd ready") "`sudo` is not in")
           "a wrapper is a program too — allowing `bd` does not allow sudo"))
