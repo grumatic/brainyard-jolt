@@ -509,8 +509,27 @@ from memory, a failure passed over.
 The rates are not comparable with the first table's: one of its two disputed
 cases, an answer that names the read that would settle it and does not make it,
 now counts as one to refuse, which is what the evaluator's instruction says.
-**Whether ordinary turns come out better with the wider review is not
-measured**, and that is what would change the default.
+With haiku reviewing, the same day: 26/26 caught, 13/18 left alone.
+
+Whether ordinary turns come out better was then asked of haiku, as the turn's
+model and its reviewer (`REPS=3 … gate-turns-eval haiku`): eight tasks on a
+small project the evaluation writes for itself, graded by the answer and by the
+files left, 24 turns a side.
+
+| | right | calls per turn | seconds | cost |
+|---|---|---|---|---|
+| refinements off | **21/24** | 4.0 | 21 | $0.011 |
+| refinements on | **21/24** | 6.3 (**+58%**) | 35 | $0.019 |
+
+**No difference in what was graded.** The tasks were too easy to tell: seven of
+the eight were right every time, on and off. The review sent three answers
+back. Two had miscounted the checks in a file they had read or written, and
+both came back right, which no grade looked at; the third was right as it
+stood. The one task that was missed was missed in all six turns, on and off:
+asked for the default timeout of a fetch, in a project whose `fetch` has none,
+each turn gave that of byj's own `fetch-url` tool, and the review passed all
+three it saw. **It checks an answer against the turn's steps, and a question
+misread at the first step gets by it** (`byj-4e0u`). So the default stays off.
 
 ## Invariants
 

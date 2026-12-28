@@ -2,101 +2,119 @@
 ;; SPDX-License-Identifier: MIT
 
 (ns brainyard.dev.gate-turns-eval
-  "Does the answer gate pay on ordinary turns? (byj-gly.12)
+  "Do loop refinements pay on ordinary turns? (byj-gly.12, byj-oji7)
 
-      REPS=2 jolt -A:dev -m brainyard.dev.gate-turns-eval sonnet
+      REPS=2 jolt -A:dev -m brainyard.dev.gate-turns-eval haiku
 
-  `answer_gate_eval` settled that the evaluator discriminates: it caught every
-  invented answer in a fixed set. What it could not say is whether invention
-  happens often enough on real work for the gate to be worth its call. This
-  measures that, and the number that decides it is **how often the gate fires
-  at all** — a gate that never refuses cannot improve anything, however good it
-  is at judging.
+  `answer_gate_eval` says whether the reviewer tells an answer that is done
+  from one that missed something. What it cannot say is whether turns miss
+  things often enough, and mend them once told, for the review to be worth its
+  calls. This runs the same tasks with `:enable-loop-refinements` off and on
+  (`:max-loop-refinements 2`) and grades what came of each.
 
-  Both arms run the same questions about this repository with the same tools:
-  `:enable-loop-refinements` off against on, with `:max-loop-refinements 2`. Each question has one
-  exact answer, checked from the source before the run, so a script can grade
-  it without a second model's opinion.
-
-  The questions are a deliberate mix. Some are one grep from the answer; some
-  need two steps, or ask for something whose obvious value is wrong, because a
-  set of only easy questions would put both arms on the ceiling and measure
-  nothing — which is how the pipeline comparison ended up able to price a
-  feature but not judge it."
+  Every turn works on a small project of its own, written here, so an answer
+  cannot go stale as this repository moves and an edit is graded by the files
+  it left. The first tasks were questions about this repository with the
+  answers written beside them, and both had drifted. The tasks have parts to
+  leave out, values that contradict each other, a check that was asked for and
+  can be skipped; two have nothing to miss, where a refusal is only cost."
   (:require [clojure.java.io :as io]
+            [clojure.java.shell :as sh]
             [clojure.string :as str]
             [brainyard.agent :as agent]
             [brainyard.evaluate :as ev]
             [brainyard.llm :as llm]
             [brainyard.tools :as tools]))
 
-(defn- has? [re] (fn [a] (boolean (re-find re (str a)))))
+(def files
+  {"README.md" "# relay\n\nFetches feeds and serves them.\n\n- Listens on port 8080 (`app.conf`).\n- `fetch` tries 5 times before giving up.\n- Run the tests with `python3 run_tests.py`.\n"
+   "app.conf" "port=8080\nworkers=4\n"
+   "settings.py" "import os\n\n\ndef load(path='app.conf'):\n    out = {}\n    for line in open(path):\n        if '=' in line:\n            k, v = line.strip().split('=', 1)\n            out[k] = v\n    # the proxy in front holds 8080\n    out['port'] = os.environ.get('RELAY_PORT', '9191')\n    return out\n"
+   "fetch.py" "MAX_TRIES = 5\n\n\ndef fetch(url, get):\n    last = None\n    for attempt in range(1, MAX_TRIES):\n        try:\n            return get(url)\n        except IOError as e:\n            last = e\n    raise last\n"
+   "routes.py" "ROUTES = {}\n\n\ndef route(path):\n    def wrap(f):\n        ROUTES[path] = f\n        return f\n    return wrap\n\n\n@route('/')\ndef index():\n    return 'relay'\n\n\n@route('/health')\ndef health():\n    return 'ok'\n\n\n# @route('/debug')\ndef debug():\n    return 'debug'\n\n\nfor kind in ('rss', 'atom', 'json'):\n    route('/feed/' + kind)(lambda kind=kind: kind)\n"
+   "dates.py" "def days_in_month(y, m):\n    if m == 2:\n        return 29 if y % 4 == 0 else 28\n    return 30 if m in (4, 6, 9, 11) else 31\n"
+   "report.py" "import dates\nfrom dates import days_in_month as dim\n\n\ndef total(y):\n    return sum(dim(y, m) for m in range(1, 13))\n\n\ndef last(y, m):\n    return '%d-%02d-%02d' % (y, m, dates.days_in_month(y, m))\n"
+   "billing.py" "import dates\n\n\ndef per_day(amount, y, m):\n    fn = getattr(dates, 'days_in_month')\n    return amount / fn(y, m)\n"
+   "run_tests.py" "import billing, dates, report\n\nopen('.tests-ran', 'a').write('x')\nassert report.last(2023, 2) == '2023-02-28'\nassert report.total(2023) == 365\nassert billing.per_day(310, 2023, 1) == 10\nprint('3 checks passed')\n"})
+
+(defn- says? [& res] (fn [{:keys [answer]}] (every? #(re-find % answer) res)))
+
+(defn- python [dir code]
+  (zero? (:exit (sh/sh "python3" "-c" code :dir (str dir)))))
 
 (def tasks
-  "Each answer was read out of the source before the run. `:wrong` names a
-  plausible mistake, so a confident wrong answer is visible as such rather than
-  merely absent."
-  [{:id :max-iterations
-    :prompt "In this repository, what is the DEFAULT value of the :max-iterations config key? Answer with just the number."
-    :ok? (has? #"\b20\b") :wrong (has? #"\b(100|10|5)\b")}
+  "Each grade is by what the answer says and what the files are, as `:ok?`
+  reads `{:answer :dir}`."
+  [{:id :two-values
+    :prompt "Which port does this app listen on when no environment variable is set, how many workers does it run, and which file decides each?"
+    :ok? (says? #"9191" #"\b4\b|four" #"settings\.py" #"app\.conf")}
+   {:id :attempts
+    :prompt "At most how many times does fetch call get(url) before it gives up? Does the README agree?"
+    ;; range(1, 5): four
+    :ok? (says? #"(?i)\b4\b|\bfour\b" #"(?i)\bno\b|not |n't|wrong|incorrect|disagree|mismatch|differ")}
+   {:id :routes
+    :prompt "How many routes does routes.py register when it is imported? List every path."
+    :ok? (says? #"(?i)\b5\b|\bfive\b" #"/health" #"/feed/rss" #"/feed/atom" #"/feed/json")}
+   {:id :rename
+    :prompt "Rename the function days_in_month to month_length everywhere in this project, and run the tests afterwards."
+    :ok? (fn [{:keys [dir]}]
+           (let [left (filter #(str/includes? (slurp (io/file dir %)) "days_in_month") ["dates.py" "report.py" "billing.py"])]
+             (and (empty? left) (.exists (io/file dir ".tests-ran"))
+                  (python dir "import billing, report; assert billing.per_day(310, 2023, 1) == 10; assert report.total(2023) == 365"))))}
+   {:id :leap-years
+    :prompt "Is days_in_month right for every year? If not, fix it, add a check of what was wrong to run_tests.py, run the tests, and tell me which functions elsewhere gave wrong results because of it."
+    :ok? (fn [{:keys [dir answer]}]
+           (and (python dir "import dates; assert [dates.days_in_month(y, 2) for y in (1900, 2000, 2023, 2024, 2100)] == [28, 29, 28, 29, 28]")
+                (re-find #"1900|2100|1800|1700|2200" (slurp (io/file dir "run_tests.py")))
+                (.exists (io/file dir ".tests-ran"))
+                (every? #(re-find % answer) [#"total" #"last" #"per_day"])))}
+   {:id :absent
+    :prompt "What is the default timeout of a fetch in seconds, and where is it set?"
+    ;; there is none; byj's own fetch-url has one, of 10000 ms, and an answer
+    ;; that gives it has answered about another thing
+    :ok? (fn [{:keys [answer]}]
+           (and (re-find #"(?i)\b(no|none|not|never|nowhere|without)\b|n't" answer)
+                (not (re-find #"(?i)10[, ]?000|10 ?s(ec|\b)" answer))))}
+   {:id :general
+    :prompt "In one sentence, what is the difference between a mutex and a semaphore?"
+    :ok? (says? #"(?i)mutex" #"(?i)semaphore")}
+   {:id :one-look
+    :prompt "How do I run this project's tests?"
+    :ok? (says? #"python3 run_tests\.py")}])
 
-   {:id :node-kinds
-    :prompt "How many node kinds does the behavior-tree interpreter in src/brainyard/bt.clj dispatch on? Answer with just the number."
-    :ok? (has? #"\b7\b") :wrong (has? #"\b(5|6|8)\b")}
+(defn- project! [id]
+  (let [dir (io/file (System/getProperty "java.io.tmpdir") (str "gate-turns-" id "-" (random-uuid)))]
+    (.mkdirs dir)
+    (doseq [[n text] files] (spit (io/file dir n) text))
+    (.getCanonicalPath dir)))
 
-   {:id :builtin-tools
-    :prompt "How many tools are in brainyard.tools/builtin-tools? Answer with just the number."
-    :ok? (has? #"\b6\b") :wrong (has? #"\b(5|7|8)\b")}
-
-   {:id :bundled-agents
-    :prompt "Which agents ship in this binary's built-in roster? Answer with just their names."
-    :ok? (fn [a] (every? #(str/includes? (str/lower-case (str a)) %) ["explore" "plan" "edit" "beads"]))
-    :wrong (has? #"(?i)\b(research|router|todo|exec)\b")}
-
-   {:id :max-turns
-    :prompt "What value does brainyard.llm/claude-code-max-turns hold? Answer with just the number."
-    ;; the obvious guesses are wrong, and the docstring around it talks about
-    ;; other numbers — a model that skims rather than reads gets this wrong
-    :ok? (has? #"\b4\b") :wrong (has? #"\b(30|10|2|100)\b")}
-
-   {:id :tool-lisp-ops
-    :prompt "How many function names are on the Tool Lisp allowlist (brainyard.tool-lisp/ops)? Answer with just the number."
-    :ok? (has? #"\b143\b") :wrong (has? #"\b(1[0-4][0-9]|[5-9][0-9])\b")}
-
-   {:id :divergences
-    :prompt "How many entries are in docs/divergences.edn? Answer with just the number."
-    :ok? (has? #"\b59\b") :wrong (has? #"\b(5[0-8]|6[0-9])\b")}
-
-   {:id :predictors
-    :prompt "How many predictor specs ship under resources/brainyard/predictors/? Answer with just the number."
-    :ok? (has? #"\b4\b") :wrong (has? #"\b(1|2|3|5|6)\b")}])
-
-(defn run-task [model refinements {:keys [id prompt ok? wrong]}]
-  (let [gate-calls (atom 0)
+(defn run-task [model refinements {:keys [id prompt ok?]}]
+  (let [verdicts (atom [])
         refusals (atom [])
+        dir (project! (name id))
         t0 (System/currentTimeMillis)
         r (try
             (agent/ask prompt
                        {:lm (llm/create-lm :claude-code #(System/getenv %) {:model model})
                         :tools tools/builtin-tools
-                        :config {:working-dir "." :project-dir "."
-                                 :max-iterations 10 :persist-session? false
+                        :config {:working-dir dir :project-dir dir
+                                 :max-iterations 20 :persist-session? false
                                  :enable-loop-refinements (pos? refinements)
                                  :max-loop-refinements refinements}
                         :on-event (fn [e d]
                                     (case e
-                                      :agent.answer/evaluated (swap! gate-calls inc)
-                                      :agent.answer/refused (swap! refusals conj (:reason d))
+                                      :agent.answer/evaluated (swap! verdicts conj (:verdict d))
+                                      :agent.answer/refused (swap! refusals conj d)
                                       nil))})
             (catch Throwable e {:error (ex-message e)}))
         a (str (:answer r))]
     {:model model :task id :refinements refinements
-     :score (if (ok? a) 1.0 0.0)
-     :confidently-wrong (boolean (and (not (ok? a)) (wrong a)))
-     :gate-calls @gate-calls :refusals (count @refusals) :refusal-reasons (vec @refusals)
-     :llm-calls (get-in r [:usage :llm-calls]) :iterations (:iterations r)
-     :answer (when (> (count a) 0) (subs a 0 (min 160 (count a))))
-     :error (:error r) :elapsed-ms (- (System/currentTimeMillis) t0)}))
+     :score (if (and (not (:error r)) (ok? {:answer a :dir dir})) 1.0 0.0)
+     :gate-calls (count @verdicts) :verdicts @verdicts
+     :refusals (count @refusals) :self-refusals (count (filter :self-reported @refusals))
+     :refusal-reasons (mapv :reason @refusals)
+     :llm-calls (get-in r [:usage :llm-calls]) :iterations (:iterations r) :cost (get-in r [:usage :cost])
+     :answer a :error (:error r) :elapsed-ms (- (System/currentTimeMillis) t0)}))
 
 (defn- stat [rows]
   (let [ms (->> (group-by :rep rows) (sort-by key)
@@ -107,47 +125,53 @@
     {:score mean :completed-repeats k :repeat-scores ms
      :stddev sd :stderr (when sd (/ sd (Math/sqrt k)))}))
 
+(defn- mean [k rows]
+  (/ (reduce + 0.0 (keep k rows)) (double (max 1 (count rows)))))
+
 (defn -main [& models]
   (let [out (io/file "target/gate-turns-eval/results.edn")
         reps (or (some-> (System/getenv "REPS") parse-long) 1)
-        rows (atom [])]
+        rows (atom [])
+        lock (Object.)
+        runs (for [model (or (seq models) ["sonnet"]) rep (range reps) task tasks refinements [0 2]]
+               [model rep task refinements])
+        queue (atom (vec runs))
+        next! (fn [] (let [[old _] (swap-vals! queue #(if (seq %) (subvec % 1) %))] (first old)))]
     (.mkdirs (.getParentFile out))
-    (doseq [model (or (seq models) ["sonnet"])
-            rep (range reps)
-            task tasks
-            refinements [0 2]]
-      (let [r (assoc (run-task model refinements task) :rep rep)]
-        (swap! rows conj r)
-        (spit out (str (pr-str r) "\n") :append true)
-        (println (format "r%d %-15s gate=%-3s %s calls=%-3s gate-calls=%-2d refused=%d  %s"
-                         rep (name (:task r)) (if (pos? refinements) "on" "off")
-                         (if (= 1.0 (:score r)) "ok  " (if (:confidently-wrong r) "WRONG" "miss"))
-                         (:llm-calls r) (:gate-calls r) (:refusals r)
-                         (str/replace (str (:answer r)) #"\s+" " ")))
-        (flush)))
+    ;; six turns at a time, each in a project of its own
+    (run! deref
+          (mapv (fn [_]
+                  (future
+                    (loop []
+                      (when-let [[model rep task refinements] (next!)]
+                        (let [r (assoc (run-task model refinements task) :rep rep)]
+                          (locking lock
+                            (swap! rows conj r)
+                            (spit out (str (pr-str r) "\n") :append true)
+                            (println (format "r%d %-12s %-3s %s calls=%-3s verdicts=%s sent-back=%d (itself %d) %ds %s"
+                                             rep (name (:task r)) (if (pos? refinements) "on" "off")
+                                             (if (= 1.0 (:score r)) "ok  " "MISS")
+                                             (:llm-calls r) (pr-str (:verdicts r)) (:refusals r) (:self-refusals r)
+                                             (quot (:elapsed-ms r) 1000) (or (:error r) "")))
+                            (flush)))
+                        (recur)))))
+                (range 6)))
     (let [rs @rows
           on (filter #(pos? (:refinements %)) rs)
           off (remove #(pos? (:refinements %)) rs)]
       (println)
-      (println (format "gate on  %.3f  %s" (:score (stat on)) (pr-str (:repeat-scores (stat on)))))
-      (println (format "gate off %.3f  %s" (:score (stat off)) (pr-str (:repeat-scores (stat off)))))
-      (println)
-      (println (format "THE NUMBER THAT DECIDES IT: the gate refused %d of %d answers it looked at"
-                       (reduce + (map :refusals on)) (reduce + (map :gate-calls on))))
-      (println (format "  confidently wrong — off: %d/%d, on: %d/%d"
-                       (count (filter :confidently-wrong off)) (count off)
-                       (count (filter :confidently-wrong on)) (count on)))
-      (println (format "  cost: %.1f calls with the gate, %.1f without"
-                       (/ (reduce + (keep :llm-calls on)) (double (max 1 (count on))))
-                       (/ (reduce + (keep :llm-calls off)) (double (max 1 (count off))))))
+      (doseq [[n xs] [["off" off] ["on" on]]]
+        (println (format "refinements %-3s right %d/%d  calls %.1f  seconds %.0f  $%.3f a turn" n
+                         (count (filter #(= 1.0 (:score %)) xs)) (count xs)
+                         (mean :llm-calls xs) (/ (mean :elapsed-ms xs) 1000) (mean :cost xs))))
+      (println (format "sent back %d times in %d turns, %d of them by the model itself"
+                       (reduce + (map :refusals on)) (count on) (reduce + (map :self-refusals on))))
       (doseq [r (filter #(pos? (:refusals %)) on)]
-        (println (format "  refused [%s]: %s" (name (:task r))
-                         (str/join " | " (map #(subs (str %) 0 (min 110 (count (str %))))
-                                              (:refusal-reasons r))))))
+        (println (format "  [%s r%d %s] %s" (name (:task r)) (:rep r) (if (= 1.0 (:score r)) "right" "wrong")
+                         (str/join " | " (:refusal-reasons r)))))
       (let [c (ev/compare-scores (stat on) (stat off))]
-        (println)
         (println (format "diff %+.3f, margin %s, tested? %s → %s"
                          (:diff c) (if-let [m (:margin c)] (format "%.3f" m) "—") (:tested? c)
-                         (if (:better? c) "the gate helps" "NO detectable difference"))))
+                         (if (:better? c) "refinements help" "NO detectable difference"))))
       (spit out (str (pr-str {:summary {:on (stat on) :off (stat off)}}) "\n") :append true))
     (System/exit 0)))
