@@ -895,7 +895,7 @@
   "A turn that optionally calls a tool, then answers. `think` supplies extra
   think-step outputs per answer number; `verdicts` supplies the gate's verdict
   per gate call. Returns [result call-kinds think-prompts]."
-  [cfg {:keys [tool? think verdicts tree registry] :or {think (constantly nil) verdicts {}}}]
+  [cfg {:keys [tool? think verdicts tree registry on-event] :or {think (constantly nil) verdicts {}}}]
   (let [calls (atom []) n (atom 0) g (atom 0) prompts (atom [])]
     [(agent/ask "what is in notes.txt?"
                 {:lm {:provider :mock :format :mock
@@ -916,7 +916,7 @@
                                    (merge {:reasoning "r" :tool-calls [] :answer (str "v" i)}
                                           (think i))))))))}
                  :config (merge {:working-dir "." :max-iterations 6 :persist-session? false} cfg)
-                 :tree tree :registry registry})
+                 :tree tree :registry registry :on-event on-event})
      @calls @prompts]))
 
 (def ^:private said-done (constantly {:goal-achieved true}))
@@ -1282,7 +1282,18 @@
                                  :tree (slotted check) :registry reg})]
         (is (= [:think :think] calls))
         (is (= "v1" (:answer r)))
-        (is (= :answer-channel (:terminated-by r)))))))
+        (is (= :answer-channel (:terminated-by r)))))
+    (testing "nor on the last iteration, where the turn would end with no answer (byj-wf3c)"
+      (let [said (atom [])
+            [r calls] (gate-run {:max-iterations 1}
+                                {:think (constantly {:goal-achieved true :answer "v1"})
+                                 :on-event (fn [e d] (when (= :agent.answer/check-overruled e) (swap! said conj d)))
+                                 :tree (slotted check) :registry reg})]
+        (is (= [:think] calls))
+        (is (= "v1" (:answer r)))
+        (is (= :answer-channel (:terminated-by r)))
+        (is (= [{:reason "v1 is never right here." :why :max-iterations}]
+               (map #(select-keys % [:reason :why]) @said)) "and it says the check refused it")))))
 
 (deftest read-file-pages-a-file-too-big-for-one-result
   ;; a whole read of a spill was cut and spilled again, and the model read that

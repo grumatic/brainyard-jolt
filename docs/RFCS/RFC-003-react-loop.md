@@ -423,7 +423,9 @@ also read `:turn-start`, the work tree's snapshot as the turn began.
   refuses the answer, and the reason is what it left in `:ext/critique`.
   `:react/answer-check-spent?` lets the answer through once the turn has
   been refused `:max-answer-checks` times (default 2), counting every
-  refusal. So a check cannot refuse forever, even with the answer gate off.
+  refusal, and on the turn's last iteration (`byj-wf3c`). So a check cannot
+  refuse forever, even with the answer gate off, nor leave a turn with no
+  answer; `:agent.answer/check-overruled` says when it was passed over.
 
 ### What is measured, and what is not
 
@@ -524,7 +526,7 @@ measured**, and that is what would change the default.
 | An answer the tools do not support is refused, and the reason returns as an instruction. | `agent-test/an-answer-the-tools-do-not-support-is-refused` |
 | A critic that cannot judge accepts, and the gate cannot refuse forever. | `agent-test/a-critic-that-cannot-judge-does-not-cost-a-turn-its-answer` |
 | The loop's slots are empty unless a project attaches to them. What is attached after the tools is heard in the next iteration, and its failure costs the turn nothing. | `agent-test/the-bundled-loop-offers-its-slots-empty`, `agent-test/an-attachment-after-the-tools-is-heard-next-iteration`, `agent-test/an-attachment-after-the-tools-that-fails-costs-the-turn-nothing` |
-| A project's answer check runs before every stamp, refuses for its own reason on each path that accepts, and stops refusing at `:max-answer-checks`. | `agent-test/the-answer-check-sits-before-every-stamp`, `agent-test/a-projects-answer-check-refuses-on-every-path-that-accepts` |
+| A project's answer check runs before every stamp, refuses for its own reason on each path that accepts, and stops refusing at `:max-answer-checks` and on the turn's last iteration, saying so. | `agent-test/the-answer-check-sits-before-every-stamp`, `agent-test/a-projects-answer-check-refuses-on-every-path-that-accepts` |
 | A malformed reply is repaired with a notice and the loop continues. | `agent-test/malformed-reply-is-repaired` |
 | A reply that writes tool calls as markup in prose around its object is malformed, not that object; a reply that is one object whole is taken whatever its strings say. | `agent-test/tool-calls-written-as-prose-markup-are-repaired` |
 | How often a reply is repaired, and which failures the model hears of, are the repair node's opts; the bundled tree names the config keys, and a node without them reads the config. | `agent-test/how-often-to-repair-is-the-repair-nodes` |

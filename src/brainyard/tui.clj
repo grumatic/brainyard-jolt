@@ -1262,6 +1262,14 @@
     (= field (:field live)) (update live :text str text)
     :else (cond-> {:field field :text text} predictor-id (assoc :predictor-id predictor-id))))
 
+(defn- overruled
+  "The line that says an answer stands though a project's check refused it
+  (byj-wf3c)."
+  [{:keys [reason why]}]
+  (str "answer kept, though this project's check refused it: "
+       (if (= :max-iterations why) "no iteration left" "no refusal left")
+       (when-not (str/blank? (str reason)) (str " · " (str/replace (str/trim (str reason)) #"\s+" " ")))))
+
 (defn- sent-back
   "The line that says why an answer that was on the screen is gone."
   [{:keys [reason]}]
@@ -1324,7 +1332,7 @@
 (def ^:private child-events
   "What a child turn says that belongs in ITS transcript rather than the
   root's. The rest — the spinner, the counts, a problem — is the session's."
-  #{:agent.llm/chunk :agent.llm/stream-restarted :agent.answer/refused :agent.iteration/start :agent.tools/calls :agent.tools/results
+  #{:agent.llm/chunk :agent.llm/stream-restarted :agent.answer/refused :agent.answer/check-overruled :agent.iteration/start :agent.tools/calls :agent.tools/results
     :agent.context/budgeted :agent.think/reasoning :agent.tools/recovered :permission/classified
     ;; a workflow's steps, as agent$claude's are (byj-gly.299)
     :agent.tree/step-start :agent.tree/step-progress :agent.tree/step-end
@@ -1424,6 +1432,7 @@
     :agent.tools/calls (swap! subs update-in [id :iter] #(assoc (or % {:n 1}) :calls (vec (:tool-calls data))))
     :agent.tools/results (swap! subs update-in [id :iter] #(assoc (or % {:n 1}) :results (pretty-results (sized (:results data)))))
     :permission/classified (swap! subs update-in [id :iter] with-verdict data)
+    :agent.answer/check-overruled (sub-say! c id {:kind :info :text (overruled data)})
     :agent.context/budgeted
     (when (seq (:compactions data))
       (sub-say! c id {:kind :info :text (str "context compacted · " (:total-tokens data) " → " (:after-tokens data) " tokens")})))
@@ -5486,6 +5495,7 @@
          :agent.answer/refused
          (do (reset! (:live c) nil)
              (say! c :info (sent-back data)))
+         :agent.answer/check-overruled (say! c :info (overruled data))
 
          ;; the iteration, as a block that grows while it runs and is frozen
          ;; into the transcript when the next one starts (brainyard's sticky

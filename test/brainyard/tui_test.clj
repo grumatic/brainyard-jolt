@@ -516,7 +516,16 @@
     (g/frame!)
     (is (not (str/includes? (screen-text r) "It is port 3000.")))
     (is (str/includes? (screen-text r) "answer sent back · Read the config."))
-    (is (str/includes? (screen-text r) "Reading it"))))
+    (is (str/includes? (screen-text r) "Reading it"))
+    (testing "one kept over a project's check says that (byj-wf3c)"
+      (on :agent.answer/check-overruled {:reason "Not committed." :why :max-iterations})
+      (g/frame!)
+      (is (str/includes? (str/replace (screen-text r) #"\s+" " ")
+                         "check refused it: no iteration left · Not committed."))
+      (on :agent.answer/check-overruled {:reason "The child's." :why :max-answer-checks :subagent-id "sa-1"})
+      (g/frame!)
+      (is (not (str/includes? (screen-text r) "The child's.")) "a subagent's goes to its own view")
+      (is (str/includes? (pr-str (get @(:subs (:cells r)) "sa-1")) "no refusal left · The child's.")))))
 
 (deftest an-iterations-thought-stays-above-its-calls
   ;; byj-gly.280.3: streamed, the thought vanished once the reply landed; it is

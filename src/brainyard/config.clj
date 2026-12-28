@@ -325,7 +325,7 @@
                           :doc "With :enable-loop-refinements, how many times a turn may be sent back before its answer is taken as it is. A file's :max-refinements, its name before byj-oji7, is read as it, and turns the reviews on when above 0."}
    ;; a project's own answer check, attached to :react/ext-answer-check (RFC-072)
    :max-answer-checks {:type "integer" :default 2 :family :loop
-                       :doc "How many refusals a turn may have before a check attached to the ReAct loop's answer-check slot no longer refuses its answer (RFC-072). Every refusal counts, the answer gate's too."}
+                       :doc "How many refusals a turn may have before a check attached to the ReAct loop's answer-check slot no longer refuses its answer (RFC-072). Every refusal counts, the answer gate's too. Nor does it refuse on the turn's last iteration."}
    ;; MCP servers as tools (RFC-024)
    :mcp? {:type "boolean" :default true :family :tools
           :doc "Offer mcp$servers when any MCP server is connected."}

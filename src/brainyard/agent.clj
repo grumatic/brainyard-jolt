@@ -751,6 +751,13 @@
                                v)]))
   :success)
 
+(defn- last-iteration?
+  "Is this the last iteration the turn has? A refusal clears the answer, so
+  one made here would end the turn with none."
+  [m config]
+  (when-let [n (:max-iterations config)]
+    (>= (:iteration-count m 0) n)))
+
 (defn ^{:reads #{:refinements :goal-achieved :iteration-count} :writes #{:answer-decision}}
   answer-decision-action
   "Which way the answer gate goes — brainyard's `capture-answer-meta`:
@@ -770,12 +777,11 @@
   [{:keys [st-memory config]}]
   (let [m @st-memory
         budget (if (:enable-loop-refinements config) (:max-loop-refinements config 2) 0)
-        last? (when-let [n (:max-iterations config)] (>= (:iteration-count m 0) n))
         ;; brainyard's order exactly. Only a POSITIVE self-report earns an
         ;; evaluation: an omitted `goal-achieved` coerces to false and is
         ;; treated as the model saying it is not done, which is what it is.
         decision (cond
-                   (or last? (>= (:refinements m 0) budget)) :accept
+                   (or (last-iteration? m config) (>= (:refinements m 0) budget)) :accept
                    (true? (:goal-achieved m)) :needs-eval
                    :else :refine-self)]
     (swap! st-memory assoc :answer-decision decision)
@@ -912,15 +918,23 @@
     (emit! ctx :agent.answer/refused {:reason reason :self-reported self?})
     :success))
 
-(defn ^{:reads #{:refinements} :writes #{}}
+(defn ^{:reads #{:refinements :iteration-count} :writes #{}}
   answer-check-spent?
   "Condition `:react/answer-check-spent?` — has the turn been refused
   `:max-answer-checks` times? Then a project's answer check (RFC-072) that
   fails no longer refuses: the answer is accepted, as the answer gate accepts
   once `:max-loop-refinements` is spent. A check that can refuse forever is a turn
-  that never answers. Every refusal counts, whatever made it."
+  that never answers. Every refusal counts, whatever made it. Nor does it
+  refuse on the turn's last iteration, which would leave the turn with no
+  answer (byj-wf3c). An answer kept so is one the check refused, and
+  `:agent.answer/check-overruled` says it, with the check's reason."
   [{:keys [config] :as ctx}]
-  (>= (:refinements (mem ctx) 0) (:max-answer-checks config 2)))
+  (let [m (mem ctx)
+        why (cond (>= (:refinements m 0) (:max-answer-checks config 2)) :max-answer-checks
+                  (last-iteration? m config) :max-iterations)]
+    (when why
+      (emit! ctx :agent.answer/check-overruled {:reason (str/trim (str (:ext/critique m))) :why why}))
+    (boolean why)))
 
 (defn ^{:reads #{} :writes #{:ext/notices :pending-notices}}
   fold-ext-notices-action

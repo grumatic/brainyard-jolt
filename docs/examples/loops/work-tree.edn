@@ -19,7 +19,8 @@
 ;; began (RFC-069), so what the turn found is not its to answer for. Without a
 ;; snapshot it reads the whole work tree and the beads of the last hour; with
 ;; no git or no bd it passes what it cannot ask. It needs node on the PATH. It
-;; refuses at most :max-answer-checks times in a turn, then the answer stands.
+;; refuses at most :max-answer-checks times in a turn, and not on its last
+;; iteration; then the answer stands, and the session says it was refused.
 ;;
 ;; Why this one: in simulation (RFC-072 "Measured in a simulation", byj-93l)
 ;; a model kept the project rules it read in AGENTS.md without help, and no

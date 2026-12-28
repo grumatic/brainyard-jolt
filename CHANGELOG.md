@@ -6,6 +6,10 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **A project's answer check no longer costs a turn its answer** when it refuses
+  on the last of `:max-iterations`. The answer is kept, and the full-screen
+  session says the check refused it and why.
+
 - **`:enable-loop-refinements` has a turn reviewed before its answer is final.**
   A second model call goes over the whole turn: the question, the reasoning,
   the tool calls and the answer. What was missed goes back to the model, which
