@@ -8,8 +8,7 @@
 ;;
 ;; Omitted from the original: await-pending (brainyard blocks the loop on
 ;; in-flight tasks; here harvest-tasks reports them instead), rebudget
-;; (context compaction), the answer refine/eval gate (off by default there,
-;; :max-refinements 0), display-* nodes (replaced by :on-event tracing).
+;; (context compaction), display-* nodes (replaced by :on-event tracing).
 [:sequence {:id :react/turn}
  [:action {:id :react/init :fn :react/init}]
  ;; hook points are nodes (RFC-011): the event, and the payload built from
@@ -74,9 +73,9 @@
       ;; rather than an outer loop, so a refused answer is just the same loop
       ;; going round again with the reason in front of it.
       ;;
-      ;; It is INERT unless :max-refinements is above 0: at 0 the decision is
-      ;; :accept before anything is asked, so this costs no model call and the
-      ;; path is what it was.
+      ;; It is INERT unless :enable-loop-refinements is on: off, the decision
+      ;; is :accept before anything is asked, so this costs no model call and
+      ;; the path is what it was.
       [:action {:id :react/answer-decision :fn :react/answer-decision}]
       [:fallback {:id :react/answer-gate}
        ;; the model itself said the goal was not met — believe it, and spend
@@ -90,9 +89,20 @@
         [:fallback {:id :react/answer-verdict}
          ;; the gate is off, or its budget is spent
          [:condition {:id :react/accept-answer? :fn :react/accept-answer?}]
-         ;; otherwise check the answer against what the tools returned
+         ;; otherwise review the turn up to its answer: the question, the
+         ;; reasoning, the tool calls and the answer itself. :refuses is the
+         ;; verdicts that send it back and the notice each is told as
+         ;; (prompts/loop-notices.edn); :max-chars is how much of the turn the
+         ;; reviewer is shown; :zones what the turn knew beside its own steps,
+         ;; the conversation so far and what came with the question
          [:condition {:id :react/evaluate-answer :fn :react/evaluate-answer
-                      :predictor "react/evaluate-answer"}]]
+                      :predictor "react/evaluate-answer"
+                      :zones [:history-context :user-context]
+                      :max-chars 48000
+                      :refuses {"HALLUCINATED" :hallucinated
+                                "INCOMPLETE" :incomplete
+                                "MISREASONED" :misreasoned
+                                "MISSED-TOOL" :missed-tool}}]]
         ;; a slot: what a project attaches here judges the answer; its failure
         ;; refuses it, with :ext/critique as the reason, while the turn has
         ;; refusals left under :max-answer-checks. Both slots read

@@ -1063,6 +1063,26 @@ schema field, no formatter case and no compaction rule — and what the model se
 is the shape it already knows. What is lost is the rejected answer being carried
 beside the critique; the critique names what was wrong with it instead.
 
+<!-- divergence: loop-refinements-have-a-switch -->
+**Loop refinements are turned on by `:enable-loop-refinements`, and counted by
+`:max-loop-refinements`.** brainyard's `:max-refinements` is both, off at 0. A
+count that is also a switch has no useful default: turning it on means choosing
+a number. Here the switch is off and the count is 2. A config file with
+brainyard's name is read as both keys and told so. An answer on the turn's last
+iteration is taken as it is, where brainyard's gate would refuse it and leave
+the turn with none.
+
+<!-- divergence: the-review-covers-the-whole-turn -->
+**The answer's evaluator reviews the turn, not only its grounding.**
+brainyard's `EvaluateAnswer` is given what the tools returned and asks whether
+the answer invents anything, and an answer given with no tool called is never
+asked about. Here it is also given each step's thought and calls, the tools
+there were and the conversation, and asks what was missed on the way: a part of
+the question, a conclusion that does not follow, a call that was missing, wrong
+or failed. Two verdicts say so beside brainyard's three, `MISREASONED` and
+`MISSED-TOOL`. A turn with no tool call is reviewed too, as the call may be what
+it missed (RFC-003 "The answer gate").
+
 <!-- divergence: mcp-reads-raw-bytes -->
 **An MCP server is read a byte at a time, not a line at a time.** brainyard
 wraps the child's stdout in a `BufferedReader` and calls `.readLine`, which is

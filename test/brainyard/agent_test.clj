@@ -157,7 +157,7 @@
         norm (fn [id reply] (try (sig/normalize-outputs (sig id) reply)
                                  (catch clojure.lang.ExceptionInfo e (ex-data e))))]
     (testing "a value outside its enum, or a required key missing, is malformed and says why"
-      (is (= {:kind :malformed :problems ["`verdict` should be either \"COMPLETE\", \"HALLUCINATED\" or \"INCOMPLETE\""]}
+      (is (= {:kind :malformed :problems ["`verdict` should be either \"COMPLETE\", \"HALLUCINATED\", \"MISSED-TOOL\", \"MISREASONED\" or \"INCOMPLETE\""]}
              (norm "react/evaluate-answer" {:reasoning "r" :verdict "MAYBE" :detail "d"})))
       (is (= ["missing required `verdict`"]
              (:problems (norm "react/evaluate-answer" {:reasoning "r" :detail "d"})))
@@ -901,7 +901,7 @@
                 {:lm {:provider :mock :format :mock
                       :responses
                       (fn [m]
-                        (if (str/includes? (str (:content (first m))) "hallucination detector")
+                        (if (str/includes? (str (:content (first m))) "You review the turn of an agent")
                           (do (swap! calls conj :gate)
                               (json/write-str (get verdicts (swap! g inc))))
                           (do (swap! calls conj :think)
@@ -922,29 +922,79 @@
 (def ^:private said-done (constantly {:goal-achieved true}))
 
 (deftest the-answer-gate-is-inert-until-a-project-asks-for-it
-  ;; brainyard ships the same gate at :max-refinements 0 and that default is
-  ;; kept. At 0 the decision is :accept before anything is asked, so the answer
-  ;; path costs exactly what it did before the gate existed.
+  ;; brainyard ships the same gate off, and that default is kept. Off, the
+  ;; decision is :accept before anything is asked, so the answer path costs
+  ;; exactly what it did before the gate existed.
   (let [[r calls] (gate-run {} {:think said-done})]
     (is (= [:think] calls) "no gate call at all")
     (is (= "v1" (:answer r)))
-    (is (= 1 (get-in r [:usage :llm-calls])))))
+    (is (= 1 (get-in r [:usage :llm-calls]))))
+  (testing "the count alone turns nothing on (byj-oji7)"
+    (is (= [:think] (second (gate-run {:max-loop-refinements 3} {:think said-done})))))
+  (testing "and the switch alone allows two"
+    (is (= [:think :think :think]
+           (second (gate-run {:enable-loop-refinements true} {:think (constantly {:goal-achieved false})}))))))
 
-(deftest the-two-refusals-that-cost-nothing
+(deftest a-refusal-the-model-made-itself-costs-nothing
   (testing "the model said the goal was not met — believe it, and buy no second opinion"
-    (let [[r calls] (gate-run {:max-refinements 2} {:think (constantly {:goal-achieved false})})]
+    (let [[r calls] (gate-run {:enable-loop-refinements true :max-loop-refinements 2} {:think (constantly {:goal-achieved false})})]
       (is (not-any? #{:gate} calls) "no evaluation was bought to hear what it already said")
       (is (= [:think :think :think] calls) "two refusals, then the budget accepts")
-      (is (= "v3" (:answer r)))))
+      (is (= "v3" (:answer r))))))
 
-  (testing "and an answer with no tool results is never evaluated — there is nothing to check it against"
-    (let [[r calls] (gate-run {:max-refinements 2} {:think said-done})]
+(deftest the-review-covers-the-whole-turn
+  ;; byj-oji7: from the question through the reasoning and the calls to the answer
+  (testing "an answer given with no tool called is reviewed: the call may be what it missed"
+    (let [[r calls prompts]
+          (gate-run {:enable-loop-refinements true}
+                    {:think said-done
+                     :verdicts {1 {:reasoning "r" :verdict "MISSED-TOOL" :detail "Read notes.txt."}
+                                2 {:reasoning "r" :verdict "COMPLETE" :detail "ok"}}})]
+      (is (= [:think :gate :think :gate] calls))
+      (is (= "v2" (:answer r)))
+      (is (str/includes? (last prompts) "before the tool calls it needs. Read notes.txt."))))
+  (testing "reasoning that does not hold is sent back as that"
+    (let [[_ _ prompts]
+          (gate-run {:enable-loop-refinements true}
+                    {:tool? true :think said-done
+                     :verdicts {1 {:reasoning "r" :verdict "MISREASONED" :detail "Nobody checked the date."}
+                                2 {:reasoning "r" :verdict "COMPLETE" :detail "ok"}}})]
+      (is (str/includes? (last prompts) "reasoning that does not hold. Nobody checked the date."))))
+  (testing "the reviewer is shown the question, each step's thought, call and result, the answer, the tools, and the conversation"
+    (let [seen (atom [])
+          n (atom 0)
+          big (str "HEAD" (apply str (repeat 90000 "x")) "TAIL")]
+      (agent/ask "how long is notes.txt?"
+                 {:lm {:provider :mock :format :mock
+                       :responses
+                       (fn [m]
+                         (json/write-str
+                          (if (str/includes? (str (:content (first m))) "You review the turn of an agent")
+                            (do (swap! seen conj (str/join "\n" (map #(str (:content %)) m)))
+                                {:reasoning "r" :verdict "COMPLETE" :detail "ok"})
+                            (case (swap! n inc)
+                              1 {:reasoning "first I measure" :answer ""
+                                 :tool-calls [{:name "measure" :args {:path "notes.txt"}}]}
+                              {:reasoning "so it is long" :tool-calls [] :answer "Very long." :goal-achieved true}))))}
+                  :tools [{:name "measure" :description "Measure a file.\nMore." :args [[:path {:desc "p"} :string]]
+                           :fn (fn [_ _] big)}]
+                  :config {:working-dir "." :max-iterations 6 :persist-session? false :max-output-chars 100000
+                           :enable-loop-refinements true}
+                  :history-context "EARLIER: they asked about notes"})
+      (is (= 1 (count @seen)))
+      (doseq [part ["how long is notes.txt?" "first I measure" "measure" ":path" "HEAD" "TAIL" "characters cut"
+                    "so it is long" "Very long." "- measure: Measure a file."]]
+        (is (str/includes? (first @seen) part) part))
+      (is (< (count (first @seen)) 70000) "a long result is cut, and the steps after it stay in view")))
+  (testing "a refusal is not made on the last iteration, which would leave the turn with no answer"
+    (let [[r calls] (gate-run {:enable-loop-refinements true :max-iterations 1} {:think (constantly {:goal-achieved false})})]
       (is (= [:think] calls))
-      (is (= "v1" (:answer r))))))
+      (is (= "v1" (:answer r)))
+      (is (= :answer-channel (:terminated-by r))))))
 
 (deftest an-answer-the-tools-do-not-support-is-refused
   (testing "a grounded answer is confirmed once and stamped"
-    (let [[r calls] (gate-run {:max-refinements 2}
+    (let [[r calls] (gate-run {:enable-loop-refinements true :max-loop-refinements 2}
                               {:tool? true :think said-done
                                :verdicts {1 {:reasoning "r" :verdict "COMPLETE" :detail "ok"}}})]
       (is (= [:think :think :gate] calls))
@@ -952,7 +1002,7 @@
 
   (testing "one that invents data is refused, and the reason comes back as an instruction"
     (let [[r calls prompts]
-          (gate-run {:max-refinements 2}
+          (gate-run {:enable-loop-refinements true :max-loop-refinements 2}
                     {:tool? true :think said-done
                      :verdicts {1 {:reasoning "r" :verdict "HALLUCINATED"
                                    :detail "no tool read notes.txt"}
@@ -967,7 +1017,7 @@
   (testing "a critic writing its verdict in lower case is still heard (byj-gly.216)"
     ;; the enum check made "hallucinated" malformed, and the gate's catch took
     ;; that for COMPLETE — a fabricated answer passed
-    (let [[r calls] (gate-run {:max-refinements 2}
+    (let [[r calls] (gate-run {:enable-loop-refinements true :max-loop-refinements 2}
                               {:tool? true :think said-done
                                :verdicts {1 {:reasoning "r" :verdict "hallucinated" :detail "invented"}
                                           2 {:reasoning "r" :verdict "complete" :detail "ok"}}})]
@@ -976,7 +1026,7 @@
 
   (testing "an incomplete one gets the other wording"
     (let [[_ _ prompts]
-          (gate-run {:max-refinements 2}
+          (gate-run {:enable-loop-refinements true :max-loop-refinements 2}
                     {:tool? true :think said-done
                      :verdicts {1 {:reasoning "r" :verdict "INCOMPLETE" :detail "half the file"}
                                 2 {:reasoning "r" :verdict "COMPLETE" :detail "ok"}}})]
@@ -984,14 +1034,14 @@
 
 (deftest a-critic-that-cannot-judge-does-not-cost-a-turn-its-answer
   (testing "an unrecognised verdict accepts, as brainyard's does"
-    (let [[r calls] (gate-run {:max-refinements 2}
+    (let [[r calls] (gate-run {:enable-loop-refinements true :max-loop-refinements 2}
                               {:tool? true :think said-done
                                :verdicts {1 {:reasoning "r" :verdict "WEIRD" :detail ""}}})]
       (is (= [:think :think :gate] calls))
       (is (= "v2" (:answer r)))))
 
   (testing "and the gate cannot refuse forever"
-    (let [[r calls] (gate-run {:max-refinements 1}
+    (let [[r calls] (gate-run {:enable-loop-refinements true :max-loop-refinements 1}
                               {:tool? true :think said-done
                                :verdicts {1 {:reasoning "r" :verdict "HALLUCINATED" :detail "no"}
                                           2 {:reasoning "r" :verdict "HALLUCINATED" :detail "no"}}})]
@@ -1219,7 +1269,7 @@
         (is (= "v2" (:answer r)))
         (is (str/includes? (last prompts) "ANSWER REFUSED: v1 is never right here."))))
     (testing "the gate on: an answer the evaluator confirmed is refused too"
-      (let [[r calls] (gate-run {:max-refinements 2}
+      (let [[r calls] (gate-run {:enable-loop-refinements true :max-loop-refinements 2}
                                 {:tool? true :think (fn [i] {:goal-achieved true :answer (if (= 2 i) "v1" (str "v" i))})
                                  :verdicts {1 {:reasoning "r" :verdict "COMPLETE" :detail "ok"}
                                             2 {:reasoning "r" :verdict "COMPLETE" :detail "ok"}}

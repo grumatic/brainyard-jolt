@@ -404,8 +404,8 @@ that a check refused the answer when the check left none.
 **A check cannot refuse forever.** `:react/answer-check-spent?` lets the
 answer through once the turn has had `:max-answer-checks` refusals (default
 2). Every refusal counts, the gate's too. It is a budget of its own, not
-`:max-refinements`: at that key's default of 0, an answer check would never
-refuse, and raising it would also turn on the judge model's call.
+`:max-loop-refinements`: that one counts only while `:enable-loop-refinements`
+is on, which also turns on the judge model's call.
 
 **What this change to the bundled loop carries.** A change to a bundled loop
 carries evaluations and the dogfood simulation (RFC-071 "Promotion to the

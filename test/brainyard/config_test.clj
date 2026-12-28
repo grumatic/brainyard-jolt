@@ -359,6 +359,18 @@
            (map #(select-keys % [:kind :key])
                 (:issues (config/read-file (io/file old ".brainyard" "config.edn"))))))))
 
+(deftest the-old-refinement-count-is-still-the-switch
+  ;; byj-oji7: :max-refinements above 0 was what turned the refinements on
+  (let [of (fn [name m] (let [{:keys [config problems]}
+                              (load :working-dir (write-config! (fresh-dir name) {:agent {:config m}}))]
+                          [(:enable-loop-refinements config) (:max-loop-refinements config)
+                           (boolean (some #(str/includes? % ":max-refinements is now :max-loop-refinements, with :enable-loop-refinements") problems))]))]
+    (is (= [false 2 false] (of "refine-none" {})) "off, and two when turned on")
+    (is (= [true 1 true] (of "refine-old" {:max-refinements 1})))
+    (is (= [false 0 true] (of "refine-zero" {:max-refinements 0})))
+    (is (= [false 3 true] (of "refine-both" {:max-refinements 3 :enable-loop-refinements false})) "the new switch wins")
+    (is (= [true 2 false] (of "refine-new" {:enable-loop-refinements true})))))
+
 (deftest a-key-another-program-declares-is-not-called-unknown
   ;; byj-ahf.21: Share keeps its own keys in the same [:agent :config], and
   ;; byj-share setup declares them, so byj neither warns of them nor reads them

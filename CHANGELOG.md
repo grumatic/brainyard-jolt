@@ -6,6 +6,17 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **`:enable-loop-refinements` has a turn reviewed before its answer is final.**
+  A second model call goes over the whole turn: the question, the reasoning,
+  the tool calls and the answer. What was missed goes back to the model, which
+  goes on in the same turn, at most `:max-loop-refinements` times (2). Off by
+  default, as it costs a call or more a turn. `:max-refinements` was the setting
+  before, and checked only that the answer invented nothing: a config file with
+  it is still read, and
+  still turns the reviews on when above 0. An answer refused on the turn's last
+  iteration is no longer lost. The full-screen session says why an answer was sent
+  back.
+
 - **`/help` in the full-screen session keeps its descriptions in one column**:
   the rest of a long one no longer starts under the command names.
 

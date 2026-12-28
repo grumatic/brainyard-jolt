@@ -10,8 +10,10 @@
 ;; :unbound-tool   {tools} the names called that are not bound, comma-separated
 ;; :answer-refused {reason} why the answer was refused, ending in a stop
 ;; :refused-self-next {next} the next step the model named for itself
-;; :hallucinated, :incomplete {detail} the answer check's verdict and its
-;;                 detail (brainyard's EvaluateAnswer), kept as the critique
+;; :hallucinated, :incomplete, :misreasoned, :missed-tool {detail} the turn
+;;                 review's verdict and its detail (brainyard's
+;;                 EvaluateAnswer), kept as the critique; the loop's
+;;                 :react/evaluate-answer node says which verdict is which
 {:format-error "FORMAT ERROR: your previous reply could not be used ({error}). Reply with ONLY the JSON object described in the response format."
  :prose-tool-calls "it wrote tool calls as <function_calls> markup in prose, so none of them ran and any results it described were invented; list the calls in `tool-calls` and wait for their results"
  :no-action "NO ACTION: your previous reply populated neither `tool-calls` nor `answer` — a call naming a tool that does not exist does not count. Call a tool or write the final answer."
@@ -25,6 +27,8 @@
  :refused-self "You reported the goal was not achieved. Find the remaining gap, get what is missing, then answer again."
  :hallucinated "Your previous answer contained data no tool returned. {detail} Use ONLY what the tool results actually show — run them again and check before answering."
  :incomplete "Your previous answer was incomplete. {detail} Close the gap, then answer again."
+ :misreasoned "Your previous answer rests on reasoning that does not hold. {detail} Settle that step first, then answer again."
+ :missed-tool "Your previous answer came before the tool calls it needs. {detail} Make those calls, read what they return, then answer again."
  ;; what the session's judge decided in its person's place while it worked
  ;; (byj-1z13): {lines} a :judged-line each, oldest first; {member} the member
  ;; that asked, {summary} its call, {outcome} one of :judged-*, {reason} " — "

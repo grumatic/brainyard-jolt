@@ -496,6 +496,28 @@
       ((:on-event r) :agent.llm/stream-restarted {:subagent-id "sa-1"})
       (is (nil? (get-in @(:subs (:cells r)) ["sa-1" :live]))))))
 
+(deftest an-answer-sent-back-leaves-the-screen-and-says-why
+  ;; byj-oji7: the review's own thought replaced the answer it was reading, and
+  ;; a refused answer was gone with no word
+  (let [r (mounted {:cols 90 :rows 16})
+        on (:on-event r)]
+    (on :agent.iteration/start {:iteration 1})
+    (on :agent.llm/chunk {:field :answer :text "It is port 3000." :predictor-id "react/think-act"})
+    (on :agent.llm/chunk {:field :reasoning :text "No file was read" :predictor-id "react/evaluate-answer"})
+    (g/frame!)
+    (is (str/includes? (screen-text r) "It is port 3000.") "the answer stays while it is reviewed")
+    (is (not (str/includes? (screen-text r) "No file was read")))
+    (on :agent.answer/refused {:reason "Read\nthe config." :subagent-id "sa-1"})
+    (g/frame!)
+    (is (str/includes? (screen-text r) "It is port 3000.") "a subagent's refusal is not the root's")
+    (on :agent.answer/refused {:reason "Read\nthe config."})
+    (on :agent.iteration/start {:iteration 2})
+    (on :agent.llm/chunk {:field :reasoning :text "Reading it" :predictor-id "react/think-act"})
+    (g/frame!)
+    (is (not (str/includes? (screen-text r) "It is port 3000.")))
+    (is (str/includes? (screen-text r) "answer sent back · Read the config."))
+    (is (str/includes? (screen-text r) "Reading it"))))
+
 (deftest an-iterations-thought-stays-above-its-calls
   ;; byj-gly.280.3: streamed, the thought vanished once the reply landed; it is
   ;; what the model says the last result told it and why these calls

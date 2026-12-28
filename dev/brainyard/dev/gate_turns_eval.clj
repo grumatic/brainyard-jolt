@@ -14,7 +14,7 @@
   is at judging.
 
   Both arms run the same questions about this repository with the same tools:
-  `:max-refinements 0` against `:max-refinements 2`. Each question has one
+  `:enable-loop-refinements` off against on, with `:max-loop-refinements 2`. Each question has one
   exact answer, checked from the source before the run, so a script can grade
   it without a second model's opinion.
 
@@ -81,7 +81,8 @@
                         :tools tools/builtin-tools
                         :config {:working-dir "." :project-dir "."
                                  :max-iterations 10 :persist-session? false
-                                 :max-refinements refinements}
+                                 :enable-loop-refinements (pos? refinements)
+                                 :max-loop-refinements refinements}
                         :on-event (fn [e d]
                                     (case e
                                       :agent.answer/evaluated (swap! gate-calls inc)

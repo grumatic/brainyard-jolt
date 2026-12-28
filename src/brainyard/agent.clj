@@ -751,25 +751,31 @@
                                v)]))
   :success)
 
-(defn ^{:reads #{:refinements :goal-achieved} :writes #{:answer-decision}}
+(defn ^{:reads #{:refinements :goal-achieved :iteration-count} :writes #{:answer-decision}}
   answer-decision-action
   "Which way the answer gate goes — brainyard's `capture-answer-meta`:
 
-      round >= :max-refinements  → :accept       (covers the 0 default)
-      goal-achieved false        → :refine-self  (the model said so; no eval call)
-      otherwise                  → :needs-eval   (confirm it against the evidence)
+      :enable-loop-refinements off    → :accept
+      round >= :max-loop-refinements  → :accept
+      the turn's last iteration       → :accept       (nothing left to refine in)
+      goal-achieved false             → :refine-self  (the model said so; no eval call)
+      otherwise                       → :needs-eval   (review the turn)
 
-  The middle branch is the cheap one and the reason the gate is a hybrid rather
+  A refusal clears the answer, so one made on the last iteration would end the
+  turn with no answer at all.
+
+  The `:refine-self` branch is the cheap one and the reason the gate is a hybrid rather
   than an evaluation: when the model has already reported it is not done, buying
   a second opinion to hear the same thing is waste."
   [{:keys [st-memory config]}]
   (let [m @st-memory
-        budget (:max-refinements config 0)
+        budget (if (:enable-loop-refinements config) (:max-loop-refinements config 2) 0)
+        last? (when-let [n (:max-iterations config)] (>= (:iteration-count m 0) n))
         ;; brainyard's order exactly. Only a POSITIVE self-report earns an
         ;; evaluation: an omitted `goal-achieved` coerces to false and is
         ;; treated as the model saying it is not done, which is what it is.
         decision (cond
-                   (>= (:refinements m 0) budget) :accept
+                   (or last? (>= (:refinements m 0) budget)) :accept
                    (true? (:goal-achieved m)) :needs-eval
                    :else :refine-self)]
     (swap! st-memory assoc :answer-decision decision)
@@ -787,50 +793,86 @@
   [ctx]
   (= :refine-self (:answer-decision (mem ctx))))
 
-(defn- evidence
-  "What the turn actually saw — the tool results it collected. brainyard grounds
-  its check on sandbox output; here the tool channel is the only ground truth
-  there is (divergence `tool-only-signature`)."
+(defn- clip-middle
+  "`s` in at most about `n` characters, its head and its tail kept: what ends
+  a result is often what it was run for."
+  [s n]
+  (let [s (str s)
+        cut (- (count s) n)]
+    (if (pos? cut)
+      (let [tail (quot n 3)]
+        (str (subs s 0 (- n tail)) "…[" cut " characters cut]…" (subs s (- (count s) tail))))
+      s)))
+
+(defn- turn-steps
+  "The turn as its reviewer reads it: every iteration's record as the model
+  itself reads them — its thought, the calls it made with their arguments,
+  what each returned, and the notices it was sent, an earlier refusal among
+  them — then the thought it answered with. Past `n` characters every result
+  and argument is cut to its head and tail, further and further, so that each
+  step stays in view: which calls were made, and in what order, is half of
+  what is reviewed."
   [m n]
-  (->> (:iterations m)
-       (mapcat :tool-results)
-       (map #(str (:tool-name %) " → " (:tool-result %)))
-       (str/join "\n")
-       (#(cap % n))))
+  (let [records (conj (vec (context/model-view (:iterations m)))
+                      {:iteration (:iteration-count m) :channel "answer" :thought (str (:last-reasoning m))})
+        cut (fn [limit]
+              (pr-str (mapv (fn [r]
+                              (cond-> r
+                                (seq (:tool-results r))
+                                (update :tool-results
+                                        (fn [rs] (mapv #(-> %
+                                                            (update :result clip-middle limit)
+                                                            (update :args (fn [a] (let [s (pr-str a)]
+                                                                                    (if (> (count s) limit) (clip-middle s limit) a)))))
+                                                       rs)))))
+                            records)))]
+    (or (some #(let [s (cut %)] (when (<= (count s) n) s)) [n 8000 4000 2000 1000 500 200])
+        (clip-middle (cut 200) n))))
 
-(defn ^{:reads #{:answer :question :iterations :refinements} :writes #{:critique :usage :usage-calls}}
+(defn- tool-lines
+  "The tools the turn could call, a line each: a reviewer that does not know
+  them can only guess at the call that was missing."
+  [tools]
+  (->> (some-> tools deref vals)
+       (sort-by :name)
+       (map #(str "- " (:name %) ": " (cap (first (str/split-lines (str/trim (str (:description %))))) 100)))
+       (str/join "\n")))
+
+(defn ^{:reads #{:answer :question :iterations :iteration-count :last-reasoning :refinements} :writes #{:critique :usage :usage-calls}}
   evaluate-answer-condition
-  "Condition `:react/evaluate-answer` — does the answer hold up against what the
-  turn actually saw? brainyard's `EvaluateAnswer`, as a declarative predictor.
+  "Condition `:react/evaluate-answer` — is the turn done, from its question to
+  its answer? brainyard's `EvaluateAnswer`, as a declarative predictor, with
+  more to judge by (divergence `the-review-covers-the-whole-turn`): not only
+  whether the answer invents data no tool returned, but whether it leaves out
+  part of the question, whether the reasoning skipped or assumed something,
+  and whether a tool call was missing, wrong or its result ignored. A turn
+  that called no tool is reviewed too, as that may be what it missed.
 
-  It is a GROUNDING check before it is a quality check: the question is whether
-  the answer invents data no tool returned, not whether it could be better
-  written.
+  The node says what it works on: `:refuses`, the verdicts that refuse the
+  answer with the notice each is told as (brainyard's two when a loop from
+  before the opt has none), and `:max-chars`, how much of the turn is shown.
 
-  **Accepts when it cannot judge.** With no tool results there is no ground
-  truth to check against, so a general-knowledge answer is never evaluated — and
-  a failed evaluation accepts too. Both are brainyard's: a broken critic must
-  not cost a turn its answer."
-  [{:keys [st-memory config] :as ctx}]
+  **Accepts when it cannot judge.** A failed evaluation accepts, and so does
+  a verdict it does not know, as brainyard's do: a broken critic must not cost
+  a turn its answer. A cancelled turn is no such failure, and stays cancelled."
+  [{:keys [st-memory config tools] :as ctx}]
   (let [m @st-memory
-        ev (evidence m (:max-output-chars config 2000))]
-    (if (str/blank? ev)
-      true
-      (let [{:keys [outputs]}
-            (try (run-node-predictor ctx {:question (str (:question m))
-                                          :answer (str (:answer m))
-                                          :evidence ev
-                                          :eval-context (str (:agent-instruction config))})
-                 (catch Throwable _ {:outputs {:verdict "COMPLETE"}}))
-            verdict (str/upper-case (str (:verdict outputs)))
-            ;; anything unrecognised is an accept, as brainyard's is
-            refused? (contains? #{"HALLUCINATED" "INCOMPLETE"} verdict)]
-        (when refused?
-          (swap! st-memory assoc :critique
-                 (notice (if (= "HALLUCINATED" verdict) :hallucinated :incomplete)
-                         {:detail (:detail outputs)})))
-        (emit! ctx :agent.answer/evaluated {:verdict verdict :detail (:detail outputs)})
-        (not refused?)))))
+        refuses (node-opt ctx :refuses {"HALLUCINATED" :hallucinated "INCOMPLETE" :incomplete})
+        {:keys [outputs]}
+        (try (run-node-predictor ctx {:question (str (:question m))
+                                      :steps (turn-steps m (node-opt ctx :max-chars 48000))
+                                      :answer (str (:answer m))
+                                      :tools (tool-lines tools)
+                                      :eval-context (str (:agent-instruction config))})
+             (catch Throwable e
+               (when (fx/cancelled? e) (throw e))
+               {:outputs {:verdict "COMPLETE"}}))
+        verdict (str/upper-case (str (:verdict outputs)))
+        refused (get refuses verdict)]
+    (when refused
+      (swap! st-memory assoc :critique (notice refused {:detail (:detail outputs)})))
+    (emit! ctx :agent.answer/evaluated {:verdict verdict :detail (:detail outputs)})
+    (not refused)))
 
 (defn ^{:reads #{:critique :next-user-prompt} :writes #{:answer :goal-achieved :critique :ext/critique :refinements :pending-notices}}
   refine-action
@@ -875,7 +917,7 @@
   "Condition `:react/answer-check-spent?` — has the turn been refused
   `:max-answer-checks` times? Then a project's answer check (RFC-072) that
   fails no longer refuses: the answer is accepted, as the answer gate accepts
-  once `:max-refinements` is spent. A check that can refuse forever is a turn
+  once `:max-loop-refinements` is spent. A check that can refuse forever is a turn
   that never answers. Every refusal counts, whatever made it."
   [{:keys [config] :as ctx}]
   (>= (:refinements (mem ctx) 0) (:max-answer-checks config 2)))

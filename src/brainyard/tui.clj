@@ -1253,11 +1253,19 @@
 
 (defn- grow-live
   "The reply so far with a streamed fragment added: the same field grows, a new
-  one takes over."
-  [live {:keys [field text]}]
-  (if (= field (:field live))
-    (update live :text str text)
-    {:field field :text text}))
+  one takes over. What another predictor streams while an answer is on the
+  screen leaves it there: the review of a turn thinks after its answer
+  (`:enable-loop-refinements`), and its thought is not the reply (byj-oji7)."
+  [live {:keys [field text predictor-id]}]
+  (cond
+    (and (= :answer (:field live)) (not= predictor-id (:predictor-id live))) live
+    (= field (:field live)) (update live :text str text)
+    :else (cond-> {:field field :text text} predictor-id (assoc :predictor-id predictor-id))))
+
+(defn- sent-back
+  "The line that says why an answer that was on the screen is gone."
+  [{:keys [reason]}]
+  (str "answer sent back · " (str/replace (str/trim (str reason)) #"\s+" " ")))
 
 (defn- drop-reasoning
   "The live reply without its streamed reasoning: once the reply is parsed the
@@ -1316,7 +1324,7 @@
 (def ^:private child-events
   "What a child turn says that belongs in ITS transcript rather than the
   root's. The rest — the spinner, the counts, a problem — is the session's."
-  #{:agent.llm/chunk :agent.llm/stream-restarted :agent.iteration/start :agent.tools/calls :agent.tools/results
+  #{:agent.llm/chunk :agent.llm/stream-restarted :agent.answer/refused :agent.iteration/start :agent.tools/calls :agent.tools/results
     :agent.context/budgeted :agent.think/reasoning :agent.tools/recovered :permission/classified
     ;; a workflow's steps, as agent$claude's are (byj-gly.299)
     :agent.tree/step-start :agent.tree/step-progress :agent.tree/step-end
@@ -1398,7 +1406,7 @@
   (case event
     :agent.llm/chunk (swap! subs update-in [id :live] grow-live data)
     ;; a retried call: what streamed was the start of no reply (byj-ti2y)
-    :agent.llm/stream-restarted (swap! subs update id #(when % (dissoc % :live)))
+    (:agent.llm/stream-restarted :agent.answer/refused) (swap! subs update id #(when % (dissoc % :live)))
     ;; the reply is in: the model call is over, and the streamed reasoning
     ;; becomes the block's thought
     :agent.think/reasoning (do (swap! (:busy c) dissoc :think)
@@ -5472,6 +5480,12 @@
          ;; rather than growing onto it (byj-ti2y)
          :agent.llm/stream-restarted
          (reset! (:live c) nil)
+         ;; the answer was refused, by the turn's review, the model itself or
+         ;; a project's check, and the turn goes on: it leaves the screen, and
+         ;; a line says why (byj-oji7)
+         :agent.answer/refused
+         (do (reset! (:live c) nil)
+             (say! c :info (sent-back data)))
 
          ;; the iteration, as a block that grows while it runs and is frozen
          ;; into the transcript when the next one starts (brainyard's sticky

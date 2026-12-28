@@ -317,10 +317,12 @@
    :memory-max-chars {:family :memory :type "integer" :default 4000 :doc "Cap on what a memory command returns to the model."}
    :memory-snippet-chars {:family :memory :type "integer" :default 1000 :doc "Cap on the memory half of `search`."}
    :memory-timeout-ms {:family :memory :type "integer" :default 15000 :doc "Deadline for a memory command."}
-   ;; the answer gate (RFC-003, byj-gly.12). OFF at 0, as brainyard ships it:
-   ;; at 0 the gate costs no model call and the answer path is unchanged.
-   :max-refinements {:type "integer" :default 0 :family :loop
-                     :doc "How many times a turn may have its answer refused and try again. 0 disables the gate entirely."}
+   ;; the answer gate (RFC-003, byj-gly.12). OFF, as brainyard ships it: off,
+   ;; the gate costs no model call and the answer path is unchanged.
+   :enable-loop-refinements {:type "boolean" :default false :family :loop
+                             :doc "Review a turn before its answer is final: does it cover the question, does its reasoning hold, were the right tools called and their results used, is the answer what they show? What is missing goes back to the model, which goes on in the same turn. One more model call for each answer reviewed (RFC-003)."}
+   :max-loop-refinements {:type "integer" :default 2 :family :loop
+                          :doc "With :enable-loop-refinements, how many times a turn may be sent back before its answer is taken as it is. A file's :max-refinements, its name before byj-oji7, is read as it, and turns the reviews on when above 0."}
    ;; a project's own answer check, attached to :react/ext-answer-check (RFC-072)
    :max-answer-checks {:type "integer" :default 2 :family :loop
                        :doc "How many refusals a turn may have before a check attached to the ReAct loop's answer-check slot no longer refuses its answer (RFC-072). Every refusal counts, the answer gate's too."}
@@ -793,17 +795,33 @@
   is read as the new one, which wins when both are there, and told so
   (`:renamed`). `:flows?` became `:loops?` when flow$* became loop$*
   (byj-6b9o); `:enable-input-suggestions` and `:recap?` are named as the
-  rest of what /show shows (byj-cjoy, byj-y9wn)."
+  rest of what /show shows (byj-cjoy, byj-y9wn); `:max-refinements`,
+  brainyard's, also turned the refinements on (`rename-old-keys`, byj-oji7)."
   {:flows? :loops?
+   :max-refinements :max-loop-refinements
    :enable-input-suggestions :show-next-user-prompt?
    :recap? :show-recap?})
 
-(defn- rename-old-keys [m]
+(defn- renamed-to
+  "What an old key is now, in words: `:max-refinements` was a switch too."
+  [k]
+  (str (renamed-keys k) (when (= :max-refinements k) ", with :enable-loop-refinements to turn it on")))
+
+(defn- rename-old-keys
+  "`m` with its old keys under their new names. An old `:max-refinements` was
+  the switch as well as the count, so it says `:enable-loop-refinements` too,
+  above 0 or not, unless the file says that itself: a file that had turned
+  the refinements on, or a layer's off, still does."
+  [m]
   (reduce-kv (fn [m old new]
                (if (contains? m old)
                  (cond-> (dissoc m old) (not (contains? m new)) (assoc new (get m old)))
                  m))
-             m renamed-keys))
+             (let [n (:max-refinements m)]
+               (cond-> m
+                 (and (integer? n) (not (contains? m :enable-loop-refinements)))
+                 (assoc :enable-loop-refinements (pos? n))))
+             renamed-keys))
 
 (defn declared-keys
   "The keys other programs say they keep in config.edn's `[:agent :config]`
@@ -871,7 +889,7 @@
                                                (str path ": " (str/join ", " ks)
                                                     (if (next ks) " belong" " belongs")
                                                     " under [:agent :config], not " at " — ignored")))
-                       (seq renamed) (conj (str path ": " (str/join ", " (for [k renamed] (str k " is now " (renamed-keys k))))
+                       (seq renamed) (conj (str path ": " (str/join ", " (for [k renamed] (str k " is now " (renamed-to k))))
                                                 " — read as it"))
                        (seq unknown) (conj (str path ": unknown keys ignored: " (str/join ", " unknown)))
                        (seq bad) (conj (str path ": wrong value, ignored: "
@@ -880,7 +898,7 @@
                          (for [k misplaced] (issue :misplaced k "belongs under [:agent :config] — ignored"))
                          (for [[at ks] elsewhere k ks]
                            (issue :misplaced k (str "belongs under [:agent :config], not " at " — ignored")))
-                         (for [k renamed] (issue :renamed k (str "now " (renamed-keys k) ", read as it")))
+                         (for [k renamed] (issue :renamed k (str "now " (renamed-to k) ", read as it")))
                          (for [k unknown] (issue :unknown k "unknown key, ignored"))
                          (for [k bad] (issue :wrong-value k (str "wrong value, ignored: " (file-problem k (get declared k)))))))})))))
 

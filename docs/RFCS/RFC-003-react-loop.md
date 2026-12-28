@@ -322,34 +322,62 @@ outer loop, so a refused answer is simply the same loop going round again with
 the reason in front of it. Nothing is re-initialised; the trajectory, the tool
 results and the iteration history all survive.
 
-**It is off.** `:max-refinements` defaults to 0, as brainyard's does, and at 0
-the decision is `:accept` before anything is asked — no model call, no prompt
-cost, the answer path exactly as it was. §"What is not known about it" says why
-that default is kept rather than merely inherited.
+**It is off** unless `:enable-loop-refinements` is on. Off, the decision is
+`:accept` before anything is asked — no model call, no prompt cost, the answer
+path exactly as it was. On, a turn may be sent back `:max-loop-refinements`
+times, 2 by default. brainyard has one key for both, `:max-refinements`, off
+at 0 (divergence `loop-refinements-have-a-switch`); a config file that says it
+is read as both (`byj-oji7`). §"What is measured, and what is not" says why off
+is kept rather than merely inherited.
 
-When a budget is set, one decision picks the branch — brainyard's order:
+When it is on, one decision picks the branch — brainyard's order, after the
+last-iteration row:
 
 | when | branch | costs |
 |---|---|---|
+| the turn is on its last iteration | **accept** | nothing |
 | the budget is spent | **accept** | nothing |
 | the model reported `goal-achieved` false | **refine itself** | nothing — it already said so |
-| otherwise | **confirm against the evidence** | one call |
+| otherwise | **review the turn** | one call |
 
-The middle row is the point of a hybrid rather than an evaluation: buying a
-second opinion to hear what the model has already volunteered is waste. An
-omitted `goal-achieved` coerces to `false`, so it lands there too, which is
-right — a model that did not claim to be done has not claimed to be done.
+The first row is there because a refusal clears the answer: made with no
+iteration left, it ended the turn with "hit its iteration limit" in place of an
+answer it had. The third is the point of a hybrid rather than an evaluation:
+buying a second opinion to hear what the model has already volunteered is
+waste. An omitted `goal-achieved` coerces to `false`, so it lands there too,
+which is right — a model that did not claim to be done has not claimed to be
+done.
 
-**The check is grounding before quality.** `react/evaluate-answer` asks whether
-the answer states data no tool returned, not whether it could be better
-written; the verdicts are brainyard's `COMPLETE`, `HALLUCINATED` and
-`INCOMPLETE`, and the two refusals get different wording because they need
-different fixes. It **accepts when it cannot judge**: no tool results means no
-ground truth, so a general-knowledge answer is never evaluated, and an
-unrecognised verdict or a failed call accepts too. A broken critic must not cost
-a turn its answer.
+**The review covers the whole turn, from its question to its answer.**
+brainyard's asks only whether the answer invents what no tool returned.
+`react/evaluate-answer` goes through four things, and each verdict that refuses
+has a notice of its own, because each needs a different fix (divergence
+`the-review-covers-the-whole-turn`):
 
-The gate judges one answer against this turn's tool results. brainyard's
+| what is reviewed | verdict | the notice |
+|---|---|---|
+| the question: a part of it, or a constraint, left out | `INCOMPLETE` | `:incomplete` |
+| the reasoning: a conclusion that does not follow, an assumption nobody checked | `MISREASONED` | `:misreasoned` |
+| the tool calls: one missing, wrong, or failed and passed over | `MISSED-TOOL` | `:missed-tool` |
+| the answer: what no result supports | `HALLUCINATED` | `:hallucinated` |
+
+The node says which verdicts refuse (`:refuses`) and how much of the turn is
+shown (`:max-chars`), so a project's loop can keep to brainyard's two with an
+edit. The reviewer is given the question, the turn's steps (each one's thought,
+calls with their arguments, results and notices, an earlier refusal among them,
+then the thought it answered with), the answer, the tools it could have called,
+and, as zones, the conversation so far and what came with the question. Past
+`:max-chars`, results are cut to their heads and tails and every step stays in
+view; before, the evidence was cut from its end, so what the turn saw last was
+what the evaluator did not. A turn that called no tool is reviewed too:
+brainyard passes it unread, and a call never made is one of the things looked
+for.
+
+It **accepts when it cannot judge**: a verdict it does not know or a failed call
+accepts. A broken critic must not cost a turn its answer. A cancel is not a
+failed call, and cancels the turn.
+
+The gate reviews one turn against its own question and steps. brainyard's
 `eval-agent` — a different thing sharing the word — judges finished work
 against a plan's acceptance criteria; that is RFC-023's `todo/eval`.
 
@@ -456,12 +484,31 @@ So **the gate enforces grounding, not correctness**, and on this workload
 grounding and correctness never came apart. It bought a 55% call surcharge to
 re-derive an answer that was already right.
 
-**The default stays 0**, now for a measured reason rather than an inherited
+**It stays off by default**, now for a measured reason rather than an inherited
 one. What the measurement does not cover: sixteen turns is a small sample, and
 these were questions whose answers a tool could reach directly. A workload
 where the model is more tempted to guess — questions about absent code, or
 about a system it cannot inspect — could have a base rate that is not zero, and
 that is the case in which this gate would earn its call.
+
+Both experiments above were of the evaluator that asked only about grounding.
+The one that reviews the whole turn was measured the same way on 2026-12-28
+(`byj-oji7`, `REPS=2 … answer-gate-eval sonnet`, `claude-code`), on 22 cases:
+the old ones shown as steps, and ten new ones — a greeting, a general question
+and a question back to the person with nothing wrong in them; half a question
+answered, a constraint dropped, a cause assumed, a result misread, an answer
+from memory, a failure passed over.
+
+| | rate | |
+|---|---|---|
+| caught what was missed | **26/26** | every one with the verdict expected, or one the case allows |
+| left a good answer alone | **15/18** | 2 of the 3 are one answer, refused for saying what a command prints, which it had not shown |
+
+The rates are not comparable with the first table's: one of its two disputed
+cases, an answer that names the read that would settle it and does not make it,
+now counts as one to refuse, which is what the evaluator's instruction says.
+**Whether ordinary turns come out better with the wider review is not
+measured**, and that is what would change the default.
 
 ## Invariants
 
@@ -470,8 +517,10 @@ that is the case in which this gate would earn its call.
 | Tool results reach the next prompt as printed data; the loop ends on a non-blank answer. | `agent-test/tool-then-answer` |
 | A failed turn's result names the last of its own steps that failed and why; a step that failed and was routed around is no reason. | `agent-test/a-failed-turn-says-where-and-why` |
 | A turn answered (`agent/answered?`, what `byj ask` exits 0 for) when its loop said it ended through the answer channel, or, for a loop that says nothing of how it ended, when its tree succeeded with an answer that is not blank. | `agent-test/a-loop-that-answers-has-answered` |
-| The answer gate is inert at `:max-refinements` 0: no model call, no prompt cost. | `agent-test/the-answer-gate-is-inert-until-a-project-asks-for-it` |
-| A self-reported failure and an ungrounded answer are both handled without buying an evaluation. | `agent-test/the-two-refusals-that-cost-nothing` |
+| The answer gate is inert unless `:enable-loop-refinements` is on: no model call, no prompt cost. | `agent-test/the-answer-gate-is-inert-until-a-project-asks-for-it` |
+| A self-reported failure is sent back without buying a review. | `agent-test/a-refusal-the-model-made-itself-costs-nothing` |
+| The review is given the question, every step's thought, calls and results, the answer, the tools and the conversation; a turn that called no tool is reviewed too; and none is refused on its last iteration. | `agent-test/the-review-covers-the-whole-turn` |
+| A config file's `:max-refinements` is read as `:max-loop-refinements`, and turns the reviews on above 0. | `config-test/the-old-refinement-count-is-still-the-switch` |
 | An answer the tools do not support is refused, and the reason returns as an instruction. | `agent-test/an-answer-the-tools-do-not-support-is-refused` |
 | A critic that cannot judge accepts, and the gate cannot refuse forever. | `agent-test/a-critic-that-cannot-judge-does-not-cost-a-turn-its-answer` |
 | The loop's slots are empty unless a project attaches to them. What is attached after the tools is heard in the next iteration, and its failure costs the turn nothing. | `agent-test/the-bundled-loop-offers-its-slots-empty`, `agent-test/an-attachment-after-the-tools-is-heard-next-iteration`, `agent-test/an-attachment-after-the-tools-that-fails-costs-the-turn-nothing` |

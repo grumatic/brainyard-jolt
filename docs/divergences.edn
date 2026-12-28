@@ -307,6 +307,12 @@
  {:id "refusal-rides-the-notice-channel"
   :brainyard "agent/common/coact_agent.clj append-evaluation-record! (a synthetic [evaluation] iteration record with :rejected-answer, :verdict and :feedback)"
   :test "brainyard.agent-test/an-answer-the-tools-do-not-support-is-refused"}
+ {:id "loop-refinements-have-a-switch"
+  :brainyard "components/agent/src/ai/brainyard/agent/core/config.clj :max-refinements (0 is off)"
+  :test "brainyard.config-test/the-old-refinement-count-is-still-the-switch"}
+ {:id "the-review-covers-the-whole-turn"
+  :brainyard "agent/common/evaluation.clj EvaluateAnswer, build-iteration-evidence; coact_agent.clj coact-prepare-eval-action (skipped with no evidence)"
+  :test "brainyard.agent-test/the-review-covers-the-whole-turn"}
 
  {:id "edit-agent-has-no-transaction"
   :brainyard "agent/common/edit_agent.clj + common/edit.clj edit$apply (probe/apply/verify/persist/rollback in one command, plus an edit record)"
