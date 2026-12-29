@@ -366,6 +366,21 @@
       (is (str/includes? (:text (workflow/list-workflows cfg {})) "last run #1 fix — done, pass — t-2 keep it small"))
       (is (= "A verdict is pass, changes or fail." (:text (workflow/record-verdict cfg {:run 1 :verdict "meh"})))))))
 
+(deftest what-a-stage-said-is-handed-on-whole
+  ;; byj-3jhe: an answer was kept at its first 4000 characters, and its end,
+  ;; where a stage says what the next one should do, was lost
+  (let [{:keys [dir cfg]} (run-setup "whole-answer" {:preset :collaborator :issues [{:tracker :beads}]})
+        said (str "Found the cause.\n\n" (apply str (repeat 1200 "evidence, ")) "\n\nThe next stage: raise the limit.")
+        briefs (atom [])
+        judged (atom 0)]
+    (ask-loop cfg {:intent "run" :workflow "fix" :work "make it fast"}
+              (fn [_] (if (= 1 (swap! judged inc)) {:status "retry" :summary "not yet"} {:status "done" :summary "ok"}))
+              (fn [_] said) briefs)
+    (is (= 3 (count @briefs)) "implement twice, then review")
+    (is (str/includes? (str (second @briefs)) said) "the stage going again is told all it said")
+    (is (str/includes? (str (get @briefs 2)) said) "and the next stage is handed all of it")
+    (is (= [said said] (map :answer (:stages (workflow/read-run dir 1)))) "kept whole with the run")))
+
 (deftest an-issue-id-closed-by-punctuation-is-the-issue
   ;; workflow/route writes the work as `ID: the rest`: `t-2:` is bead t-2,
   ;; its description told to every stage (byj-kh8n.1)

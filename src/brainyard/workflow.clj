@@ -430,10 +430,6 @@
 (defn- clip [s n]
   (let [s (str/trim (str s))] (if (> (count s) n) (str (subs s 0 n) "…") s)))
 
-(def answer-max-chars
-  "How much of a stage's answer the run keeps, and hands the next stage."
-  4000)
-
 (defn stage-attempts
   "How many turns one stage gets in a run: config's
   `:workflow-stage-attempts`, at least 1."
@@ -949,9 +945,13 @@
   handed to its next turn."
   60)
 
+(def ^:private check-tail-chars
+  "The most characters of those lines kept, the last ones."
+  4000)
+
 (defn- tail-of [out]
   (let [t (str/join "\n" (take-last check-tail-lines (str/split-lines (str/trimr (str out)))))]
-    (if (> (count t) answer-max-chars) (str "…" (subs t (- (count t) answer-max-chars))) t)))
+    (if (> (count t) check-tail-chars) (str "…" (subs t (- (count t) check-tail-chars))) t)))
 
 (defn- check-refusal
   "Why stage `st`'s check `cmd` may not run now, nil when it may, or
@@ -1223,7 +1223,9 @@
                           (and tc (= :done judged)) (fill (:tree-changed w) {:stage sname :paths (str/join ", " tc)})
                           (and not-run? (= :done judged)) (fill (:check-not-run w) {:command (:command ck) :why (:refused ck)})
                           :else (str/trim (str (:summary args))))
-            answer (clip (:answer args) answer-max-chars)
+            ;; kept and handed on whole: its end says what the next stage
+            ;; should do (byj-3jhe)
+            answer (str/trim (str (:answer args)))
             k (inc (:attempts st 0))
             cost (let [c (some-> (:stage-usage args) :cost)] (when (and (number? c) (pos? c)) c))
             spent (+ (or (some-> (:usage args) :cost) 0) (or cost 0))

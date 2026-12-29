@@ -151,7 +151,8 @@ person's word on one — `pass`, `changes` or `fail`, and a note.
    - the flow;
    - the stage's role and what it does;
    - what each stage linking to it handed it: the give in words and that
-     stage's answer; and, when that work is not in the stage's own work tree,
+     stage's answer, whole, since its end says what the next stage should do
+     (`byj-3jhe`); and, when that work is not in the stage's own work tree,
      where it is (`byj-zgjx.1`): the branch and how many of its commits are
      missing, with how to read and merge it, and the files left uncommitted
      where that stage worked. A stage two stages in worktrees of their own
@@ -696,6 +697,7 @@ Config:
 | A run opens only under a profile, on a workflow that can be written and on some work; its first brief says the work, the profile's goal and scope, the flow, the stage's role and what it hands on; a run left by a session that is over is stopped at the next start | `workflow-test/a-run-opens-or-says-why-not` |
 | A stage's gives are checked from what it left — files changed, commits, its answer — and kept with it | `workflow-test/the-check-says-what-a-stage-hands-on` |
 | Each stage is a turn of its own, handed what the last one said; a bead the work names is claimed, and closed when the run is done as the profile allows | `workflow-test/a-run-works-each-stage-and-hands-on` |
+| A stage's answer is kept with the run whole, and the next stage, or the stage going again, is told all of it | `workflow-test/what-a-stage-said-is-handed-on-whole` |
 | An issue id the work starts with is the issue though punctuation closes it, and its description is in every stage's brief | `workflow-test/an-issue-id-closed-by-punctuation-is-the-issue` |
 | A run whose issue lists done checks is held to them after its last stage by a turn that runs them where the work is: done and the issue closed when all are met, stopped naming those not met, the issue left open and its claim released, when one is not | `workflow-test/a-run-is-held-to-its-issues-done-checks` |
 | Done checks are read from a `Done when` list of the issue's description, and a check the turn does not say is not met | `workflow-test/done-checks-are-read-from-an-issues-description` |

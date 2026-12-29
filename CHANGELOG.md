@@ -6,6 +6,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **A workflow's stage hands on all it said.** Its answer was cut at 4000
+  characters, so a long one lost its end, where it says what the next stage
+  should do. The run now keeps the whole answer, and the next stage, or the
+  same one going again, is given all of it.
+
 - **A long turn on a `claude-code` model costs much less.** Each call wrote the
   turn's whole history to the prompt cache again; now it writes only what the
   last iteration added, and reads the rest. On a task of six steps half as many
