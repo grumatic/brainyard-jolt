@@ -6,10 +6,33 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+## v0.3.27 — 2026-12-29
+
 - **A workflow's stage hands on all it said.** Its answer was cut at 4000
   characters, so a long one lost its end, where it says what the next stage
   should do. The run now keeps the whole answer, and the next stage, or the
   same one going again, is given all of it.
+
+- **Claude Code no longer attaches a file a prompt names.** On a `claude-code`
+  model, an `@path` in the prompt, or in what a tool returned, had Claude Code
+  read that file itself, past byj's permission rules. A file now reaches the
+  model only through a tool.
+
+- **The shell command rules read a line as bash does.** A command after a single
+  `&`, or after a quote in a comment or a heredoc, could pass a command allow
+  list unseen; it is now checked. A line the list cannot read is refused, saying
+  what to change. A login or a key named by way of the `HOME` variable is
+  refused, as one named by its full path is. A watch's command runs under
+  `bash`, not `sh`.
+
+- **A workflow's stage is told what it will be checked for before it starts**,
+  and where the work handed to it is when that is in another worktree. Runs
+  started at the same moment no longer take the same number, and the report says
+  which worktree's work is already in another's branch.
+
+- **`/workflow`, `/drive` and `/init` say whether they got their work done**: the
+  turn's goal counts as achieved only when the run finished, nothing it took up
+  was left, or every chosen step was done.
 
 - **A long turn on a `claude-code` model costs much less.** Each call wrote the
   turn's whole history to the prompt cache again; now it writes only what the
