@@ -1,14 +1,15 @@
 # byj's release (RFC-029 "Releasing", byj-gly.181.5): byj built on each
 # platform jolt runs on — jolt does not cross-compile without a target pack,
-# so each is built natively, on jolt's own release for that platform — and,
+# so each is built natively, on jolt's own release for that platform — and
+# its suite run beside the builds (ci.yml); once all of them pass,
 # for a vX.Y.Z tag, published as one GitHub Release with one SHA256SUMS; then
 # its public copy on the Homebrew tap, made the tap's latest release, and
 # byj's formula written from that. byj is released alone: programs built on
 # it release themselves (RFC-070).
 #
-# Run by hand (workflow_dispatch), it is a dry run: every platform is built and
-# smoke-tested, and nothing is staged or published — a release that will not
-# build is found before its tag exists.
+# Run by hand (workflow_dispatch), it is a dry run: the suite runs, every
+# platform is built and smoke-tested, and nothing is staged or published — a
+# release that will not pass or build is found before its tag exists.
 name: release
 
 on:
@@ -20,6 +21,11 @@ permissions:
   contents: write
 
 jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   build:
     strategy:
       fail-fast: false
@@ -89,7 +95,7 @@ jobs:
           retention-days: 7
 
   publish:
-    needs: build
+    needs: [test, build]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-22.04
     steps:

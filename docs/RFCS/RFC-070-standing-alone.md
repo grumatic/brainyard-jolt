@@ -108,8 +108,9 @@ share sidecar (RFC-043), ACP and the SDK (RFC-053), the trajectory
    is byj's tree, and nothing is laid out from it. The gate and its
    workflow were never in byj's tree. What it held is held, since, as the
    invariants say: CI runs the suite and
-   cold-load on every pull request and push to main (`ci.yml`), nightly
-   builds the binary and runs the SDK against it (`nightly.yml`), a test
+   cold-load on every pull request and before a release is published (`ci.yml`), nightly
+   runs the suite on main, builds the binary and runs the SDK against it
+   (`nightly.yml`), a test
    holds NOTICE to `deps.edn`, and `split-test` keeps byj naming no program
    built on it. What it searched for is GitHub secret scanning's for secrets,
    with push protection, since 2026-11-13, and an internal identifier is
@@ -141,7 +142,7 @@ share sidecar (RFC-043), ACP and the SDK (RFC-053), the trajectory
 | byj's tree is `dev/byj-tree.edn`'s paths, each there; its documents and scripts name another program only by the protocol it speaks — not its RFCs, binaries or tree — but for the paths `:until` excuses, each until its bead closes | `split-test/byjs-documents-and-scripts-name-no-program-built-on-it` |
 | byj's source, tests and resources name another program only by the protocol it speaks, but for the paths `:until` excuses until their beads and `:named` names for good, each with why | `split-test/byjs-code-names-no-program-built-on-it` |
 | Every test byj's RFCs, divergences and provenance cite, by namespace and name, is a test or helper of that namespace (a `*` for the name, the namespace) | `divergences-test/every-test-a-document-cites-is-there` |
-| byj's tree passes its suite and loads each namespace on its own, and builds | `.github/workflows/ci.yml` (`jolt test:byj`, `dev/cold-load.sh`) on every pull request and push to main; `.github/workflows/nightly.yml` builds the binary and runs the SDK against it, nightly; until the split, `dev/byj-export.sh` (item 5) |
+| byj's tree passes its suite and loads each namespace on its own, and builds | `.github/workflows/ci.yml` (`jolt test:byj`, `dev/cold-load.sh`) on every pull request, before a release is published (`release.yml`'s `test`), and by hand; `.github/workflows/nightly.yml` runs the suite on main (arm64 Linux), builds the binary and runs the SDK against it, nightly; until the split, `dev/byj-export.sh` (item 5) |
 | byj's tree carries its LICENSE and a NOTICE that names every library `deps.edn` pins, at its revision | `release-test/the-notice-names-every-library-deps-edn-pins`; what those libraries depend on in turn is read by a person |
 | byj's tree holds no secret | GitHub secret scanning with push protection on the public repository (on since 2026-11-13; until the split, gitleaks in `dev/byj-export.sh`); gitleaks over the history in `dev/identifier-check.sh`, by hand (none in 267 commits, 2026-11-29); a person read the key-shaped fixtures (`trajectory_export_test.clj`'s are an alphabet run) |
 | byj's tree names no internal identifier | nothing runs it on its own (decided 2026-11-29, `byj-okw`): `dev/identifier-check.sh LIST`, by hand before a release or after a large change, its list kept outside the tree and the names `dev/identifier-check.allowed` gives a reason for taken off it; until the split, `dev/byj-export.sh`'s search |

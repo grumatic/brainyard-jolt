@@ -257,7 +257,8 @@ by `.github/workflows/release.yml`:
 1. Move `CHANGELOG.md`'s Unreleased section under the new version, and copy it
    to `CHANGELOG-latest.md` — the release's notes. Commit and push.
 2. `git tag vX.Y.Z` at that commit, and `git push origin vX.Y.Z`. The tag
-   starts the workflow.
+   starts the workflow, whose **test** job is `ci.yml`'s suite and cold-load,
+   beside the builds.
 3. **build**, once per platform on its own runner — jolt builds only for the
    machine it runs on (cross-compiling needs a target pack: jolt's
    `tools/cross-compile`): `macos-arm64` on `macos-15` (`macos-14` until v0.3.15, whose run GitHub cancelled as a configuration it no longer offers), `macos-amd64` on
@@ -275,7 +276,7 @@ by `.github/workflows/release.yml`:
    not `vX.Y.Z`, and a binary whose `--version` is not the stamp's — built,
    then re-stamped, which would otherwise ship under the wrong name
    (brainyard does not check this one).
-4. **publish** gathers every platform's assets, writes one `SHA256SUMS` over
+4. **publish**, once the tests and every build have passed, gathers every platform's assets, writes one `SHA256SUMS` over
    all of them and one `BUILD-INFO.txt` (each platform's commit and build
    time), checks them with `dev/release-verify.sh --dir`, creates the release
    with `CHANGELOG-latest.md` as its notes, marked latest, and checks what was published with
@@ -288,9 +289,12 @@ by `.github/workflows/release.yml`:
    byj's Homebrew formula from that copy and pushes it (below), when the `HOMEBREW_TAP_TOKEN` secret can
    write there; without it, run `jolt release-mirror:byj vX.Y.Z` and
    `jolt brew-formula:byj vX.Y.Z <tap checkout>` and push the tap by hand.
-Run by hand (`gh workflow run release`), the workflow is a dry run: every
-platform is built and smoke-tested and nothing is staged or published, so a
-release that will not build is found before its tag exists. Staging still
+A suite that fails leaves the tag with nothing published: run the failed job
+again if it was a flake (`gh run rerun <id> --failed`), or fix it and tag the
+next patch version. Run by hand (`gh workflow run release`), the workflow is
+a dry run: the suite runs, every platform is built and smoke-tested, and
+nothing is staged or published, so a release that will not pass or build is
+found before its tag exists. A push to main starts no check. Staging still
 works on one machine (`jolt build:byj`, `jolt release-stage:byj`): it keeps
 the same version's assets already in `release/` and checksums them all.
 

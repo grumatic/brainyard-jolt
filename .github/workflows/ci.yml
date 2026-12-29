@@ -1,19 +1,23 @@
-# byj's checks on every pull request and every push to main (CONTRIBUTING.md
-# "Policy"): the suite on the mock model, every namespace loaded on its own,
-# and, on a pull request, every commit signed off by its author (the
-# Developer Certificate of Origin). No model is spent and no secret is given.
+# byj's checks on every pull request (CONTRIBUTING.md "Policy"), in every
+# release before it is published (release.yml calls this), and by hand
+# (`gh workflow run ci`): the suite on the mock model, every namespace loaded
+# on its own, and, on a pull request, every commit signed off by its author
+# (the Developer Certificate of Origin). A push to main starts nothing;
+# nightly.yml runs the suite on main. No model is spent and no secret is given.
 name: ci
 
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # called, github.workflow is the caller's: a run by hand on main does not
+  # cancel a release's
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
