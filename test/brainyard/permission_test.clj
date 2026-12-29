@@ -494,16 +494,20 @@
     (testing "a classifier that hangs is stopped at :auto-mode-classifier-timeout-ms, its process with it"
       (let [pid (io/file abs "pid")
             lm (assoc claude :cli-command (cli "slow" (str "echo $$ > " pid) "exec sleep 60"))
-            {:keys [asked there?]} (run lm {:denied true} :auto-mode-classifier-timeout-ms 1500)]
-        (is (<= 1000 (:ms asked 0) 15000))
+            ;; byj-73gm: the limit is also all the time the stand-in has to start
+            ;; and write its pid; in a full run that write was seen at 1785 ms
+            {:keys [asked there?]} (run lm {:denied true} :auto-mode-classifier-timeout-ms 5000)
+            started (when (.exists pid) (str/trim (slurp pid)))]
+        (is (<= 4000 (:ms asked 0) 15000))
         (is there?)
-        (is (str/includes? (str (:text asked)) "its classifier claude-code/sonnet failed (no answer in 2 s)"))
-        (is (.exists pid) "it had started")
-        (is (loop [n 50]
-              (cond (not (zero? (:exit (fx/sh {:out :string :err :string} "kill" "-0" (str/trim (slurp pid)))))) true
-                    (zero? n) false
-                    :else (do (Thread/sleep 100) (recur (dec n)))))
-            "and is gone")))))
+        (is (str/includes? (str (:text asked)) "its classifier claude-code/sonnet failed (no answer in 5 s)"))
+        (is (seq started) "it had started")
+        (when (seq started)
+          (is (loop [n 50]
+                (cond (not (zero? (:exit (fx/sh {:out :string :err :string} "kill" "-0" started)))) true
+                      (zero? n) false
+                      :else (do (Thread/sleep 100) (recur (dec n)))))
+              "and is gone"))))))
 
 ;; byj-go3k: the leader's judge sees its person's words, the member and its task, the call — on the leader's model
 (deftest the-leaders-judge-sees-its-persons-requests-the-members-task-and-the-call
