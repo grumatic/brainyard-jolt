@@ -257,20 +257,34 @@
                            (map-indexed vector rs)))
          :closing (closing signature)}))))
 
+(defn stable-head
+  "The start of `user-message` that is the same from call to call, or nil: its
+  inputs up to the last of the signature's `:stable` ones, where those given
+  come before any other. A provider that caches marks its end, and the text
+  sent is `user-message`'s to the letter (RFC-015, byj-xve3)."
+  [signature inputs]
+  (let [ks (filterv #(contains? inputs %) (map first (:inputs signature)))
+        head (vec (take-while (set (:stable signature)) ks))]
+    (when (and (seq head) (< (count head) (count ks)))
+      (str (str/join "\n" (for [k head] (input-line k (get inputs k)))) "\n"))))
+
 (defn build-messages
   "opts: :demos — [{:inputs :outputs :reasoning?}] rendered into the system
   message; :images — `[{:media-type :data}]` the user message carries, what
   read-file read this turn and the prompt held (byj-6xl.3); :records — an
   input's records (`append-blocks`), which the user message then also carries
-  as `:append`, beside the same `:content` as without."
+  as `:append`, beside the same `:content` as without. `:stable-head` is the
+  start of `:content` that stays the same from call to call (`stable-head`)."
   ([signature inputs context-blocks] (build-messages signature inputs context-blocks nil))
   ([signature inputs context-blocks {:keys [demos images records]}]
    (let [parts (system-parts signature context-blocks demos)
-         append (append-blocks signature inputs records images)]
+         append (append-blocks signature inputs records images)
+         stable (when-not (or append (seq images)) (stable-head signature inputs))]
      [{:role "system" :content (str/join "\n\n" (map second parts)) :parts parts}
       (cond-> {:role "user" :content (user-message signature inputs)}
         (seq images) (assoc :images (vec images))
-        append (assoc :append append))])))
+        append (assoc :append append)
+        stable (assoc :stable-head stable))])))
 
 ;; --- output repair -------------------------------------------------------------
 

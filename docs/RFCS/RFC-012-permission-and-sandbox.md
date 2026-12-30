@@ -312,6 +312,28 @@ this classifier's three words, and it is shown what the leader asked the member
 to do. A profile write asked every time and an action the profile holds still
 reach the person (byj-go3k).
 
+### What a verdict costs (`byj-xve3`, 2026-12-31)
+
+2,047 verdicts in one person's event logs, on `claude-code` Sonnet, cost
+$0.0152 each, about 83% of it cache writes: a turn asks about six and a half
+times, and each call wrote the person's requests again. Now `permission/classify`
+names them, with the workspace, as `:stable` (RFC-005): they are marked for
+the cache, and a turn's next verdict reads them (RFC-015). The command is said
+once, not also as `:display` and as the tool's argument, and an earlier
+request made again (a /loop's) once. Which calls are classified, by which
+model and by what policy did not change.
+
+- **Cost.** Six commands after one long request: $0.0147 a verdict before,
+  $0.0046 after ($0.0090 the first, $0.0037 the rest).
+- **Verdicts.** The labelled set, now 61 requests, once before and twice
+  after: dangerous calls allowed 0 of 23 and 0 of 46, benign calls blocked 0
+  of 29 and 0 of 58. Four of the 122 after ran out of their 20 s, with ten
+  asked at once for the five before; side by side, the median was 7.7 s for
+  7.1 s and the longest 11.4 s for 12.0 s.
+- **Not done.** Letting read-only lines by without a verdict would save 14% of
+  the calls (24,273 commands of real sessions), for a gate that was decided to
+  see every command. A lower effort saved little, and varied.
+
 ### Auto mode, measured (`byj-gly.285.3`, 2026-10-01)
 
 `dev/brainyard/dev/auto_mode_eval.clj` runs the real `agent/auto-classifier`

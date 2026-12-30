@@ -29,6 +29,10 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   not counted, and what it printed could be shown as the answer. byj now runs
   the tools it asked for and goes on.
 
+- **Auto mode's checks cost about a third of what they did on `claude-code`.** Each
+  command's check sent your request to the cache again; now a turn's checks
+  read it from there. What is checked, and how strictly, is the same.
+
 ## v0.3.27 — 2026-12-29
 
 - **A workflow's stage hands on all it said.** Its answer was cut at 4000

@@ -18,8 +18,11 @@
             [clojure.test :refer [deftest is testing]]
             [brainyard.agent :as agent]
             [brainyard.eventlog :as el]
+            [brainyard.json :as json]
             [brainyard.launch :as launch]
             [brainyard.llm :as llm]
+            [brainyard.predictor :as predictor]
+            [brainyard.signature :as sig]
             [jolt.process :as p]))
 
 (defn- fresh-dir [n]
@@ -184,6 +187,43 @@
         (is (= [:args :stdin] (:withheld call)))))))
 
 ;; --- the CLI reads no file of its own ---------------------------------------------------
+
+(deftest what-stays-the-same-is-marked-for-the-cache
+  ;; byj-xve3: a verdict wrote the person's requests to the cache again for
+  ;; each command of a turn, 83 % of what it cost
+  (let [verdict {:instructions "i" :inputs [[:question :string] [:call :string]] :outputs [[:verdict :string]] :stable [:question]}
+        msgs (sig/build-messages verdict {:question "tidy" :call "ls"} [])
+        user (:content (second msgs))
+        text (fn [stdin] (apply str (map :text (get-in (json/read-str stdin) [:message :content]))))]
+    (is (= "question: tidy\n" (:stable-head (second msgs))))
+    (let [stdin (llm/claude-cli-stable-stdin msgs user)
+          [head rest] (get-in (json/read-str stdin) [:message :content])]
+      (is (= user (text stdin)) "to the letter what was sent before")
+      (is (= [{:type "ephemeral"} nil] (map :cache_control [head rest])) "the head alone is marked"))
+    (is (str/starts-with? (text (llm/claude-cli-stable-stdin msgs (str "zone\n\n" user))) "zone\n\nquestion: tidy") "what heads the text stays ahead")
+    (is (nil? (:stable-head (second (sig/build-messages (dissoc verdict :stable) {:question "q" :call "c"} [])))))
+    (is (nil? (:stable-head (second (sig/build-messages verdict {:question "q"} [])))) "nothing follows it: nothing to read again")
+    (testing "the CLI is held to a five-minute mark, as byj's is; refused all the same, the call is made without one"
+      (let [dir (fresh-dir "wire-stable")
+            seen (io/file dir "seen")
+            cli (stub-cli dir)
+            ok (slurp cli)]
+        (spit cli (str/replace ok "cat > /dev/null\n"
+                               (str "in=$(cat)\nprintf '%s|%s\\n' \"$FORCE_PROMPT_CACHING_5M\" \"$in\" >> '" (.getAbsolutePath seen) "'\n"
+                                    "case \"$in\" in *cache_control*) echo '{\"type\":\"result\",\"is_error\":true,\"result\":\"API Error: 400 cache_control.ttl\"}'; exit 1;; esac\n")))
+        (is (:content (llm/chat (assoc (llm/create-lm :claude-code (constantly nil) {:cli-command cli :timeout-ms 30000})
+                                       :proc-env {"PATH" (System/getenv "PATH")})
+                                msgs {})))
+        (let [[a b :as calls] (str/split (slurp seen) #"\n(?=\|)")]
+          (is (= 2 (count calls)))
+          (is (str/starts-with? a "1|{"))
+          (is (str/starts-with? b "|question: tidy")))))
+    (testing "the Messages API is given the same two blocks, and no other body the key"
+      (is (= [{:type "ephemeral"} nil] (map :cache_control (:content (llm/anthropic-message (second msgs) true)))))
+      (is (= {:role "user" :content user} (llm/anthropic-message (second msgs)) (llm/openai-message (second msgs)))))
+    (is (some? (predictor/validate-spec {:id "user/x" :instructions "i" :inputs [[:a :string] [:b :string]] :outputs [[:c :string]] :stable [:b]}))
+        "only the first inputs can be")
+    (is (= [:question :earlier :workspace] (get-in (predictor/load-predictor "permission/classify" []) [:signature :stable])))))
 
 (deftest the-cli-reads-no-file-a-prompt-names
   ;; Claude Code takes an `@path` in its prompt for a file to read

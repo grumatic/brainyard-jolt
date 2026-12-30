@@ -172,6 +172,17 @@ it opt-in.
   place on. Those go several at once, past twice the setting (byj-vo71): one at
   each read, they had 15 calls of one session's 13 turns write the turn again,
   for 47 images.
+
+  **A message whose start repeats is marked where it ends** (byj-xve3). Calls
+  that are no turn's iterations, the auto-mode classifier's, repeat a head and
+  change the rest. A predictor's `:stable` inputs (RFC-005) make that head
+  (`signature/stable-head`), and the message goes as two blocks, the head
+  with a mark of byj's own (`llm/claude-cli-stable-stdin`; on the Anthropic
+  path `anthropic-message`). The CLI's own mark must then have the same ttl,
+  so such a call, and no other, runs with `FORCE_PROMPT_CACHING_5M=1`: the
+  cheaper write too, for what is read again within the turn or not at all. A
+  CLI that refuses the mark all the same is asked again without it. What it
+  saved: RFC-012 "What a verdict costs".
 - Everything else ignores `:parts` and sends what it always sent — the
   OpenAI-format body without them: it had sent them beside `content`, the
   prompt twice (byj-tky).
@@ -272,6 +283,7 @@ provider spec), `:cache-ttl` (`5m`), `:prompt-cache-key`.
 | Bedrock's input tokens are fresh + read + write, whichever key names the model uses. | `cache-test/bedrock-invocation-and-usage` |
 | Behind `claude -p`, each call of a turn sends every block of the one before it and adds to them; the closing line is the system prompt's; an image follows the record of the iteration that read it, and comes first when it has none. | `images-test/a-claude-calls-stdin-only-grows-within-a-turn`, `images-test/an-image-with-no-record-of-its-own-comes-first` |
 | A turn's iterations are marked for the cache on the Anthropic path at the last block and on Nova's at the last two, a request never over four marks, `history-context` unmarked then; with caching off, and through Converse, the message is one text as before. | `cache-test/a-turns-iterations-are-cached-as-they-grow` |
+| A message with a `:stable-head` is sent to the letter as two blocks, the head alone marked, with five-minute marks asked of the CLI; refused, it is sent again unmarked; no other provider is sent the key. | `wire-test/what-stays-the-same-is-marked-for-the-cache` |
 | OpenAI's parameters are sent only to OpenAI. | `cache-test/openai-takes-its-own-parameters` |
 | The zones a breakpoint covers are byte-identical across a turn's iterations, and ordered most-stable first. | `cache-test/the-cached-prefix-is-byte-stable-across-iterations` |
 

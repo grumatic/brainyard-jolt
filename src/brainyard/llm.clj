@@ -603,17 +603,30 @@
 (defn- anthropic-image [{:keys [media-type data]}]
   {:type "image" :source {:type "base64" :media_type media-type :data data}})
 
+(defn stable-blocks
+  "Message `m`'s text as two Messages API blocks, its `:stable-head`
+  (`signature/stable-head`) marked for the cache and then the rest, or nil
+  when it has none. `before` is text sent ahead of it."
+  [{:keys [content stable-head]} & [before]]
+  (when (and (not (str/blank? stable-head)) (str/starts-with? (str content) stable-head))
+    [{:type "text" :text (str before stable-head) :cache_control {:type "ephemeral"}}
+     {:type "text" :text (subs content (count stable-head))}]))
+
 (defn anthropic-message
   "`m` as a Messages API message: with `:images`, its content is their blocks
   then its text. With `append?` and an `:append` (`signature/append-blocks`),
   its content is those blocks, the last marked for the cache, then the closing
   line: the turn's next call only adds blocks, and reads this one up to its
-  mark (RFC-015, byj-mprr)."
+  mark (RFC-015, byj-mprr). With a `:stable-head`, its text is two blocks, the
+  first, that head, marked (`stable-blocks`)."
   ([m] (anthropic-message m false))
   ([m append?]
    (let [{:keys [blocks closing]} (when append? (:append m))
-         m (dissoc m :parts :append)]
+         halves (when append? (stable-blocks m))
+         m (dissoc m :parts :append :stable-head)]
      (cond
+       halves (-> m (dissoc :images) (assoc :content halves))
+
        (seq blocks)
        (-> m (dissoc :images)
            (assoc :content (-> (mapv (fn [{:keys [text image]}]
@@ -632,7 +645,7 @@
   "`m` as a chat-completions message: with `:images`, its content is its text
   then each image as a `data:` URL."
   [m]
-  (let [m (dissoc m :parts :append)]
+  (let [m (dissoc m :parts :append :stable-head)]
     (if (seq (:images m))
       (-> m (dissoc :images)
           (assoc :content (into [{:type "text" :text (str (:content m))}]
@@ -991,7 +1004,7 @@
              :messages (vec (for [m messages :when (not= "system" (:role m))] (anthropic-message m cache?)))}
       (not (str/blank? system)) (assoc :system system)
       (and cache? (seq parts))
-      (assoc :system (system-blocks (vec parts) {:ttl cache-ttl :message-marks (if (some :append messages) 1 0)}))
+      (assoc :system (system-blocks (vec parts) {:ttl cache-ttl :message-marks (if (some (some-fn :append :stable-head) messages) 1 0)}))
       (and temperature (takes-temperature? model)) (assoc :temperature temperature)
       ;; how hard it thinks (byj-zpx9); unset, the model's default
       effort (assoc :output_config {:effort (name effort)}))))
@@ -1799,7 +1812,21 @@
                                         (if image (anthropic-image image) {:type "text" :text text})))
                                  blocks)}}))))
 
-(defmethod chat* :claude-code [{:keys [timeout-ms] :as lm} messages {:keys [json-schema on-chunk on-event on-stream-restart]}]
+(defn claude-cli-stable-stdin
+  "The stdin of a `claude -p` call whose message has a `:stable-head`, or nil:
+  one stream-json user message of `stable-blocks`, `user` (what the call sends
+  on stdin) to the letter. The mark is byj's own, so the call must run with
+  `FORCE_PROMPT_CACHING_5M`: a five-minute mark before an hour's one, which
+  the CLI makes on a plan, is a 400 (byj-0p58). Five minutes is also the
+  cheaper write, and what is written here is read again within a turn or
+  not at all (byj-xve3)."
+  [messages user]
+  (when-let [{:keys [content] :as m} (some #(when (:stable-head %) %) messages)]
+    (when (str/ends-with? user content)
+      (when-let [blocks (stable-blocks m (subs user 0 (- (count user) (count content))))]
+        (json/write-str {:type "user" :message {:role "user" :content blocks}})))))
+
+(defmethod chat* :claude-code [{:keys [timeout-ms] :as lm} messages {:keys [json-schema on-chunk on-event on-stream-restart] :as opts0}]
   (let [;; a sampling parameter the caller asked for that no flag can carry.
         ;; Said once per call rather than swallowed: a measurement that ran at
         ;; an unknown temperature must not look like one that ran at 0
@@ -1812,7 +1839,9 @@
         ;; images, and a turn's blocks, go as a stream-json message, which the
         ;; CLI reads only with stream-json out (byj-6xl.3)
         images (message-images messages)
-        json-stdin (or (claude-cli-append-stdin messages)
+        stable-stdin (when-not (false? (:prompt-cache? lm)) (claude-cli-stable-stdin messages user))
+        json-stdin (or stable-stdin
+                       (claude-cli-append-stdin messages)
                        (when (seq images) (claude-cli-image-stdin user images)))
         stream? (or (:stream? lm) (boolean json-stdin))
         stdin (or json-stdin user)
@@ -1833,7 +1862,8 @@
                    (dissoc (or (:proc-env lm) (into {} (System/getenv))) "CLAUDECODE")
                    ;; Claude Code reads a file an `@path` in the prompt names,
                    ;; one a tool's result holds too, past every gate byj has
-                   {"CLAUDE_CODE_DISABLE_ATTACHMENTS" "1"})
+                   {"CLAUDE_CODE_DISABLE_ATTACHMENTS" "1"}
+                   (when stable-stdin {"FORCE_PROMPT_CACHING_5M" "1"}))
         ;; jolt's process shim does not flatten a command vector the way
         ;; babashka.process does — spread it (provenance P-1).
         ;; a process-task, so a cancelled turn or the timeout kills the CLI and
@@ -1872,23 +1902,28 @@
           result (last (filter #(= "result" (:type %)) events))
           got (claude-cli-content events)
           attempted (rejected-tool-calls events)]
-      ;; A nonzero exit or :is_error is fatal only when nothing is recoverable.
-      (when-not got
-        (throw (cli-failure r events)))
-      ;; the window the model it ran has, which an alias does not say (byj-19c6)
-      (note-cli-window! (:model lm) result)
-      (events/emit! on-event :llm.cli/result
-                    (cond-> (merge {:duration-ms (- (System/currentTimeMillis) t0)
-                                    :usage (anthropic-usage (:usage result))
-                                    :response (:result result)}
-                                   (cli-call-record events))
-                      ;; a stream callback (the front end's on-chunk) that
-                      ;; threw: the reply is whole, the live view was not
-                      (:on-line-error r) (assoc :on-line-error (:on-line-error r))))
-      (cond-> {:content (:content got)
-               :source (:source got)
-               :usage (cli-usage result)}
-        (seq attempted) (assoc :attempted-tool-calls attempted)))))
+      (if (and stable-stdin (not got) (re-find #"cache_control" (str (:result result))))
+        ;; a CLI that does not know FORCE_PROMPT_CACHING_5M: its mark and
+        ;; byj's disagree, so the call is made again without byj's
+        (chat* lm (mapv #(dissoc % :stable-head) messages) opts0)
+        (do
+          ;; A nonzero exit or :is_error is fatal only when nothing is recoverable.
+          (when-not got
+            (throw (cli-failure r events)))
+          ;; the window the model it ran has, which an alias does not say (byj-19c6)
+          (note-cli-window! (:model lm) result)
+          (events/emit! on-event :llm.cli/result
+                        (cond-> (merge {:duration-ms (- (System/currentTimeMillis) t0)
+                                        :usage (anthropic-usage (:usage result))
+                                        :response (:result result)}
+                                       (cli-call-record events))
+                          ;; a stream callback (the front end's on-chunk) that
+                          ;; threw: the reply is whole, the live view was not
+                          (:on-line-error r) (assoc :on-line-error (:on-line-error r))))
+          (cond-> {:content (:content got)
+                   :source (:source got)
+                   :usage (cli-usage result)}
+            (seq attempted) (assoc :attempted-tool-calls attempted)))))))
 
 ;; --- codex: the claude-code provider for Codex (byj-gly.430.9, RFC-049) --------------------
 

@@ -134,6 +134,13 @@ among them, above the spec's own), `:demos
 `:version`, `:compiled-by`. An invalid **file** is skipped and reported
 (`:predictor/params-skipped`); invalid **dynamic** params throw.
 
+### What stays the same from call to call
+
+A spec may name its first inputs `:stable`, in their order: those a run of
+calls repeats, as `permission/classify`'s requests and workspace. The words
+sent do not change; the message is marked for the cache where they end
+(RFC-015, `byj-xve3`). A `:stable` that is not the first inputs is refused.
+
 ### An evaluator predictor is read as bundled
 
 A built-in spec may declare `:evaluator? true`: a predictor the evaluation

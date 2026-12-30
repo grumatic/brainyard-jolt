@@ -565,7 +565,14 @@
                (f {:type :command} (assoc ctx :st-memory (atom {:question "q" :previous-turns (vec (for [i (range 9)] {:question (str "req " i (apply str (repeat 500 "x")))}))})))))
         (is (= agent/classifier-earlier-requests (count (str/split-lines (:earlier @ran)))))
         (is (str/starts-with? (:earlier @ran) "1. req 4"))
-        (is (str/includes? (:earlier @ran) "x…"))))))
+        (is (str/includes? (:earlier @ran) "x…"))
+        (testing "one made again, a /loop's, is there once; the command is said once (byj-xve3)"
+          (f {:type :command :tool "bash" :command "make" :display "make" :args {:command "make" :timeout 5}}
+             (assoc ctx :st-memory (atom {:question "q" :previous-turns (mapv #(hash-map :question %) ["a" "b" "a" "a"])})))
+          (is (= "1. b\n2. a" (:earlier @ran)))
+          (is (= {:type :command :tool "bash" :command "make" :args {:timeout 5}} (read-string (:call @ran))))
+          (f {:type :command :command "make" :display "make, held"} ctx)
+          (is (str/includes? (:call @ran) "make, held") "a display that says more is kept"))))))
 
 ;; byj-2sk7: a held call runs unasked on the person's own words alone — a turn
 ;; they started, their earlier ones, what a subagent was handed

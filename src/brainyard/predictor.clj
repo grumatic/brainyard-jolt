@@ -125,26 +125,33 @@
    [:tier {:optional true} (into [:enum] tiers)]])
 
 (def ^:private spec-schema
-  [:map {:closed true}
-   [:id [:and :string [:fn {:error/message "is not a valid id"} valid-id?]]]
-   [:strategy {:optional true} [:enum :cot :predict]]
-   [:description {:optional true} :string]
-   [:instructions [:or :string [:map {:closed true} [:resource :string]] [:map {:closed true} [:file :string]]]]
-   ;; what the CoT `reasoning` field asks for, when not brainyard's default
-   ;; (byj-gly.280.1): text, or a resource or file as :instructions is
-   [:reasoning {:optional true}
-    [:map {:closed true}
-     [:desc [:or :string [:map {:closed true} [:resource :string]] [:map {:closed true} [:file :string]]]]]]
-   [:inputs fields-schema]
-   [:outputs [:and fields-schema
-              [:fn {:error/message "declares :reasoning, which is reserved — :strategy :cot adds it"}
-               #(not-any? #{:reasoning} (map first %))]]]
-   [:params {:optional true} params-schema]
-   [:tier {:optional true} (into [:enum] tiers)]
-   ;; a predictor the evaluation scores with — a task's judge (RFC-071) —
-   ;; read as bundled, never as a project's or an agent's words overlay it,
-   ;; so a candidate wording cannot change what grades it (byj-60wn.3)
-   [:evaluator? {:optional true} :boolean]])
+  [:and
+   [:map {:closed true}
+    [:id [:and :string [:fn {:error/message "is not a valid id"} valid-id?]]]
+    [:strategy {:optional true} [:enum :cot :predict]]
+    [:description {:optional true} :string]
+    [:instructions [:or :string [:map {:closed true} [:resource :string]] [:map {:closed true} [:file :string]]]]
+    ;; what the CoT `reasoning` field asks for, when not brainyard's default
+    ;; (byj-gly.280.1): text, or a resource or file as :instructions is
+    [:reasoning {:optional true}
+     [:map {:closed true}
+      [:desc [:or :string [:map {:closed true} [:resource :string]] [:map {:closed true} [:file :string]]]]]]
+    [:inputs fields-schema]
+    [:outputs [:and fields-schema
+               [:fn {:error/message "declares :reasoning, which is reserved — :strategy :cot adds it"}
+                #(not-any? #{:reasoning} (map first %))]]]
+    [:params {:optional true} params-schema]
+    [:tier {:optional true} (into [:enum] tiers)]
+    ;; a predictor the evaluation scores with — a task's judge (RFC-071) —
+    ;; read as bundled, never as a project's or an agent's words overlay it,
+    ;; so a candidate wording cannot change what grades it (byj-60wn.3)
+    [:evaluator? {:optional true} :boolean]
+    ;; the inputs that stay the same from call to call, for the cache
+    ;; (`signature/stable-head`)
+    [:stable {:optional true} [:vector :keyword]]]
+   ;; only a prefix can be read from a cache
+   [:fn {:error/message ":stable must name the first inputs, in their order"}
+    (fn [{:keys [stable inputs]}] (or (nil? stable) (= stable (vec (take (count stable) (map first inputs))))))]])
 
 (defn validate-params
   "Nil when a params record is well formed, else a vector of problems."
@@ -198,6 +205,8 @@
        ;; override it, and the table decides what that costs (RFC-005)
        (:tier spec) (assoc :tier (:tier spec))
        (:params spec) (assoc :default-params (:params spec))
+       ;; the first inputs, the same from call to call: a cache mark ends them
+       (seq (:stable spec)) (assoc-in [:signature :stable] (vec (:stable spec)))
        (:evaluator? spec) (assoc :evaluator? true)))))
 
 ;; --- loading ---------------------------------------------------------------------
@@ -523,7 +532,7 @@
     (when (seq skipped) (emit :predictor/params-skipped {:predictor-id id :skipped skipped}))
     ;; each zone by its name and length, not its words again: the prompt is
     ;; :content, and the zones' bounds are what a cache breakpoint is read by (byj-tky)
-    (emit :agent.llm/request {:messages (mapv (fn [m] (cond-> (dissoc m :append)
+    (emit :agent.llm/request {:messages (mapv (fn [m] (cond-> (dissoc m :append :stable-head)
                                                         (:parts m) (update :parts #(mapv (fn [[zone text]] [zone (count text)]) %))
                                                         ;; an image by its type and size, never its bytes
                                                         (:images m) (update :images #(mapv (fn [i] {:media-type (:media-type i) :chars (count (:data i))}) %))))

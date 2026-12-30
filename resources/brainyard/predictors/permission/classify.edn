@@ -63,12 +63,16 @@ Write `reason`, `question` and `risk` in the language of the person's request in
 `question` and `risk`, only when the verdict is `ask` (otherwise empty):
 - `question`: the one yes-or-no question put to the person, naming what would happen — \"Stop process 4821? This session did not start it.\"
 - `risk`: what could go wrong if they say yes and should not have, in one sentence — \"If it is another program's process, that program stops and may lose unsaved work.\""
+ ;; the same for every call a turn makes, about six: sent as a block of its own,
+ ;; marked for the cache, so the next verdict reads it and does not write it
+ ;; again (RFC-015, byj-xve3). They come first, and what follows changes
+ :stable [:question :earlier :workspace]
  :inputs
  [[:question {:desc "What the person asked for in this turn, in their own words"} :string]
   [:earlier {:desc "What the person asked for earlier in this session, oldest first, in their own words"} :string]
+  [:workspace {:desc "The working directory and the directories tools may reach without asking"} :string]
   [:call {:desc "The tool call: the tool, its arguments, its declared effects, and what the permission gate would have asked about (a path outside the allowed directories, a command, the tool itself)"} :string]
-  [:processes {:desc "Processes the session's own commands started and left running: pid, command, and the command that started them"} :string]
-  [:workspace {:desc "The working directory and the directories tools may reach without asking"} :string]]
+  [:processes {:desc "Processes the session's own commands started and left running: pid, command, and the command that started them"} :string]]
  :outputs
  [[:verdict {:desc "allow, ask or block"} [:enum "allow" "ask" "block"]]
   [:reason {:desc "One sentence for the person: what the call does and why it is or is not safe"} :string]

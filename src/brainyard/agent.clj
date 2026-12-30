@@ -1767,10 +1767,10 @@
       (throw (ex-info (str "no permission words " k) {:words k}))))
 
 (defn- numbered-requests
-  "Requests `qs`, the newest `classifier-earlier-requests`, a numbered line
-  each cut to `classifier-arg-chars`; or that there are none, as `none` says."
+  "Requests `qs`, the newest `classifier-earlier-requests`, one made again (a
+  /loop's) once, where it was last made; a numbered line each cut to `classifier-arg-chars`; or that there are none, as `none` says."
   [qs & [none]]
-  (let [qs (take-last classifier-earlier-requests qs)]
+  (let [qs (->> qs reverse distinct (take classifier-earlier-requests) reverse)]
     (if (seq qs)
       (str/join "\n" (map-indexed (fn [i q] (str (inc i) ". " (if (> (count q) classifier-arg-chars)
                                                                 (str (subs q 0 classifier-arg-chars) "…")
@@ -1892,8 +1892,13 @@
             held? (some? (:held request))
             theirs (when held? (persons-request ctx))
             question (if held? (first theirs) (str (some-> (:st-memory ctx) deref :question)))
+            ;; the command said once: :display and the tool's own argument
+            ;; repeat it, and it was sent three times (byj-xve3)
+            {:keys [command]} request
+            args (cond-> (:args request) (= command (:command (:args request))) (dissoc :command))
             call (pr-str (cond-> (select-keys request [:type :action :tool :display :path :paths :command :effects :held])
-                           (:args request) (assoc :args (into {} (map (fn [[k v]] [k (clip v)])) (:args request)))))
+                           (and command (= command (:display request))) (dissoc :display)
+                           (seq args) (assoc :args (into {} (map (fn [[k v]] [k (clip v)])) args))))
             workspace (str "working directory: " (get-in ctx [:config :working-dir])
                            "\nallowed without asking: "
                            (str/join ", " ((requiring-resolve 'brainyard.permission/allowed-dirs)
