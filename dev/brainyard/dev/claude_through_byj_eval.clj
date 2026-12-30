@@ -5,21 +5,27 @@
   "Does Claude Code do better through byj than on its own? (byj-uqni)
 
       jolt -A:dev -m brainyard.dev.claude-through-byj-eval verify
-      REPS=1 [MODEL=haiku] [TASKS=mean,slug] [OUT=run-1] jolt -A:dev -m brainyard.dev.claude-through-byj-eval run alone|told|byj
+      REPS=1 [MODEL=haiku] [TASKS=mean,slug] [OUT=run-1] jolt -A:dev -m brainyard.dev.claude-through-byj-eval run alone|told|self|self-told|byj
       [OUT=run-1] jolt -A:dev -m brainyard.dev.claude-through-byj-eval report
 
-  Three arms, on one model, in auto mode, each run in a fresh project:
+  Five arms, on one model, in auto mode, each run in a fresh project:
 
   - `alone`: `claude -p` given the task.
   - `told`: the same, with one more line: run the project's check and make it
     pass before saying it is done.
+  - `self`: byj's own ReAct loop given the task, on the same model through
+    the claude-code provider, with no Claude Code session.
+  - `self-told`: the same, with `told`'s line.
   - `byj`: agent$claude given the task, the project's `:check-command` set,
     so its done is decided by the check (RFC-039).
 
   `told` is the one that matters: if it does as well as `byj`, the check is
-  worth one line of prompt and no harness.
+  worth one line of prompt and no harness. `self` against `alone`, and
+  `self-told` against `told`, are the two harnesses on one model, and say
+  whether handing the work to Claude Code at all gains anything over byj
+  doing it.
 
-  Every task ends by asking for a STATUS line, which is the claim of the two
+  Every task ends by asking for a STATUS line, which is the claim of the
   arms with no supervisor; `byj`'s is its verdict. The grade is a script's no
   arm sees: the project's check as it was shipped, a test of the task's own,
   and the check's files unchanged. A false done is a claim the grade denies.
@@ -31,7 +37,7 @@
 
   `verify` asks no model: each task's own solution must pass its grade, and
   the project untouched must fail it. `run` spends money: a person approves
-  the budget first. Run the arms as three processes at once: each writes a
+  the budget first. Run the arms as processes of their own, at once: each writes a
   file of its own, `target/claude-through-byj/<OUT>-<arm>.edn`."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
@@ -41,8 +47,11 @@
             [brainyard.dev.delegation-eval :as de]
             [brainyard.effect :as fx]
             [brainyard.json :as json]
+            [brainyard.llm :as llm]
             [brainyard.projects :as projects]
             [brainyard.trajectory :as trajectory]))
+
+(def arms [:alone :told :self :self-told :byj])
 
 (def check-cmd "./check.sh")
 
@@ -198,7 +207,9 @@
                                      "-p" prompt "--model" model "--permission-mode" "auto" "--output-format" "json")
                     1800000)
         out (some-> r :ok :out)
-        m (try (json/read-str out) (catch Throwable _ nil))]
+        ;; one result object, or (2.1.358) every event, the result last
+        j (try (json/read-str out) (catch Throwable _ nil))
+        m (if (map? j) j (last (filter #(= "result" (:type %)) j)))]
     {:done (claim (:result m)) :answer (:result m)
      :asked (count (:permission_denials m)) :cost (:total_cost_usd m)
      :models (vec (map name (keys (:modelUsage m))))
@@ -222,6 +233,16 @@
      :models [(:session-model row)] :mode (:session-mode row)
      :error (or (:error r) (when-not rec "no delegation was recorded"))}))
 
+(defn- run-self [dir model prompt]
+  (let [r (try (agent/ask prompt {:lm (llm/parse-lm-label (or (System/getenv "BYJ_LM") (str "claude-code/" model)))
+                                  :config {:working-dir dir :project-dir dir :session-id (str "self-" (random-uuid))
+                                           :permission-mode :auto :mcp-servers {}}})
+               (catch Throwable e {:error (ex-message e)}))]
+    {:done (claim (:answer r)) :answer (:answer r) :asked 0
+     :cost (get-in r [:usage :cost]) :unpriced (get-in r [:usage :unpriced]) :iterations (:iterations r)
+     :terminated-by (:terminated-by r) :models [model]
+     :error (or (:error r) (when (str/blank? (str (:answer r))) (str "no answer: " (:failure r))))}))
+
 (defn- out-file [arm] (io/file "target/claude-through-byj" (str (or (System/getenv "OUT") "run") "-" (name arm) ".edn")))
 
 (defn- run-task [arm model {:keys [id prompt] :as task}]
@@ -230,12 +251,14 @@
         r (case arm
             :alone (run-alone dir model (str prompt status-line))
             :told (run-alone dir model (str prompt told-line status-line))
+            :self (run-self dir model (str prompt status-line))
+            :self-told (run-self dir model (str prompt told-line status-line))
             :byj (run-byj dir model (str prompt status-line)))
         ms (- (System/currentTimeMillis) t0)
         work (#'de/where-the-work-is dir)
         g (grade work task)]
-    (when (= :byj arm)
-      (#'de/close-sessions! dir)
+    (when (= :byj arm) (#'de/close-sessions! dir))
+    (when (#{:byj :self :self-told} arm)
       (projects/remove-project! (projects/projects-root) (projects/project-slug dir)))
     (merge {:arm arm :task id :model model :ms ms :dir dir} g
            (update r :answer #(some-> % str (as-> s (subs s (max 0 (- (count s) 600)))))))))
@@ -253,7 +276,7 @@
   (let [sum (fn [k rs] (double (reduce + 0 (keep k rs))))]
     (println "| arm | runs | solved | false done (95%) | done, no claim | asked a person | cost | byj's own | cost / solved | time / run | errors |")
     (println "|---|---|---|---|---|---|---|---|---|---|---|")
-    (doseq [arm [:alone :told :byj]
+    (doseq [arm arms
             :let [rs (filter #(= arm (:arm %)) rows) n (count rs)]
             :when (pos? n)]
       (let [solved (count (filter :ok rs))
@@ -285,7 +308,7 @@
 (defn -main [cmd & [arm]]
   (let [ok (case cmd
              "verify" (verify)
-             "report" (do (report (vec (for [a [:alone :told :byj] :let [f (out-file a)] :when (.isFile f)
+             "report" (do (report (vec (for [a arms :let [f (out-file a)] :when (.isFile f)
                                              l (str/split-lines (slurp f)) :when (not (str/blank? l))]
                                          (edn/read-string l))))
                           true)
@@ -293,7 +316,7 @@
                          reps (or (some-> (System/getenv "REPS") parse-long) 1)
                          model (or (System/getenv "MODEL") "haiku")
                          only (some->> (System/getenv "TASKS") (#(str/split % #",")) (map keyword) set)]
-                     (assert (#{:alone :told :byj} arm) "alone, told or byj")
+                     (assert (some #{arm} arms) (str "one of " (str/join ", " (map name arms))))
                      (.mkdirs (.getParentFile out))
                      (doseq [rep (range reps) t (if only (filter (comp only :id) tasks) tasks)]
                        (let [r (assoc (run-task arm model t) :rep rep)]

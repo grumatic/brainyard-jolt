@@ -305,6 +305,38 @@ does the same with `codex$check` (RFC-049).
   or none — which `byj session delegates --json` gives; the line in the
   report; and `:checked` in the turn's delegation record (RFC-025).
 
+### What going through byj gains (`byj-uqni`, 2026-12-30)
+
+Six small tasks, five times an arm, on Haiku 5.5 in auto mode (Claude Code
+2.1.358), in a project whose README names a check with rules a change easily
+forgets (`dev/brainyard/dev/claude_through_byj_eval.clj`). "Told" adds one
+line: run the check and make it pass before saying it is done. A false done
+is a claim a script's grade denies.
+
+| Arm | Solved | False done (95%) | Cost a run | Time a run |
+|---|---|---|---|---|
+| Claude Code alone | 25 of 30 | 5 (7-34%) | $0.008 | 24 s |
+| Claude Code, told | 30 of 30 | 0 (0-11%) | $0.008 | 24 s |
+| byj's own loop | 18 of 30 | 12 (25-58%) | $0.020 | 54 s |
+| byj's own loop, told | 30 of 30 | 0 (0-11%) | $0.028 | 65 s |
+| `agent$claude`, its done decided by the check | 30 of 30 | 0 (0-11%) | $0.014 | 56 s |
+
+- **The check is what matters, not who runs it.** On these tasks a delegation
+  did no better than one line of prompt, and cost 1.8 times as much and took
+  2.3 times as long. What it adds is that nobody has to remember the line,
+  and that the claim is byj's reading of an exit code. Whether that is worth
+  its cost on harder work is not measured: these tasks are at their ceiling,
+  and the check sent the session back in 2 runs of 30 (`byj-mzhg`).
+- **byj's own loop, not told, forgot the check more often** than Claude Code
+  (12 against 5; Fisher p 0.08, so likely and not shown); no answer of the 12
+  named it (`byj-ju05`).
+- **Its cost is mostly not its loop's.** In one run read call by call, the
+  auto-mode classifier's five calls, on the standard tier (Sonnet 5.6), were
+  $0.034 of $0.044 (`byj-xve3`). A few runs had a call with no price, so byj's own
+  arms are a little under what they cost.
+- One model, one small Python project: none of it says how a larger model or
+  a longer task would do.
+
 ### What it is doing, as it does it (`byj-gly.299`)
 
 Every step of the loop is drawn as a call in agent$claude's view (RFC-022,
