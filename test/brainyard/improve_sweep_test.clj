@@ -279,7 +279,7 @@
         (is (str/includes? (:output (tools/bash {:command echo} {:config {:working-dir dir}})) "mark=1"))
         (is (str/includes? (:output (fx/run-value!! (tasks/bash-task {:command echo :working-dir dir}))) "mark=1"))
         (is (= "mark=1" (:value (schedule/probe! dir {:type :shell :cmd echo}))))
-        (is (str/includes? (:tail (#'brainyard.workflow/run-check echo dir 20000)) "mark=1"))))))
+        (is (str/includes? (:tail (brainyard.work-check/run echo dir 20000)) "mark=1"))))))
 
 (deftest a-run-that-may-not-start-says-why
   (let [{:keys [config dir script] :as p} (project [(bound-to 3)])

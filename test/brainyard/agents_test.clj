@@ -1787,7 +1787,7 @@
     (testing "the claude$ and codex$ commands that drive a session say so, and the same ones"
       (let [driving (fn [cmds prefix]
                       (set (keep #(when (some #{:agent/dispatch} (:effects %)) (subs (:name %) (count prefix))) cmds)))]
-        (is (= #{"open" "await" "say" "choose" "handoff" "finish"}
+        (is (= #{"open" "await" "say" "choose" "check" "handoff" "finish"}
                (driving (claude-agent/commands {}) "claude$")
                (driving (codex-agent/commands {}) "codex$")))))))
 

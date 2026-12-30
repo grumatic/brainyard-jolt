@@ -32,6 +32,7 @@
             [brainyard.effect :as fx]
             [brainyard.events :as events]
             [brainyard.json :as json]
+            [brainyard.work-check :as work-check]
             [brainyard.worktree :as worktree]))
 
 ;; --- the run records ---------------------------------------------------------------------
@@ -416,7 +417,7 @@
   (`session-settings`). One running here without them is stopped and resumed
   with them — once its turn is over: Claude Code reads its settings when it
   starts."
-  [config {:keys [session dir brief task branch worktree bead publish] :as args}]
+  [config {:keys [session dir brief task branch worktree bead publish check] :as args}]
   (let [session (str/trim (str session))
         h (home config)
         new? (or (str/blank? session) (= "new" session))
@@ -466,6 +467,7 @@
                                     ;; delegation's, and the first wait's :usage-cost-usd came out
                                     ;; as the difference (byj-1wv.17)
                                     :round 0 :baseline-cost-usd baseline :cost-usd 0.0 :started-at (System/currentTimeMillis)}
+                                   (work-check/start check)
                                    ;; a new session's every step is the brief's (byj-gly.482)
                                    (when (= how "new") {:activity-mark {:in sid :n 0}}))
                    {:session-id sid :dir dir :how how :branch (or branch "")
@@ -659,6 +661,16 @@
               :else (do (update-record! config sid assoc :cleaned-up true)
                         (str "Cleaned up: removed the worktree " dir " and the local branch " branch
                              " (stopped its session; it is on the remote and in the pull request)."))))))))
+
+(defn check
+  "Run the check on session `session-id`'s work, in the directory it works in,
+  and keep what it found in the delegation's record
+  (`work-check/check-delegation`, byj-3ob8)."
+  [config ctx {:keys [session-id]}]
+  (if-let [rec (read-record config session-id)]
+    (work-check/check-delegation config ctx "claude$check" (update rec :dir #(or % (project config)))
+                                 #(update-record! config session-id %))
+    {:error (str "no delegation " session-id)}))
 
 (defn handoff
   "What a finished delegation hands back about its branch (byj-gly.307): the
@@ -893,6 +905,7 @@
                    [:worktree {:optional true} [:boolean {:desc (tool-words/description "claude$open :worktree")}]]
                    [:bead {:optional true} [:string {:desc (tool-words/description "claude$open :bead")}]]
                    [:publish {:optional true} [:any {:desc (tool-words/description "claude$open :publish")}]]
+                   [:check {:optional true} [:string {:desc (tool-words/description "claude$open :check")}]]
                    [:branch {:optional true} :string]]
     :output-schema [:or [:map [:session-id :string] [:dir :string] [:how :string] [:where :string] [:branch :string]] [:map [:error :string]]]
     :effects #{:process :fs/write :agent/dispatch}
@@ -918,6 +931,12 @@
     :output-schema [:or [:map [:chosen :any] [:session-id :string] [:where :string] [:branch :string]] [:map [:error :string]]]
     :effects #{:process :agent/dispatch}
     :fn (fn [{:keys [session-id choice]} _] (choose config session-id choice))}
+   {:name "claude$check" :kind :command
+    :description (tool-words/description "claude$check")
+    :input-schema [:map [:session-id :string]]
+    :output-schema [:or [:map [:result :string] [:failures :string] [:said :string] [:guidance :string]] [:map [:error :string]]]
+    :effects #{:process :fs/write :agent/dispatch}
+    :fn (fn [args ctx] (check config ctx args))}
    {:name "claude$handoff" :kind :command
     :description (tool-words/description "claude$handoff")
     :input-schema [:map [:session-id :string]

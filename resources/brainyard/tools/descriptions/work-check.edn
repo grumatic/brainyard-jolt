@@ -1,0 +1,22 @@
+;; What a delegation's check says (brainyard/work_check.clj, byj-3ob8): in the
+;; report its caller reads, and to the session whose work failed it. By
+;; "<namespace>/<what>" (brainyard.tool-words). Read by the model, so a
+;; resource (RFC-001).
+{"work-check/ask"
+  "Run the delegated work's check, `{command}`, in {dir}?"
+ "work-check/passed"
+  "Checked here, not only reported: `{command}` passed (exit 0, {s} s)."
+ "work-check/failed"
+  "NOT DONE, whatever the report says: the check `{command}`, run here on the work, failed (exit {exit}, {s} s; failures running: {failures}). The last lines it printed:
+
+{tail}"
+ "work-check/refused"
+  "Not verified, whatever the report says: the check `{command}` was not run: {why}."
+ "work-check/no-command"
+  "Not checked: the task names no check command and the project has none (:check-command), so this is the session's own word."
+ "work-check/no-branch"
+  "Not checked: the work has no branch of its own, so the project's check was not run."
+ "work-check/guidance"
+  "I ran `{command}` on your work and it failed (exit {exit}). Fix the work so that it passes, and do not weaken or skip the check. If the failure was there before your change or is not this task's to fix, say so and show how you know. The last lines it printed:
+
+{tail}"}

@@ -436,10 +436,12 @@
   there was one, else the model's own `goal-achieved`, nil when neither was
   recorded (byj-kjs.5) — a claim, not a check: answered (`:success`) is
   only that it ended with an answer, and a delegation that stopped to ask
-  the person for a permission answered too."
+  the person for a permission answered too. `:checked` is the check, where one
+  was run on the work of a Claude Code or Codex session (byj-3ob8): passed |
+  failed | refused | none."
   [{:keys [delegation] :as rec}]
   (when (seq delegation)
-    (merge (select-keys delegation [:worker :work-tier :tier :session-model :session-mode :verdict :goal-achieved])
+    (merge (select-keys delegation [:worker :work-tier :tier :session-model :session-mode :verdict :checked :goal-achieved])
            (let [{:keys [verdict goal-achieved]} delegation]
              (cond verdict {:done (= "done" verdict)}
                    (some? goal-achieved) {:done goal-achieved}))

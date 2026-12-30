@@ -20,7 +20,8 @@
  [:action {:id :cx/init :fn :react/init}]
  [:action {:id :cx/seed :fn :mem/set
            :set {:finished false :verdict "ask-person" :settled "" :codex-answer "" :report "" :screen ""
-                 :round "0" :over-budget "no" :guidance "" :where "" :done-when "" :choice "" :work-branch ""
+                 :round "0" :over-budget "no" :guidance "" :where "" :done-when "" :check ""
+                 :check-result "" :check-said "" :check-guidance "" :check-failures "0" :choice "" :work-branch ""
                  :title "" :body ""
                  :answer "Codex was not reached."}}]
 
@@ -30,7 +31,7 @@
    [:action {:id :cx/plan :fn :predictor/run :predictor "codex/plan"
              :in {:task :question :sessions :sessions}
              :out {:session :session :model :model :args :args :worktree :worktree
-                   :branch :branch :brief :brief :done-when :done-when :choice :choice :bead :bead}}]
+                   :branch :branch :brief :brief :done-when :done-when :check :check :choice :choice :bead :bead}}]
    ;; the person's answer to a dialog the session waits on goes to the
    ;; dialog; anything else is a brief. A failed step leaves its error as the answer.
    [:fallback {:id :cx/start}
@@ -43,7 +44,7 @@
      [:condition {:id :cx/no-choice? :fn :mem/match? :key :choice :pattern "^\\s*$"}]
      [:action {:id :cx/open :fn :tool/run :tool "codex$open"
                :in {:session :session :brief :brief :model :model :args :args
-                    :worktree :worktree :branch :branch :task :question :bead :bead}
+                    :worktree :worktree :branch :branch :task :question :bead :bead :check :check}
                :out {:session-id :session-id :where :where :work-branch :branch :answer :error}}]]]
 
    ;; one of its turns a round: wait for it to end, judge it, and either nudge
@@ -58,6 +59,30 @@
                :in {:task :question :done-when :done-when :settled :settled :answer :codex-answer
                     :screen :screen :round :round :over-budget :over-budget :where :where}
                :out {:verdict :verdict :guidance :guidance :report :report}}]
+     ;; done is decided on the work, not on the report (byj-3ob8): judged done,
+     ;; its check is run where it was done. Failed, the session is told what
+     ;; the check printed and goes on; failed three times running, or not
+     ;; allowed to run, it is the person's. With none to run the report says so.
+     [:action {:id :cx/unchecked :fn :mem/set :set {:check-result "" :check-said ""}}]
+     [:fallback {:id :cx/verify}
+      [:condition {:id :cx/not-judged-done? :fn :mem/match? :key :verdict :pattern "^(?!done$)"}]
+      [:sequence {:id :cx/checked}
+       [:action {:id :cx/check :fn :tool/run :tool "codex$check"
+                 :in {:session-id :session-id}
+                 :out {:check-result :result :check-said :said :check-guidance :guidance :check-failures :failures}}]
+       [:action {:id :cx/report :fn :mem/join :in {:a :report :b :check-said} :out {:report :joined}}]
+       [:fallback {:id :cx/check-says}
+        [:condition {:id :cx/check-holds? :fn :mem/match? :key :check-result :pattern "^(passed|none)$"}]
+        [:sequence {:id :cx/check-failed}
+         [:condition {:id :cx/failed? :fn :mem/match? :key :check-result :pattern "^failed$"}]
+         [:condition {:id :cx/again? :fn :mem/compare :a :check-failures :op :< :b 3}]
+         [:action {:id :cx/guide :fn :mem/join :in {:a :check-guidance} :out {:guidance :joined}}]
+         [:action {:id :cx/not-done :fn :mem/set :set {:verdict "guide"}}]]
+        [:action {:id :cx/person :fn :mem/set :set {:verdict "ask-person"}}]]]
+      ;; the check could not be asked for at all: not done on the report's word
+      [:sequence {:id :cx/check-lost}
+       [:action {:id :cx/lost :fn :mem/set :set {:verdict "ask-person" :check-said "Not verified, whatever the report says: its check could not be run."}}]
+       [:action {:id :cx/lost-report :fn :mem/join :in {:a :report :b :check-said} :out {:report :joined}}]]]
      ;; Codex's own words first, the report after them
      [:action {:id :cx/compose :fn :mem/join :in {:a :codex-answer :b :report} :out {:answer :joined}}]
      [:fallback {:id :cx/next}

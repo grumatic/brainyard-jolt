@@ -36,7 +36,8 @@
             [brainyard.codex-host :as host]
             [brainyard.codex-sessions :as cxs]
             [brainyard.codex-usage :as usage]
-            [brainyard.effect :as fx]))
+            [brainyard.effect :as fx]
+            [brainyard.work-check :as work-check]))
 
 ;; --- the records -----------------------------------------------------------------------------
 
@@ -206,7 +207,7 @@
   its first prompt; the thread of one running here gives it the brief as its
   next line (once idle); the thread of a saved one resumes it, then gives it
   the brief. `{:session-id :dir :how :where :branch}` or `{:error}`."
-  [config {:keys [session brief task branch worktree bead] :as args}]
+  [config {:keys [session brief task branch worktree bead check] :as args}]
   (let [session (str/trim (str session))
         h (home config)
         new? (or (str/blank? session) (= "new" session))
@@ -217,6 +218,7 @@
         here (host/running)
         begin! (fn [sid dir branch how & [sb]]
                  (update-record! config sid merge
+                                 (work-check/start check)
                                  (cond-> {:session-id sid :instance-id (:agent-instance-id config)
                                           :parent-session (:session-id config)
                                           :task (or task brief) :dir dir :branch branch
@@ -349,6 +351,16 @@
 
 (defn- indented [xs] (str/join "\n" (map #(str "  " %) xs)))
 
+(defn check
+  "Run the check on session `session-id`'s work, in the directory it works in,
+  and keep what it found in the delegation's record
+  (`work-check/check-delegation`, byj-3ob8)."
+  [config ctx {:keys [session-id]}]
+  (if-let [rec (read-record config session-id)]
+    (work-check/check-delegation config ctx "codex$check" (update rec :dir #(or % (project config)))
+                                 #(update-record! config session-id %))
+    {:error (str "no delegation " session-id)}))
+
 (defn handoff
   "What a finished delegation hands back about its branch: since the session
   could not commit, what it changed in its worktree is committed here first,
@@ -432,6 +444,7 @@
                    [:task {:optional true} :string]
                    [:worktree {:optional true} [:any {:desc (tool-words/description "codex$open :worktree")}]]
                    [:bead {:optional true} :string]
+                   [:check {:optional true} [:string {:desc (tool-words/description "codex$open :check")}]]
                    [:branch {:optional true} :string]]
     :output-schema [:or [:map [:session-id :string] [:dir :string] [:how :string] [:where :string] [:branch :string]] [:map [:error :string]]]
     :effects #{:process :fs/write :agent/dispatch}
@@ -455,6 +468,12 @@
     :output-schema [:or [:map [:chosen :any] [:session-id :string] [:where :string] [:branch :string]] [:map [:error :string]]]
     :effects #{:process :agent/dispatch}
     :fn (fn [{:keys [session-id choice]} _] (choose config session-id choice))}
+   {:name "codex$check" :kind :command
+    :description (tool-words/description "codex$check")
+    :input-schema [:map [:session-id :string]]
+    :output-schema [:or [:map [:result :string] [:failures :string] [:said :string] [:guidance :string]] [:map [:error :string]]]
+    :effects #{:process :fs/write :agent/dispatch}
+    :fn (fn [args ctx] (check config ctx args))}
    {:name "codex$handoff" :kind :command
     :description (tool-words/description "codex$handoff")
     :input-schema [:map [:session-id :string] [:title {:optional true} :string] [:body {:optional true} :string]]

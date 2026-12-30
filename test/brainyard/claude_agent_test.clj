@@ -222,7 +222,7 @@
                    [:pr]]
                   @seen)))
          (testing "the answer is Claude Code's last reply, then the report, then the hand-off: here, nothing to publish"
-           (is (re-find #"^echo: Now run the parser test\.\n\nDone: the parser test passes, on bd/byj-9\.\n\nNothing to publish: bd/byj-9 has no commits past "
+           (is (re-find #"^echo: Now run the parser test\.\n\nDone: the parser test passes, on bd/byj-9\.\n\nNot checked: [^\n]+\n\nNothing to publish: bd/byj-9 has no commits past "
                         (:answer r))))
          (testing "the session was briefed by its argument and guided by a typed line, in its worktree"
            (is (= ["Fix the parser for bead byj-9." "Now run the parser test."]
@@ -234,7 +234,7 @@
                  ends (filter #(= :agent.tree/step-end (first %)) @events)
                  progress (map (comp :line second) (filter #(= :agent.tree/step-progress (first %)) @events))]
              (is (= ["claude$sessions" "claude/plan" "claude$open" "claude$await" "claude/progress" "claude$say"
-                     "claude$await" "claude/progress" "claude/pr" "claude$handoff" "claude$finish"]
+                     "claude$await" "claude/progress" "claude$check" "claude/pr" "claude$handoff" "claude$finish"]
                     starts))
              (is (= (count starts) (count ends)) "each one ended")
              (is (some #(str/includes? (str (:result (second %))) "verdict guide") ends) "a judgement says its verdict")
@@ -264,10 +264,10 @@
                          :tree (agent/load-tree "brainyard/loops/claude.edn")
                          :on-event (fn [e d] (when (= e :agent.tree/step-start) (swap! steps conj (:name d))))
                          :config (assoc config :claude-max-rounds 2)}))]
-      (is (= ["claude$sessions" "claude/plan" "claude$open" "claude$await" "claude/progress" "claude$handoff" "claude$finish"]
+      (is (= ["claude$sessions" "claude/plan" "claude$open" "claude$await" "claude/progress" "claude$check" "claude$handoff" "claude$finish"]
              @steps))
       (is (true? (:publish (first (ca/records config)))) "started with the right to publish")
-      (is (str/starts-with? (:answer r) "echo: Fix it, push it, open the PR.\n\nDone: PR opened.\n\nNothing to publish: bd/byj-9 has no commits past ")
+      (is (re-find #"^echo: Fix it, push it, open the PR\.\n\nDone: PR opened\.\n\nNot checked: [^\n]+\n\nNothing to publish: bd/byj-9 has no commits past " (:answer r))
           (pr-str (:answer r))))))
 
 (deftest a-delegation-that-cannot-start-says-why
@@ -280,6 +280,68 @@
                       :config config})]
     (is (str/includes? (:answer r) "no session gone-1 here"))))
 
+(defn- checked-loop
+  "One turn of the loop whose judge always says done, its task's check `check`
+  and the project's `config`: `{:r :rec :steps}`."
+  [{:keys [config]} check more]
+  (let [steps (atom [])
+        r (agent/ask "Fix bead byj-9"
+                     {:lm {:provider :mock :format :mock
+                           :responses (fn [messages]
+                                        (let [sys (str (:content (first messages)))]
+                                          (json/write-str
+                                           (cond
+                                             (str/includes? sys "Decide which session takes it")
+                                             {:reasoning "r" :session "new" :model "" :args "" :worktree true :branch "bd/byj-9"
+                                              :brief "Fix it." :done-when "it is fixed" :check check :publish false :cleanup false}
+                                             (str/includes? sys "Write the pull request")
+                                             {:title "Fix it" :body "Fixed."}
+                                             :else {:reasoning "r" :verdict "done" :guidance "" :report "Done: all green."}))))}
+                      :tree (agent/load-tree "brainyard/loops/claude.edn")
+                      :on-event (fn [e d] (when (= e :agent.tree/step-start) (swap! steps conj (:name d))))
+                      :config (merge config {:permission-mode :auto-approve :claude-max-rounds 6 :session-id "checked-1"} more)})
+        rec (first (ca/records config))]
+    {:r r :rec rec :steps @steps}))
+
+(deftest done-is-decided-by-a-check-run-on-the-work
+  ;; byj-3ob8: the judge reads a report, and a report can be wrong
+  (when (ah/tmux?)
+    (testing "a failing check sends the same session on with what it printed; passing, the work is done"
+      (on-own-tmux
+       (let [{:keys [project] :as w} (world "check-again")
+             mark (str project "-mark")
+             _ (io/delete-file mark true)
+             {:keys [r rec steps]} (checked-loop w (str "test -f " mark " || { touch " mark "; echo two tests failed; exit 3; }") {})]
+         (is (= 2 (count (filter #{"claude$check"} steps))))
+         (is (= 1 (count (filter #{"claude$open"} steps))) "one session")
+         (is (some #{"claude$say"} steps))
+         (is (= ["done" "passed" "task" 2] [(:verdict rec) (get-in rec [:check :result]) (get-in rec [:check :from]) (:round rec)]))
+         (is (str/includes? (:answer r) "Checked here, not only reported"))
+         (is (= 0 (:check-failures rec))))))
+    (testing "a check that goes on failing is the person's after three, never done, with its last lines"
+      (on-own-tmux
+       (let [{:keys [r rec steps]} (checked-loop (world "check-fails") "echo still red; exit 1" {})]
+         (is (= 3 (count (filter #{"claude$check"} steps))))
+         (is (= ["ask-person" "needs-person" "failed"] [(:verdict rec) (:state rec) (get-in rec [:check :result])]))
+         (is (not-any? #{"claude$handoff"} steps) "nothing handed back to publish")
+         (is (str/includes? (:answer r) "NOT DONE"))
+         (is (str/includes? (:report rec) "still red")))))
+    (testing "the project's own check, when the task names none"
+      (on-own-tmux
+       (let [{:keys [rec]} (checked-loop (world "check-project") "" {:check-command "test -f README.md"})]
+         (is (= ["done" "passed" "project"] [(:verdict rec) (get-in rec [:check :result]) (get-in rec [:check :from])])))))
+    (testing "with none to run the work stands on the report, which says so"
+      (on-own-tmux
+       (let [{:keys [r rec]} (checked-loop (world "check-none") "" {})]
+         (is (= ["done" "none"] [(:verdict rec) (get-in rec [:check :result])]))
+         (is (str/includes? (:answer r) "Not checked: ")))))
+    (testing "a check the person's rules refuse is not run, and the work is not called done"
+      (on-own-tmux
+       (let [{:keys [r rec]} (checked-loop (world "check-refused") "touch ran-anyway" {:bash-deny-commands ["touch*"]})]
+         (is (= ["ask-person" "refused"] [(:verdict rec) (get-in rec [:check :result])]))
+         (is (not (.exists (io/file (:dir rec) "ran-anyway"))))
+         (is (str/includes? (:answer r) "was not run")))))))
+
 (deftest agent-claude-runs-its-own-loop-with-its-commands
   (let [{:keys [config]} (world "spec")
         spec (first (filter #(= "claude" (:name %)) (:agents (agents/load-agents (dissoc config :claude-tools?)))))
@@ -287,7 +349,7 @@
         ctx (agent/make-ctx (select-keys opts [:config]))]
     (is (= :cc/turn (:id (second (:tree opts)))) "its tree")
     (is (true? (:claude-tools? (:config opts))) "its config turns the commands on")
-    (is (= #{"claude$sessions" "claude$worktree" "claude$open" "claude$await" "claude$say" "claude$choose" "claude$handoff" "claude$finish"}
+    (is (= #{"claude$sessions" "claude$worktree" "claude$open" "claude$await" "claude$say" "claude$choose" "claude$check" "claude$handoff" "claude$finish"}
            (set (filter #(str/starts-with? % "claude$") (keys @(:tools ctx)))))
         "and they are what it can call")
     (is (not-any? #(str/starts-with? % "claude$") (keys @(:tools (agent/make-ctx {:config (dissoc config :claude-tools?)}))))
@@ -324,7 +386,7 @@
        (is (str/ends-with? (:answer (ask "run the thing")) "It asks to run a command. Allow it?") "the report, after whatever the session said")
        (is (= "needs-person" (:state (first (ca/records config)))))
        (is (not (re-find #"\n[ \t]*\n[ \t]*\n[ \t]*round:" @shown)) "the pane's empty rows are not sent on (byj-1v78.56)")
-       (is (str/ends-with? (:answer (ask "yes, allow it")) "It ran."))
+       (is (re-find #"It ran\.\n\nNot checked: [^\n]+$" (:answer (ask "yes, allow it"))))
        (is (= [:new :continue] @plans))
        (is (= "done" (:state (first (ca/records config)))))))))
 

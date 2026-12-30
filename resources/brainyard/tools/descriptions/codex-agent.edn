@@ -11,6 +11,8 @@
   "Tell a Codex session something as the person would: typed when one short line, else from a file it is pointed at."
  "codex$choose"
   "Answer the approval dialog a Codex session shows: 1 yes, 2 yes and don't ask again, 3 no (which ends its turn)."
+ "codex$check"
+  "Run the delegation's check — the command its task named, else the project's own for work on a branch — on the session's work: passed, failed (with the last lines it printed), refused, or none to run."
  "codex$handoff"
   "Hand back a finished delegation's branch: what the session changed committed for it (it cannot commit in Codex's sandbox), its commits and changed files, and the commands that push it and open its pull request. Never pushes or merges."
  "codex$finish"
@@ -18,6 +20,8 @@
  ;; arguments, as "<tool> :arg", and result fields, as "<tool> result :field" (byj-2e8.9)
  "codex$open :session"
   "\"new\", or a thread id from codex$sessions"
+ "codex$open :check"
+  "the command that checks the work, when the task names one"
  "codex$open :brief"
   "what Codex is to do, standing on its own"
  "codex$open :args"

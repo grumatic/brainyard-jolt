@@ -188,7 +188,9 @@ person's word on one — `pass`, `changes` or `fail`, and a note.
    exit, how long it took and its last 60 lines are said and kept as the
    stage's `:check`, marked with the turn it checked.
 
-   The result is kept with the stage.
+   The result is kept with the stage. Running it and what may run is
+   `brainyard.work-check`'s, which a delegation's check shares (RFC-039,
+   `byj-3ob8`).
 
    A check is the stage's own exit criterion, not a stage: a gate stage that
    only runs a script changes nothing, so another turn of it finds the same,

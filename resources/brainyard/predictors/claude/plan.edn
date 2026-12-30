@@ -30,7 +30,9 @@ When continuing a session, the brief is just the new message to it.
 
 choice: only when the session you continue is \"waiting\" on a dialog and the task answers it, the number of the answer it gives among those the dialog offers — 1 to allow what it asked once; 2 to allow it and not ask again, which Claude Code keeps for this project's later sessions, only when the task says so (\"always\", \"don't ask again\", or 2 itself); 3 to refuse — else empty. With a choice, the brief is not sent: the session carries on with its turn.
 
-done-when says how you will tell the work is finished, from what Claude Code reports: the observable criteria, not \"the task is done\"."
+done-when says how you will tell the work is finished, from what Claude Code reports: the observable criteria, not \"the task is done\".
+
+check: the shell command that checks the work, only when the task gives one to check it by (\"done when `npm test` passes\"), word for word; several joined with &&. Else empty: never make one up. It is run after the session says it is done, in the directory it worked in."
  :inputs
  [[:task {:desc "The task, as the caller gave it"} :string]
   [:sessions {:desc "The project's Claude Code sessions, one a line"} :string]]
@@ -42,6 +44,7 @@ done-when says how you will tell the work is finished, from what Claude Code rep
   [:branch {:desc "The branch for the work"} :string]
   [:brief {:desc "What Claude Code is told"} :string]
   [:done-when {:desc "How a finished task will show in its report"} :string]
+  [:check {:desc "The shell command the task gives to check the work by, word for word, or empty"} :string]
   [:choice {:desc "The number of the answer the task gives to the dialog a waiting session shows (1 once, 2 and do not ask again, 3 no), else empty"} :string]
   [:bead {:desc "The bead id the task is for, or empty"} :string]
   [:publish {:desc "Does the task explicitly tell the session to push and open a pull request?"} :boolean]

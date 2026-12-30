@@ -88,6 +88,7 @@
             [brainyard.loop-proposals-test]
             [brainyard.profile-test]
             [brainyard.drive-test]
+            [brainyard.work-check-test]
             [brainyard.workflow-test]
             [brainyard.loop-eval-test]
             [brainyard.loop-watch-test]
@@ -212,6 +213,7 @@
     brainyard.loop-proposals-test
     brainyard.profile-test
     brainyard.drive-test
+    brainyard.work-check-test
     brainyard.workflow-test
     brainyard.loop-eval-test
     brainyard.loop-watch-test

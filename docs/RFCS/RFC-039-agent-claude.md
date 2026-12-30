@@ -268,6 +268,39 @@ sets `:claude-tools?`, which is what registers the `claude$*` commands
   Sonnet, so the comparison measured two models as well as two harnesses
   (`byj-gly.320`).
 
+### Done is decided on the work (`byj-3ob8`, 2026-12-30)
+
+`claude/progress` reads what the session said, never what it did. So a
+verdict of `done` is not the end: the loop runs a check on the work
+(`claude$check`, `brainyard.work-check`), as a workflow stage's `:check` is
+run (RFC-076), in the directory the session worked in. agent$codex's loop
+does the same with `codex$check` (RFC-049).
+
+- **Which check.** The command the task gives to check it by, word for word
+  (`claude/plan`'s `check`, never made up; kept in the record by
+  `claude$open` as `:check-command`, so a follow-up that names none is held
+  to the one before). Else the project's `:check-command`, for work on a
+  branch of its own only: a question asked of a session changes nothing to
+  check. With neither, the work stands on the report, and the answer says it
+  was not checked.
+- **What a failure means** is the tree's (`:cc/verify`). Failed, the verdict
+  is `guide`: the same session is told the command, its exit and its last
+  lines, to fix the work and not the check, and to say so when the failure
+  was there before. Failed three times running, the verdict is `ask-person`
+  with those lines. The rounds and the cost cap hold as before.
+- **A failure that was there before the work** is not told apart by running
+  the check first, which would cost every delegation a second run of it. The
+  session is asked to say so, and three failures bring it to the person.
+- **What may run** is what a workflow's check may (`work-check/refusal`): the
+  bash rules, and `task$run`'s verdict, a person's yes kept for the
+  delegation. One not allowed to run leaves the work unverified, and
+  `ask-person`. It runs as byj's own command, outside the session's
+  permission mode and, for Codex, outside its sandbox.
+- **What is kept.** The record's `:check` `{:command :from :result :exit
+  :tail :s :at}` — `:from` task or project, `:result` passed, failed, refused
+  or none — which `byj session delegates --json` gives; the line in the
+  report; and `:checked` in the turn's delegation record (RFC-025).
+
 ### What it is doing, as it does it (`byj-gly.299`)
 
 Every step of the loop is drawn as a call in agent$claude's view (RFC-022,
@@ -632,8 +665,8 @@ purpose.
 `interrupted-text`, `unpasted`. `brainyard.worktree`: `add!`, `dirs`,
 `common-dir`. `brainyard.claude-agent`: `commands` — `claude$sessions`,
 `claude$worktree`, `claude$open`, `claude$await`, `claude$say`,
-`claude$choose`, `claude$handoff`, `claude$finish` — and `sessions`,
-`add-worktree`, `open`, `await-turn`, `say`, `choose`, `handoff`, `finish`,
+`claude$choose`, `claude$check`, `claude$handoff`, `claude$finish` — and `sessions`,
+`add-worktree`, `open`, `await-turn`, `say`, `choose`, `check`, `handoff`, `finish`,
 `session-settings`, `denied-in-session`, `denied-when-publishing`,
 `allowed-when-publishing`, `no-attribution`,
 `default-allow`, `allowed-in-session`,
@@ -642,13 +675,16 @@ purpose.
 `records-dir`, `guidance-dir`, `usage-cost`, `typed-chars`, `reopen`. `brainyard.delegates`:
 `rows`, `attach`, `attach-argv`, `fields` (`byj session delegates`, `byj session
 attach`, `byj-oer`), `forget!`, `forget-session!` (`byj-wb6`); `delete-record!` in
-`brainyard.claude-agent` and `brainyard.codex-agent`. `brainyard.agent`: the leaf
+`brainyard.claude-agent` and `brainyard.codex-agent`. `brainyard.work-check`: `run`,
+`refusal`, `failed?`, `timeout-ms`, `ask-person`, `start`, `delegation-command`,
+`check-delegation`. `brainyard.agent`: the leaf
 `:mem/join`. `brainyard.tui`: `delegation-label`, `delegation-asks?`,
 `session-counts`. Config: `:claude-tools?`, `:claude-home`,
 `:claude-permission-mode`, `:claude-model`, `:claude-settings`, `:claude-max-rounds`,
 `:claude-turn-timeout-ms`, `:claude-max-cost-usd`, `:claude-git-remote`,
 `:claude-gh-command`, `:claude-bd-command`, `:claude-allow`,
-`:claude-allow-defaults?`, `:claude-attribution?`. Behaviour: `agents/claude.edn`,
+`:claude-allow-defaults?`, `:claude-attribution?`, `:check-command`,
+`:workflow-check-timeout-ms`. Behaviour: `agents/claude.edn`,
 `loops/claude.edn`, `predictors/claude/plan.edn`,
 `predictors/claude/progress.edn`, `predictors/claude/pr.edn`,
 `claude/allow.edn`,
@@ -678,6 +714,8 @@ attach`, `byj-oer`), `forget!`, `forget-session!` (`byj-wb6`); `delete-record!` 
 | The loop plans against the sessions there are, briefs, judges each turn on what it answered, guides by a typed line, and answers with the last report; the record says how it ended and which session delegated it, whose trajectory holds the turn. | `claude-agent-test/the-loop-briefs-guides-and-reports` |
 | A dialog's numbered answers, "don't ask again" among them, are offered to the person, and the person's number is the choice. | nothing; the predictors' words, measured live (byj-8g6y) |
 | A dialog stops the delegation with a question; asked again, the same instance answers the dialog with the person's choice and carries on. | `claude-agent-test/a-dialog-goes-to-the-person-and-their-answer-to-the-dialog` |
+| Work judged done is done only once its check, run where the session worked, passes: failed, the same session goes on with what it printed; failed three times running, or refused, it is the person's and nothing is handed back; with none to run, the answer says it was not checked. | `claude-agent-test/done-is-decided-by-a-check-run-on-the-work`, `codex-agent-test/done-is-decided-by-a-check-run-on-the-work` |
+| The task's check comes before the project's, which is for work on a branch; a check is asked for where a command would be, once a delegation. | `work-check-test/which-command-checks-a-delegation`, `work-check-test/a-check-is-asked-for-where-a-command-would-be` |
 | A delegation that cannot start answers with why. | `claude-agent-test/a-delegation-that-cannot-start-says-why` |
 | agent$claude runs its own loop, and the `claude$*` commands are registered for its turn and no other. | `claude-agent-test/agent-claude-runs-its-own-loop-with-its-commands` |
 | The loop checks clean. | `claude-agent-test/the-loop-is-sound` |

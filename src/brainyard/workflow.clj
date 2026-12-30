@@ -55,6 +55,7 @@
             [brainyard.tasks :as tasks]
             [brainyard.teams :as teams]
             [brainyard.which :as which]
+            [brainyard.work-check :as work-check]
             [brainyard.worktree :as worktree]))
 
 (def words-resource "brainyard/workflow/words.edn")
@@ -79,16 +80,7 @@
   [v]
   (when-not (or (nil? v) (and (string? v) (str/blank? v))) v))
 
-(defn- ask-person
-  "Ask the person through the turn's permission channel (RFC-012), as
-  profile$edit does: nil when they allow it, else why not.
-  In `:bypass` nobody is asked: nil (byj-br8z)."
-  [ctx request]
-  (when-not (permission/bypass? ctx)
-    (if-let [pf (:permission-fn ctx)]
-      (let [r (try (pf (permission/with-agent-mode ctx request)) (catch Throwable e {:denied true :reason (ex-message e)}))]
-        (when-not (:allowed r) (or (not-empty (str (:reason r))) "declined")))
-      "there is no person to ask in this run")))
+(def ^:private ask-person work-check/ask-person)
 
 ;; --- a workflow, in words ---------------------------------------------------------
 
@@ -934,68 +926,20 @@
             {:stop false :stopped "" :run n :brief (get-in run [:stages k :brief]) :master (master-words w run)
              :elsewhere (elsewhere? place)}))))))
 
-(defn check-timeout-ms
-  "How long a stage's own check runs before it is stopped and taken as
-  failed: config's `:workflow-check-timeout-ms` (byj-ijm7)."
-  [config]
-  (or (num-of (:workflow-check-timeout-ms config)) 1800000))
-
-(def ^:private check-tail-lines
-  "How many of the last lines a check printed are kept with the stage, and
-  handed to its next turn."
-  60)
-
-(def ^:private check-tail-chars
-  "The most characters of those lines kept, the last ones."
-  4000)
-
-(defn- tail-of [out]
-  (let [t (str/join "\n" (take-last check-tail-lines (str/split-lines (str/trimr (str out)))))]
-    (if (> (count t) check-tail-chars) (str "…" (subs t (- (count t) check-tail-chars))) t)))
-
 (defn- check-refusal
-  "Why stage `st`'s check `cmd` may not run now, nil when it may, or
-  `::asked` when the person just said yes. It is held to what a command a
-  session runs is held to: `:bash-deny-commands` and `:bash-allow-commands`
-  (`permission/command-problem`), and `task$run`'s verdict — refused, or
-  asked through the turn's permission channel once a run, the yes kept with
-  the run as `:checks-allowed`."
+  "Why stage `st`'s check `cmd` may not run now (`work-check/refusal`), the
+  person's yes kept with the run as `:checks-allowed`, once a run."
   [config ctx run st cmd pdir]
-  (let [ctx (update ctx :config #(or % config))]
-    (or (:reason (permission/command-problem (:config ctx) cmd))
-        (let [{:keys [verdict why]} (permission/tool-verdict "task$run" ctx)]
-          (case verdict
-            :deny why
-            :ask (when-not (some #{cmd} (:checks-allowed run))
-                   (or (ask-person ctx {:type :command :action :run :tool "workflow$check" :pattern "workflow$check"
-                                        :display (fill (:ask-check (words)) {:stage (id-name (:stage st)) :n (:n run)
-                                                                             :command cmd :dir pdir})
-                                        :args {:command cmd}})
-                       ::asked))
-            nil)))))
-
-(defn- run-check
-  "Command `cmd` run in `pdir` by bash, its output and errors as one, for at
-  most `timeout` ms, its process tree ended then: `{:exit :tail :s}`, or
-  `{:timeout true :tail :s}`. A cancelled turn ends it and is not taken as
-  its result."
-  [cmd pdir timeout]
-  (let [t0 (System/currentTimeMillis)
-        r (fx/run!! (fx/process-task {:dir (str pdir) :in "" :out :string :err :out :env (fx/tool-shell-env nil)} "bash" "-c" cmd) timeout)
-        s (quot (- (System/currentTimeMillis) t0) 1000)]
-    (cond
-      (:interrupted r) (throw (InterruptedException. "interrupted while a stage's check ran"))
-      (contains? r :ok) {:exit (:exit (:ok r)) :tail (tail-of (:out (:ok r))) :s s}
-      (:timeout r) {:timeout true :tail "" :s s}
-      :else {:exit -1 :tail (str (or (some-> (:err r) ex-message) (:err r))) :s s})))
+  (work-check/refusal config ctx {:cmd cmd :allowed (:checks-allowed run) :tool "workflow$check"
+                                  :display (fill (:ask-check (words)) {:stage (id-name (:stage st)) :n (:n run)
+                                                                       :command cmd :dir pdir})}))
 
 (defn check-failed?
   "Did stage `st`'s check fail on its current turn — ran and did not end
   with 0, or ran out of time? A check not run (refused) is not failed here."
   [st]
   (let [c (:check st)]
-    (boolean (and c (= (:attempt c) (:attempts st 0)) (not (:refused c))
-                  (or (:timeout c) (not= 0 (:exit c)))))))
+    (and (= (:attempt c) (:attempts st 0)) (work-check/failed? c))))
 
 (defn- check-said [w {:keys [command exit timeout refused tail s]}]
   (let [tail (or (not-empty tail) (:no-progress w))]
@@ -1055,13 +999,13 @@
                  (merge {:command cmd :attempt (or k 0) :at (now)}
                         (if (string? refusal)
                           {:refused refusal}
-                          (run-check cmd pdir (check-timeout-ms config)))))]
+                          (work-check/run cmd pdir (work-check/timeout-ms config)))))]
         (write-run! dir (cond-> (assoc-in run [:stages i :gives]
                                           (vec (for [{:keys [to gives]} rows]
                                                  {:to to :ready (every? :ready gives) :gives (mapv #(select-keys % [:kind :ready :detail]) gives)})))
                           ck (assoc-in [:stages i :check] ck)
                           (some? moved) (assoc-in [:stages i :tree-changed] {:attempt (or k 0) :paths (vec moved)})
-                          (= ::asked refusal) (update :checks-allowed (fnil conj []) cmd)))
+                          (= :brainyard.work-check/asked refusal) (update :checks-allowed (fnil conj []) cmd)))
         {:text (str/join "\n"
                          (remove nil?
                          (concat

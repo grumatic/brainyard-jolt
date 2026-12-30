@@ -199,7 +199,7 @@
    :loop-guard-answer {:family :loop :type "string" :default nil
                        :doc "What a turn answers when the loop guard stops it (three identical tool calls in a row). Unset: brainyard's report, its words and the latest tool result, for the person at the terminal. An agent whose answer goes to someone else sets it in its :config, so no internal wording or raw record reaches them."}
    :check-command {:family :loop :type "string" :default nil
-                   :doc "The project's own check — its test or build command, run with sh -c in a task's tree — that a loop's task set takes as its machine check when it is built with no --check or --plan and holds none (RFC-071, byj-ng7.9)."}
+                   :doc "The project's own check — its test or build command, run with sh -c in a task's tree — that a loop's task set takes as its machine check when it is built with no --check or --plan and holds none (RFC-071, byj-ng7.9), and that agent$claude and agent$codex run, by bash, on work a session did on a branch before they call it done, when the task names no check of its own (RFC-039, byj-3ob8)."}
    :max-retries-on-llm-failure {:family :loop :type "integer" :default 3 :doc "Consecutive provider failures before the turn aborts."}
    :max-retries-on-llm-no-action {:family :loop :type "integer" :default 3 :doc "Consecutive no-action replies before the turn aborts."}
    ;; a session's own shape. These are read from a tree as `:config/…` like any
@@ -422,7 +422,7 @@
    :workflow-leader-answers? {:type "boolean" :default false :family :agents
                               :doc "A session that runs a /workflow answers its judge's ask in its person's place — a stage the judge, by the workflow's master role, decided needs the person: the predictor workflow/answer-ask, on this session's model, shown what its person asked for, the stage's brief and what the profile holds for the person, answers the question — the stage goes again on the answer, kept in the run — or leaves it to the person. Only while the stage has a turn left and the run's budget holds. Off: an ask ends the run with its question, as before (RFC-076, byj-xxsu)."}
    :workflow-check-timeout-ms {:type "integer" :default 1800000 :family :agents
-                               :doc "How long a /workflow stage's own check — the command its workflow names as the stage's :check — runs after the stage's turn before it is stopped and taken as failed (RFC-076, byj-ijm7)."}
+                               :doc "How long a /workflow stage's own check — the command its workflow names as the stage's :check — runs after the stage's turn before it is stopped and taken as failed (RFC-076, byj-ijm7); and a delegation's check too (RFC-039, byj-3ob8)."}
    :workflow-stage-timeout-ms {:type "integer" :default 3600000 :family :agents
                                :doc "How long a /workflow run waits for a stage worked in a session of its own — a run in a worktree, or a role whose :session is :own — to answer (RFC-076)."}
    :workflow-master-tell {:type "keyword" :default :end :family :agents

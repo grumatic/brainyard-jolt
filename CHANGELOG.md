@@ -6,6 +6,12 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 
 ## Unreleased
 
+- **Work handed to Claude Code or Codex is checked before it is called done.**
+  When the task names a command to check it by, or the project sets
+  `:check-command`, byj runs it on what the session did. If it fails, the
+  session goes on with what it printed; after three failures it is yours to
+  decide. With no command to run, the answer says the work was not checked.
+
 ## v0.3.27 — 2026-12-29
 
 - **A workflow's stage hands on all it said.** Its answer was cut at 4000

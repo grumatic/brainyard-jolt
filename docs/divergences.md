@@ -2103,7 +2103,9 @@ user on 2026-10-07 so the session is on the agent page and a person can attach
 to it at any time, as with any Claude Code session there (RFC-033). What that
 costs is measured in RFC-039: the brief goes in as Claude Code's argument and
 guidance as one typed line, since a paste is taken for data, and a turn's end
-is read from the record and the transcript together.
+is read from the record and the transcript together. A verdict of done is
+held to a check run on the work (RFC-039, byj-3ob8); brainyard takes the
+agent's answer.
 
 <!-- divergence: init-sets-up-the-project -->
 **`/init` prepares the project, with AGENTS.md as its instruction file; it

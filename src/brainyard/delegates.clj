@@ -24,7 +24,7 @@
 (def fields
   "What a row keeps of a delegation's record."
   [:parent-session :instance-id :task :state :verdict :round :bead :branch :how :permission-mode
-   :sandbox :publish :published :report :cost-usd :started-at :updated-at :stopped-why])
+   :sandbox :publish :published :check :report :cost-usd :started-at :updated-at :stopped-why])
 
 (defn attach-argv
   "The tmux command that attaches a terminal to session `tmux-name` on byj's

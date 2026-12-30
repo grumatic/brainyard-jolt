@@ -1401,7 +1401,7 @@
   [{:keys [st-memory config lm] :as ctx}]
   (when-let [f (trajectory/log-file config)]
     (let [{:keys [question question-asked trajectory-iterations answer terminated-by usage started-at injected-by command-input delegation-session
-                  verdict goal-achieved]} @st-memory
+                  verdict goal-achieved check-result]} @st-memory
           rec (trajectory/record
                {:session (:session-id config)
                 ;; which turn in a tree of turns this was: a subagent's
@@ -1418,6 +1418,8 @@
                                 ;; that judges its session leaves its :verdict, the
                                 ;; ReAct loop the model's :goal-achieved
                                 (and (string? verdict) (not (str/blank? verdict))) (assoc :verdict verdict)
+                                ;; and what a check run on the work found (byj-3ob8)
+                                (#{"passed" "failed" "refused" "none"} check-result) (assoc :checked check-result)
                                 (boolean? goal-achieved) (assoc :goal-achieved goal-achieved)))
                 ;; a turn put in the session over its channel (RFC-043), from
                 ;; the session's scope

@@ -25,7 +25,9 @@ When continuing a session, the brief is just the new message to it.
 
 choice: only when the session you continue is \"waiting\" on an approval dialog and the task answers it — 1 to allow what it asked, 3 to refuse — else empty. With a choice, the brief is not sent: the session carries on with its turn.
 
-done-when says how you will tell the work is finished, from what Codex reports: the observable criteria, not \"the task is done\"."
+done-when says how you will tell the work is finished, from what Codex reports: the observable criteria, not \"the task is done\".
+
+check: the shell command that checks the work, only when the task gives one to check it by (\"done when `npm test` passes\"), word for word; several joined with &&. Else empty: never make one up. It is run after the session says it is done, in the directory it worked in."
  :inputs
  [[:task {:desc "The task, as the caller gave it"} :string]
   [:sessions {:desc "The project's Codex sessions, one a line"} :string]]
@@ -37,5 +39,6 @@ done-when says how you will tell the work is finished, from what Codex reports: 
   [:branch {:desc "The branch for the work"} :string]
   [:brief {:desc "What Codex is told"} :string]
   [:done-when {:desc "How a finished task will show in its report"} :string]
+  [:check {:desc "The shell command the task gives to check the work by, word for word, or empty"} :string]
   [:choice {:desc "1 or 3 to answer the dialog a waiting session shows, else empty"} :string]
   [:bead {:desc "The bead id the task is for, or empty"} :string]]}

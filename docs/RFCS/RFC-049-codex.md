@@ -276,13 +276,15 @@ task answers a dialog the session waits on), then a round per turn of
 `codex$await` (which also says what the session ran on, `:delegation-session`:
 its rollout's model and its sandbox, for the delegation's record, RFC-025,
 byj-kjs.4), predictor `codex/progress` (done, guide, ask-person) and
-`codex$say`, up to `:codex-max-rounds`; finished work on a branch gets
+`codex$say`, up to `:codex-max-rounds`; work judged done is checked where it
+was done before it is called so (`codex$check`, RFC-039 "Done is decided on
+the work", byj-3ob8), by byj and so outside Codex's sandbox; finished work on a branch gets
 `claude/pr`'s title and description and `codex$handoff`; `codex$finish`
 records how it ended in `codex-agents/<thread>.edn`, in the project's folder of the home (RFC-016). `/codex`
 (`commands/codex.edn`) stands for it as `/claude` does for agent$claude.
 The commands that drive a session — `codex$open`, `$await`, `$say`,
-`$choose`, `$handoff`, `$finish` — carry the `:agent/dispatch` effect, as
-claude$'s same six and `agent$*` do, so `byj agent --json` names them under
+`$choose`, `$check`, `$handoff`, `$finish` — carry the `:agent/dispatch` effect, as
+claude$'s same seven and `agent$*` do, so `byj agent --json` names them under
 `hands-off` (`agents/tool-reach`); listing sessions or making a worktree
 hands nothing on (byj-4odu,
 `agents-test/what-an-agent-can-make-happen-is-read-from-its-tools`).
@@ -445,8 +447,8 @@ guard its hook, on byj's own tmux server (RFC-033, `byj-6e6`).
 | `tui/codex-session-rows` | `[sessions now attachable? new?]`: the Codex rows, `:codex-new`/`:codex-live`/`:codex-saved` |
 | `codex-usage/session-usage`, `usage-cost` | a rollout's running totals and model; their cost by the `:openai` rates, nil unpriced |
 | `codex-usage/limits`, `limit-lines`, `warning` | the plan's limits Codex last reported, as lines, and a footer word at 90% |
-| `codex-agent/commands` | `codex$sessions`, `codex$open`, `codex$await`, `codex$say`, `codex$choose`, `codex$handoff`, `codex$finish`, under `:codex-tools?` |
-| `codex-agent/open`, `await-turn`, `say`, `choose`, `handoff`, `finish`, `records`, `read-record`, `guard-file` | what the commands do |
+| `codex-agent/commands` | `codex$sessions`, `codex$open`, `codex$await`, `codex$say`, `codex$choose`, `codex$check`, `codex$handoff`, `codex$finish`, under `:codex-tools?` |
+| `codex-agent/open`, `await-turn`, `say`, `choose`, `check`, `handoff`, `finish`, `records`, `read-record`, `guard-file` | what the commands do |
 | `codex-host/trust-hash`, `hook-flags` | the trust hash of decision 6, and the `-c` options carrying hooks and their records |
 | `llm/create-lm :codex`, `llm/codex-cli-args`, `llm/codex-usage` | the codex provider (RFC-006 "The codex invocation"): an LM answered by `codex exec`, its argv, and `turn.completed`'s usage in the provider layer's shape |
 
@@ -466,6 +468,7 @@ into `src`.
 | agent$codex's loop starts a new session in a worktree of its own, judges each turn, guides it by a typed line, and hands the branch back; its commands are its alone and its tree is sound; the hand-off commits what the session changed and says how to publish it, pushing nothing. | `codex-agent-test/the-loop-briefs-guides-and-hands-back`, `the-hand-off-commits-what-the-session-changed-and-says-how-to-publish-it`, `agent-codex-runs-its-own-loop-with-its-commands`, `the-loop-is-sound` |
 | A session's totals are its rollout's newest running total, priced by the `:openai` table with cached reads at their rate and unknown for a model it does not price; the plan's limits are the newest `rate_limits`, drawn as Claude Code's, a window at 90% a footer word; a delegation past its cap is over budget, never on an unpriced model. | `codex-usage-test/a-sessions-totals-and-their-cost`, `the-plans-limits-as-codex-last-reported-them`, `a-delegation-past-its-cap-is-over-budget` |
 | A delegated session starts in the `workspace-write` sandbox where it can start; where it cannot, unsandboxed with the publish guard, which the delegation says and records — or, with `:codex-require-sandbox?`, none is opened and it says why; the sandbox is asked about only on Linux, by `codex sandbox -- true`. | `codex-agent-test/where-codexs-sandbox-cannot-start-the-session-has-the-publish-guard-alone`, `where-codexs-sandbox-starts-the-session-is-in-it`; `codex-host-test/codexs-sandbox-is-asked-whether-it-can-start-only-on-linux` |
+| Work judged done is done only once its check passes, as agent$claude's (RFC-039). | `codex-agent-test/done-is-decided-by-a-check-run-on-the-work` |
 | `/codex` stands for agent$codex as `/claude` for agent$claude. | `session-test/codex-drives-one-codex-session` |
 | The codex provider runs `codex exec` as a model in the session's project — the person's config, rules, AGENTS.md and shell off, nothing persisted — its reply the last agent message, its schema sent only when strict-eligible, its usage with cached reads apart, priced by the `:openai` table; no message fails with what Codex said. | `codex-provider-test/a-turn-is-answered-by-codex-exec`, `a-strict-schema-is-the-replys-shape`, `a-reply-with-no-message-fails-with-what-codex-said`, `no-model-means-codexs-own-default` |
 | A session's hooks are `-c` session flags with their trust records as one inline table, the hash the one Codex 0.163 recorded. | `codex-host-test/a-sessions-hooks-are-session-flags-with-their-trust-records` |
