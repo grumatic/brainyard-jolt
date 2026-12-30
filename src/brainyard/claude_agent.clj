@@ -99,15 +99,19 @@
 
 (defn usage-cost
   "What `usage` (`claude-sessions/last-turn`'s, by model) cost by the price
-  table, in USD; a model the table does not price adds nothing."
+  table, in USD, each call priced by itself: a long prompt's rates are a
+  call's, and the sum of a session's crossed Haiku 5.5's line though no call
+  had (byj-rp18). A model the table does not price adds nothing."
   [config usage]
   (let [table (cost/table config)]
     (reduce + 0.0
-            (for [[model {:keys [fresh cache-read cache-write out]}] usage
+            (for [[model {:keys [calls]}] usage
+                  {:keys [fresh cache-read cache-write cache-write-1h out]} calls
                   :let [c (when (cost/rates-for table :anthropic model)
                             (:total-cost (cost/of table {:input-tokens (+ fresh cache-read cache-write)
                                                          :output-tokens out
-                                                         :cache {:read-tokens cache-read :write-tokens cache-write}}
+                                                         :cache {:read-tokens cache-read :write-tokens cache-write
+                                                                 :write-1h-tokens cache-write-1h}}
                                                   :anthropic model)))]
                   :when c]
               c))))

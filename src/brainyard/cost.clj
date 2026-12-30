@@ -115,7 +115,11 @@
   cache included, so the fresh tokens are what is left after taking the cached
   ones out. Pricing `:input-tokens` whole would charge full rate for every
   token a cache hit just made cheap — worst on exactly the runs where caching
-  is working best (RFC-015)."
+  is working best (RFC-015).
+
+  Of the cache's `:write-tokens`, `:write-1h-tokens` were written for an hour,
+  which Anthropic bills at twice the input rate; the table's `:cache-write` is
+  the five-minute one (byj-rp18)."
   [table {:keys [input-tokens output-tokens cache cost-usd]} provider model]
   (cond
     ;; the provider told us what it billed
@@ -132,11 +136,13 @@
     (when-let [rates (some-> (rates-for table provider model) (rates-at input-tokens))]
       (let [read (or (:read-tokens cache) 0)
             write (or (:write-tokens cache) 0)
+            hour (min write (or (:write-1h-tokens cache) 0))
             fresh (max 0 (- (or input-tokens 0) read write))
             in (at-rate fresh (:input rates))
             out (at-rate output-tokens (:output rates))
             cr (at-rate read (:cache-read rates))
-            cw (at-rate write (:cache-write rates))]
+            cw (+ (at-rate (- write hour) (:cache-write rates))
+                  (at-rate hour (some-> (:input rates) (* 2))))]
         {:input-cost in :output-cost out
          :cache-read-cost cr :cache-write-cost cw
          :total-cost (+ in out cr cw)

@@ -138,7 +138,7 @@
                  (line (r "s1" "<synthetic>" "end_turn" {:type "text" :text "rate limited"}))))
     (is (= {"claude-haiku-4-5" {:fresh 10 :cache-read 100 :cache-write 5 :out 7}
             "claude-sonnet-5" {:fresh 10 :cache-read 100 :cache-write 5 :out 7}}
-           (:usage (cs/last-turn f)))
+           (update-vals (:usage (cs/last-turn f)) #(dissoc % :calls)))
         "across turns, a reply once however many lines, a synthetic one no model's")
     (is (= "rate limited" (:answer (cs/last-turn f))))))
 

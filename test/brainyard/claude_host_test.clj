@@ -106,6 +106,10 @@
   (is (not (host/cursor-on-yes? " ❯ No, exit\n   Yes, I trust this folder")) "it opens on No")
   (is (host/cursor-on-yes? "   No, exit\n ❯ Yes, I trust this folder"))
   (is (host/cursor-on-yes? "   1. No, exit\n ❯ 2. Yes, I trust this folder") "numbered or not")
+  (testing "in a worktree of a repository not trusted yet it is the repository's (2.1.358, byj-rlz6)"
+    (is (host/trust-dialog? " Trust this repository?\n ❯ No, exit\n   Yes, I trust this repository"))
+    (is (not (host/cursor-on-yes? " ❯ No, exit\n   Yes, I trust this repository")))
+    (is (host/cursor-on-yes? "   No, exit\n ❯ Yes, I trust this repository")))
   (is (not (host/trust-dialog? "❯ Try \"create a util\""))))
 
 (deftest a-turn-is-settled-only-when-idle-and-the-transcript-has-the-reply

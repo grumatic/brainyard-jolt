@@ -388,8 +388,11 @@ long its prompt was (`byj-ewq`, divergence `bedrock-global-and-long-context-pric
   for a call whose input, cache included, is over `n` (`rates-at`). Claude
   Haiku 5.5's price rises fivefold past 100,000 tokens. The tier is per
   call, so a sum of calls priced as one could cross a line no call crossed.
-  `claude-agent/usage-cost` prices a Claude Code turn's summed usage that
-  way, and can overstate a Haiku 5.5 turn.
+  `claude-agent/usage-cost` did that to a Claude Code session, and said five
+  times what a Haiku 5.5 one cost; it prices each call by itself
+  (`byj-rp18`, `claude-agent-test/a-session-is-priced-call-by-call`).
+- **An hour's cache write**, which is what Claude Code makes, is twice the
+  input rate (`:write-1h-tokens`); `:cache-write` is the five-minute write's.
 
 Each call is priced **as it completes**, not the turn as a whole, because a
 node may pin its own `:lm` and a tier may route elsewhere — a turn's tokens can

@@ -12,6 +12,13 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   session goes on with what it printed; after three failures it is yours to
   decide. With no command to run, the answer says the work was not checked.
 
+- **Work can be handed to Claude Code in a repository it does not trust yet.**
+  Recent versions ask about the repository rather than the folder, which byj
+  did not recognise, so the session never started.
+
+- **What a Claude Code delegation cost is right on Haiku 5.5.** It was said as up
+  to five times too much, and stopped work at the cost cap too early.
+
 ## v0.3.27 — 2026-12-29
 
 - **A workflow's stage hands on all it said.** Its answer was cut at 4000

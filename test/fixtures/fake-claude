@@ -67,9 +67,11 @@ hold() { sleep 3600 & HOLD=$!; trap 'kill $HOLD 2>/dev/null; exit 0' HUP; wait $
 
 if [ -n "$TRUST" ]; then
   cursor=0
+  # a worktree of a repository: 2.1.358 asks of the repository (byj-rlz6)
+  if [ -f .git ]; then WHAT=repository; else WHAT=folder; fi
   draw() { clear; echo " Accessing workspace:"; echo " $CWD"
-    if [ $cursor = 0 ]; then echo " ❯ No, exit"; echo "   Yes, I trust this folder"
-    else echo "   No, exit"; echo " ❯ Yes, I trust this folder"; fi; }
+    if [ $cursor = 0 ]; then echo " ❯ No, exit"; echo "   Yes, I trust this $WHAT"
+    else echo "   No, exit"; echo " ❯ Yes, I trust this $WHAT"; fi; }
   draw
   while true; do
     IFS= read -rsn1 k

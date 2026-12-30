@@ -196,9 +196,11 @@
       {:exit 1 :err (str "nothing reaches session " id)})))
 
 (defn trust-dialog?
-  "Does `screen` show Claude Code's folder-trust dialog?"
+  "Does `screen` show Claude Code's folder-trust dialog? In a git worktree of
+  a repository not trusted yet, 2.1.358 asks of the repository instead, in
+  its own words (byj-rlz6)."
   [screen]
-  (str/includes? (str screen) "Yes, I trust this folder"))
+  (boolean (re-find #"Yes, I trust this (folder|repository)" (str screen))))
 
 (defn cursor-on-yes?
   "Is the dialog's cursor on \"Yes\"? It opens on \"No, exit\", where Enter
@@ -343,7 +345,7 @@
   [id dir & [home]]
   (loop [sid id n 0 usage {}]
     (let [t (cs/last-turn (transcript sid dir home))
-          usage (merge-with #(merge-with + %1 %2) usage (:usage t))]
+          usage (merge-with cs/add-tokens usage (:usage t))]
       (if-let [next-id (and (< n max-continuations) (:continued-in t))]
         (recur next-id (inc n) usage)
         [sid (cond-> t (seq usage) (assoc :usage usage))]))))

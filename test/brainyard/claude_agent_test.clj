@@ -77,6 +77,17 @@
   (is (nil? (ca/working-model {})))
   (is (nil? (ca/working-model nil))))
 
+(deftest a-session-is-priced-call-by-call
+  ;; byj-rp18: five calls of 40,000 tokens are not one of 200,000, which Haiku 5.5
+  ;; bills at five times the rate
+  (let [call {:fresh 0 :cache-read 40000 :cache-write 0 :cache-write-1h 0 :out 0}
+        near? (fn [a b] (< (Math/abs (- a b)) 1e-9))
+        price #(ca/usage-cost {} {"claude-haiku-5-5" (reduce cs/add-tokens {} (for [c %] (assoc c :calls [c])))})]
+    (is (near? 0.002 (price (repeat 5 call))) "200,000 cached tokens at $0.01/MTok")
+    (is (near? 0.0075 (price [(assoc call :cache-read 150000)])) "one call past the line pays the tier")
+    (is (near? 0.0002 (price [(assoc call :cache-read 0 :cache-write 1000 :cache-write-1h 1000)])) "an hour's write is twice the input rate")
+    (is (near? 0.000125 (price [(assoc call :cache-read 0 :cache-write 1000)])) "five minutes' the table's")))
+
 (deftest the-commands-start-a-session-in-a-worktree-and-guide-it
   (when (host/tmux?)
     (let [{:keys [home project config]} (world "commands")]
@@ -147,6 +158,17 @@
            (is (= ["done" "done" "parsed" "claude/x-1"] ((juxt :state :verdict :report :instance-id) (ca/read-record config sid))))))
        (testing "a session that is not here is refused, with what to give instead"
          (is (str/includes? (:error (ca/open config {:session "nope" :brief "x"})) "give \"new\"")))))))
+
+(deftest a-worktree-of-a-repository-not-trusted-yet-is-started-in
+  ;; byj-rlz6: there Claude Code asks of the repository, not the folder, and
+  ;; every new delegation waited at the question until it gave up
+  (when (host/tmux?)
+    (let [{:keys [config]} (world "untrusted")
+          config (update config :claude-command str " --fake-trust")]
+      (on-own-tmux
+       (let [o (ca/open config {:session "new" :worktree true :branch "bd/t-2" :brief "write it"})]
+         (is (= "new" (:how o)) (pr-str o))
+         (is (= "echo: write it" (:answer (ca/await-turn config {:session-id (:session-id o)})))))))))
 
 (deftest a-reply-before-the-wait-is-still-streamed
   ;; byj-gly.482: await-turn counted progress from where the session stood

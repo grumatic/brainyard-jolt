@@ -174,6 +174,11 @@
    ;; a message sent to the inbox, taken into a running turn (byj-bzo)
    "absorbed_mid_turn"])
 
+(defn add-tokens
+  "Two of a model's token counts as one: the sums, and both's `:calls`."
+  [a b]
+  (merge-with (fn [x y] (if (number? x) (+ x y) (into x y))) a b))
+
 (defn- add-usage
   "A reply's tokens into the session's, by model — once a reply, though each of
   its blocks is a line repeating its `usage` (as `eval-claude` counts them)."
@@ -184,11 +189,14 @@
       (-> st
           (update :seen (fnil conj #{}) id)
           (update-in [:usage (str model)]
-                     (fn [t] (merge-with + (or t {:fresh 0 :cache-read 0 :cache-write 0 :out 0})
-                                         {:fresh (or (:input_tokens usage) 0)
-                                          :cache-read (or (:cache_read_input_tokens usage) 0)
-                                          :cache-write (or (:cache_creation_input_tokens usage) 0)
-                                          :out (or (:output_tokens usage) 0)})))))))
+                     (fn [t]
+                       (let [n #(or % 0)
+                             fresh (n (:input_tokens usage)) read (n (:cache_read_input_tokens usage))
+                             write (n (:cache_creation_input_tokens usage)) out (n (:output_tokens usage))
+                             hour (n (get-in usage [:cache_creation :ephemeral_1h_input_tokens]))
+                             c {:fresh fresh :cache-read read :cache-write write :out out}]
+                         ;; each call too: a price can depend on one call's length
+                         (add-tokens (or t {}) (assoc c :calls [(assoc c :cache-write-1h hour)])))))))))
 
 (def activity-kept
   "How many of Claude Code's newest steps `last-turn` keeps in `:activity`."
@@ -262,7 +270,8 @@
   question, `:answer` the newest text a reply gave after it, and `:ended?`
   says a reply ended the turn — or it was stopped, or failed — after it.
   `:usage`, when any reply carried one, is every token read so far by model,
-  `{model {:fresh :cache-read :cache-write :out}}`, each reply counted once.
+  `{model {:fresh :cache-read :cache-write :out :calls}}`, each reply counted
+  once, `:calls` the same of each, with the `:cache-write-1h` of its write.
 
   agent$claude asks every few hundred ms, and a transcript runs to tens of MB
   with single lines of 170 KB (a `prompt_snapshot` written after a reply, so

@@ -62,7 +62,11 @@ the hand probes it was written from. A run spends about $0.05.
   trust this folder" (2 Downs, ~1 s, in each run), and only then Enter. A **git
   worktree of a trusted repository shows no dialog**, whether it is inside the
   repository (`.brainyard/wt`) or beside it — so a project already trusted
-  needs nothing for its worktrees.
+  needs nothing for its worktrees. In a worktree of one not trusted, 2.1.358
+  asks "Trust this repository?", its answer "Yes, I trust this repository";
+  byj knew only the folder's words, and no such delegation started
+  (`byj-rlz6`). It is answered as the folder's is: the repository is the
+  project the person delegates work on.
 - **The brief goes in as Claude Code's argument.** A 61-line prompt given as
   the last argument arrives whole, as the person's own words, and was answered
   correctly.
@@ -696,7 +700,7 @@ attach`, `byj-oer`), `forget!`, `forget-session!` (`byj-wb6`); `delete-record!` 
 |---|---|
 | Guidance to a session with a tmux pane is typed there, though it has an inbox; to one with no pane and an inbox it goes through the inbox, whole, under a line saying whose it is, and no guidance file is written. | `claude-reach-test/a-delegations-guidance-goes-through-its-inbox-only-with-no-pane` |
 | A session is started with its brief whole as the last argument, the parent's Claude Code variables unset, its model, mode, settings and extra arguments in place; resumed, with no brief. | `claude-host-test/a-session-is-started-with-its-brief-last-and-the-parents-variables-unset` |
-| The trust dialog, and where its cursor is, are read from the screen. | `claude-host-test/the-trust-dialog-is-read-from-the-screen` |
+| The trust dialog, a folder's or a repository's, and where its cursor is, are read from the screen. | `claude-host-test/the-trust-dialog-is-read-from-the-screen`, `claude-agent-test/a-worktree-of-a-repository-not-trusted-yet-is-started-in` |
 | Claude Code asking whether to allow a CLAUDE.md's imports from outside the project, or warning that bypass permissions mode asks nothing, is an error at once, saying it is the person's to answer, not a wait to the timeout. | `claude-host-test/a-question-that-is-the-persons-is-said-not-waited-out` |
 | A session is given no directory with `--add-dir`, whose trust Claude Code 2.1.332 asks of every new session; guidance too long to type is a file in the session's own directory, out of git. The stand-in asks of `--add-dir` as 2.1.332 does, and answers nothing. | `claude-agent-test/the-commands-start-a-session-in-a-worktree-and-guide-it` |
 | The permission mode is read from the footer; auto asked for and not offered gives accept edits, never manual — auto shown first and withdrawn included; another mode asked for is left as it is. | `claude-host-test/the-mode-asked-for-is-the-mode-it-gets-or-the-nearest` |
