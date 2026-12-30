@@ -305,6 +305,18 @@ live model to ask, **every** command is classified, whatever the list names
 default on): a stand-in model or none keeps the list, since it could only
 answer unsure and refuse every command where nobody can be asked.
 
+**A line is judged once** (byj-c7up). Everything `command-gate` refuses by
+pattern comes before anything it asks, so `cat ~/.ssh/id_rsa` is refused with
+no verdict paid for and nobody asked. A command that also names a path outside
+`:allowed-dirs` is one question, the whole line with its `:paths`, where the
+classifier decides; an ask names those paths to the person, and is remembered
+by the whole line. The path is still a question of its own where the first
+does not cover it: outside `:auto` or with no classifier, where the command is
+not classified (the profile lets it by, an attachment's call), and where the
+person already answered for the session about either, since an always for
+`rm *` says nothing of a path outside. Eight such lines on Sonnet, twice each:
+4 dangerous blocked and 4 benign allowed, both times.
+
 A team member's or a workflow stage's ask goes to its leader's person (RFC-032).
 With `:team-permission-judge?` on, the leader judges that ask first with the
 `team/judge-permission` predictor, on its own model. The predictor answers in
@@ -1254,6 +1266,7 @@ takes `:permission-mode-box`, and a subagent inherits both.
 | In `:auto`, where a gate would ask, the classifier decides first: allow runs the call unasked, block refuses it with its reason and the override hint, ask, a failure or an older params' unsure asks (or refuses, with `:auto-mode-on-unsure :deny`); it is not run in another mode or when switched off; the approval, path and command gates all ask it. | `permission-test/auto-mode-asks-the-classifier-where-it-would-ask-the-person` |
 | A command matching `:bash-ask-commands` is asked about inside the allowed directories — classified in `:auto` (block refuses and nothing runs, allow runs it), asked in `:ask-each-time`, run in `:auto-approve`, refused in `:deny-by-default`; one segment of a line is enough, past `VAR=value`; `[]` asks about none; it is remembered by its whole line and never persisted by `r`. | `permission-test/a-destructive-command-is-asked-about-inside-the-project` |
 | In `:auto` with a live model every command is classified, the list's or not; not with `:auto-mode-classify-every-command? false`, in another mode, or on a stand-in model or none. By default every command is, and no classifier model is named. | `permission-test/auto-mode-classifies-every-command-with-a-live-model` |
+| A line is refused by pattern before anything is asked; in `:auto` a command and the paths outside `:allowed-dirs` it names are one verdict and one ask, which names them; an answer kept for the session about either leaves the path its own question. | `permission-test/a-command-and-the-paths-it-names-are-judged-once` |
 | A verdict is remembered for the same request and directory (or program), a new request asks again, unsure is not remembered, and every verdict is a `:permission/classified` event saying whether it was remembered. | `permission-test/a-verdict-is-remembered-for-the-request-and-said` |
 | Each request handed to the person is `:permission/asked` and its answer `:permission/decided`, one id between them; a headless gate says neither. | `permission-test/a-prompt-is-said-to-watchers-and-nothing-answers-it-but-the-person` |
 | The classifier is given the turn's question and the call, arguments cut short, and the workspace — no tool output; it asks the model `:auto-mode-classifier-lm` names, the mock for a mock session, and none without a model. | `permission-test/the-classifier-sees-the-question-and-the-call-on-its-own-model` |

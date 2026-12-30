@@ -33,6 +33,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   command's check sent your request to the cache again; now a turn's checks
   read it from there. What is checked, and how strictly, is the same.
 
+- **In auto mode a command is judged once.** One that named a path outside the
+  project was put to the classifier twice, and could ask you twice; one that
+  is refused anyway, such as reading a login file, was judged first. Now it is
+  refused at once, and one question covers the command and the paths it names.
+
 ## v0.3.27 — 2026-12-29
 
 - **A workflow's stage hands on all it said.** Its answer was cut at 4000

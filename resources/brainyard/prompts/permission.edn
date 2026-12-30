@@ -100,6 +100,7 @@
  :why-tool-pattern "the tool matches :tool-approval-patterns {pattern}"
  :why-tool-effect "the tool's effect {effect} is in :tool-ask-effects"
  :why-path "it is outside the allowed directories ({dirs})"
+ :why-command-paths "it names {paths}, outside the allowed directories ({dirs})"
  :why-profile "the project's profile (.brainyard/profile.edn) has {axis} at {level}, so the person decides"
  :why-profile-write "the line may change the project's profile, which the person confirms each time"
  ;; a model writing an agent's :tools, :deny-tools, :config or :lm (byj-yba9)

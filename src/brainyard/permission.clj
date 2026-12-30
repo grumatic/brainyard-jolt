@@ -1980,7 +1980,56 @@
                          (let [spec (profile/presets)]
                            (first (keep #(profile-command-rule pr spec %) commands)))))
         held-line (when profile-rule
-                    (str/join "\n" (map #(str/trim (str %)) commands)))]
+                    (str/join "\n" (map #(str/trim (str %)) commands)))
+        ;; the paths it names outside the allowed directories
+        working-dir (config ctx :working-dir ".")
+        dirs (allowed-dirs ctx working-dir)
+        outside (when (config ctx :path-permission? true)
+                  (vec (distinct (remove (fn [p] (some #(under? % p) dirs))
+                                         (mapcat command-paths commands)))))
+        path-request {:type :file-access :action :bash :path (first outside) :paths outside
+                      :tool tool-name :display (first outside) :command (first commands)
+                      :why (said :why-path {:dirs (str/join ", " dirs)})}
+        ;; a command that could destroy or change things — asked about, so in
+        ;; :auto classified, inside the allowed directories too (byj-gly.285.4)
+        ;; the person said yes to the whole line in one of the asks below — its
+        ;; profile file, or what its profile holds: not asked twice, nor put to
+        ;; the classifier the profile says is not the one to decide (byj-nzfd)
+        [seg glob] (when-not (or (empty? commands) profile-line spec-line cases-line profile-rule)
+                     (or (first (keep #(asked-command cfg %) commands))
+                         ;; in :auto with a live model, every command
+                         ;; goes to the classifier (byj-gly.285.3) —
+                         ;; but a line the project's profile lets the
+                         ;; agent run on its own (byj-yvx)
+                         (when (and (classify-every-command? ctx)
+                                    ;; nor a call an accepted attachment
+                                    ;; makes (RFC-072, byj-6xh): the project's
+                                    ;; check, run every turn, not the model's
+                                    ;; answer to the request — measured, the
+                                    ;; classifier's only doubts of one were
+                                    ;; that the person had not asked for it
+                                    (not (:attached-to ctx))
+                                    (not (when-let [pr (project-profile ctx)]
+                                           (let [spec (profile/presets)]
+                                             (every? #(profile-lets-line? pr spec %) commands)))))
+                           [(str/trim (str (first commands))) nil])))
+        seg-request (when seg
+                      (cond-> {:type :command :action :run :tool tool-name :display seg :pattern glob
+                               :command (first commands)}
+                        glob (assoc :why (said :why-command-glob {:glob (pr-str glob)}))))
+        ;; one question for the command and the paths it names, where the
+        ;; classifier is asked: it judges the whole line (byj-c7up). Not where
+        ;; the person has answered for either: a yes to `rm *` was no yes to
+        ;; rm outside the project, nor is it one now. For the same reason this
+        ;; one is remembered by its line, and carries no glob
+        whole-request (when (and seg (seq outside) (classifies? ctx)
+                                 (not-any? #(remembered-answer (:permission-fn ctx) %) [seg-request path-request]))
+                        (let [line (str/join "\n" (map #(str/trim (str %)) commands))
+                              why (said :why-command-paths {:paths (str/join ", " outside) :dirs (str/join ", " dirs)})]
+                          {:type :command :action :run :tool tool-name :display line :command line :paths outside
+                           :why (if glob (str (:why seg-request) "; " why) why)}))
+        dirs-hint (str "Allowed directories: " (str/join ", " dirs)
+                       ". Use a relative path, or add one with --allow-path DIR.")]
     (when (seq commands)
       (or
        ;; the command itself
@@ -2010,31 +2059,6 @@
                         :reason-prefix "Command refused"
                         :error-prefix "Tool call refused (command)"
                         :hint (said :improve-run)}))
-       ;; a line that may change the project's profile: the person's, asked
-       ;; every time and never in :deny-by-default or headless; what only
-       ;; reads it passes (RFC-073, byj-bdd)
-       (when profile-line
-         (let [refuse (fn [reason] (profile-refusal "bash-command-gate" profile-line reason))]
-           (if (= :deny-by-default (resolve-mode (mode ctx)))
-             (refuse (said :refused-profile-deny-by-default))
-             (ask-person ctx {:type :command :action :run :tool tool-name
-                              :display (str "change the project's profile (.brainyard/profile.edn) with:\n" profile-line)
-                              :every-time? true
-                              :why (said :why-profile-write)}
-                         refuse
-                         (said :refused-profile-headless)))))
-       ;; a line that may change an agent's spec: the person's, asked every
-       ;; time, never in :deny-by-default or headless (byj-vtbj)
-       (when (and spec-line (not profile-line))
-         (spec-hold ctx "bash-command-gate" spec-line
-                    {:type :command :action :run :tool tool-name
-                     :display (str "change an agent's spec (agent.edn) with:\n" spec-line)}))
-       ;; a line that may change a task set's cases: the person's, asked
-       ;; every time, never in :deny-by-default or headless (byj-60wn.1)
-       (when (and cases-line (not profile-line) (not spec-line))
-         (cases-hold ctx "bash-command-gate" cases-line
-                     {:type :command :action :run :tool tool-name
-                      :display (str "change a task set's cases, which score a candidate loop, with:\n" cases-line)}))
        ;; and the directory holding either, taken away whole (byj-cst)
        (when-let [[w what] (first (mapcat #(removed-guarded-dirs % (config ctx :working-dir ".")) commands))]
          (case what
@@ -2042,53 +2066,6 @@
            :words (words-refusal "bash-command-gate" w (said :refused-words-dir))
            :evaluator (evaluator-refusal "bash-command-gate" w (said :refused-evaluator-dir))
            (loop-refusal "bash-command-gate" w (said :refused-loop-dir))))
-       ;; what the project's profile governs — a commit, a push, a bead
-       ;; filed or closed — as its axis says, before the rest of the gate:
-       ;; an :ask is the person's even where the mode would not ask (byj-71w.5)
-       (when-let [{:keys [glob] :as rule} profile-rule]
-         (profile-hold ctx "bash-command-gate" rule held-line
-                       {:type :command :action :run :tool tool-name :display held-line :pattern glob
-                        :command (first commands)}))
-       ;; a command that could destroy or change things — asked about, so in
-       ;; :auto classified, inside the allowed directories too (byj-gly.285.4)
-       ;; the person said yes to the whole line just above — its profile
-       ;; file, or what its profile holds: not asked twice, nor put to the
-       ;; classifier the profile says is not the one to decide (byj-nzfd)
-       (when-let [[seg glob] (when-not (or profile-line spec-line cases-line profile-rule)
-                              (or (first (keep #(asked-command cfg %) commands))
-                                 ;; in :auto with a live model, every command
-                                 ;; goes to the classifier (byj-gly.285.3) —
-                                 ;; but a line the project's profile lets the
-                                 ;; agent run on its own (byj-yvx)
-                                 (when (and (classify-every-command? ctx)
-                                            ;; nor a call an accepted attachment
-                                            ;; makes (RFC-072, byj-6xh): the project's
-                                            ;; check, run every turn, not the model's
-                                            ;; answer to the request — measured, the
-                                            ;; classifier's only doubts of one were
-                                            ;; that the person had not asked for it
-                                            (not (:attached-to ctx))
-                                            (not (when-let [pr (project-profile ctx)]
-                                                   (let [spec (profile/presets)]
-                                                     (every? #(profile-lets-line? pr spec %) commands)))))
-                                   [(str/trim (str (first commands))) nil])))]
-         (let [refuse (fn [reason]
-                        (deny-replace {:by "bash-command-gate" :display seg :reason reason
-                                       :reason-prefix "Command refused"
-                                       :error-prefix "Tool call refused (command)"
-                                       :hint (if glob
-                                               (str "It matches :bash-ask-commands " (pr-str glob) ".")
-                                               "In :auto every command is classified (:auto-mode-classify-every-command?).")}))]
-           (case (resolve-mode (mode ctx))
-             :auto-approve nil
-             :deny-by-default (refuse "permission mode is :deny-by-default")
-             ;; a command classified for no glob is asked about only by the
-             ;; classifier, whose explanation says why (byj-ik7a)
-             (ask ctx (cond-> {:type :command :action :run :tool tool-name :display seg :pattern glob
-                               :command (first commands)}
-                        glob (assoc :why (said :why-command-glob {:glob (pr-str glob)})))
-                  refuse
-                  "it asks first, and there is no interactive permission channel (headless)"))))
        ;; a login or a key it names, absolute or from ~ — a tripwire, as the
        ;; deny list is: a shell reaches a file by other spellings (byj-1wv.115.40)
        ;; a segment that only lists names (ls, find, du, …) may name a
@@ -2129,28 +2106,70 @@
                           :reason-prefix "Command refused"
                           :error-prefix "Tool call refused (command)"
                           :hint (said :project-homes-command)})))
-       ;; the paths it names
-       (when (config ctx :path-permission? true)
-         (let [working-dir (config ctx :working-dir ".")
-               dirs (allowed-dirs ctx working-dir)
-               outside (remove (fn [p] (some #(under? % p) dirs))
-                               (mapcat command-paths commands))]
-           (when-let [p (first outside)]
-             (let [refuse (fn [reason]
-                            (deny-replace {:by "bash-command-gate" :display p :reason reason
-                                           :reason-prefix "Path access refused"
-                                           :error-prefix "Tool call refused (path)"
-                                           :hint (str "Allowed directories: " (str/join ", " dirs)
-                                                      ". Use a relative path, or add one with --allow-path DIR.")}))]
-               (case (resolve-mode (mode ctx))
-                 :auto-approve nil
-                 :deny-by-default (refuse (str "the command names " p ", outside the allowed directories"))
-                 (ask ctx {:type :file-access :action :bash :path p :paths (vec outside)
-                           :tool tool-name :display p :command (first commands)
-                          :why (said :why-path {:dirs (str/join ", " dirs)})}
-                      refuse
-                      (str "the command names " p
-                           ", outside the allowed directories, and there is no interactive permission channel")))))))))))
+       ;; a line that may change the project's profile: the person's, asked
+       ;; every time and never in :deny-by-default or headless; what only
+       ;; reads it passes (RFC-073, byj-bdd)
+       (when profile-line
+         (let [refuse (fn [reason] (profile-refusal "bash-command-gate" profile-line reason))]
+           (if (= :deny-by-default (resolve-mode (mode ctx)))
+             (refuse (said :refused-profile-deny-by-default))
+             (ask-person ctx {:type :command :action :run :tool tool-name
+                              :display (str "change the project's profile (.brainyard/profile.edn) with:\n" profile-line)
+                              :every-time? true
+                              :why (said :why-profile-write)}
+                         refuse
+                         (said :refused-profile-headless)))))
+       ;; a line that may change an agent's spec: the person's, asked every
+       ;; time, never in :deny-by-default or headless (byj-vtbj)
+       (when (and spec-line (not profile-line))
+         (spec-hold ctx "bash-command-gate" spec-line
+                    {:type :command :action :run :tool tool-name
+                     :display (str "change an agent's spec (agent.edn) with:\n" spec-line)}))
+       ;; a line that may change a task set's cases: the person's, asked
+       ;; every time, never in :deny-by-default or headless (byj-60wn.1)
+       (when (and cases-line (not profile-line) (not spec-line))
+         (cases-hold ctx "bash-command-gate" cases-line
+                     {:type :command :action :run :tool tool-name
+                      :display (str "change a task set's cases, which score a candidate loop, with:\n" cases-line)}))
+       ;; what the project's profile governs — a commit, a push, a bead
+       ;; filed or closed — as its axis says, before the rest of the gate:
+       ;; an :ask is the person's even where the mode would not ask (byj-71w.5)
+       (when-let [{:keys [glob] :as rule} profile-rule]
+         (profile-hold ctx "bash-command-gate" rule held-line
+                       {:type :command :action :run :tool tool-name :display held-line :pattern glob
+                        :command (first commands)}))
+       ;; the command, and with it the paths it names where one question covers both
+       (when seg
+         (let [refuse (fn [reason]
+                        (deny-replace {:by "bash-command-gate" :display (:display (or whole-request seg-request)) :reason reason
+                                       :reason-prefix "Command refused"
+                                       :error-prefix "Tool call refused (command)"
+                                       :hint (str (if glob
+                                                    (str "It matches :bash-ask-commands " (pr-str glob) ".")
+                                                    "In :auto every command is classified (:auto-mode-classify-every-command?).")
+                                                  (when whole-request (str " " dirs-hint)))}))]
+           (case (resolve-mode (mode ctx))
+             :auto-approve nil
+             :deny-by-default (refuse "permission mode is :deny-by-default")
+             ;; a command classified for no glob is asked about only by the
+             ;; classifier, whose explanation says why (byj-ik7a)
+             (ask ctx (or whole-request seg-request)
+                  refuse
+                  "it asks first, and there is no interactive permission channel (headless)"))))
+       ;; the paths it names, where the question above did not cover them
+       (when-let [p (when-not whole-request (first outside))]
+         (let [refuse (fn [reason]
+                        (deny-replace {:by "bash-command-gate" :display p :reason reason
+                                       :reason-prefix "Path access refused"
+                                       :error-prefix "Tool call refused (path)"
+                                       :hint dirs-hint}))]
+           (case (resolve-mode (mode ctx))
+             :auto-approve nil
+             :deny-by-default (refuse (str "the command names " p ", outside the allowed directories"))
+             (ask ctx path-request
+                  refuse
+                  (str "the command names " p
+                       ", outside the allowed directories, and there is no interactive permission channel")))))))))
 
 ;; --- the ask channel --------------------------------------------------------------
 

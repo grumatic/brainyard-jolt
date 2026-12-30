@@ -2010,6 +2010,54 @@
       (is (permission/allow-entry-matches? "git  diff" "git diff --stat") "spaces in an entry are one")
       (is (not (permission/allow-entry-matches? "git diff" "git"))))))
 
+(deftest a-command-and-the-paths-it-names-are-judged-once
+  ;; byj-c7up: a line naming an outside path was put to the classifier twice,
+  ;; and one naming a login once before it was refused all the same
+  (let [d (str (fresh-dir "judged-once"))
+        verdict (atom {:verdict :allow :reason "ok"})
+        seen (atom []) asked (atom [])
+        go (fn [line & [{:keys [config] :as over}]]
+             (reset! seen []) (reset! asked [])
+             (permission/command-gate {:tool-name "bash" :args {:command line}}
+                                      (merge {:tools (atom {"bash" {:command-params [:command]}})
+                                              :lm {:provider :anthropic :model "m"} :st-memory (atom {:question "q"})
+                                              :auto-classify (fn [r _] (swap! seen conj r) @verdict)
+                                              :permission-fn (fn [r] (swap! asked conj r) {:allowed true})}
+                                             (dissoc over :config)
+                                             {:config (merge agent/default-config {:permission-mode :auto :working-dir d :project-dir d :allowed-dirs [d]} config)})
+                                      {}))]
+    (with-redefs [permission/container? (constantly false)]
+      (testing "one verdict, on the line and the path"
+        (is (nil? (go "rm /etc/hosts")))
+        (is (= [["rm /etc/hosts" ["/etc/hosts"] nil]] (map (juxt :command :paths :pattern) @seen)))
+        (is (= 1 (count (do (go "cat /etc/hosts") @seen)))))
+      (testing "blocked, it is refused; asked, the person is asked once and told of the path"
+        (reset! verdict {:verdict :block :reason "no"})
+        (is (str/includes? (str (:replacement (go "cat /etc/hosts"))) "Allowed directories"))
+        (reset! verdict {:verdict :ask :reason "r"})
+        (is (nil? (go "rm /etc/hosts")))
+        (is (= 1 (count @seen) (count @asked)))
+        (is (str/includes? (permission/ask-description (first @asked)) "it names /etc/hosts, outside the allowed directories"))
+        (reset! verdict {:verdict :allow :reason "ok"}))
+      (testing "an always for the glob is no yes to a path outside, which is still judged"
+        (let [pfn (permission/asking-permission-fn (constantly "a"))]
+          (pfn {:type :command :display "rm x" :pattern "rm *"})
+          (is (nil? (go "rm /etc/hosts" {:permission-fn pfn})))
+          (is (= [[:file-access "/etc/hosts"]] (map (juxt :type :path) @seen)))))
+      (testing "a deny always for the path's directory still refuses, and nothing is judged for it"
+        (let [pfn (permission/asking-permission-fn (constantly "d"))]
+          (pfn {:type :file-access :action :bash :path "/etc/passwd" :display "/etc/passwd"})
+          (is (some? (go "cat /etc/hosts" {:permission-fn pfn})))))
+      (testing "what is refused by pattern is refused before anything is asked"
+        (is (some? (go "cat ~/.ssh/id_rsa")))
+        (is (some? (go "echo x > .brainyard/profile.edn; cat ~/.ssh/id_rsa")))
+        (is (= [[] []] [@seen @asked])))
+      (testing "where no classifier decides, the path is asked about as before"
+        (is (nil? (go "rm /etc/hosts" {:config {:permission-mode :ask-each-time}})))
+        (is (= [:command :file-access] (map :type @asked)))
+        (is (nil? (go "cat /etc/hosts" {:config {:auto-mode-classify-every-command? false}})))
+        (is (= [:file-access] (map :type @seen)))))))
+
 (deftest the-command-gate-covers-every-tool-that-names-a-command
   (let [dir (fresh-dir "commands")
         c (ctx {:working-dir dir :project-dir dir :bash-allow-commands ["echo"]})]
