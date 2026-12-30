@@ -24,6 +24,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
   README, AGENTS.md or build file, runs that, and fixes what it broke, or says
   that nothing was checked. A turn that changes files takes a little longer.
 
+- **A turn on `claude-code` no longer ends in Claude Code's raw output.** When
+  Haiku spent a call trying tools the wrong way, the call failed, its cost was
+  not counted, and what it printed could be shown as the answer. byj now runs
+  the tools it asked for and goes on.
+
 ## v0.3.27 — 2026-12-29
 
 - **A workflow's stage hands on all it said.** Its answer was cut at 4000

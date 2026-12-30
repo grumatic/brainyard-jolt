@@ -603,6 +603,34 @@
     (is (= {:requests 1} (llm/cli-call-record (json/read-str (json/write-str [{"type" "result" "num_turns" 1}]))))
         "a call that went straight says only that")))
 
+(deftest a-claude-call-out-of-turns-says-why-and-what-it-cost
+  ;; byj-776e: four native attempts used up --max-turns, and the thrown message
+  ;; was the whole event stream, session ids and paths in it
+  (let [refused (fn [id] [{"type" "assistant" "message" {"content" [{"type" "tool_use" "id" id "name" "bash" "input" {"command" (str "echo " id)}}]}}
+                          {"type" "user" "message" {"content" [{"type" "tool_result" "tool_use_id" id "is_error" true
+                                                                "content" "<tool_use_error>Error: No such tool available: bash</tool_use_error>"}]}}])
+        events (fn [result] (json/read-str (json/write-str (concat [{"type" "system" "session_id" "s-1" "cwd" "/home/x"}]
+                                                                   (refused "t1") (refused "t2") [result]))))
+        failure (fn [result] (let [es (events result)] (llm/cli-failure {:exit 1 :out (pr-str es) :err ""} es)))
+        spent {"type" "result" "subtype" "error_max_turns" "is_error" true "errors" ["Reached maximum number of turns (4)"]
+               "total_cost_usd" 0.002 "usage" {"input_tokens" 5 "output_tokens" 7}}
+        e (failure spent)]
+    (is (= "claude CLI failed (exit 1): Reached maximum number of turns (4)" (ex-message e)))
+    (is (= [{:tool-name "bash" :tool-args {:command "echo t1"}} {:tool-name "bash" :tool-args {:command "echo t2"}}]
+           (:attempted-tool-calls (ex-data e))))
+    (is (= {:input-tokens 5 :output-tokens 7 :cost-usd 0.002} (:usage (ex-data e))) "the failed call is counted")
+    (is (= {:retryable? false} (ex-data (failure {"type" "result" "is_error" true "stop_reason" "refusal" "result" "API Error: refused"})))
+        "a refusal's attempts are not offered to run")
+    (is (= "claude CLI failed (exit 1): it ended without a result"
+           (ex-message (llm/cli-failure {:exit 1 :out "{…}" :err ""} (events {"type" "system"})))) "never the stream")
+    (is (= "claude CLI failed (exit 127): claude: not found" (ex-message (llm/cli-failure {:exit 127 :out "" :err "claude: not found\n"} []))))
+    (testing "the loop runs what it tried, and the turn goes on"
+      (let [r (run [(fn [_] (throw e)) (reply {:answer "done"})] :config {:max-iterations 5 :project-dir @scratch})]
+        (is (= "done" (:answer r)))
+        (is (= ["tool" "answer"] (map :channel (:trajectory r))))
+        (is (= ["bash" "bash"] (map :tool-name (:tool-results (first (:trajectory r))))))
+        (is (<= 0.002 (get-in r [:usage :cost])))))))
+
 (deftest native-tool-calls-recovered
   (testing "an answer written after a rejected native call is replaced by the calls"
     (let [prompts (atom [])

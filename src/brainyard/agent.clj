@@ -484,14 +484,22 @@
   "The LLM step: run the node's predictor (react/think-act in the bundled
   tree) on the question and the printed iteration history, and write its
   outputs into st-memory. Throws on a failed or unusable call, which the
-  llm-guard fallback hands to `repair-action`."
+  llm-guard fallback hands to `repair-action` — but for one that failed only
+  because it spent its turns calling tools natively (`llm/cli-failure`):
+  it is a reply with nothing but those attempts, which
+  `recover-native-tool-calls-action` makes the tool calls (byj-776e)."
   [{:keys [st-memory] :as ctx}]
   (let [{:keys [question iterations]} @st-memory
         records (mapv (fn [r] {:iteration (:iteration r) :text (pr-str r)}) (context/model-view iterations))
         {:keys [outputs reasoning attempted-tool-calls]}
-        (run-node-predictor ctx {:question question
-                                 :iterations (str "[" (str/join " " (map :text records)) "]")}
-                            {:iterations records})
+        (try (run-node-predictor ctx {:question question
+                                      :iterations (str "[" (str/join " " (map :text records)) "]")}
+                                 {:iterations records})
+             (catch Throwable e
+               (let [attempted (:attempted-tool-calls (ex-data e))]
+                 (when (empty? attempted) (throw e))
+                 {:outputs {:tool-calls [] :answer "" :goal-achieved false :next-user-prompt ""}
+                  :attempted-tool-calls attempted})))
         ;; the model writes {name args}; the loop, its hooks and its records
         ;; keep brainyard's :tool-name/:tool-args (divergence
         ;; `a-tool-call-is-name-and-args`)

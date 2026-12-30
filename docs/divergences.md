@@ -2434,5 +2434,6 @@ project's files the turn finds how the project says a change is checked,
 runs it, and fixes what it broke, or says in the answer that nothing was
 checked. Measured on Haiku 5.5, six tasks five times, the task naming no
 check: work called done with the project's check failing went from 12 of 30 to
-0 of 30 (Fisher p 0.0001), at $0.028 a run for $0.020 and 73 s for 54 s
+0 of 30 (Fisher p 0.0001), at $0.028 a run for $0.020 and 73 s for 54 s. It
+is an instruction and not a gate: in 12 more runs one still skipped the check
 (RFC-039 "What going through byj gains", `byj-ju05`).

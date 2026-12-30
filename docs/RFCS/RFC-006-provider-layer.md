@@ -246,6 +246,14 @@ that the tool does not exist (provenance P-12). `llm/rejected-tool-calls`
 returns those attempts as `[{:tool-name :tool-args}]` and the result carries
 them as `:attempted-tool-calls`; the ReAct loop decides what to do (RFC-003).
 
+**A call that fails says why, what it cost, and what it tried.** Each native
+attempt is a turn, and Haiku 5.5 sometimes spends all of `--max-turns` on them:
+the result is `error_max_turns`, with no reply. `llm/cli-failure` throws the
+CLI's own reason, never its event stream, with the result's `:usage`, and for
+this failure alone the attempts, which `react/think-act` takes as a reply that
+made only those calls (`byj-776e`,
+`agent-test/a-claude-call-out-of-turns-says-why-and-what-it-cost`).
+
 The structured-output directive is brainyard's with two changes: no code-channel
 sentence, and "You have NO tools" becomes "You can call NO tool directly except
 StructuredOutput … The tools named in the prompt DO exist: they run when you list

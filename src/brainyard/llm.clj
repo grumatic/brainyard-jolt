@@ -1646,6 +1646,15 @@
       (not (str/blank? text)) {:content text :source :assistant-text}
       :else nil)))
 
+(defn- cli-usage
+  "What a call's `result` event says it used. The CLI caches on its own, but
+  it reports what that cost and saved, and `total_cost_usd` is what it
+  ACTUALLY billed, which no price table can improve on (RFC-025, brainyard's
+  :cli-cost)."
+  [result]
+  (cond-> (anthropic-usage (:usage result))
+    (number? (:total_cost_usd result)) (assoc :cost-usd (:total_cost_usd result))))
+
 (defn rejected-tool-calls
   "Tool calls the model made natively inside the CLI's own agent loop — a
   tool_use naming a tool from our prompt, which the CLI (run with --tools \"\")
@@ -1664,6 +1673,25 @@
     (vec (distinct (for [b (blocks "tool_use")
                          :when (and (not= "StructuredOutput" (:name b)) (contains? rejected (:id b)))]
                      {:tool-name (:name b) :tool-args (or (:input b) {})})))))
+
+(defn cli-failure
+  "A `claude -p` call that gave no reply to use, as the ex-info thrown for it.
+  Its message is the CLI's own reason — the result's text, else its `errors`,
+  else what stderr said — and never the event stream, which holds session
+  ids and paths and once became a turn's answer (byj-776e). Its data has what
+  the call cost, when a result says, and, for one that ran out of turns on
+  tools it called natively, those attempts as `:attempted-tool-calls`: the
+  caller may run them. Not for any other failure: a refusal's are not wanted."
+  [{:keys [exit out err]} events]
+  (let [result (last (filter #(= "result" (:type %)) events))
+        said (fn [& xs] (some #(not-empty (str/trim (str %))) xs))
+        attempted (when (= "error_max_turns" (:subtype result)) (rejected-tool-calls events))]
+    (ex-info (str "claude CLI failed (exit " exit "): "
+                  (said (:result result) (str/join "; " (:errors result)) (:subtype result) err
+                        (when (empty? events) out) "it ended without a result"))
+             (cond-> {:retryable? false}
+               (:usage result) (assoc :usage (cli-usage result))
+               (seq attempted) (assoc :attempted-tool-calls attempted)))))
 
 (defn cli-call-record
   "What a `claude -p` call did inside the CLI's own loop, for its record
@@ -1846,9 +1874,7 @@
           attempted (rejected-tool-calls events)]
       ;; A nonzero exit or :is_error is fatal only when nothing is recoverable.
       (when-not got
-        (throw (ex-info (str "claude CLI failed (exit " (:exit r) "): "
-                             (or (:result result) (str/trim (str (:err r) (:out r)))))
-                        {:retryable? false})))
+        (throw (cli-failure r events)))
       ;; the window the model it ran has, which an alias does not say (byj-19c6)
       (note-cli-window! (:model lm) result)
       (events/emit! on-event :llm.cli/result
@@ -1861,12 +1887,7 @@
                       (:on-line-error r) (assoc :on-line-error (:on-line-error r))))
       (cond-> {:content (:content got)
                :source (:source got)
-               ;; the CLI caches on its own, but it reports what that cost and
-               ;; saved — and `total_cost_usd` is what it ACTUALLY billed, which
-               ;; no price table can improve on (RFC-025, brainyard's :cli-cost)
-               :usage (cond-> (anthropic-usage (:usage result))
-                        (number? (:total_cost_usd result))
-                        (assoc :cost-usd (:total_cost_usd result)))}
+               :usage (cli-usage result)}
         (seq attempted) (assoc :attempted-tool-calls attempted)))))
 
 ;; --- codex: the claude-code provider for Codex (byj-gly.430.9, RFC-049) --------------------
