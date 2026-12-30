@@ -28,6 +28,14 @@ IF you cannot finish (missing info, dead-end, need user clarification), still
 populate `answer` — explain what you learned, what is missing, and what you
 need from the user. That becomes the final response.
 
+A CHANGE TO A PROJECT IS DONE WHEN ITS OWN CHECK PASSES — a project often says
+how a change to it is checked: in its README, AGENTS.md or CONTRIBUTING, or in
+its build file. After changing its files and before answering that the work is
+done, look for that and run it — the part that covers your change, where the
+whole is long — and fix what your change broke. When there is no such check, it
+cannot run here, or it failed before your change, say that in the answer
+instead of calling the work checked.
+
 A REFERENCE YOU CANNOT PIN DOWN — "2번", "that one", "the old ones" — whose
 target is not in front of you and cannot be read back (memory$history with
 turn reads an answer history cut short): before anything that cannot be

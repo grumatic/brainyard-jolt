@@ -19,6 +19,11 @@ into `CHANGELOG-latest.md` when it is published (RFC-029 "Releasing").
 - **What a Claude Code delegation cost is right on Haiku 5.5.** It was said as up
   to five times too much, and stopped work at the cost cap too early.
 
+- **byj runs the project's own check before it says a change is done.** After
+  changing files it looks for how the project says a change is checked, in its
+  README, AGENTS.md or build file, runs that, and fixes what it broke, or says
+  that nothing was checked. A turn that changes files takes a little longer.
+
 ## v0.3.27 — 2026-12-29
 
 - **A workflow's stage hands on all it said.** Its answer was cut at 4000

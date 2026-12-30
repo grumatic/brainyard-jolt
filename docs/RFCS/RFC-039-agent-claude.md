@@ -329,7 +329,10 @@ is a claim a script's grade denies.
   and the check sent the session back in 2 runs of 30 (`byj-mzhg`).
 - **byj's own loop, not told, forgot the check more often** than Claude Code
   (12 against 5; Fisher p 0.08, so likely and not shown); no answer of the 12
-  named it (`byj-ju05`).
+  named it. Its instructions now say to run it (`byj-ju05`, divergence
+  `a-change-is-done-when-the-projects-check-passes`): the same arm again was 0
+  false in 30 and 29 solved, at $0.028 and 73 s. The one not solved was a
+  model call that failed (`byj-776e`).
 - **Its cost is mostly not its loop's.** In one run read call by call, the
   auto-mode classifier's five calls, on the standard tier (Sonnet 5.6), were
   $0.034 of $0.044 (`byj-xve3`). A few runs had a call with no price, so byj's own

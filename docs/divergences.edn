@@ -642,4 +642,7 @@
  {:id "claude-cli-attachments-off"
   :brainyard "components/clj-llm/src/ai/brainyard/clj_llm/core/claude_code.clj (CLAUDECODE removed from the CLI's environment, nothing added)"
   :test "brainyard.wire-test/the-cli-reads-no-file-a-prompt-names"}
+ {:id "a-change-is-done-when-the-projects-check-passes"
+  :brainyard "agent/common/coact_agent.clj coact-instructions-template (when to answer, no word on the project's own check)"
+  :test "brainyard.prompt-golden-test/a-react-turn"}
 ]

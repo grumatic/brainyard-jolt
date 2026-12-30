@@ -2425,3 +2425,14 @@ its prompt, one quoted in a tool's result too, for a file to attach, and reads
 it itself, where no gate of byj's sees the read. brainyard starts the CLI with
 that on. Here the CLI's environment has `CLAUDE_CODE_DISABLE_ATTACHMENTS=1`,
 so a file reaches the model only through a tool (RFC-006).
+
+<!-- divergence: a-change-is-done-when-the-projects-check-passes -->
+**A change to a project is done when the project's own check passes.**
+brainyard's instructions say when to answer and nothing of a check. The react
+instructions (`prompts/react-instructions.md`) say that after changing a
+project's files the turn finds how the project says a change is checked,
+runs it, and fixes what it broke, or says in the answer that nothing was
+checked. Measured on Haiku 5.5, six tasks five times, the task naming no
+check: work called done with the project's check failing went from 12 of 30 to
+0 of 30 (Fisher p 0.0001), at $0.028 a run for $0.020 and 73 s for 54 s
+(RFC-039 "What going through byj gains", `byj-ju05`).
